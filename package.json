@@ -1,5 +1,6 @@
 {
 	"name": "heavy-rig",
+	"version": "0.0.0",
 	"private": true,
 	"type": "module",
 	"packageManager": "bun@1.3.14",
@@ -12,9 +13,13 @@
 		"dev:stress": "bun --port ${PORT:-3002} scripts/dev.ts stress",
 		"dev:models": "bun --port ${PORT:-3001} scripts/dev.ts models",
 		"build": "bun run scripts/build.ts",
+		"desktop:package:linux": "bun run scripts/package-desktop.ts linux",
+		"desktop:package:windows": "bun run scripts/package-desktop.ts win32",
+		"desktop:smoke": "node scripts/smoke-desktop.ts",
+		"steam:prepare": "bun run scripts/prepare-steam.ts",
 		"preview": "bun run scripts/preview.ts",
 		"test": "bun test",
-		"typecheck": "tsc --noEmit",
+		"typecheck": "tsc --noEmit && tsc -p desktop/tsconfig.json",
 		"lint": "eslint .",
 		"check": "bun run test && bun run typecheck && bun run lint && bun run build",
 		"mech:prompt": "bun run scripts/mech-design/cli.ts",
@@ -27,15 +32,19 @@
 		"three": "0.186.1"
 	},
 	"devDependencies": {
+		"@electron/packager": "20.3.1",
 		"@eslint/js": "^9.39.1",
 		"@types/bun": "1.4.4",
 		"@types/d3-contour": "3.0.6",
+		"@types/node": "26.6.5",
 		"@types/three": "0.186.0",
+		"electron": "45.5.0",
 		"eslint": "^9.39.1",
+		"playwright-core": "1.65.1",
 		"typescript": "6.0.3",
 		"typescript-eslint": "^8.46.2"
 	},
-	"description": "Browser mech combat: command a mercenary company, accept faction contracts, and deploy a four-mount combat frame.",
+	"description": "Isometric mech combat: command a mercenary company, accept faction contracts, and deploy a four-mount combat frame.",
 	"homepage": "https://heavyrig.deegeegames.com/",
 	"repository": {
 		"type": "git",

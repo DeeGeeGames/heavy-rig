@@ -1,6 +1,6 @@
 # Heavy Rig
 
-- Browser-only standalone game; no backend, desktop, or Steam setup.
+- Browser-first standalone game with optional Steam desktop packaging for Windows and Linux x64. No backend. Preserve the standalone web build.
 - Use Bun 1.3.14, its native HTML dev server, bundler, test runner, and file APIs.
 - Keep gameplay under `src/`, tests under `tests/`, and static files under `public/`.
 - Preserve fixed-step simulation, independent turret aim, persistent throttle, and keyboard/gamepad/touch controls.

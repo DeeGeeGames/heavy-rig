@@ -128,6 +128,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const defensePacing = !rigTestEnabled && trialParams.has('defense-pacing');
 	let trialSeed = rigTestEnabled ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
 	const sessionOnly = rigTestEnabled || trialSeed !== undefined;
+	const desktop = window.heavyRigDesktop;
 	presentation.setSkin(profile.settings.mechSkin);
 	const companies = createCompanySession(sessionOnly);
 	onCleanup(companies.close);
@@ -1227,7 +1228,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const link = document.createElement('a');
 			link.href = url; link.download = `heavy-rig-${slot}-day-${save.company.day}.json`;
 			link.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 0);
-			titleFileStatus(`${slotName(slot)} backup downloaded.`);
+			titleFileStatus(desktop ? `Use the save dialog to keep your ${slotName(slot)} backup.` : `${slotName(slot)} backup downloaded.`);
 		});
 	}
 	const importFile = inputElement('title-import-file');
@@ -1285,6 +1286,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	listen('title-settings', function () { showAuxiliary('settings'); });
 	listen('title-handbook', function () { showAuxiliary('handbook'); });
+	if (desktop) {
+		element('title-quit').hidden = false;
+		listen('title-quit', function () {
+			confirm(desktop.quit, 'QUIT GAME', 'Exit Heavy Rig?', 'QUIT HEAVY RIG?');
+		});
+	}
 	listen('training-deploy', function () { if (companies.openForPlay && (campaign.active || campaign.operations?.length)) navigateShip('deploy'); });
 	listen('training-briefing', leaveTraining);
 	listen('restart', function () {
