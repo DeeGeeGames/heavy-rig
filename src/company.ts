@@ -1,7 +1,7 @@
 import { isRigId, rigFrameId, type RigId } from './rigs';
-import { hullRepairCost, WEAPON_PRICES } from './equipment-prices';
+import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 export { WEAPON_PRICES } from './equipment-prices';
-import { getFrameOffer, getMarketFrames, getMarketWeapons } from './market';
+import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment } from './market';
 import { WEAPONS, createWeaponRecord, type WeaponId } from './arsenal';
 import { getTransmission, MAX_CREDITS, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
@@ -77,9 +77,6 @@ const isIntegrity = function (value: unknown): value is number { return typeof v
 export const isFrameId = function (value: unknown): value is FrameId { return PLAYABLE_FRAMES.some(function (frame) { return frame.id === value; }); };
 export const isWeaponId = function (value: unknown): value is WeaponId { return WEAPONS.some(function (weapon) { return weapon.id === value; }); };
 const countWeapon = function (loadout: Loadout, weapon: WeaponId) { return loadout.filter(function (entry) { return entry === weapon; }).length; };
-const createOwnedMech = function (frameId: FrameId): OwnedMech {
-	return { frameId, integrity: 100, ...stockPackage(frameId) };
-};
 const refitReserves = function (mech: OwnedMech, target: Loadout): readonly number[] {
 	return defaultReserves(target).map(function (rounds, slot) { return target[slot] === mech.loadout[slot] ? mech.reserves[slot] ?? rounds : rounds; });
 };
@@ -94,7 +91,7 @@ const includeLoadout = function (inventory: Readonly<Record<WeaponId, number>>, 
 	return next;
 };
 export const createCompany = function (): CompanyState {
-	const mech = createOwnedMech('kestrel');
+	const mech: OwnedMech = { frameId: 'kestrel', integrity: 100, ...stockPackage('kestrel') };
 	const inventory = includeLoadout(emptyInventory(), mech.loadout);
 	if (!inventory) throw new RangeError('Starter loadout exceeds inventory capacity');
 	const lineup = Array.from({ length: SQUAD_SIZE }, function (_, index): PilotAssignment {
@@ -187,8 +184,8 @@ export const buyFrame = function (campaign: Campaign, frameId: FrameId): Campaig
 // Grant only missing chassis; existing equipment, damage and deployment stay intact.
 export const unlockAllRigs = function (campaign: Campaign): Campaign {
 	return PLAYABLE_FRAMES.reduce(function (company, frame) {
-		if (getOwnedMech(company, frame.id)) return company;
-		const mech = createOwnedMech(frame.id);
+		if (company.fleet.some(function (rig) { return rigFrameId(rig.frameId) === frame.id; })) return company;
+		const mech: OwnedMech = { frameId: frame.id, integrity: 100, ...getRigEquipment(company, frame.id) };
 		const inventory = includeLoadout(company.inventory, mech.loadout);
 		if (!inventory) return company;
 		return {
@@ -203,6 +200,65 @@ export const applyRigCheat = function (campaign: Campaign): Campaign {
 export const buyWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
 	if (campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; }) || campaign.credits < WEAPON_PRICES[weapon] || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
 	return { ...campaign, credits: campaign.credits - WEAPON_PRICES[weapon], inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
+};
+
+interface SaleQuote { price: number; issue?: string }
+interface RigSaleQuote extends SaleQuote { intactValue: number; repairCost: number }
+const saleQuote = function (campaign: Campaign, value: number): SaleQuote {
+	const price = Math.floor(Math.max(0, value) / 2);
+	if (campaign.deployed) return { price, issue: 'Finish the deployment before selling equipment.' };
+	if (campaign.events?.pending) return { price, issue: 'Resolve the shipboard decision first.' };
+	if (campaign.credits + price > MAX_CREDITS) return { price, issue: 'This sale would exceed the company credit limit.' };
+	return { price };
+};
+export const quoteWeaponSale = function (campaign: Campaign, weapon: WeaponId): SaleQuote {
+	const quote = saleQuote(campaign, WEAPON_PRICES[weapon]);
+	if (quote.issue || availableWeapons(campaign, weapon) > 0) return quote;
+	return { price: quote.price, issue: 'No spare copy in stores. Fitted and reserved weapons cannot be sold.' };
+};
+export const sellWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
+	const quote = quoteWeaponSale(campaign, weapon);
+	if (quote.issue) return campaign;
+	return { ...campaign, credits: campaign.credits + quote.price, inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] - 1 } };
+};
+export const getRigSaleOffers = function (campaign: Campaign) {
+	const ready = campaign.fleet.filter(function (rig) { return !deploymentIssue(campaign, rig.frameId); });
+	const inWorkshop = new Set(campaign.workOrders.map(function (order) { return order.frameId; }));
+	const quoteFor = function (rig: OwnedMech): RigSaleQuote {
+		const frame = getFrame(rigFrameId(rig.frameId));
+		const intactValue = BARE_HULL_VALUES[frame.id];
+		const repairCost = hullRepairCost(frame.price, rig.integrity);
+		const quote = { ...saleQuote(campaign, intactValue - repairCost), intactValue, repairCost };
+		if (quote.issue) return quote;
+		if (inWorkshop.has(rig.frameId)) return { ...quote, issue: 'Finish or cancel this rig’s Engineering order first.' };
+		if (!ready.length || ready.length === 1 && ready[0] === rig) return { ...quote, issue: 'Keep another deployment-ready rig in the fleet.' };
+		return quote;
+	};
+	return campaign.fleet.map(function (rig) { return { rig, quote: quoteFor(rig) }; });
+};
+export const quoteRigSale = function (campaign: Campaign, id: RigId): RigSaleQuote | undefined {
+	return getRigSaleOffers(campaign).find(function (offer) { return offer.rig.frameId === id; })?.quote;
+};
+export const sellRig = function (campaign: Campaign, id: RigId): Campaign {
+	const quote = quoteRigSale(campaign, id);
+	if (!quote || quote.issue) return campaign;
+	const fleet = campaign.fleet.filter(function (rig) { return rig.frameId !== id; });
+	const selectedFrame = campaign.selectedFrame === id
+		? fleet.find(function (rig) { return !deploymentIssue(campaign, rig.frameId); })?.frameId
+		: campaign.selectedFrame;
+	if (!selectedFrame) return campaign;
+	const releaseRig = function (lineup: readonly PilotAssignment[]) {
+		return lineup.map(function (seat) { return seat.frameId === id ? { ...seat, frameId: null } : seat; });
+	};
+	// Inventory already includes fitted copies. Removing the hull releases its weapons to stores.
+	return {
+		...campaign, credits: campaign.credits + quote.price, fleet, selectedFrame, lineup: releaseRig(campaign.lineup),
+		...(campaign.preferredLineup ? { preferredLineup: releaseRig(campaign.preferredLineup) } : {}),
+		...(campaign.operations ? { operations: campaign.operations.map(function (op) {
+			const lostLead = op.leaderId && op.lineup.some(function (seat) { return seat.pilotId === op.leaderId && seat.frameId === id; });
+			return { ...op, lineup: releaseRig(op.lineup), leaderId: lostLead ? undefined : op.leaderId };
+		}) } : {}),
+	};
 };
 type RepairQuote = { cost: number; days: number; readyDay: number } & (
 	{ available: true; payment: RepairPayment } | { available: false; shortfall: number }
@@ -381,8 +437,7 @@ export const parseCompany = function (value: Record<string, unknown>, day: numbe
 		|| !Array.isArray(workOrders) || workOrders.length > fleet.length || !workOrders.every(isWorkOrder)
 		|| !isInventory(inventory) || !isRigId(selectedFrame) || deployed !== undefined && !isDeployment(deployed)) return undefined;
 	if (new Set(fleet.map(function (mech) { return mech.frameId; })).size !== fleet.length
-		|| new Set(workOrders.map(function (order) { return order.frameId; })).size !== workOrders.length
-		|| !fleet.some(function (mech) { return mech.frameId === 'kestrel'; })) return undefined;
+		|| new Set(workOrders.map(function (order) { return order.frameId; })).size !== workOrders.length) return undefined;
 	const company: CompanyState = {
 		fleet: fleet.map(function (mech) { return { frameId: mech.frameId, integrity: mech.integrity, loadout: [...mech.loadout], reserves: [...mech.reserves] }; }), selectedFrame, pilots, lineup,
 		inventory: { ...inventory }, workOrders: workOrders.map(function (order) { return order.kind === 'repair'

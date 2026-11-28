@@ -1,8 +1,8 @@
 import { getWeapon, WEAPON_MODELS, WEAPON_TIERS, weaponIdForTier, type WeaponId } from './arsenal';
 import type { Campaign } from './campaign';
-import { hullRepairCost, WEAPON_PRICES } from './equipment-prices';
+import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
-import { createStarterLoadout, getHardpoints, stockReserve } from './hardpoints';
+import { getHardpoints, stockReserve } from './hardpoints';
 import { companyRank, unlockedMissionTier } from './reputation';
 import { mixSeed, randomSource } from './universe';
 
@@ -63,7 +63,7 @@ const loadedMass = function (frame: FrameId, slot: number, id: WeaponId): number
 };
 // A posting is stable across navigation, purchases, waiting and reload. A jump,
 // settled contract or quality unlock changes the seed; no persisted stock is needed.
-export const getFrameOffer = function (campaign: Campaign, frameId: FrameId): FrameOffer {
+export const getRigEquipment = function (campaign: Campaign, frameId: FrameId) {
 	const frame = getFrame(frameId); const ceiling = unlockedMissionTier(campaign).weaponTier;
 	let seed = campaign.seed;
 	for (const character of `${campaign.planetId}/${campaign.boardRevision}/${frameId}/${ceiling}`) seed = (Math.imul(seed, 31) + character.charCodeAt(0)) >>> 0;
@@ -79,9 +79,14 @@ export const getFrameOffer = function (campaign: Campaign, frameId: FrameId): Fr
 		const tier = ceiling > 0 && random() < .3 ? WEAPON_TIERS.find(function (entry) { return entry.tier === ceiling - 1; })?.tier ?? 0 : ceiling;
 		return weaponIdForTier(model, tier);
 	});
-	const equipmentPrice = loadout.reduce(function (sum, id) { return sum + WEAPON_PRICES[id]; }, 0);
-	const includedPrice = createStarterLoadout(frameId).reduce(function (sum, id) { return sum + WEAPON_PRICES[id]; }, 0);
+	return { loadout, reserves: loadout.map(function (weapon, slot) { return stockReserve(frameId, slot, weapon); }) };
+};
+export const getFrameOffer = function (campaign: Campaign, frameId: FrameId): FrameOffer {
+	const frame = getFrame(frameId);
+	const equipment = getRigEquipment(campaign, frameId);
+	const equipmentPrice = equipment.loadout.reduce(function (sum, id) { return sum + WEAPON_PRICES[id]; }, 0);
 	const integrity = 30 + Math.floor(marketRandom(campaign, `hull/${frameId}`)() * 66);
 	const restorationCost = hullRepairCost(frame.price, integrity);
-	return { frameId, integrity, restorationCost, loadout, reserves: loadout.map(function (weapon, slot) { return stockReserve(frameId, slot, weapon); }), price: frame.price - restorationCost + Math.max(0, equipmentPrice - includedPrice) };
+	const price = Math.max(frame.price, BARE_HULL_VALUES[frameId] + equipmentPrice) - restorationCost;
+	return { frameId, integrity, restorationCost, ...equipment, price };
 };

@@ -1,14 +1,14 @@
 import { rigFrameId, rigName, type RigId } from './rigs';
 import { getFrameOffer, getMarketFrames, getMarketWeapons } from './market';
 import { companyRank, reputationProgress } from './reputation';
-import { html } from 'lit-html';
+import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
 import { getWeapon, getWeaponTier, tierLabel, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponId, type WeaponModelId } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableWeapons, canRefit, getOwnedMech, monthlyUpkeep, nextUpkeepDay, quoteRepair, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor } from './company';
+import { availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
@@ -32,7 +32,7 @@ export interface CompanyActions {
 	openOperations: () => void;
 	removeOperation: () => void;
 	selectSkin: (skin: LiveryPresetId, focusFaction?: FactionId) => void;
-	navigate: (screen: ShipScreen, marketTab?: CompanyView['kind']) => void;
+	navigate: (screen: ShipScreen, marketTab?: 'weapons' | 'rigs') => void;
 	selectFrame: (frameId: RigId) => void;
 	editSlot: (slot: number) => void;
 	setWeapon: (weapon: WeaponId | null) => void;
@@ -42,6 +42,8 @@ export interface CompanyActions {
 	queueRefit: () => void;
 	buyFrame: (frameId: FrameId) => void;
 	buyWeapon: (weapon: WeaponId) => void;
+	sellRig: (id: RigId) => void;
+	sellWeapon: (id: WeaponId) => void;
 	repair: (frameId: RigId) => void;
 	cancelWork: (frameId: RigId) => void;
 	advanceDays: (days: number) => void;
@@ -107,7 +109,7 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 	`;
 };
 
-interface CompanyView { kind: 'weapons' | 'rigs'; weapon: WeaponModelId; frame: FrameId; slot: number | null; assignment?: AssignmentPicker }
+interface CompanyView { kind: 'weapons' | 'rigs' | 'sell'; weapon: WeaponModelId; frame: FrameId; sale?: WeaponId | RigId; slot: number | null; assignment?: AssignmentPicker }
 const views = new WeakMap<HTMLElement, CompanyView>();
 const assignedPilot = function (campaign: Campaign, frame: RigId) {
 	const lineup = campaign.operations?.length ? campaign.operations.flatMap(function (operation) { return operation.lineup; }) : campaign.preferredLineup ?? campaign.lineup;
@@ -211,7 +213,68 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 	];
 };
 
+const salePanes = function (campaign: Campaign, view: CompanyView, actions: CompanyActions, inspect: (event: Event) => void, back: () => void): WorkspacePane[] {
+	const spares = WEAPONS.flatMap(function (weapon) {
+		if (!campaign.inventory[weapon.id]) return [];
+		const count = availableWeapons(campaign, weapon.id);
+		return count > 0 ? [{ kind: 'weapon' as const, id: weapon.id, name: weapon.name, color: getWeaponTier(weapon.tier).color,
+			summary: `${count} in stores`, weapon, count, quote: quoteWeaponSale(campaign, weapon.id) }] : [];
+	});
+	const hulls = getRigSaleOffers(campaign).map(function ({ rig, quote }) {
+		const frame = getFrame(rigFrameId(rig.frameId));
+		return { kind: 'rig' as const, id: rig.frameId, name: rigName(rig.frameId), color: frame.color,
+			summary: `${integrityLabel(rig.integrity)} hull · ${quote.issue ?? frame.variantName}`, rig, frame, quote };
+	});
+	const selected = spares.find(function (item) { return item.id === view.sale; })
+		?? hulls.find(function (item) { return item.id === view.sale; }) ?? spares[0] ?? hulls[0];
+	if (selected) view.sale = selected.id; else delete view.sale;
+	const row = function (item: typeof spares[number] | typeof hulls[number]) {
+		return html`<button class="catalogue-item" data-market-spare-weapon=${item.kind === 'weapon' ? item.id : nothing}
+			data-market-owned-rig=${item.kind === 'rig' ? item.id : nothing} style="--item-color:${item.color}" aria-pressed=${item.id === selected?.id}
+			@click=${function (event: Event) { view.sale = item.id; inspect(event); }}>
+			<span><b>${item.name}</b><small>${item.summary}</small></span><span>${creditsLabel(item.quote.price)}</span></button>`;
+	};
+	const catalogue: WorkspacePane = { id: 'catalogue', label: 'Company inventory', scrollable: true, items: [
+		html`<h3>Spare weapons</h3>`,
+		...(spares.length ? spares.map(row) : textItems('No spare weapons. Fitted weapons and parts reserved for refits are in use.')),
+		html`<h3>Owned rigs</h3>`, ...hulls.map(row),
+	] };
+	const goBack = html`<button class="secondary" @click=${back}>← INVENTORY</button>`;
+	if (!selected) return [catalogue, { id: 'details', label: 'Sale details', items: textItems('No equipment to sell.'), actions: goBack }];
+	const items = selected.kind === 'weapon' ? [
+		html`<span class="eyebrow">${weaponClassLabel(selected.weapon.family, selected.weapon.size)}</span><h2 style="color:${selected.color}">${selected.name}</h2>`,
+		html`<dl class="frame-specifications"><dt>IN STORES</dt><dd>${selected.count}</dd><dt>LIST PRICE</dt><dd>${creditsLabel(WEAPON_PRICES[selected.id])}</dd>
+			<dt>OFFER PER COPY · 50%</dt><dd>${creditsLabel(selected.quote.price)}</dd></dl>`,
+	] : [
+		html`<div class="market-rig-heading"><div><span class="eyebrow">BARE HULL</span><h2>${selected.name}</h2><p class="workspace-copy">${selected.frame.variantName}</p></div>
+			<canvas data-market-model=${selected.frame.id} data-market-hull aria-label=${`${selected.name} bare hull`}></canvas></div>`,
+		renderHullIntegrity(selected.rig.integrity),
+		html`<dl class="frame-specifications"><dt>INTACT BARE HULL</dt><dd>${creditsLabel(selected.quote.intactValue)}</dd>
+			<dt>REPAIR DEDUCTION</dt><dd>${selected.quote.repairCost > 0 ? '−' : ''}${creditsLabel(selected.quote.repairCost)}</dd>
+			<dt>HULL OFFER · 50%</dt><dd>${creditsLabel(selected.quote.price)}</dd></dl>`,
+		html`<div><span class="eyebrow">FITTED WEAPONS RETURN TO STORES</span>${selected.rig.loadout.some(function (id) { return id !== null; })
+			? html`<dl class="frame-specifications market-loadout">${selected.rig.loadout.map(function (id, slot) {
+				return id ? html`<dt>Mount ${slot + 1}</dt><dd>${getWeapon(id).name}</dd>` : nothing;
+			})}</dl>` : html`<p class="workspace-copy">No fitted weapons.</p>`}</div>`,
+	];
+	const sell = function () { if (selected.kind === 'weapon') actions.sellWeapon(selected.id); else actions.sellRig(selected.id); };
+	return [catalogue, { id: 'details', label: 'Sale details', items, actions: html`
+		${selected.quote.issue ? html`<small class="market-shortfall">${selected.quote.issue}</small>` : nothing}
+		${goBack}<button class="primary purchase-button" data-sell-weapon=${selected.kind === 'weapon' ? selected.id : nothing}
+			data-sell-rig=${selected.kind === 'rig' ? selected.id : nothing} ?disabled=${Boolean(selected.quote.issue)} @click=${sell}>
+			${selected.kind === 'weapon' ? 'SELL ONE' : 'SELL HULL'} · ${creditsLabel(selected.quote.price)}</button>` }];
+};
+
 const marketPanes = function (root: HTMLElement, campaign: Campaign, view: CompanyView, actions: CompanyActions, refresh: () => void): WorkspacePane[] {
+	const select = function (event: Event) { refresh(); inspectWorkspacePane(root, 'details', event.currentTarget); };
+	const returnToCatalogue = function () {
+		const back = workspaceBackTarget(root);
+		if (back) { back(); return; }
+		selectWorkspacePane(root, view.kind);
+		const selected = root.querySelector<HTMLElement>('.catalogue-item[aria-pressed="true"]');
+		if (selected) { revealWorkspaceElement(selected); selected.focus({ preventScroll: true }); }
+	};
+	if (view.kind === 'sell') return salePanes(campaign, view, actions, select, returnToCatalogue);
 	const weapons = getMarketWeapons(campaign);
 	const rigs = getMarketFrames(campaign).map(function (frame) { return { frame, offer: getFrameOffer(campaign, frame.id) }; });
 	const weapon = weapons.find(function (item) { return item.modelId === view.weapon; }) ?? weapons[0];
@@ -230,14 +293,6 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	const price = weaponMarket ? WEAPON_PRICES[weapon.id] : offer.price;
 	const owned = campaign.fleet.filter(function (mech) { return rigFrameId(mech.frameId) === frame.id; }).length;
 	const affordable = campaign.credits >= price;
-	const select = function (event: Event) { refresh(); inspectWorkspacePane(root, 'details', event.currentTarget); };
-	const returnToCatalogue = function () {
-		const back = workspaceBackTarget(root);
-		if (back) { back(); return; }
-		selectWorkspacePane(root, view.kind);
-		const selected = root.querySelector<HTMLElement>('.catalogue-item[aria-pressed="true"]');
-		if (selected) { revealWorkspaceElement(selected); selected.focus({ preventScroll: true }); }
-	};
 	return [
 		{ id: 'catalogue', label: catalogueLabel, scrollable: true, items: [
 			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${quality.color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(WEAPON_PRICES[item.id])}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
@@ -313,6 +368,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	let view = views.get(root);
 	if (!view) { view = { kind: 'weapons', weapon: 'autocannon', frame: 'warden', slot: null }; views.set(root, view); }
 	const previousSlot = view.slot;
+	const previousSale = view.sale;
 	view.slot = editor.slot;
 	const refresh = function () { renderCompany(root, campaign, screen, editor, saved, actions); };
 	const selectAssignment = function (picker?: AssignmentPicker) {
@@ -355,6 +411,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const departmentViews = screen === 'market' ? [
 		{ id: 'weapons', label: 'Weapons', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('weapons'); } },
 		{ id: 'rigs', label: 'Rigs', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('rigs'); } },
+		{ id: 'sell', label: 'Sell', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('sell'); } },
 		...(compact ? [{ id: 'details', label: 'Details', parentTab: view.kind, panes: ['details'] }] : []),
 	] : screen === 'mechbay' ? [
 		{ id: 'fleet', label: 'Rigs', panes: ['fleet'] }, { id: 'loadout', label: 'Loadout', panes: ['loadout'] }, { id: 'condition', label: 'Condition', panes: ['condition'] },
@@ -363,5 +420,10 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		{ id: 'orders', label: 'Work orders', panes: ['orders'] }, { id: 'condition', label: 'Condition', panes: ['condition'] }, { id: 'calendar', label: 'Calendar', panes: ['calendar'] },
 	] : panes.map(function (pane) { return { id: pane.id, label: pane.id === 'assignment' ? 'Assignment' : pane.label, panes: [pane.id] }; });
 	renderWorkspace(root, renderShipHeader(campaign, screen, actions, locked), panes, footer, screen === 'mechbay' ? 'loadout' : screen === 'market' ? view.kind : departmentViews[0]?.id ?? '', departmentViews, hero);
+	if (screen === 'market' && view.kind === 'sell' && previousSale && previousSale !== view.sale) {
+		selectWorkspacePane(root, 'sell');
+		const row = root.querySelector<HTMLElement>('.catalogue-item[aria-pressed="true"]');
+		if (row) { revealWorkspaceElement(row); row.focus({ preventScroll: true }); }
+	}
 	if (screen === 'mechbay' && (editor.slot !== previousSlot || editor.slot !== null)) selectWorkspacePane(root, 'loadout');
 };

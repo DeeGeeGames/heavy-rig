@@ -57,7 +57,7 @@ import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, quoteRepair, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, beginDeployment, buyFrame, buyWeapon, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, selectFrame, workOrderFor, type DeployedPilot } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, quoteRepair, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, workOrderFor, type DeployedPilot } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { adjacentShipScreen, isShipScreen, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
@@ -884,6 +884,32 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { updateCompany(buyFrame(campaign, id), `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Mech Bay or repair it in Engineering.`); }, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
 			},
 			buyWeapon: function (id) { confirm(function () { updateCompany(buyWeapon(campaign, id), `${getWeapon(id).name} purchased. Fit it in the Mech Bay.`); }, 'BUY WEAPON', `${WEAPON_PRICES[id].toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`); },
+			sellRig: function (id) {
+				const shown = campaign;
+				const rig = getOwnedMech(shown, id);
+				const quote = quoteRigSale(shown, id);
+				if (!rig || !quote || quote.issue) return;
+				const guns = rig.loadout.flatMap(function (weapon) { return weapon ? [getWeapon(weapon).name] : []; });
+				const stores = guns.length ? `Returned to stores: ${guns.join(', ')}.` : 'The hull is empty.';
+				const draft = id === shown.selectedFrame && hasRefitDraft() ? ' Selling this rig also discards its unqueued refit.' : '';
+				const price = `${quote.price.toLocaleString()} CR`;
+				confirm(function () {
+					if (campaign === shown) updateCompany(sellRig(shown, id), `${rigName(id)} hull sold for ${price}.`);
+				}, 'SELL HULL', `${price} for the hull at ${Math.ceil(rig.integrity)}% integrity. ${stores} Any pilots assigned to this rig will need another rig.${draft}`, `SELL ${rigName(id)} HULL?`);
+			},
+			sellWeapon: function (id) {
+				const shown = campaign;
+				const quote = quoteWeaponSale(shown, id);
+				if (quote.issue) return;
+				const name = getWeapon(id).name;
+				const price = `${quote.price.toLocaleString()} CR`;
+				const drafted = editor.loadout.filter(function (weapon) { return weapon === id; }).length;
+				const clearDraft = hasRefitDraft() && drafted >= availableWeapons(shown, id, shown.selectedFrame);
+				const draft = clearDraft ? ' Your unqueued refit needs this copy. Selling it discards that draft.' : '';
+				confirm(function () {
+					if (campaign === shown) updateCompany(sellWeapon(shown, id), `${name} sold for ${price}.`, undefined, clearDraft);
+				}, 'SELL ONE', `Sell one spare copy for ${price}.${draft}`, `SELL ${name}?`);
+			},
 			repair: function (id) {
 				const quote = quoteRepair(campaign, id);
 				if (!quote?.available) return;
@@ -2304,7 +2330,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const model = canvas?.dataset['marketModel'];
 			if (canvas && canvas.clientWidth && canvas.clientHeight && isFrameId(model)) {
 				const view = marketPreview.forCanvas(canvas);
-				view?.setFrame(model, undefined, profile.settings.mechSkin);
+				view?.setFrame(model, canvas.hasAttribute('data-market-hull') ? [] : undefined, profile.settings.mechSkin);
 				view?.render();
 			}
 		}
