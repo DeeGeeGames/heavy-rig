@@ -62,7 +62,7 @@ Company funds and the calendar are visible across the ship:
 | Deploy | Assign up to four pilots and ready rigs to a staged contract. |
 | Pilots | Hire or dismiss squadmates and review their skills and successful sorties. |
 | Mech Bay | Inspect and refit owned rigs and see their pilot assignments. |
-| Market | Spend contract earnings on weapon copies or additional frames with complete reputation-scaled weapon packages included. |
+| Market | Buy weapons and equipped rigs, or sell spare weapons and bare hulls. |
 | Engineering | Schedule repairs, inspect or cancel work orders, and advance calendar days. |
 
 Select the department name on the Wayfarer header to jump directly to any of
@@ -145,6 +145,15 @@ frame. Model and tier identify each copy: a tier 0 Rattler cannot satisfy a
 tier 3 Rattler refit. Buying a second copy permits fitting that equipment twice.
 Weapons and their mount positions persist between sorties. Empty mounts do not
 shift another weapon's keyboard, mouse, touch, or controller binding.
+
+The Market’s **Sell** tab accepts spare copies of any model and tier for 50% of
+their catalogue price, rounded down to whole credits. A hull sells for 50% of its
+bare value after deducting the Engineering cost to restore its current condition,
+with a minimum payout of zero. All fitted weapons return to stores. For an intact
+Kestrel A with its starting fit, the hull brings in 3,500 CR and each of its two
+tier 0 Rattlers can then sell for 250 CR.
+Sales take no calendar time. Selling a rig clears its assignments and requires
+another deployment-ready rig. Finish or cancel any work order on the hull first.
 
 The service lift shows the selected rig with its current livery and the weapons
 in the refit draft. Focus a mount to locate it on the rig by number. Choose an
@@ -288,15 +297,15 @@ the six-tier curve keep their original terms and opposition.
 The weapon catalogue stocks each model at the highest tier unlocked by your
 company rank. The listing and item details show the tier alongside the name.
 
-Chassis have no reputation tier or purchase gate. Each sale listing includes a
+Company rank determines which chassis price bands a dealer can offer. Each rig listing includes a
 complete random package compatible with its hardpoints, with standard ammunition
 and weapons at the highest unlocked quality or one quality below it. Rank 1
 packages contain only tier 0 weapons. Packages stay fixed during browsing,
 purchasing, waiting, and reload; a jump, settled contract, or quality unlock
 refreshes the offers. Package mass stays within 110% of recommended operating
 weight. Prices include equipment above the base chassis package value, and the
-confirmation and purchased mech match the displayed offer. Owned mechs and the
-all-rigs cheat retain their existing equipment; the starter Kestrel stays fixed.
+confirmation and purchased rig match the displayed offer. Restocking leaves
+each owned rig's fitted weapons in place.
 
 | Contract | Surface objective |
 | --- | --- |
@@ -501,8 +510,12 @@ and existing spread. Continuous beams keep continuous fire. Hardware mass,
 round capacity, salvo size, splash radius, and weapon size stay tied
 to the weapon model. Each model-and-tier combination is separate owned equipment;
 there is no combat rank or automatic equipment leveling. Replacing tier 0 with a
-higher tier requires buying that copy and completing a normal refit. Fixed
-starting equipment and cheat-granted mechs use tier 0. Sale packages scale with company reputation.
+higher tier requires buying that copy and completing a normal refit. Starting rigs
+have fixed tier 0 weapons. Rigs bought from a dealer or added through the rig unlock
+roll each compatible weapon at the company's unlocked grade or one grade below.
+Harrow dorsal mortars take the AC/38. Morrow Saturation racks take the Hailstorm/6,
+and Pursuer racks take the Needle/2. Each of these specialist mounts accepts every
+grade of its designated weapon.
 
 Initial ammunition and hardware tuning, in tonnes:
 

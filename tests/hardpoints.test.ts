@@ -26,6 +26,16 @@ test('physical hardpoints reject wrong families, oversized guns, and nonexistent
 	expect(canEquipWeapon('longbow', 1, 'ppc')).toBe(false);
 	expect(canEquipWeapon('morrow', 1, 'stream-missiles')).toBe(true);
 	expect(canEquipWeapon('morrow', 1, 'machine-gun')).toBe(false);
+	for (const frame of ['harrow', 'harrow-b', 'harrow-c'] as const) {
+		expect(canEquipWeapon(frame, 0, 'autocannon:t5')).toBe(true);
+		expect(canEquipWeapon(frame, 0, 'machine-gun:t5')).toBe(false);
+	}
+	for (const slot of [0, 1]) {
+		expect(canEquipWeapon('morrow-saturation', slot, 'cluster-rockets-6:t5')).toBe(true);
+		expect(canEquipWeapon('morrow-saturation', slot, 'stream-rockets-6:t5')).toBe(false);
+		expect(canEquipWeapon('morrow-pursuer', slot, 'stream-missiles:t5')).toBe(true);
+		expect(canEquipWeapon('morrow-pursuer', slot, 'cluster-missiles:t5')).toBe(false);
+	}
 	for (const frame of FRAMES) expect(isFrameLoadout(frame.id, createStarterLoadout(frame.id))).toBe(true);
 });
 

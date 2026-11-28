@@ -4,7 +4,7 @@ import { getFrameOffer } from '../src/market';
 import { describe, expect, test } from 'bun:test';
 import { WEAPONS, getWeapon } from '../src/arsenal';
 import { PLAYABLE_FRAMES } from '../src/frames';
-import { createStarterLoadout } from '../src/hardpoints';
+import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
@@ -442,12 +442,16 @@ test('sorties consume independent runtime supplies and replenish selected reserv
 	}
 });
 
-test('all acquired variants include legal tier-zero equipment and every physical inventory copy exactly once', function () {
-	const company = unlockAllRigs(createCampaign(912));
+test('newly granted rigs carry equipment at company tier and account for each fitted copy exactly once', function () {
+	const initial = { ...createCampaign(912), companyReputation: 2500 };
+	const company = unlockAllRigs(initial);
+	expect(getOwnedMech(company, 'kestrel')).toEqual(getOwnedMech(initial));
 	for (const mech of company.fleet) {
-		expect(mech.loadout.every(function (weapon) { return weapon !== null && getWeapon(weapon).tier === 0; })).toBe(true);
-		expect(mech.reserves).toEqual(mech.frameId === 'kestrel-c' ? [1200, 220] : mech.frameId === 'longbow-c' ? [0, 240] : defaultReserves(mech.loadout));
-		const weight = frameWeight(rigFrameId(mech.frameId), loadedMounts(mech.loadout, mech.reserves));
+		const frame = rigFrameId(mech.frameId);
+		const tiers = mech.frameId === 'kestrel' ? [0] : [2, 3];
+		expect(mech.loadout.every(function (weapon) { return weapon !== null && tiers.includes(getWeapon(weapon).tier); })).toBe(true);
+		expect(mech.reserves).toEqual(mech.loadout.map(function (weapon, slot) { return weapon === null ? 0 : stockReserve(frame, slot, weapon); }));
+		const weight = frameWeight(frame, loadedMounts(mech.loadout, mech.reserves));
 		expect(weight.total).toBeLessThanOrEqual(weight.recommended * 1.1);
 	}
 	for (const weapon of WEAPONS) {
