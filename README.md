@@ -1,6 +1,8 @@
 # Heavy Rig · Frontier Company
 
-A browser-only isometric mech-combat game with a persistent mercenary company.
+An isometric mech-combat game with a persistent mercenary company. Play in a
+browser or build the [Steam desktop packages](steam/README.md) for Windows
+and Linux.
 Command the HRV Wayfarer, purchase frames and weapons, schedule repairs and
 refits, accept faction contracts, and extract from surface missions. Persistent
 throttle and independent turret tracking remain the combat core.

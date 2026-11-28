@@ -4,7 +4,7 @@ import { ACQUISITION_SECONDS, commandTargetName, missionOpposition } from './mis
 import { DEFENSE_APPROACH_BRIEFING } from './defense-layout';
 import { getJumpRoute, getSystemIntel, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from './universe';
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
-import { html } from 'lit-html';
+import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
 import { canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
@@ -61,7 +61,8 @@ export interface BridgeActions extends OperationsActions {
 }
 
 const renderCampaignFooter = function (saved: boolean, actions: BridgeActions) {
-	return html`<footer class="bridge-footer"><div><button @click=${actions.training}>TRAINING</button><button @click=${actions.handbook}>HANDBOOK</button><button @click=${actions.settings}>SETTINGS</button><button data-touch-menu-action @click=${actions.title}>RETURN TO TITLE</button></div><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'} role="status">${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span><a href="https://deegeegames.com/">← DEEGEE GAMES</a></footer>`;
+	return html`<footer class="bridge-footer"><div><button @click=${actions.training}>TRAINING</button><button @click=${actions.handbook}>HANDBOOK</button><button @click=${actions.settings}>SETTINGS</button><button data-touch-menu-action @click=${actions.title}>RETURN TO TITLE</button></div><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'} role="status">${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span>
+		${window.heavyRigDesktop ? nothing : html`<a href="https://deegeegames.com/">← DEEGEE GAMES</a>`}</footer>`;
 };
 
 export const renderStarmap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, saved: boolean, actions: BridgeActions) {
