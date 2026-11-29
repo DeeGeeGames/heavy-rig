@@ -2096,7 +2096,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (combatInput && pad.ready && pad.confirm) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
-		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions);
+		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt);
 		if (combatInput) {
 			if (pad.targetNearest) selectTarget('nearest');
 			if (pad.targetNext) selectTarget('cycle');

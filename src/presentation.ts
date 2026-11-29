@@ -84,6 +84,9 @@ interface OverlayFrame {
 	squadmateLabelHeights: ReadonlyMap<string, number>;
 }
 
+const zoomResponseSeconds = 0.065;
+const zoomSettleThreshold = 0.001;
+
 const poseFallen = function (view: MechView, position: Point, heading: number, terrain: FieldTerrain | undefined, since: number, now: number) {
 	if (view.fall) view.fall.pose = view.fall.sample(now - view.fall.since);
 	else if (view.model.beginCollapse) {
@@ -140,9 +143,10 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let overlay: OverlayFrame | undefined;
 		let width = 1; let height = 1; let disposed = false; let previousState: CombatStateView | undefined; let previousStateTime = 0;
 		let zoom = DEFAULT_COMBAT_ZOOM;
+		let targetZoom = zoom;
 		const setZoom = function (value: number) {
 			if (!Number.isFinite(value)) return;
-			zoom = clampCombatZoom(value);
+			zoom = targetZoom = clampCombatZoom(value);
 		};
 		let playerSkin: MechFinish = 'original';
 		const centeredCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
@@ -322,7 +326,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			if (Math.abs(x) + Math.abs(y) > 0.015) camera.setViewOffset(width, height, -x, -y, width, height);
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		};
-		const updateCamera = function (state: CombatStateView, pointer: Point | undefined, obstructions: readonly ScreenRect[]) {
+		const updateCamera = function (state: CombatStateView, pointer: Point | undefined, obstructions: readonly ScreenRect[], dt: number) {
+			if (zoom !== targetZoom) {
+				zoom += (targetZoom - zoom) * -Math.expm1(-dt / zoomResponseSeconds);
+				if (Math.abs(targetZoom - zoom) < zoomSettleThreshold) zoom = targetZoom;
+			}
 			const elapsed = cameraSample ? state.time - cameraSample.time : 0;
 			const distance = cameraSample ? Math.hypot(state.player.x - cameraSample.position.x, state.player.y - cameraSample.position.y) : 0;
 			const frame = getFrame(state.frame);
@@ -342,8 +350,12 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			updateCamera,
 			bind: function (entities: CombatEntities) { combat = entities; },
 			resize,
-			zoomWithWheel: function (event: Pick<WheelEvent, 'deltaY' | 'deltaMode'>) { setZoom(zoomForWheel(zoom, event, height)); },
-			cycleZoom: function () { setZoom(zoomForController(zoom)); },
+			// Accumulate inputs from the intended zoom, even mid-transition.
+			zoomWithWheel: function (event: Pick<WheelEvent, 'deltaY' | 'deltaMode'>) {
+				const next = zoomForWheel(targetZoom, event, height);
+				if (Number.isFinite(next)) targetZoom = next;
+			},
+			cycleZoom: function () { targetZoom = zoomForController(targetZoom); },
 			getZoom: function () { return zoom; },
 			setZoom,
 			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); },
