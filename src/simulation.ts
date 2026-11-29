@@ -1016,7 +1016,9 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		if (p.overheated || !usableMount(mount) || !input.fire[slot]) return;
 		if (weapon.kind === 'laser') {
 			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, selected, fireDt);
-			if (automated && selected && terrain && (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
+			// AI waits for a clear lane to start. Once held, the beam can strike intervening cover.
+			if (automated && previousElapsed === 0 && selected && terrain
+				&& (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
 			const held = previousElapsed + fireDt;
 			// Thirty 60 Hz steps reach the threshold even with floating-point roundoff.
 			const elapsed = Math.abs(held - LASER_CHARGE_SECONDS) < 1e-9 ? LASER_CHARGE_SECONDS : held;

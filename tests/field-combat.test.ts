@@ -4,7 +4,7 @@ import { createMount } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { generateMissionMap } from '../src/missions';
-import { createMissionState, enemiesStep, missileTracking, projectilesStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
+import { createMissionState, enemiesStep, missileTracking, projectilesStep, step, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { groundHeight } from '../src/terrain-elevation';
 import type { WeaponCue } from '../src/weapon-feedback';
 import { holdTriggers } from './weapon-ticks';
@@ -131,6 +131,35 @@ test('laser endpoint, damage and missile acquisition switch together when the li
 			expect(missileTracking(state, target.id)).toBe('TRACKING'); expect(beam.x).toBeGreaterThan(800); expect(target.hp).toBeLessThan(1000);
 		}
 	}
+});
+
+test('a silo needs a clear lane to start its ARC but keeps a held charge when the target crosses behind cover', function () {
+	const state = scenario();
+	const gun: Unit = { id: state.nextId++, kind: 'silo-turret', x: 1000, y: 900, angle: Math.PI, hp: 300, maxHp: 300,
+		cooldown: 0, heavy: true, stationary: true, silo: { deployment: 1, shotsFired: 0 }, loadout: [createMount('laser')] };
+	state.enemies = [gun];
+	const idle: Controls = { drive: 0, turn: 0, stop: false, aim: gun, fire: [false, false, false, false], coolant: false };
+	const advanceAt = function (x: number, ticks: number) {
+		state.player.x = x;
+		for (let tick = 0; tick < ticks; tick++) step(state, idle, 1 / 60);
+	};
+	const sheltered = 600, exposed = 825;
+	advanceAt(sheltered, 31);
+	expect(state.laserIgnitions).toHaveLength(0); expect(state.beams).toHaveLength(0);
+	advanceAt(exposed, 15);
+	expect(state.laserIgnitions[0]?.elapsed).toBeCloseTo(.25);
+	advanceAt(sheltered, 1);
+	expect(state.laserIgnitions[0]?.elapsed).toBeCloseTo(16 / 60);
+	advanceAt(sheltered, 15);
+	expect(state.beams[0]).toMatchObject({ owner: gun.id, contact: true });
+	expect(state.beams[0]?.x).toBeCloseTo(710); expect(state.player.hp).toBe(100);
+	advanceAt(exposed, 1);
+	const hp = state.player.hp;
+	expect(hp).toBeLessThan(100);
+	advanceAt(sheltered, 1);
+	expect(state.beams[0]?.x).toBeCloseTo(710); expect(state.player.hp).toBe(hp);
+	advanceAt(exposed, 1);
+	expect(state.player.hp).toBeLessThan(hp);
 });
 
 test('a ridge shelters a target from direct fire and missile locks until the firing mech reaches the crest', function () {
