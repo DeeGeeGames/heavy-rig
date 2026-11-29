@@ -481,7 +481,7 @@ changed in Settings. Touch retains its existing closest/next controls.
 | --- | --- | --- |
 | Rattler | 500 CR | 8-damage machine-gun tracer every 0.105s; low heat, narrow spread |
 | AC/38 | 750 CR | 38-damage cannon shell every 0.65s; precise impact |
-| ARC | 800 CR | 56 damage/second laser; continuous first-target beam |
+| ARC | 800 CR | Hold for 0.5 seconds to charge, then deal 56 damage/second to the first target the beam touches |
 | Lance /2 | 850 CR | Two 31-damage unguided rockets, staggered, every 0.42s |
 | Needle /2 | 1,000 CR | Two 25-damage guided missiles, staggered, every 0.48s |
 | Hailstorm /2 | 1,200 CR | Two unguided 24-damage rockets every 1.8s; area burst |

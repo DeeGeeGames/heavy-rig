@@ -43,7 +43,7 @@ describe('Heavy Rig combat', function () {
 	});
 	test('laser hits the nearest target and overheats under sustained fire', function () {
 		const state = createState({ frame: 'longbow', starter: 'laser' }); target(state); target(state, 900, 500);
-		run(state, 0.2, { ...idle, targetId: 1, fire: [true, false, false, false] });
+		run(state, 0.7, { ...idle, targetId: 1, fire: [true, false, false, false] });
 		expect(state.enemies[0]?.hp).toBeLessThan(100); expect(state.enemies[1]?.hp).toBe(100);
 		for (let tick = 0; tick < 30 * 60 && !state.player.overheated; tick++) step(state, { ...idle, targetId: 1, fire: [true, false, false, false] }, 1 / 60);
 		expect(state.player.overheated).toBe(true);

@@ -17,13 +17,19 @@ test('every mech weapon fires its own beam or ammunition from a deployed silo', 
 		state.enemies = [gun];
 		for (let tick = 0; tick < Math.round(SILO_DEPLOY_SECONDS / dt); tick++) enemiesStep(state, dt);
 		expect(state.shots).toHaveLength(0); expect(state.beams).toHaveLength(0);
+		let chargeTicks = 0;
 		for (let tick = 0; tick < 300 && !state.beams.length && state.shots.length < weapon.projectiles; tick++) {
 			enemiesStep(state, dt);
+			if (weapon.kind === 'laser' && state.laserIgnitions.some(function (charge) { return charge.owner === gun.id; }) && !state.beams.length) {
+				chargeTicks++; expect(state.player.hp).toBe(100);
+			}
 			if (weapon.kind === 'missile' && tick + 1 < MISSILE_LOCK_SECONDS / dt) expect(state.shots).toHaveLength(0);
 		}
 		expect({ x: gun.x, y: gun.y }).toEqual(at);
 		if (weapon.kind === 'laser') {
+			expect(chargeTicks).toBe(29);
 			expect(state.beams[0]).toMatchObject({ owner: gun.id, contact: true });
+			enemiesStep(state, dt);
 		} else {
 			expect(state.shots).toHaveLength(weapon.projectiles);
 			const origins = new Set<string>();

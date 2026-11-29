@@ -7,7 +7,7 @@ import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { consumeFire, coolReactor, frameWeight, loadedMounts, usableMount, weightMetrics, type ReactorState } from './combat-resources';
-import { createMount, getWeapon, getWeaponTier, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
+import { createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
@@ -30,6 +30,7 @@ import { TANK_DELAY_SECONDS } from './strategic-impact';
 export interface Point { x: number; y: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
+export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: number; direction: SpatialPoint; elapsed: number }
 export type MechEnemyKind = 'scout' | 'striker' | 'siege';
 export type PresetEnemyKind = MechEnemyKind | 'helicopter' | 'vtol' | 'tank' | 'artillery';
 export type EnemyKind = PresetEnemyKind | 'silo-turret';
@@ -109,6 +110,7 @@ export interface CombatStateView {
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
 	beams: Beam[]; beam: (Point & { slot?: number; elevation?: number; contact?: boolean }) | undefined; outcome: 'playing' | 'won' | 'lost'; nextId: number;
+	laserIgnitions: LaserIgnition[];
 	coolantCharges: number; coolantHeld: boolean; warnings: CombatCollection<Warning>; wrecks: CombatCollection<Wreck>; events: CombatEvent[];
 }
 // Plain domain callers retain ordinary mutable arrays. The live runtime exposes
@@ -348,7 +350,7 @@ export const createState = function (options: { difficulty?: Difficulty; frame?:
 		stats: { damageDealt: 0, damageTaken: 0, relayDamage: 0, shotsFired: 0, shotsHit: 0, overheats: 0, killScore: 0, commanderDestroyed: false },
 		player: { x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2, throttle: 0, speed: 0, hp: 100, heat: 0, overheated: false }, squadmates: [],
 		relay: 100, enemies: [], shots: [], effects: [], wave: 1, spawned: 0, spawnIn: 4, intermission: 0,
-		cannonIn: 0, time: 0, kills: 0, shake: 0, beams: [],
+		cannonIn: 0, time: 0, kills: 0, shake: 0, beams: [], laserIgnitions: [],
 		// The legacy single-beam view is derived from the authoritative slot list.
 		get beam() { return this.beams.find(function (beam) { return beam.squadmateId === undefined && beam.owner === undefined; }); },
 		set beam(value) { this.beams = value ? [{ ...value, slot: value.slot ?? 0 }] : []; },
@@ -902,6 +904,9 @@ const LASER_YAW_RATE = 4; // rad/s, faster than torso traverse
 const LASER_PITCH_RATE = 1.5;
 // The weapon phase starts a fresh beam list before the player, squad and enemies fire in order.
 const previousBeams = new WeakMap<CombatStateView, readonly Beam[]>();
+export const laserAimSources = function (state: CombatStateView): readonly Beam[] {
+	return state.laserIgnitions.length ? state.beams.concat(state.laserIgnitions) : state.beams;
+};
 const sweepLaser = function (previous: Readonly<SpatialPoint>, desired: SpatialPoint, dt: number): SpatialPoint {
 	const oldYaw = Math.atan2(previous.y, previous.x);
 	const yawTravel = angleDelta(oldYaw, Math.atan2(desired.y, desired.x));
@@ -979,6 +984,9 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	const wasOverheated = p.overheated;
 	const firingSlots = new Set<number>();
 	loadout.forEach(function (mount, index) {
+		// Only an uninterrupted, eligible trigger carries its charge into the next tick.
+		const previousElapsed = mount.laserElapsed ?? 0;
+		if (previousElapsed > 0) { mount.laserElapsed = 0; mount.firing = false; }
 		const slot = mount.slot ?? index;
 		if (!acceptsMount(platform, slot, mount.weapon) || firingSlots.has(slot)) return;
 		firingSlots.add(slot);
@@ -1008,8 +1016,15 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		if (p.overheated || !usableMount(mount) || !input.fire[slot]) return;
 		if (weapon.kind === 'laser') {
 			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, selected, fireDt);
-			if (automated && selected && terrain && (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
-			if (!consumeFire(mount, p, fireDt)) return;
+			// AI waits for a clear lane to start. Once held, the beam can strike intervening cover.
+			if (automated && previousElapsed === 0 && selected && terrain
+				&& (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
+			const held = previousElapsed + fireDt;
+			// Thirty 60 Hz steps reach the threshold even with floating-point roundoff.
+			const elapsed = Math.abs(held - LASER_CHARGE_SECONDS) < 1e-9 ? LASER_CHARGE_SECONDS : held;
+			const beamDt = Math.min(fireDt, Math.max(0, elapsed - LASER_CHARGE_SECONDS));
+			if (!consumeFire(mount, p, beamDt)) return;
+			mount.laserElapsed = elapsed;
 			const end = { x: origin.x + direction.x * weapon.range, y: origin.y + direction.y * weapon.range, elevation: origin.elevation + direction.elevation * weapon.range };
 			const hits = targets.filter(contactAlive).map(function (target) { return { target, entry: hitVolumeFraction(origin, end, target.volume) }; }).filter(function (hit): hit is { target: FireContact; entry: number } { return hit.entry !== undefined; }).sort(function (a, b) { return a.entry - b.entry; });
 			const cover = terrain ? terrainShotFraction(terrain, origin, end) : groundContact(undefined, origin, end)?.fraction;
@@ -1017,8 +1032,11 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			const hit = first && first.entry < (cover ?? Infinity) ? first : undefined;
 			const endpoint = pointAlong(origin, end, hit?.entry ?? cover ?? 1);
 			const contact = hit !== undefined || cover !== undefined;
-			state.beams.push({ ...endpoint, slot, origin, contact, ...(aim ? { aim } : {}), ...gunner.source });
-			if (hit) hitBeam(hit.target.id, weapon.damage * gunner.damage * fireDt, origin, { x: -direction.x, y: -direction.y, elevation: -direction.elevation });
+			const ray = { ...endpoint, slot, origin, ...(aim ? { aim } : {}), ...gunner.source };
+			if (elapsed < LASER_IGNITION_SECONDS) state.laserIgnitions.push({ ...ray, direction, elapsed });
+			if (elapsed < LASER_CHARGE_SECONDS) return;
+			state.beams.push({ ...ray, contact });
+			if (hit && beamDt > 0) hitBeam(hit.target.id, weapon.damage * gunner.damage * beamDt, origin, { x: -direction.x, y: -direction.y, elevation: -direction.elevation });
 			mount.firing = true;
 			return;
 		}
@@ -1055,8 +1073,9 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 	}, dt);
 };
 export const weaponsStep = function (state: CombatStateView, input: Controls, dt: number) {
-	previousBeams.set(state, state.beams);
+	previousBeams.set(state, laserAimSources(state));
 	state.beams = [];
+	state.laserIgnitions = [];
 	fireRigWeapons(state, input, dt);
 };
 

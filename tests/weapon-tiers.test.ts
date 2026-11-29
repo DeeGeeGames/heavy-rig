@@ -43,6 +43,7 @@ const exercise = async function (model: WeaponModelId, tier: WeaponTier) {
 		const state = combat.attach(initial);
 		combat.setControls(function () { return fire; });
 		combat.setEnabled(true);
+		if (weapon.kind === 'laser') for (let tick = 0; tick < 30; tick++) world.update(1 / 60);
 		world.update(1 / 60);
 		const mount = state.loadout[0];
 		if (!mount) throw new Error('Missing equipped tiered weapon');

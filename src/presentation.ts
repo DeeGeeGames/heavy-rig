@@ -11,7 +11,7 @@ import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, toGround, toScreen, viewScale } from './projection-3d';
 import { cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Wreck } from './simulation';
+import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -439,7 +439,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				}
 				const responses = sampleMechResponses(state);
 				const laserMounts = new Map<number | string | undefined, Map<number, Readonly<SpatialPoint>>>();
-				for (const beam of state.beams) {
+				for (const beam of laserAimSources(state)) {
 					if (!beam.aim) continue;
 					const actor = beam.owner ?? beam.squadmateId;
 					const mounts = laserMounts.get(actor) ?? new Map<number, Readonly<SpatialPoint>>();

@@ -1,4 +1,5 @@
 import { acquireMissileTarget } from './missile-fixture';
+import { holdTriggers } from './weapon-ticks';
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, weaponIdForTier } from '../src/arsenal';
@@ -75,7 +76,7 @@ test('guided missiles steer vertically while beams stop at the first 3D contact'
 	target.kind = 'tank'; projectilesStep(state, 0.05); expect(missile.vElevation).toBeLessThan(before ?? 0);
 	const beamState = createState({ frame: 'longbow', starter: 'laser' }); beamState.player.turret = 0;
 	const air = enemy(1, 1300, 'vtol'); beamState.enemies = [air];
-	weaponsStep(beamState, { ...idle, targetId: 1, fire: [true, false, false, false] }, 1 / 60);
+	holdTriggers(beamState, { ...idle, targetId: 1, fire: [true, false, false, false] }, 31);
 	expect(air.hp).toBeLessThan(1000); expect(beamState.beams[0]?.origin).toBeDefined(); expect(beamState.beams[0]?.elevation).toBeGreaterThan(120);
 });
 
@@ -87,7 +88,7 @@ test('a held laser sweeps from a ground target to aircraft before damaging it, w
 	state.enemies = [tank, air];
 	const dt = 1 / 60;
 	const fire: Controls = { ...idle, aim: air, fire: [true, false, false, false] };
-	weaponsStep(state, { ...fire, targetId: tank.id }, dt);
+	holdTriggers(state, { ...fire, targetId: tank.id }, 31);
 	const low = state.beams[0]?.aim?.direction.elevation ?? 0;
 	expect(tank.hp).toBeLessThan(1000);
 	weaponsStep(state, { ...fire, targetId: air.id }, dt);
@@ -101,7 +102,7 @@ test('a held laser sweeps from a ground target to aircraft before damaging it, w
 	const tankHp = tank.hp;
 	weaponsStep(state, idle, dt);
 	expect(state.beams).toHaveLength(0);
-	weaponsStep(state, { ...fire, targetId: tank.id }, dt);
+	holdTriggers(state, { ...fire, targetId: tank.id }, 31);
 	expect(tank.hp).toBeLessThan(tankHp);
 });
 
@@ -111,7 +112,7 @@ test('standard and exceptional ARC beams damage distant targets and stop at thei
 		state.player.x = 40; state.player.angle = 0; state.player.turret = 0;
 		const target = enemy(1, state.player.x + range, 'vtol'); state.enemies = [target];
 		const controls: Controls = { ...idle, aim: target, targetId: target.id, fire: [true, false, false, false] };
-		weaponsStep(state, controls, 1 / 60);
+		holdTriggers(state, controls, 31);
 		expect(state.beam?.contact).toBe(true); expect(target.hp).toBeLessThan(1000);
 		const hp = target.hp;
 		target.x += 180;
@@ -168,7 +169,7 @@ test('missiles can turn around and ground contact still resolves on the final li
 	projectilesStep(state, 1 / 60);
 	expect(state.enemies[0]?.hp).toBeLessThan(1000); expect(state.events).toContain('impact'); expect(state.effects.at(-1)?.elevation).toBe(0);
 	const laserState = createState({ frame: 'longbow', starter: 'laser' }); laserState.player.turret = 0; laserState.enemies = [enemy(1, 800, 'tank')];
-	weaponsStep(laserState, { ...idle, targetId: 1, fire: [true, false, false, false] }, 1 / 60);
+	holdTriggers(laserState, { ...idle, targetId: 1, fire: [true, false, false, false] }, 31);
 	expect(laserState.beam).toMatchObject({ elevation: 0, contact: true });
 });
 

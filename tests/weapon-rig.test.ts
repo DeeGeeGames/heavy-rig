@@ -10,6 +10,7 @@ import { createGait } from '../src/gait';
 import { createMech } from '../src/mech-3d';
 import { getEnemyMuzzle, getEnemyWeaponRig, getFiringDirection, getPlayerFiringDirection, getPlayerMuzzle, getPlayerWeaponRig, weaponPivot, type SpatialPoint } from '../src/weapon-rig';
 import { snapMechHeading } from '../src/torso-arc';
+import { holdTriggers } from './weapon-ticks';
 
 const assertPosition = function (actual: Vector3 | undefined, expected: SpatialPoint, body: { x: number; y: number }) {
 	if (!actual) throw new Error('Missing physical weapon muzzle');
@@ -72,8 +73,9 @@ test('a retargeting laser pivots its barrel and muzzle with the collision ray, e
 		const gimbal = model.root.getObjectByName('weapon-gimbal-1');
 		if (!gimbal) throw new Error('Missing ARC gimbal');
 		const elevations: number[] = [];
+		holdTriggers(state, { drive: 0, turn: 0, stop: false, aim: tank, targetId: tank.id, coolant: false, fire: [false, true, false, false] }, 30);
 		for (const [tick, target] of [tank, air, air].entries()) {
-			state.time = tick / 60;
+			state.time = (tick + 31) / 60;
 			weaponsStep(state, { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, coolant: false, fire: [tick === 0, true, false, false] }, 1 / 60);
 			const beam = state.beams[0], aim = playerAimPoint(state), response = sampleMechResponses(state).get(0);
 			if (!beam?.aim || !beam.origin || beam.elevation === undefined || !aim || !response) throw new Error('Missing beam or recoil pose');
