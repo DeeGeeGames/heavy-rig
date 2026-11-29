@@ -46,6 +46,7 @@
 .contract-bottom strong { font: 12px var(--mono); color: var(--amber); white-space: nowrap; }
 .contract-bottom small { font: 7px/1.5 var(--mono); text-align: right; color: var(--muted); }
 .contract-bottom > small { margin-inline-start: auto; }
+.contract-bottom > .contract-risk { flex-basis: 100%; margin-inline-start: 0; text-align: start; }
 .contract-bottom .contract-impact { text-align: start; }
 .board-note, .accepted-note p { color: var(--muted); font: 11px/1.7 Arial, sans-serif; }
 .accepted-note { border: 1px solid #92d6c540; padding: 15px; margin-top: 18px; }

@@ -2,6 +2,7 @@ import { getWeapon } from './arsenal';
 import type { Campaign } from './campaign';
 import type { Contract, MissionKind } from './campaign-types';
 import { frameWeight, HEAT_LOCK, loadedMounts, usableMount } from './combat-resources';
+import { TERRITORIAL_RISK } from './contract-risk';
 import { getOwnedMech, type DeployedPilot, type OwnedMech } from './company';
 import { getFrame } from './frames';
 import { getPilotStats, type PilotAssignment, type PilotId } from './pilots';
@@ -118,11 +119,11 @@ const assessCrew = function (campaign: Campaign, contract: Contract, lineup: rea
 		return capability.firepower * profile.firepower + capability.precision * profile.precision + capability.mobility * profile.mobility + capability.armor * profile.armor;
 	}));
 	const extractionStrength = teamRating(members.map(function ({ capability }) { return .6 * capability.mobility + .4 * capability.armor; }));
-	const opposition = missionTierPressure(contract);
+	const opposition = missionTierPressure(contract) + (contract.risk ? TERRITORIAL_RISK[contract.risk.zone].crewPressure : 0);
 	const objectiveChance = percentage(58 + (objectiveStrength - 1) * 36 - opposition * 8);
 	const baseExtractionChance = percentage(78 + (extractionStrength - 1) * 28 - opposition * 5);
 	const extractionChance = percentage(baseExtractionChance + (getPilotStats(campaign, leaderId).leadership - 1) * 3);
-	return { members, profile, objectiveChance, baseExtractionChance, extractionChance };
+	return { members, profile, opposition, objectiveChance, baseExtractionChance, extractionChance };
 };
 
 export const forecastCrew = function (campaign: Campaign, contract: Contract, lineup: readonly PilotAssignment[], leaderId: PilotId): CrewForecast {
@@ -161,13 +162,13 @@ const damageRoll = function (seed: number, frameId: RigId) {
 };
 
 export const resolveCrew = function (campaign: Campaign, contract: Contract, lineup: readonly PilotAssignment[], leaderId: PilotId): CrewResolution {
-	const { members, objectiveChance, extractionChance } = assessCrew(campaign, contract, lineup, leaderId);
+	const { members, opposition, objectiveChance, extractionChance } = assessCrew(campaign, contract, lineup, leaderId);
 	// A posting keeps its rolls regardless of the calendar, squad order, or refits.
 	const seed = keyedSeed(0x811c9dc5, `crew:${campaign.seed}/${contract.seed}/${contract.id}`);
 	const random = randomSource(seed);
 	const objective = check(random, objectiveChance);
 	const extraction = check(random, extractionChance);
-	const pressure = pressureFrom(objective) + pressureFrom(extraction) + missionTierPressure(contract) * 2;
+	const pressure = pressureFrom(objective) + pressureFrom(extraction) + opposition * 2;
 	const damage = members.map(function (member) {
 		const severity = Math.max(0, (damageRoll(seed, member.frameId) - 22) * .42 + pressure);
 		const exposure = Math.max(.75, 1.15 - .15 * member.capability.mobility);

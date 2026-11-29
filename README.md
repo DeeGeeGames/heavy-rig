@@ -233,6 +233,20 @@ departure and return. It calls out a change of control or a front going quiet af
 all player and crew sorties have settled. Previously agreed and authored contracts
 retain their six-point win and three-point reversal.
 
+Ordinary postings also show territorial risk from the employer’s perspective.
+On the **Friendly side**, the employer leads by at least six local influence points
+and offers standard pay against the usual opposition. On the **Enemy side**, the
+opponent leads by at least six points. Closer contests and unclaimed conflict
+zones count as the **Front line**.
+
+Front-line contracts include **10% hazard pay** and add 10% more mobile hostiles,
+rounded to the nearest unit with a minimum of one extra. Enemy-side contracts
+include **25% hazard pay** and add 25% more mobile hostiles, with a minimum
+of two extra. Reinforcements use the contract tier’s unit types. Crew forecasts
+account for the extra opposition. The briefing breaks the posted reward into
+standing-adjusted base pay and hazard pay. Committing locks the territorial
+terms for that sortie. Strategic impact measures the target’s value to the war.
+
 Completing an armored reserve depot raid disrupts the raided faction in that system.
 Its tanks arrive 18 seconds later on the next tank-bearing local defense you commit
 to lead against it. The defense briefing identifies the delay. A crew can earn the

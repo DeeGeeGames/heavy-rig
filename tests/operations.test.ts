@@ -99,11 +99,13 @@ test('agreed defense and raid layouts survive staging and a mixed-day commitment
 	const live = offers.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
 	if (!crew || !live) throw new Error('Missing local defense and raid contracts');
 	const staged = assignOperationSlot(stageOperation(stageOperation(company, live.id), crew.id), crew.id, 0, { pilotId: 'kite', frameId: 'kestrel-b' });
-	const oldDefense = { ...live };
+	const oldDefense = { ...live, reward: 1200 };
 	delete oldDefense.fieldLayout;
 	delete oldDefense.strategy;
-	const oldRaid = { ...crew, briefing: 'Signal Accord is targeting three Frontier Freeholds supply sites. Destroy three marked supply installations in any order. Their defenders are optional. Return to extraction after all three are destroyed.' };
+	delete oldDefense.risk;
+	const oldRaid = { ...crew, reward: 1700, briefing: 'Signal Accord is targeting three Frontier Freeholds supply sites. Destroy three marked supply installations in any order. Their defenders are optional. Return to extraction after all three are destroyed.' };
 	delete oldRaid.fieldLayout;
+	delete oldRaid.risk;
 	const saved = roundTrip({ ...staged, operations: staged.operations?.map(function (operation) {
 		return { ...operation, contract: operation.contract.id === crew.id ? oldRaid : oldDefense };
 	}) });

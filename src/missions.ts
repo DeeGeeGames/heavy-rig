@@ -1,4 +1,5 @@
 import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, missionTierPressure, usesLegacyMissionTiers } from './reputation';
+import { TERRITORIAL_RISK } from './contract-risk';
 import { getPlanet, mixSeed, randomSource } from './universe';
 import { WEAPON_MODELS, weaponIdForTier, type WeaponId } from './arsenal';
 import { hasTerrainRoute, terrainPathClear, terrainPointClear, type MissionCompound, type ObstacleField, type TerrainObstacle } from './field-terrain';
@@ -65,7 +66,7 @@ export type MissionSpawn = Point & (
 	| UnassignedSpawn & { kind: PresetEnemyKind; siloWeapon?: never }
 	| UnassignedSpawn & { kind: 'silo-turret'; siloWeapon: WeaponId }
 );
-const mobileHostileCount = function (contract: Contract): number {
+const regularMobileCount = function (contract: Contract): number {
 	const level = getContractTier(contract);
 	const roster = contract.kind === 'defend' || contract.kind === 'clearance' ? level.assault : level.patrol;
 	if (contract.fieldLayout === 'staged-defense') return level.assault + 9;
@@ -78,6 +79,15 @@ const mobileHostileCount = function (contract: Contract): number {
 	// from Heavy tier up. The independent gun roll keeps their mobile strength.
 	const reserved = artilleryPosting(contract) ? (contract.tier >= firstHeavyRigTier(contract) ? 2 : 1) : 0;
 	return roster - reserved;
+};
+export const territorialReinforcements = function (contract: Contract): number {
+	const zone = contract.risk?.zone;
+	if (!zone || zone === 'friendly') return 0;
+	const share = regularMobileCount(contract) * TERRITORIAL_RISK[zone].premiumPercent / 100;
+	return Math.max(zone === 'hostile' ? 2 : 1, Math.round(share));
+};
+const mobileHostileCount = function (contract: Contract): number {
+	return regularMobileCount(contract) + territorialReinforcements(contract);
 };
 const legacyFormations: Readonly<Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>>> = {
 	1: ['scout', 'scout', 'helicopter'],
@@ -142,10 +152,20 @@ const wingOffsets = [0, 0.65, -0.26] as const;
 const mobilePost = function (contract: Contract, map: MissionMap, index: number, authored: boolean) {
 	if (contract.fieldLayout === 'spread-sites') {
 		const count = spreadDistrictCount(contract.kind);
-		const slot = Math.floor(index / count);
 		// The marked commander starts at the primary installation on Priority
 		// Target jobs. Each detachment belongs to just one base.
-		const district = (index + (contract.kind === 'assassination' ? 2 : 0)) % count;
+		let district = (index + (contract.kind === 'assassination' ? 2 : 0)) % count;
+		let slot = Math.floor(index / count);
+		const regular = regularMobileCount(contract);
+		if (index >= regular) {
+			// The freight depot gets the first Raid reinforcement. Single-target
+			// jobs reinforce the marked installation.
+			const reserve = index - regular;
+			const distributed = hasMultipleSites(contract.kind);
+			const firstDistrict = contract.kind === 'raid' ? 1 : 0;
+			district = distributed ? (reserve + firstDistrict) % count : 2;
+			slot = Math.ceil(regular / count) + (distributed ? Math.floor(reserve / count) : reserve);
+		}
 		let kind = mobileRosterKind(contract, index);
 		if (contract.kind === 'raid' && contract.tier === 2) {
 			kind = district === 1 || district === 2 && slot === 0 ? 'tank' : 'helicopter';

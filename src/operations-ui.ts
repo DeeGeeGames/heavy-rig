@@ -1,7 +1,9 @@
 import { html } from 'lit-html';
 import { fieldLeadFee, getPlanet, type reviewOperations, type Campaign } from './campaign';
-import { MISSION_NAMES, type MissionKind } from './campaign-types';
+import { MISSION_NAMES, type Contract, type MissionKind } from './campaign-types';
 import { isAuthoredContract } from './contract-chains';
+import { TERRITORIAL_RISK } from './contract-risk';
+import { territorialReinforcements } from './missions';
 import { getPilot, SQUAD_SIZE } from './pilots';
 import { rigName } from './rigs';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
@@ -20,6 +22,15 @@ const MISSION_MARKS: Readonly<Record<MissionKind, string>> = {
 	defend: '◉', demolition: '▧', assassination: '⊕', clearance: '⌖', raid: '▥', recovery: '▣', acquisition: '◈',
 };
 
+export const contractRiskSummary = function (contract: Contract): string {
+	if (!contract.risk) return '';
+	const { label, premiumPercent } = TERRITORIAL_RISK[contract.risk.zone];
+	const reinforcements = territorialReinforcements(contract);
+	return reinforcements
+		? `${label} · ${reinforcements} extra ${reinforcements === 1 ? 'hostile' : 'hostiles'} · includes ${premiumPercent}% hazard pay`
+		: `${label} · Standard force and pay`;
+};
+
 const shipLabel = function (ship: string, location: string) {
 	return html`<div class="operation-ship"><span class="operation-ship-mark" aria-hidden="true"></span><b>${ship}</b><span class="operation-orbit-mark" aria-hidden="true"></span>${location}</div>`;
 };
@@ -30,12 +41,14 @@ const operationCard = function (entry: OperationEntry, actions: OperationsAction
 	const readyRigs = assigned.filter(function (slot) { return slot.frameId !== null; }).length;
 	const story = isAuthoredContract(contract);
 	const mode = live ? 'Player-led' : story ? 'Commander required' : assigned.length ? 'Crew-only' : '';
+	const risk = contractRiskSummary(contract);
 	return html`<article class="operation-entry" data-operation=${contract.id} data-live=${String(live)} data-blocked=${String(issues.length > 0)}>
 		<button type="button" class="operation-card" data-edit-operation=${contract.id} @click=${function () { actions.editOperation(contract.id); }}>
 			<span class="operation-mark" aria-hidden="true">${MISSION_MARKS[contract.kind]}</span>
 			<span class="operation-description">
 				<span class="operation-kind">${story ? html`<em>Story</em> / ` : ''}${MISSION_NAMES[contract.kind]}${contract.strategy ? ` · Strategic impact ${contract.strategy.impact}/50` : ''}</span>
 				<strong class="operation-name">${contract.title}</strong>
+				${risk ? html`<span class="operation-kind">${risk}</span>` : ''}
 				<span class="operation-pilots">${assigned.length ? assigned.map(function ({ pilotId, frameId }) {
 					return pilotId ? html`<span><b>${getPilot(pilotId).callsign}</b>${pilotId === leaderId ? html` <em class="operation-field-lead">Lead</em>` : ''} / ${frameId ? rigName(frameId) : 'Rig needed'}</span>` : '';
 				}) : 'No squad assigned'}</span>

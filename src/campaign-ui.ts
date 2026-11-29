@@ -15,7 +15,7 @@ import { renderShipHeader, type ShipScreen } from './company-ui';
 import { MissionSurvey } from './mission-survey';
 import { live } from 'lit-html/directives/live.js';
 import type { ChoicePicker } from './choice-picker';
-import { operationPanes, type OperationsActions } from './operations-ui';
+import { contractRiskSummary, operationPanes, type OperationsActions } from './operations-ui';
 import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 
 export type ShipView = 'rigs' | 'weapons' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad';
@@ -222,6 +222,7 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 			...(emptyBoard ? textItems(localSignal ? `No ordinary postings at ${planet.name}. ${signalCopy}` : `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and travel there for work.`) : []),
 			...contracts.map(function (contract) {
 				const employer = getFaction(contract.employer);
+				const risk = contractRiskSummary(contract);
 				return html`<button class="contract-card" value=${contract.id} aria-pressed=${live(String(contract.id === selected?.id))}
 					@focus=${function () { previewPosting(contract); }}
 					@pointermove=${function (event: PointerEvent) {
@@ -229,7 +230,11 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 					}} @click=${function (event: Event) { actions.selectContract(contract.id, 'board', event.currentTarget); }} data-contract=${contract.kind}>
 					${factionEmblem(employer)}
 					<span class="contract-type">${MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer">For ${employer.name}</span>
-					<span class="contract-bottom"><span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span><small>${active ? 'ACCEPTED' : currentPlans.has(contract.id) ? 'STAGED' : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small></span>
+					<span class="contract-bottom">
+						<span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span>
+						<small>${active ? 'ACCEPTED' : currentPlans.has(contract.id) ? 'STAGED' : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small>
+						${risk ? html`<small class="contract-risk">${risk}</small>` : ''}
+					</span>
 				</button>`;
 			}),
 			...(!emptyBoard ? textItems(active ? `${getFaction(active.opponent).name}: −${active.hostility} reputation applied on acceptance. Assign pilots and rigs before deployment.` : `Current postings on ${planet.name}. ${local ? 'Local uplink.' : `Arrival-day ${forecast.day} forecast; travel here to accept work.`}`) : []),
@@ -243,7 +248,9 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 			</div>`,
 			...(storyStep ? [html`<span class="eyebrow">${storyStep.contact} · COMMANDER REQUIRED</span>`, ...textItems(storyStep.pitch)] : []),
 			...(selected.strategy ? [
-				html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR · <strong>Strategic impact ${selected.strategy.impact}/50</strong></p>`,
+				html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.risk?.hazardPay
+					? `${(selected.reward - selected.risk.hazardPay).toLocaleString()} CR base + ${selected.risk.hazardPay.toLocaleString()} CR hazard pay = ` : ''}${selected.reward.toLocaleString()} CR · <strong>Strategic impact ${selected.strategy.impact}/50</strong></p>`,
+				...textItems(contractRiskSummary(selected)),
 				...textItems(strategicBriefing(selected)),
 			] : []),
 			...textItems(reserveIntel),
