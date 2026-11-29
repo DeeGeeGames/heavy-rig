@@ -64,7 +64,9 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .survey-legend { position: absolute; inset: auto auto 3% 3%; display: flex; flex-wrap: wrap; gap: 12px; padding: 5px 7px; background: #191c1bed; color: var(--paper); font: 10px/1.2 var(--mono); }
 .survey-legend span { display: flex; align-items: center; gap: 5px; }
 .survey-legend i { width: 6px; height: 6px; background: #b5ead6; }
-.survey-legend span:last-child i { background: #ffd27c; }
+.survey-legend .objective i { background: #ffd27c; }
+.survey-legend .outpost i, .survey-sites .outpost b { background: #adb8c6; }
+.survey-legend .pickup i { border: 1px solid #9fceff; background: transparent; }
 .survey-scale { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; background: #242926; padding: 7px 12px; border: 1px solid var(--border); border-top: 0; }
 .survey-scale b { font: 20px/1 var(--display); text-transform: uppercase; }
 .survey-scale span { color: var(--muted); font: 11px/1 var(--mono); }

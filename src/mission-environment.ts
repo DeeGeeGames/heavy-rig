@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
-import type { Biome, MissionMap, MissionRuntime } from './campaign-types';
+import type { Biome, MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
 import { hasBiomeGround, paintBiomeGround } from './biome-ground';
@@ -21,7 +21,8 @@ export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
 };
 
 // The mission owns all ground, markers, and obstacle assets for its field.
-export const createMissionEnvironment = function (map: MissionMap) {
+export const createMissionEnvironment = function (initial: MissionRuntime) {
+	const map = initial.map;
 	const palette = SURFACE_PALETTES[map.biome];
 	const heightAt = function (x: number, y: number) { return groundHeight(map.terrain, { x, y }); };
 	const root = new Group(); root.name = 'mission-terrain';
@@ -180,11 +181,11 @@ export const createMissionEnvironment = function (map: MissionMap) {
 	const rubble = new Group(); rubble.name = 'facility-rubble'; facility.add(rubble);
 	box(rubble, dark, 0, 0, 0, 112, 7, 104);
 	for (let i = 0; i < 9; i++) { const piece = box(rubble, i % 2 ? steel : dark, Math.cos(i * 2.4) * 38, 7, Math.sin(i * 2.4) * 35, 18 + i * 2, 7 + i % 3 * 9, 23); piece.rotation.y = i * 1.8; }
-	const raidFacilities = map.sites.map(function (site, index) {
+	const raidFacilities = (initial.raidTargets ?? []).map(function (site, index) {
 		const value = facility.clone(true); value.name = `raid-site-${index + 1}`;
 		const standing = value.getObjectByName('facility-intact');
 		const debris = value.getObjectByName('facility-rubble');
-		if (standing instanceof Group && map.sites.length === 3 && missionSiteName(map, index)) {
+		if (standing instanceof Group && missionSiteName(map, index)) {
 			standing.clear();
 			// Visually distinct targets share the same location and combat volume.
 			box(standing, dark, 0, 0, 0, 82, 11, 65);
@@ -211,6 +212,14 @@ export const createMissionEnvironment = function (map: MissionMap) {
 					box(standing, dark, x, 12, z, 21, 29, 2);
 					box(standing, orange, x, 42, z, 21, 3, 2.5);
 				}
+			} else if (index === 3) {
+				// Loading manifolds and overhead headers read differently from the
+				// tank farm's storage drums, even at the tactical zoom.
+				for (const x of [-26, 0, 26]) {
+					box(standing, steel, x, 11, 0, 20, 34, 64);
+					box(standing, orange, x, 45, 0, 21, 8, 65);
+				}
+				for (const z of [-19, 19]) box(standing, dark, 0, 54, z, 80, 11, 9);
 			} else {
 				box(standing, steel, 0, 11, 0, 48, 65, 48);
 				box(standing, dark, 0, 76, 0, 51, 18, 51);
@@ -225,7 +234,7 @@ export const createMissionEnvironment = function (map: MissionMap) {
 		}
 		value.position.set(site.x, groundHeight(map.terrain, site), site.y); root.add(value); return { value, standing, debris };
 	});
-	const capturePads = map.sites.map(function (site, index) {
+	const capturePads = (initial.captureSites ?? []).map(function (site, index) {
 		const { value, markings } = pad(`capture-site-${index + 1}`, site, orange, CAPTURE_RADIUS);
 		const filled = new Mesh(geometry(new RingGeometry(CAPTURE_RADIUS - 12, CAPTURE_RADIUS - 7, 64)), green);
 		filled.rotation.x = -Math.PI / 2; filled.position.y = .2; markings.add(filled);

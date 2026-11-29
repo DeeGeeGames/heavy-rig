@@ -2,7 +2,7 @@ import { html, nothing, render } from 'lit-html';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
-import { missionFacilityName } from './mission-site-labels';
+import { isOptionalOutpost, missionFacilityName } from './mission-site-labels';
 import type { MissionMap } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
 import { directionalControl, focusMenuControl, type MenuDirection } from './menu-focus';
@@ -135,8 +135,11 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		for (const compound of map.terrain.compounds) {
 			const site = map.sites[compound.siteIndex];
 			if (!site) continue;
-			const progress = state.mission?.raidTargets?.[compound.siteIndex] ?? state.mission?.structure;
-			const hue = progress && progress.hp <= 0 ? '#a5b6ac' : '#e6c38b';
+			const mission = state.mission;
+			const optional = mission && isOptionalOutpost(mission.contract, compound.siteIndex);
+			const progress = mission?.raidTargets?.[compound.siteIndex] ?? (optional ? undefined : mission?.structure);
+			const cleared = progress && progress.hp <= 0 || mission?.contract.kind === 'acquisition' && mission.captureSites?.[compound.siteIndex]?.complete;
+			const hue = optional || cleared ? '#a5b6ac' : '#e6c38b';
 			const at = project(projection, site);
 			const labelWidth = Math.min(ctx.measureText(compound.name).width + 9, Math.max(9, w - 4));
 			const half = labelWidth / 2;

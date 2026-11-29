@@ -1,4 +1,4 @@
-import type { MissionMap } from './campaign-types';
+import type { Contract, MissionMap } from './campaign-types';
 import { FACILITY_TARGET_ID } from './missions';
 
 export const missionSiteName = function (map: MissionMap | undefined, index: number) {
@@ -6,5 +6,14 @@ export const missionSiteName = function (map: MissionMap | undefined, index: num
 };
 
 export const missionFacilityName = function (map: MissionMap | undefined, targetId: number) {
-	return missionSiteName(map, targetId === FACILITY_TARGET_ID ? 0 : -2 - targetId);
+	if (!map) return undefined;
+	const index = targetId === FACILITY_TARGET_ID
+		? map.sites.findIndex(function (site) { return site.x === map.objective.x && site.y === map.objective.y; })
+		: -2 - targetId;
+	return missionSiteName(map, index);
+};
+
+export const isOptionalOutpost = function (contract: Pick<Contract, 'kind' | 'fieldLayout'>, index: number) {
+	return contract.fieldLayout === 'spread-sites' && index < 2
+		&& (contract.kind === 'recovery' || contract.kind === 'assassination' || contract.kind === 'demolition');
 };

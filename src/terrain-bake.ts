@@ -17,7 +17,7 @@ export interface BakedTerrain {
 	dispose: () => void;
 }
 
-export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color): BakedTerrain {
+export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color): BakedTerrain | undefined {
 	const scene = new Scene();
 	const parents = art.map(function (group) { return { group, parent: group.parent }; });
 	const groundMaterial = ground.material, coveredGroundVisible = coveredGround?.visible;
@@ -54,7 +54,10 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 		camera.top = Math.ceil(projected.max.y / cell) * cell + cell;
 		camera.updateProjectionMatrix();
 		const width = (camera.right - camera.left) / cell, height = (camera.top - camera.bottom) / cell;
-		if (Math.max(width, height) > renderer.capabilities.maxTextureSize) throw new Error('Terrain bake exceeds the GPU texture size');
+		// A full-field color atlas, mip chain and depth buffer can consume several
+		// hundred MiB on a district map even when its edges fit the GPU limit.
+		// Render the visible terrain with the existing screen-space ink pass there.
+		if (width * height > 4096 * 4096 || Math.max(width, height) > renderer.capabilities.maxTextureSize) return undefined;
 		const depth = new DepthTexture(width, height, UnsignedIntType);
 		target = new WebGLRenderTarget(width, height, { depthTexture: depth, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
 		const sunOffset = new Vector3(-840, 1800, -1000);

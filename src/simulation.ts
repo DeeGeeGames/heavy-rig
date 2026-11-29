@@ -12,7 +12,9 @@ import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
 import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
-import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, ACQUISITION_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, type MissionSpawn } from './missions';
+import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, type MissionSpawn } from './missions';
+import { acquisitionSeconds } from './mission-layout-policy';
+import { DEFENSE_SECTION_INTERVAL } from './defense-layout';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type HitVolume } from './combat-spatial';
 import { fieldStructureKinds, hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotContact, terrainShotFraction, terrainWaypoint, type FieldTerrain, type ObstacleField } from './field-terrain';
@@ -175,9 +177,9 @@ export const createMissionState = function (contract: Contract, options: Mission
 		structure: contract.kind === 'demolition' ? { ...map.objective, hp: structureHp, maxHp: structureHp } : undefined,
 		...(contract.kind === 'raid' ? { raidTargets: map.sites.map(function (site) { return { ...site, hp: structureHp * .6, maxHp: structureHp * .6 }; }) } : {}),
 		...(contract.kind === 'recovery' || contract.kind === 'acquisition' ? { captureSites: (contract.kind === 'recovery' ? [map.objective] : map.sites).map(function (site) { return { ...site, holdTime: 0, complete: false }; }) } : {}),
-		...(contract.kind === 'acquisition' ? { acquisitionTime: ACQUISITION_SECONDS } : {}),
+		...(contract.kind === 'acquisition' ? { acquisitionTime: acquisitionSeconds(contract) } : {}),
 		...(contract.kind === 'defend' && map.defenseApproach ? { defenseArrivalRadius: map.defenseApproach.arrivalRadius } : {}),
-		targetId: undefined, progress: 0, required: contract.kind === 'defend' || contract.kind === 'clearance' ? hostileCount : contract.kind === 'raid' || contract.kind === 'acquisition' ? 3 : 1, extractTime: 0,
+		targetId: undefined, progress: 0, required: contract.kind === 'defend' || contract.kind === 'clearance' ? hostileCount : contract.kind === 'raid' || contract.kind === 'acquisition' ? map.sites.length : 1, extractTime: 0,
 	};
 	const heading = Math.atan2(map.objective.y - map.drop.y, map.objective.x - map.drop.x);
 	state.player.x = map.drop.x; state.player.y = map.drop.y; state.player.angle = heading; state.player.turret = heading;
@@ -1320,7 +1322,8 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 			if (queueReinforcements(state, section, spawn.formation === undefined ? 3 : 10, startedAt)) {
 				state.spawned += count;
 				const interval = spawn.kind === 'siege' ? 28 : spawn.kind === 'striker' ? 16 : 8;
-				state.spawnIn = spawn.formation === undefined ? interval * (state.spawned % 3 === 0 ? 1.5 : 1) : 28;
+				state.spawnIn = mission.contract.fieldLayout === 'staged-defense' ? DEFENSE_SECTION_INTERVAL
+					: spawn.formation === undefined ? interval * (state.spawned % 3 === 0 ? 1.5 : 1) : 28;
 			} else state.spawnIn = 1;
 		} else {
 			const spawn = wave.enemies[state.spawned];

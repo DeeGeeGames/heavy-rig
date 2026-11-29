@@ -12,7 +12,7 @@ import { hasTerrainRoute, terrainPathClear } from '../src/field-terrain';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_TARGET_ID, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, defenseFieldsTanks, missionStructures, generateMissionField, generateMissionMap, missionArtilleryCount, missionDeploymentSlot, missionHostileCount, missionObjective, missionOpposition, missionSpawn } from '../src/missions';
 import { SILO_TRIGGER_RADIUS } from '../src/silo-turret';
 import { getMissionTier, MISSION_TIERS } from '../src/reputation';
-import { ARENA, createState, createMissionState, distance, spawningStep, step, type Controls, type State } from '../src/simulation';
+import { ARENA, createState, createMissionState, distance, outcomeStep, spawningStep, step, type Controls, type State } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { TANK_DELAY_SECONDS } from '../src/strategic-impact';
 
@@ -24,6 +24,92 @@ const run = function (state: State, seconds: number, controls = idle) { for (let
 const missionOf = function (state: State) { if (!state.mission) throw new Error('Expected mission state'); return state.mission; };
 
 describe('Heavy Rig surface contracts', function () {
+	test('a new Raid keeps the fourth installation live after three fall, then permits pickup with every guard still alive', function () {
+		const state = createSituationMission({ kind: 'raid', planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [] }, 123, 'standard');
+		const mission = missionOf(state);
+		const structures = missionStructures(mission);
+		expect(structures).toHaveLength(4);
+		const gun = state.enemies.find(function (enemy) { return enemy.kind === 'artillery'; });
+		if (!gun) throw new Error('Missing transfer station gun');
+		expect(distance(gun, mission.map.objective)).toBeLessThan(1000);
+		for (const site of mission.map.sites.slice(0, 3)) {
+			expect(state.enemies.filter(function (enemy) { return !enemy.stationary && distance(site, enemy) < 850; }).length).toBeGreaterThanOrEqual(2);
+		}
+		for (const target of structures.slice(0, 3)) target.body.hp = 0;
+		Object.assign(state.player, mission.map.extraction);
+		outcomeStep(state, EXTRACTION_SECONDS);
+		expect(mission.stage).toBe('active');
+		expect(missionObjective(state)).toContain('3/4');
+		const pumps = structures[3];
+		if (!pumps) throw new Error('Missing tank farm pumps');
+		pumps.body.hp = 0;
+		outcomeStep(state, EXTRACTION_SECONDS);
+		expect(state.outcome).toBe('won');
+		expect(state.kills).toBe(0);
+	});
+
+	test('expanded single-target jobs permit bypassing both occupied outposts', function () {
+		for (const kind of ['recovery', 'assassination', 'demolition'] as const) {
+			const state = createSituationMission({ kind, planetId: 'cinder', tier: 1, frame: 'kestrel', wing: [] }, 123, 'standard');
+			const mission = missionOf(state);
+			const { drop, objective, extraction, sites } = mission.map;
+			expect(distance(drop, objective)).toBeGreaterThan(5000);
+			for (const site of sites.slice(0, 2)) {
+				expect(distance(site, objective)).toBeGreaterThan(3000);
+				expect(state.enemies.some(function (enemy) { return distance(site, enemy) < 750; })).toBe(true);
+			}
+			if (kind === 'recovery') Object.assign(state.player, objective);
+			else if (kind === 'demolition' && mission.structure) mission.structure.hp = 0;
+			else if (kind === 'assassination') {
+				const commander = state.enemies.find(function (enemy) { return enemy.id === mission.targetId; });
+				if (!commander) throw new Error('Missing marked target');
+				expect(distance(commander, objective)).toBeLessThan(1);
+				state.enemies = state.enemies.filter(function (enemy) { return enemy !== commander; });
+			}
+			outcomeStep(state, RECOVERY_SECONDS);
+			expect(mission.stage).toBe('extract');
+			Object.assign(state.player, extraction);
+			outcomeStep(state, EXTRACTION_SECONDS);
+			expect(state.outcome).toBe('won');
+			expect(state.enemies.length).toBeGreaterThan(1);
+		}
+	});
+
+	test('the outer Acquisition beacons are reachable and required before the deadline stops', function () {
+		const state = createSituationMission({ kind: 'acquisition', planetId: 'brackwater', tier: 1, frame: 'warden', wing: [] }, 123, 'standard');
+		const mission = missionOf(state);
+		const { captureSites, map } = mission;
+		if (!captureSites || !map.terrain) throw new Error('Missing surveyed beacons');
+		expect(captureSites).toHaveLength(5);
+		expect(mission.acquisitionTime).toBe(480);
+		for (const [i, site] of captureSites.entries()) {
+			expect(hasTerrainRoute(map.terrain, map.drop, site, RIG_RADIUS)).toBe(true);
+			for (const other of captureSites.slice(i + 1)) expect(distance(other, site)).toBeGreaterThan(2500);
+			Object.assign(state.player, site);
+			outcomeStep(state, BEACON_SECONDS);
+			expect(mission.stage).toBe(i < 4 ? 'active' : 'extract');
+		}
+		const remaining = mission.acquisitionTime;
+		Object.assign(state.player, map.extraction);
+		outcomeStep(state, EXTRACTION_SECONDS);
+		expect(mission.acquisitionTime).toBe(remaining);
+		expect(state.outcome).toBe('won');
+	});
+
+	test('support sections preserve the tier-specific units and reserve eligibility of the relay assault', function () {
+		for (const tier of [3, 7, 9] as const) {
+			const job: Contract = { ...contract('defend'), tier, fieldLayout: 'staged-defense' };
+			const previous: Contract = { ...job, fieldLayout: 'extended-defense' };
+			const roster = function (contract: Contract) {
+				const map = generateMissionMap(contract);
+				return Array.from({ length: missionHostileCount(contract) }, function (_, i) { return missionSpawn(contract, map, i).kind; });
+			};
+			const reinforced = roster(job);
+			for (const unit of new Set(roster(previous))) expect(reinforced).toContain(unit);
+			expect(defenseFieldsTanks(job)).toBe(defenseFieldsTanks(previous));
+		}
+	});
+
 	test('the long approach holds enemy drops until the player comes within 600 m, then counts down even if they move away', function () {
 		const state = createFieldTrial(DEFENSE_TRIAL_SEED, true);
 		const { drop, objective } = missionOf(state).map;

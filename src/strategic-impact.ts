@@ -27,7 +27,7 @@ const targets = {
 	],
 	clearance: [
 		{ role: 'service-track-pickets', briefing: 'These pickets overlook a secondary service track. Clearing the sites removes their watch on that route.' },
-		{ role: 'supply-road-pickets', briefing: 'These patrols control three crossings on the local supply road. Clearing them reopens the direct route for freight.' },
+		{ role: 'supply-road-pickets', briefing: 'These patrols control the crossings on the local supply road. Clearing them reopens the direct route for freight.' },
 		{ role: 'embarkation-pickets', briefing: 'These patrols control the only ground approaches to the regional landing yards. Clearing them reopens those approaches to the employer.' },
 	],
 	raid: [

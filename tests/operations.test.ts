@@ -92,24 +92,28 @@ test('a successful crew raid disrupts the same local opponent for one later play
 	expect(abandonContract(after)).toBe(after);
 });
 
-test('a legacy staged defense retains its layout through review, mixed-day commitment, and save restoration', function () {
+test('agreed defense and raid layouts survive staging and a mixed-day commitment from an older save', function () {
 	const company = withPilots(withRigs({ ...createCampaign(317, 'career'), credits: 25_000 }, 'kestrel-b'), 'kite');
-	const [crew, live] = getContracts(company);
-	if (!crew || crew.kind !== 'defend' || !live) throw new Error('Missing local defense and live contracts');
+	const offers = getContracts(company);
+	const crew = offers.find(function (job) { return job.kind === 'raid' && job.tier === 1; });
+	const live = offers.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
+	if (!crew || !live) throw new Error('Missing local defense and raid contracts');
 	const staged = assignOperationSlot(stageOperation(stageOperation(company, live.id), crew.id), crew.id, 0, { pilotId: 'kite', frameId: 'kestrel-b' });
-	const oldDefense = { ...crew };
+	const oldDefense = { ...live };
 	delete oldDefense.fieldLayout;
 	delete oldDefense.strategy;
+	const oldRaid = { ...crew, briefing: 'Signal Accord is targeting three Frontier Freeholds supply sites. Destroy three marked supply installations in any order. Their defenders are optional. Return to extraction after all three are destroyed.' };
+	delete oldRaid.fieldLayout;
 	const saved = roundTrip({ ...staged, operations: staged.operations?.map(function (operation) {
-		return operation.contract.id === crew.id ? { ...operation, contract: oldDefense } : operation;
+		return { ...operation, contract: operation.contract.id === crew.id ? oldRaid : oldDefense };
 	}) });
-	expect(getContracts(saved).find(function (contract) { return contract.id === crew.id; })).toEqual(oldDefense);
+	expect(getContracts(saved).find(function (contract) { return contract.id === crew.id; })).toEqual(oldRaid);
 	expect(reviewOperations(saved).issues).toHaveLength(0);
 	const committed = roundTrip(commitOperations(saved));
-	expect(committed.active?.id).toBe(live.id);
-	expect(committed.committedCrew?.[0]?.contract).toEqual(oldDefense);
+	expect(committed.active).toEqual(oldDefense);
+	expect(committed.committedCrew?.[0]?.contract).toEqual(oldRaid);
 	const restagedOffer = getContracts(removeOperation(saved, crew.id)).find(function (contract) { return contract.id === crew.id; });
-	expect(restagedOffer?.fieldLayout).toBe('extended-defense');
+	expect(restagedOffer?.fieldLayout).toBe('spread-sites');
 });
 
 test('a saved mixed day settles the same crew sortie after extraction or explicit abort and advances work and upkeep once', function () {

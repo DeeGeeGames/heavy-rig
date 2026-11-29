@@ -47,6 +47,28 @@ const evacuationDispatch = compound('Evacuation dispatch', [
 	['hangar', -199, 210, 95, 175, 83], ['tank-bank', 116, 355, 103, 72, 58],
 ]);
 
+const pumpYard = compound('Tank farm pump yard', [
+	['tank-bank', -165, -203, 125, 68, 64], ['tank-bank', 165, -203, 125, 68, 64],
+	['shed', 218, 158, 112, 73, 47], ['shed', -182, 224, 98, 65, 49],
+]);
+
+const picket = compound('Road outpost', [
+	['housing', -164, -182, 96, 72, 81], ['shed', 176, 151, 103, 78, 49],
+	['wall', 198, -139, 85, 18, 32],
+]);
+const motorPool = compound('Motor pool', [
+	['hangar', -208, -174, 183, 88, 72], ['hangar', 164, -190, 167, 91, 80],
+	['shed', -144, 204, 108, 68, 56], ['tank-bank', 220, 172, 92, 75, 58],
+]);
+const surveyCamp = compound('Survey camp', [
+	['housing', 158, -175, 101, 71, 74], ['housing', -179, -164, 103, 75, 74],
+	['shed', 221, 154, 98, 68, 43],
+]);
+const freightSiding = compound('Freight siding', [
+	['hangar', -198, 177, 201, 74, 77], ['tank-bank', -208, -134, 76, 124, 66],
+	['shed', 215, -168, 114, 71, 53], ['wall', 254, 142, 18, 99, 33],
+]);
+
 const defense: Readonly<Record<Biome, CompoundDefinition>> = {
 	badlands: compound('Frontier relay yard', [
 		['housing', -181, -206, 130, 86, 89], ['shed', 62, -213, 145, 81, 62],
@@ -127,7 +149,15 @@ const demolition: Readonly<Record<Biome, CompoundDefinition>> = {
 };
 
 export const compoundFor = function (contract: Contract, biome: Biome, index: number): CompoundDefinition | undefined {
-	if (contract.kind === 'raid') return raid[index];
+	if (contract.kind === 'raid') return contract.fieldLayout === 'spread-sites' && index === 3 ? pumpYard : raid[index];
+	if (contract.fieldLayout === 'spread-sites') {
+		if (index === 0) return picket;
+		if (index === 1) return motorPool;
+		if (index === 3) return surveyCamp;
+		if (index === 4) return freightSiding;
+		if (contract.kind === 'demolition') return contract.planetId === 'cinder' ? undefined : demolition[biome];
+		return defense[biome];
+	}
 	if (index !== 0) return undefined;
 	if (contract.kind === 'defend' && contract.planetId !== 'meridian') {
 		return contract.planetId === 'cinder' ? evacuationDispatch : defense[biome];

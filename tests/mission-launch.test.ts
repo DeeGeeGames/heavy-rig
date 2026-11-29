@@ -139,7 +139,7 @@ test('wingmates board on their formation side and walk directly off the ramp on 
 test('two rigs with port-side stations can share a lane and unload in order', function () {
 	const state = createSituationMission({
 		planetId: 'cinder', kind: 'recovery', tier: 1, frame: 'warden', wing: [{ pilotId: 'flint', frame: 'maul' }],
-	}, 283191706, 'story');
+	}, 1, 'story');
 	const map = state.mission?.map;
 	if (!map) throw new Error('Missing deployment map');
 	const { berths, paths, site } = planLaunchLanding(state, map);

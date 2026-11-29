@@ -202,16 +202,20 @@ test('new mission contracts restore and settle their payment exactly once', func
 	}
 });
 
-test('new defense postings use the extended layout but already accepted defense saves keep their original layout', function () {
+test('new contracts use current fields and previously accepted defense saves keep their original dispatch schedule', function () {
 	for (const boardVersion of [1, 2] as const) {
 		const fresh = createCampaign(317);
 		const campaign: Campaign = { ...fresh, universe: { ...fresh.universe, boardVersion } };
 		const defense = posted(campaign);
-		expect(defense.fieldLayout).toBe('extended-defense');
-		expect(getContracts(campaign).filter(function (contract) { return contract.fieldLayout !== undefined && contract.kind !== 'defend'; })).toHaveLength(0);
+		expect(defense.fieldLayout).toBe('staged-defense');
+		expect(getContracts(campaign).filter(function (contract) { return contract.kind !== 'defend'; }).every(function (contract) {
+			return contract.fieldLayout === 'spread-sites';
+		})).toBe(true);
 
 		const accepted = acceptContract(campaign, defense.id);
 		expect(roundTrip(accepted).active).toEqual(defense);
+		const extended: Contract = { ...defense, fieldLayout: 'extended-defense' };
+		expect(roundTrip({ ...accepted, active: extended }).active).toEqual(extended);
 		const oldDefense = { ...defense };
 		delete oldDefense.fieldLayout;
 		delete oldDefense.strategy;
@@ -238,11 +242,18 @@ test('accepted acquisition saves preserve their current deadline and reject alte
 		const accepted = acceptContract(campaign, posted(campaign, 'acquisition').id);
 		const contract = accepted.active;
 		if (!contract) throw new Error('Missing accepted acquisition');
+		expect(contract.briefing).toContain('within 8 minutes.');
 		expect(roundTrip(accepted)).toEqual(accepted);
+		const old = { ...contract, briefing: (boardVersion === 1 ? '' : 'Signal Accord needs targeting beacons established for a strike on Frontier Freeholds. ')
+			+ 'Activate three targeting beacons within 4 minutes. Stay in each zone for three uninterrupted seconds; activated beacons remain active. Then return to extraction. Fighting defenders is optional.' };
+		delete old.fieldLayout;
+		const prior = roundTrip({ ...accepted, active: old });
+		expect(prior.active).toEqual(old);
+		expect(posted(prior, 'acquisition')).toEqual(old);
 		const settled = settleContract(roundTrip(accepted), true);
 		expect(settled.credits).toBe(campaign.credits + contract.reward);
 		expect(settleContract(settled, true)).toBe(settled);
-		for (const active of [{ ...contract, reward: contract.reward + 1 }, { ...contract, briefing: contract.briefing.replace('within 4 minutes.', 'within three minutes.') }]) {
+		for (const active of [{ ...contract, reward: contract.reward + 1 }, { ...contract, briefing: old.briefing }, { ...old, briefing: contract.briefing }]) {
 			const rejected = roundTrip({ ...accepted, active });
 			expect(rejected.active).toBeUndefined();
 			expect(rejected.credits).toBe(STARTING_CREDITS);

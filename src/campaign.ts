@@ -1,5 +1,6 @@
 import { companyRank, FIRST_RIG_TIER, getContractTier, getPostingTiers, isMissionTier, MAX_COMPANY_REPUTATION, missionTierPressure, usesLegacyMissionTiers } from './reputation';
-import { ACQUISITION_SECONDS, defenseFieldsTanks } from './missions';
+import { defenseFieldsTanks } from './missions';
+import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLayout } from './mission-layout-policy';
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
@@ -150,15 +151,25 @@ export const CONTRACT_COPY: Readonly<Record<MissionKind, Readonly<{ title: strin
 	acquisition: { title: 'Mark the strike corridor', briefing: `Activate three targeting beacons within ${ACQUISITION_SECONDS / 60} minutes. Stay in each zone for three uninterrupted seconds; activated beacons remain active. Then return to extraction. Fighting defenders is optional.`, reward: 1900 },
 	clearance: { title: 'Sweep the basin', briefing: 'Clear all three occupied sites of patrols and any fixed guns, then return to the extraction zone.', reward: 1600 },
 };
-export const contractCopy = function (kind: MissionKind, tier: MissionTier, legacy = false): Readonly<{ title: string; briefing: string; reward: number }> {
+const spreadBriefings: Readonly<Record<Exclude<MissionKind, 'defend'>, string>> = {
+	demolition: 'Destroy the marked processing facility and reach pickup. Outposts guard the approaches. Fighting their garrisons is optional.',
+	assassination: 'Hunt the designated command frame and reach pickup. The outlying garrisons guard the routes into the sector. You can bypass them.',
+	raid: 'Destroy four marked targets across three bases in any order. Hit the tank farm and its pump yard, the freight depot and the transfer station. Each base has a local garrison. Surviving defenders are optional. Reach pickup after all four targets are down.',
+	recovery: 'Carry the data from the marked cache to pickup. Hold the cache zone for five uninterrupted seconds. The outposts along the approaches are optional.',
+	acquisition: `Activate five widely separated beacons in any order within ${acquisitionSeconds({ fieldLayout: 'spread-sites' }) / 60} minutes. Hold each zone for three uninterrupted seconds. The deadline stops once all five are active. Bypass or engage the garrisons and reach pickup.`,
+	clearance: 'Sweep five separated garrisons in any order. Eliminate every patrol and fixed gun, then reach pickup.',
+};
+export const contractCopy = function (kind: MissionKind, tier: MissionTier, legacy = false,
+	layout: Pick<Contract, 'fieldLayout'> = { fieldLayout: newFieldLayout(kind) }): Readonly<{ title: string; briefing: string; reward: number }> {
 	const copy = CONTRACT_COPY[kind];
-	if (kind !== 'assassination' || legacy) return copy;
-	return { ...copy, briefing: copy.briefing.replace('command frame', tier < FIRST_RIG_TIER ? 'command vehicle' : 'command rig') };
+	const briefing = !legacy && layout.fieldLayout === 'spread-sites' && kind !== 'defend' ? spreadBriefings[kind] : copy.briefing;
+	return { ...copy, briefing: kind === 'assassination' && !legacy
+		? briefing.replace('command frame', tier < FIRST_RIG_TIER ? 'command vehicle' : 'command rig') : briefing };
 };
 
 // A board is a pure function of its campaign seed and revision. Acceptance keeps
 // its reputation snapshot, so posting terms cannot move after the pilot agrees.
-const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, legacy: boolean): Contract[] {
+const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, legacy: boolean, agreed: readonly (Contract | undefined)[]): Contract[] {
 	const planetIndex = ['meridian', 'cinder', 'borealis'].indexOf(planetId);
 	const boardSeed = mixSeed(mixSeed(campaign.seed, campaign.boardRevision + 1), planetIndex + 1);
 	return getPostingTiers(legacy).flatMap(function (level) {
@@ -168,10 +179,13 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 			const employer = FACTION_IDS[employerIndex] ?? 'freeholds';
 			const opponent = FACTION_IDS[(employerIndex + 1 + seed % 2) % FACTION_IDS.length] ?? 'combine';
 			const tier = level.tier;
-			const copy = contractCopy(kind, tier, legacy);
-			const reward = Math.round(copy.reward * level.reward * (1 + campaign.boardReputation[employer] * 0.0025));
 			const id = `${legacy ? '' : postingPrefix}${campaign.seed}-${campaign.boardRevision}-${planetId}-${kind}-${tier}`;
-			const contract = { id, seed, planetId, kind, employer, opponent, tier };
+			const saved = agreed.find(function (entry) { return entry?.id === id; });
+			// An absent layout is part of an old agreement, including its four-minute beacon deadline.
+			const fieldLayout = legacy ? undefined : saved ? saved.fieldLayout : newFieldLayout(kind);
+			const contract = { id, seed, planetId, kind, employer, opponent, tier, ...(fieldLayout ? { fieldLayout } : {}) };
+			const copy = contractCopy(kind, tier, legacy, contract);
+			const reward = Math.round(copy.reward * level.reward * (1 + campaign.boardReputation[employer] * 0.0025));
 			const standingChange = Math.round(missionTierPressure(contract) * 2);
 			return {
 				...contract, title: copy.title, briefing: copy.briefing, reward, favor: 8 + standingChange, hostility: 6 + standingChange,
@@ -183,12 +197,12 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 
 // Accepted postings retain their front snapshot. Unaccepted work follows the
 // live front, including after Engineering advances the calendar.
-const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, legacy: boolean): Contract[] {
-	if (campaign.universe.boardVersion === 1) return getContractTemplates(campaign, planetId, legacy);
+const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, legacy: boolean, agreed: readonly (Contract | undefined)[]): Contract[] {
+	if (campaign.universe.boardVersion === 1) return getContractTemplates(campaign, planetId, legacy, agreed);
 	const intel = getSystemIntel({ ...campaign, day: campaign.active ? campaign.universe.boardDay : campaign.day }, planetId);
 	const [holder, challenger] = intel.participants;
 	if (!intel.conflict || !holder || !challenger) return [];
-	return getContractTemplates(campaign, planetId, legacy).map(function (contract) {
+	return getContractTemplates(campaign, planetId, legacy, agreed).map(function (contract) {
 		// Keep the original four kinds on their historical faction parity at every tier.
 		const index = (contract.tier - 1) * 4 + MISSION_KINDS.indexOf(contract.kind);
 		const employer = contract.kind === 'defend' || index % 2 === 1 ? holder : challenger;
@@ -213,20 +227,15 @@ const reserveMatches = function (reserve: DisruptedReserve, contract: Contract):
 	return reserve.planetId === contract.planetId && reserve.factionId === contract.opponent;
 };
 const getBoardContracts = function (campaign: Campaign, planetId: PlanetId, legacy: boolean): Contract[] {
-	const postings = getFrontContracts(campaign, planetId, legacy);
-	if (legacy) return postings;
 	const agreed = [campaign.active, ...(campaign.operations ?? []).map(function (op) { return op.contract; }),
 		...(campaign.committedCrew ?? []).map(function (sortie) { return sortie.contract; })];
+	const postings = getFrontContracts(campaign, planetId, legacy, agreed);
+	if (legacy) return postings;
 	// Capture the reserve claimed by the live sortie when regenerating its committed board on reload.
 	const claimed = campaign.active?.delayedTanks ? campaign.active : undefined;
-	return postings.map(function (posting): Contract {
-		const saved = agreed.find(function (entry) { return entry?.id === posting.id; });
-		// Agreed jobs can predate either the long defense layout or strategic terms.
-		if (saved && !saved.strategy) {
-			const historical = saved.fieldLayout ? { ...posting, fieldLayout: saved.fieldLayout } : posting;
-			if (sameContract(saved, historical)) return historical;
-		}
-		const contract = posting.kind === 'defend' ? { ...posting, fieldLayout: 'extended-defense' as const } : posting;
+	return postings.map(function (contract): Contract {
+		const saved = agreed.find(function (entry) { return entry?.id === contract.id; });
+		if (saved && !saved.strategy && sameContract(saved, contract)) return contract;
 		const disrupted = campaign.universe.disruptedReserves?.some(function (reserve) { return reserveMatches(reserve, contract); })
 			|| claimed?.planetId === planetId && claimed.opponent === contract.opponent;
 		const rated = { ...contract, strategy: strategicTerms(contract, disrupted) };
@@ -505,7 +514,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& isMissionTier(value['tier']) && isInteger(value['requiredReputation'], -100, 100)
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
 		&& (value['delayedTanks'] === undefined || value['delayedTanks'] === true && value['kind'] === 'defend' && value['strategy'] !== undefined)
-		&& (value['fieldLayout'] === undefined || value['fieldLayout'] === 'extended-defense' && value['kind'] === 'defend' && value['id'].startsWith(postingPrefix));
+		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && value['id'].startsWith(postingPrefix));
 };
 
 const isTerritoryResult = function (value: unknown, contract: Contract, won: boolean): value is TerritoryResult {
