@@ -7,7 +7,7 @@ import { createInductionCoil } from './induction-coil';
 
 export type AudioPhase = 'briefing' | 'launch' | 'combat' | 'result';
 export type AudioTheme = 'standard' | 'pursuit';
-export type AudioCue = 'focus' | 'confirm' | 'back' | 'unavailable';
+export type AudioCue = 'focus' | 'confirm' | 'back' | 'unavailable' | 'promotion';
 export type AudioStatus = 'locked' | 'pending' | 'running' | 'unavailable';
 export interface AudioFrame {
 	speed: number;
@@ -368,6 +368,16 @@ export const createAudio = function () {
 		const at = synth.context.currentTime;
 		if (kind === 'focus' && at - lastCue < 0.07) return;
 		lastCue = at;
+		if (kind === 'promotion') {
+			for (const [beat, note] of [62, 69, 74].entries()) {
+				tone({ at: at + beat * 0.12, frequency: frequency(note), duration: 0.22, volume: 0.14, type: 'triangle', cutoff: 2800, bus: 'ui' });
+			}
+			// Land on an open fifth over the debrief score's D pedal.
+			for (const note of [74, 81]) {
+				tone({ at: at + 0.42, frequency: frequency(note), duration: 0.6, hold: 0.07, volume: 0.11, type: 'triangle', cutoff: 2800, bus: 'ui' });
+			}
+			return;
+		}
 		const note = kind === 'focus' ? 74 : kind === 'confirm' ? 69 : kind === 'back' ? 62 : 45;
 		tone({ at, frequency: frequency(note), endFrequency: frequency(note + (kind === 'confirm' ? 7 : kind === 'unavailable' ? -3 : 0)), duration: kind === 'focus' ? 0.055 : 0.16, volume: kind === 'focus' ? 0.065 : 0.1, type: 'triangle', cutoff: 2200, bus: 'ui' });
 		if (kind === 'confirm') tone({ at: at + 0.07, frequency: frequency(81), duration: 0.16, volume: 0.06, type: 'sine', bus: 'ui' });

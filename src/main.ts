@@ -70,6 +70,8 @@ import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focu
 import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
 import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, narrativeFrame, SADDLE_LINES, type IntroFrame } from './intro';
 
+type DebriefMode = 'settlement' | 'review';
+
 const upkeepNotice = function (campaign: Campaign, days: number): string {
 	const due = newUpkeepDue(campaign, days);
 	return due ? ` ${due.toLocaleString()} CR in monthly upkeep comes due.` : '';
@@ -993,12 +995,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					if (next === campaign) return;
 					editedOperation = undefined;
 					if (next.deployed) launchLive(next);
-					else if (replaceCampaign(next) && next.lastOperationDay) showDayDebrief(next.lastOperationDay, performance.now());
+					else if (replaceCampaign(next) && next.lastOperationDay) showDayDebrief(next.lastOperationDay, performance.now(), 'settlement');
 				}, live ? 'COMMIT & PLAY' : 'COMMIT & ADVANCE', `${orders} Advance to day ${campaign.day + 1}.${upkeepNotice(campaign, 1)} Opposition standing on commitment. ${stakes}.`, `COMMIT DAY ${campaign.day}?`);
 			},
 			openLastReport: function () {
-				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now());
-				else if (campaign.lastResult) showDebrief(campaign.lastResult, performance.now());
+				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now(), 'review');
+				else if (campaign.lastResult) showDebrief(campaign.lastResult, performance.now(), 'review');
 			},
 			selectPlanet: function (id) {
 				if (campaign.active) return;
@@ -1446,9 +1448,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const anchor = element('result-operations');
 		if (anchor.parentElement) render(content, anchor.parentElement, { renderBefore: anchor });
 	};
-	const saveReportCopy = function () {
-		element('record-feedback').textContent = campaignSaved ? 'CAMPAIGN SAVED ON THIS DEVICE' : 'STORAGE UNAVAILABLE · CAMPAIGN CONTINUES FOR THIS SESSION';
-	};
 	const fieldLeadReport = function ({ fieldLead, won }: CampaignResult) {
 		if (!fieldLead) return '';
 		const name = getPilot(fieldLead.pilotId).callsign;
@@ -1475,7 +1474,36 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return html`${front.ownerBefore !== front.ownerAfter ? html`<p class="day-report-checks" data-dialog-text>Control changed · ${before} → ${after}</p>` : ''}
 			${front.wentQuiet ? html`<p class="day-report-checks" data-dialog-text>The front went quiet.</p>` : ''}`;
 	};
-	const showDayDebrief = function (results: readonly CampaignResult[], now: number, fieldReport?: ReturnType<typeof getOperationReport>) {
+	const openReport = function (reputationEarned: number, mode: DebriefMode) {
+		// Only settled contracts earn company reputation, so the latest report also works after a reload.
+		const previousRank = companyRank({ companyReputation: Math.max(0, campaign.companyReputation - reputationEarned) });
+		const currentRank = companyRank(campaign);
+		const promoted = currentRank > previousRank;
+		const banner = element('result-promotion');
+		const newRank = element('promotion-to');
+		for (const animation of banner.getAnimations({ subtree: true })) animation.cancel();
+		banner.hidden = !promoted;
+		element('promotion-from').textContent = `Rank ${previousRank}`;
+		newRank.textContent = `Rank ${currentRank}`;
+		element('record-feedback').textContent = campaignSaved ? 'CAMPAIGN SAVED ON THIS DEVICE' : 'STORAGE UNAVAILABLE · CAMPAIGN CONTINUES FOR THIS SESSION';
+		transition(navigation.setScreen('result'), function () {
+			syncScreen();
+			if (!promoted || mode === 'review') return;
+			audio.cue('promotion');
+			banner.animate([{ backgroundPosition: '100% 0, 0 0' }, { backgroundPosition: '0% 0, 0 0' }], { duration: 1050, easing: 'ease-out' });
+			element('promotion-chevron').animate([
+				{ opacity: 0, translate: '0 10px' },
+				{ opacity: 1, translate: '0 -3px', filter: 'drop-shadow(0 0 6px currentColor)', offset: 0.55 },
+				{ translate: '0 0', filter: 'none' },
+			], { duration: 650, easing: 'ease-out' });
+			newRank.animate([
+				{ opacity: 0, transform: 'translateY(6px) scale(0.85)' },
+				{ opacity: 1, transform: 'scale(1.12)', offset: 0.6 },
+				{ transform: 'none' },
+			], { delay: 180, duration: 600, easing: 'ease-out', fill: 'backwards' });
+		});
+	};
+	const showDayDebrief = function (results: readonly CampaignResult[], now: number, mode: DebriefMode, fieldReport?: ReturnType<typeof getOperationReport>) {
 		const first = results[0];
 		if (!first) return;
 		const step = getAuthoredStep(campaign.story, first.contract);
@@ -1514,10 +1542,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-company').hidden = !damage;
 		element('result-company').textContent = 'ENGINEERING →';
 		element('result-starmap').hidden = true;
-		saveReportCopy();
-		transition(navigation.setScreen('result'));
+		openReport(reputation, mode);
 	};
-	const showDebrief = function (result: CampaignResult, now: number, report?: ReturnType<typeof getOperationReport>) {
+	const showDebrief = function (result: CampaignResult, now: number, mode: DebriefMode, report?: ReturnType<typeof getOperationReport>) {
 		const { contract, won, aborted, payout, favor, companyReputation } = result;
 		const step = getAuthoredStep(campaign.story, contract);
 		const squad = result.squad ?? [];
@@ -1545,8 +1572,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-company').hidden = !step && !damage;
 		element('result-company').textContent = damage ? 'ENGINEERING →' : 'MECH BAY →';
 		element('result-starmap').hidden = !step;
-		saveReportCopy();
-		transition(navigation.setScreen('result'));
+		openReport(companyReputation, mode);
 	};
 	const afterSortieEnding = function (now: number, reveal: (now: number) => void) {
 		if (sortieEnding?.owner === state) sortieEnding.reveal = reveal;
@@ -1559,8 +1585,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const report = getOperationReport(state);
 		const result = next.lastResult;
 		afterSortieEnding(now, function (at) {
-			if (next.lastOperationDay) showDayDebrief(next.lastOperationDay, at, report);
-			else showDebrief(result, at, report);
+			if (next.lastOperationDay) showDayDebrief(next.lastOperationDay, at, 'settlement', report);
+			else showDebrief(result, at, 'settlement', report);
 		});
 	};
 	const showSituationResult = function (now: number) {
@@ -1582,8 +1608,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const next = abandonContract(report ? fieldCondition() : campaign);
 		if (next === campaign || !replaceCampaign(next)) return;
 		const result = next.lastResult;
-		if (next.lastOperationDay) showDayDebrief(next.lastOperationDay, performance.now(), report);
-		else if (result) showDebrief(result, performance.now(), report);
+		if (next.lastOperationDay) showDayDebrief(next.lastOperationDay, performance.now(), 'settlement', report);
+		else if (result) showDebrief(result, performance.now(), 'settlement', report);
 		else toShip();
 	};
 	container.addEventListener('focusin', function (event) { if (event.target instanceof HTMLElement && !event.target.closest('.menu-controls')) updateMenuHint(); }, listenerOptions);
