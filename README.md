@@ -611,10 +611,10 @@ to those indices.
 | Action | Keyboard / mouse | Standard gamepad | Touch |
 | --- | --- | --- | --- |
 | Drive up/down in Arcade or adjust throttle in Tank | W/S or up/down | D-pad or left stick up/down | Drag left stick up/down |
-| Neutral; momentum decays | X | X / square | STOP |
+| Neutral; momentum decays | X | A / Cross / Switch B | STOP |
 | Move sideways in Arcade or turn in Tank | A/D or left/right | D-pad or left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
-| Camera zoom | Mouse wheel | Bottom face button cycles zoom | Hold ZOOM and drag up or down |
+| Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
 | Fire mount 1 | Left mouse / hold 1 or Space | RT / R2 | Arm mount 1; hold FIRE |
 | Fire mount 2 | Right mouse / hold 2 or E | LT / L2 | Arm mount 2; hold FIRE |
 | Fire mount 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm mount 3; hold FIRE |

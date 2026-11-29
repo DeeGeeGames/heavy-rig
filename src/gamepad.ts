@@ -19,6 +19,7 @@ export interface PadInput {
 	fire: FireInputs;
 	coolant: boolean;
 	stop: boolean;
+	zoom: boolean;
 	targetNearest: boolean;
 	targetNext: boolean;
 	indicatorInfo: boolean;
@@ -135,6 +136,7 @@ export const createGamepadInput = function () {
 		if (menuReady && !claimed && direction && (navigation !== direction || now >= repeatAt)) { navigate = direction === 'up' || direction === 'left' ? -1 : 1; repeatAt = now + (navigation === direction ? 160 : 400); }
 		navigation = direction;
 		const ready = gameplayReady && !claimed;
+		const combatEdge = function (button: number) { return ready && before !== undefined && pressed(button) && !before.has(button); };
 		const result: PadInput = {
 			connected: Boolean(sample), available: connected.length > 0, lost, claimed,
 			activity: Boolean(sample) && (claimed || buttons.size > 0 || x !== 0 || y !== 0 || aimX !== 0 || aimY !== 0), promptActivity, ready, index: sample?.pad.index, id: sample?.pad.id,
@@ -142,9 +144,10 @@ export const createGamepadInput = function () {
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
 			fire: [ready && pressed(bindings['mount-0']), ready && pressed(bindings['mount-1']), ready && pressed(bindings['mount-2']), ready && pressed(bindings['mount-3'])],
 			coolant: ready && pressed(bindings.coolant), stop: ready && pressed(bindings.stop),
-			targetNearest: ready && before !== undefined && pressed(bindings['target-nearest']) && !before.has(bindings['target-nearest']),
-			targetNext: ready && before !== undefined && pressed(bindings['target-next']) && !before.has(bindings['target-next']),
-			indicatorInfo: ready && !boundButtons.includes(INDICATOR_INFO_BUTTON) && before !== undefined && pressed(INDICATOR_INFO_BUTTON) && !before.has(INDICATOR_INFO_BUTTON),
+			zoom: combatEdge(bindings.zoom),
+			targetNearest: combatEdge(bindings['target-nearest']),
+			targetNext: combatEdge(bindings['target-next']),
+			indicatorInfo: !boundButtons.includes(INDICATOR_INFO_BUTTON) && combatEdge(INDICATOR_INFO_BUTTON),
 			pause: edge(9), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,

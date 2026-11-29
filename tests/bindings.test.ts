@@ -14,6 +14,17 @@ test('device mappings survive reload independently and invalid storage retains u
 	expect(corrupt.keyboard).toEqual(defaultKeyboard()); expect(corrupt.controller).toEqual(defaultController());
 });
 
+test('legacy profiles pick up the default A/X swap without overwriting a custom X binding', function () {
+	const legacy = function (controller: Record<string, number>) {
+		return parseProfile(JSON.stringify({ settings: { controller } })).settings.controller;
+	};
+	expect(legacy({ stop: 2, 'mount-0': 10 })).toMatchObject({ stop: 0, zoom: 2, 'mount-0': 10 });
+	expect(legacy({ stop: 7, 'mount-0': 2 })).toMatchObject({ stop: 7, zoom: 0, 'mount-0': 2 });
+	const restored = legacy({ stop: 2, zoom: 0 });
+	expect(restored).toMatchObject({ stop: 2, zoom: 0 });
+	expect(legacy(restored)).toEqual(restored);
+});
+
 test('remapped fire requires neutral after a transition and remains separate from default trigger', function () {
 	const input = createGamepadInput(); const bindings = { ...defaultController(), 'mount-0': 3 };
 	const pad = function (buttons: number[]): GamepadSnapshot { return { connected: true, mapping: 'standard', index: 0, id: 'test', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, function (_, index) { return { pressed: buttons.includes(index), value: buttons.includes(index) ? 1 : 0, touched: false }; }) }; };

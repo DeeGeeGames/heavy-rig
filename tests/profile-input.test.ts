@@ -48,10 +48,12 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(input.read([raw([12])], 16).ready).toBe(false);
 		input.read([raw()], 32);
 		const x = input.read([raw([2], [0, 0, 0, 0, 0, -1])], 48);
-		expect(x.confirm).toBe(false); expect(x.discard).toBe(true); expect(x.stop).toBe(true);
+		expect(x.confirm).toBe(false); expect(x.discard).toBe(true); expect(x.zoom).toBe(true); expect(x.stop).toBe(false);
 		expect(x.direction).toBeUndefined(); expect(x.drive).toBe(0);
+		expect(input.read([raw([2])], 56).zoom).toBe(false);
 		const active = input.read([raw([0, 1, 4, 5, 6, 7, 9, 12, 15], [0, 0, 1, -1])], 64);
 		expect(active.confirm).toBe(true); expect(active.back).toBe(true); expect(active.pause).toBe(true); expect(active.direction).toBe('up');
+		expect(active.stop).toBe(true); expect(active.zoom).toBe(false);
 		expect(active.fire).toEqual([true, true, true, true]); expect(active.coolant).toBe(true);
 		expect(active.drive).toBe(1); expect(active.turn).toBe(1); expect(active.aimX).toBe(1); expect(active.aimY).toBe(-1);
 		for (const [button, direction, drive, turn] of [[13, 'down', -1, 0], [14, 'left', 0, -1], [15, 'right', 0, 1]] as const) {
