@@ -899,6 +899,19 @@ The Pages workflow deploys `master` after the complete check. Pull requests must
 satisfy live branch protection; workflow definitions alone do not establish
 merge readiness. The custom domain is configured in `CNAME`.
 
+### Enable Google Analytics on the web
+
+1. Create a GA4 web data stream for `https://heavyrig.deegeegames.com/` and copy its `G-…` measurement ID.
+2. In the Heavy Rig repository, go to **Settings → Secrets and variables → Actions → Variables** and add the repository variable `GA_MEASUREMENT_ID` with that ID. The ID is public in the built page and does not need to be stored as a secret.
+3. Run **Deploy to GitHub Pages** from `master` in the Actions tab, then verify the live site with Google Tag Assistant or GA4 Realtime. Changing the variable alone does not redeploy the site.
+
+An unset or empty variable leaves the tag out of the web build. To turn it off,
+remove the variable and redeploy. The tag only loads on the HTTPS custom domain
+from `CNAME`. It is omitted from model previews, local dev, and Steam packages.
+The game adds no custom events and disables Google signals and ad personalization.
+
+### Save compatibility
+
 Campaign and Career use separate browser-local slots,
 `heavy-rig:company:campaign:v1` and `heavy-rig:company:career:v1`. Each
 retains a previous save for automatic recovery. Existing
