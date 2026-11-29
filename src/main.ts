@@ -831,9 +831,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const target = element('mechbay').querySelector<HTMLElement>(selector) ?? (fallback ? element('mechbay').querySelector<HTMLElement>(fallback) : null);
 		if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); }
 	};
-	const openOperations = function () {
+	const openOperations = function (focusCommit = false) {
 		destination = campaign.planetId;
-		navigateShip('bridge', 'operations');
+		navigateShip('bridge', 'operations', false, focusCommit ? '#operations-commit:enabled' : undefined);
 	};
 	const removeStagedOperation = function (id: string) {
 		const operation = getPlannedOperation(campaign, id);
@@ -854,7 +854,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		renderCompany(root, campaign, navigation.screen, editor, campaignSaved, {
 			picker: choicePicker,
 			skin: profile.settings.mechSkin,
-			operation, openOperations,
+			operation, openOperations: function () { openOperations(true); },
 			removeOperation: function () { if (operation) removeStagedOperation(operation.contract.id); },
 			selectSkin: function (skin, focusFaction) {
 				if (campaign.deployed) return;
