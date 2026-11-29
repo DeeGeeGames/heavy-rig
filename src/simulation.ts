@@ -28,6 +28,7 @@ import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, type Perimet
 import { SQUAD_SIZE, type Pilot, type PilotExperienceBonus } from './pilots';
 import { pilotCombatMultiplier, type PilotCoordination } from './pilot-relationships';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
+import { isVehicleKind, vehicleLanding, type VehicleDefeat } from './vehicle-destruction';
 
 export interface Point { x: number; y: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
@@ -56,6 +57,7 @@ export interface Wreck extends Point {
 	kind: EnemyKind;
 	angle: number;
 	rig?: { defeatedAt: number; hullAngle: number; frame?: FrameId; commander: boolean; equippedSlots: readonly number[] };
+	vehicle?: VehicleDefeat;
 }
 export interface Controls { heading?: number; throttleTarget?: number; faceAim?: boolean; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
@@ -1858,6 +1860,10 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 				...(enemy.catalog ? { frame: enemy.catalog.frameId } : {}),
 				equippedSlots: (enemy.loadout ?? []).map(function (mount, index) { return mount.slot ?? index; }),
 			};
+		} else if (isVehicleKind(enemy.kind)) {
+			const vehicle: VehicleDefeat = { kind: enemy.kind, defeatedAt: state.time, origin: { x: enemy.x, y: enemy.y },
+				hullAngle: enemy.hullAngle ?? enemy.angle, spin: enemy.id % 2 === 0 ? 1 : -1 };
+			Object.assign(wreck, vehicleLanding(vehicle, state.mission?.map ?? ARENA, state.mission?.map.terrain), { vehicle });
 		}
 		leaveWreck(wreck, enemy);
 	}

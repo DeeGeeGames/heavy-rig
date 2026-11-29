@@ -1,4 +1,4 @@
-import { Box3, Group, Matrix4, Mesh, Object3D, Quaternion, TorusGeometry, Vector3, type Plane } from 'three';
+import { Box3, Color, Group, Matrix4, Mesh, Object3D, Quaternion, TorusGeometry, Vector3, type Plane } from 'three';
 import type { WalkerGait } from './gait';
 import { createLowPolyParts } from './low-poly-parts';
 import type { MechFeedback } from './mech-3d';
@@ -6,16 +6,15 @@ import { createMechResponseRig } from './mech-response';
 import { articulateWeapons } from './weapon-articulation';
 import { getEnemyWeaponRig } from './weapon-rig';
 import { groundNormal } from './terrain-elevation';
+import type { FieldTerrain } from './field-terrain';
+import { VEHICLE_ALTITUDE, VEHICLE_FIRE_SECONDS, type VehicleDefeat, type VehicleKind, type VehicleWreckPose } from './vehicle-destruction';
 
-export type VehicleKind = 'helicopter' | 'vtol' | 'tank';
-export const isVehicleKind = function (kind: string): kind is VehicleKind {
-	return kind === 'helicopter' || kind === 'vtol' || kind === 'tank';
-};
+export { isVehicleKind, type VehicleKind } from './vehicle-destruction';
 
 // Vehicles share the mech view contract and combat weapon geometry. Cosmetic
 // motion follows combat time so pausing freezes moving parts.
-export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Plane[]) {
-	const root = new Group(); root.name = `${kind}-vehicle`;
+export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wreck = false }: { entryPlanes?: Plane[] | undefined; wreck?: boolean } = {}) {
+	const root = new Group(); root.name = wreck ? `${kind}-wreck-vehicle` : `${kind}-vehicle`;
 	const anatomy = new Group(); anatomy.name = 'anatomy'; root.add(anatomy);
 	const colors = { helicopter: '#8b7054', vtol: '#736578', tank: '#77745b' };
 	const parts = createLowPolyParts({ steel: colors[kind], accent: '#c48b56', trim: '#c3b6a0', glass: '#ffae7e' });
@@ -123,12 +122,14 @@ export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Pla
 		cylinder(turret, 'radio-aerial', 0.7, 22, dark, -15, 23, -8);
 		barrel(turret, 45, 7, 2.3);
 	}
-	anatomy.position.y = kind === 'helicopter' ? 100 : kind === 'vtol' ? 135 : 0;
+	anatomy.position.y = VEHICLE_ALTITUDE[kind];
 	const assemblies = muzzles.map(function (muzzle) {
 		const part = muzzle.parent; if (!(part instanceof Group)) throw new Error('Vehicle muzzle must belong to an articulated assembly');
 		return { part, muzzle };
 	});
-	const poseWeapons = articulateWeapons(root, assemblies, getEnemyWeaponRig(kind));
+	// Live gimbals are stabilized outside the anatomy. For a wreck, keep the
+	// weapons mounted to the physical hull so they tumble with it.
+	const poseWeapons = wreck ? undefined : articulateWeapons(root, assemblies, getEnemyWeaponRig(kind));
 	const responseRig = createMechResponseRig(root, kind === 'tank' ? turret : anatomy, assemblies.map(function (assembly) { return assembly.part; }), true);
 	parts.batch(root);
 	const bounds: { part: Mesh; corners: Vector3[] }[] = [];
@@ -145,6 +146,7 @@ export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Pla
 	const suspension = new Quaternion();
 	const inverseRoot = new Matrix4(); const relative = new Matrix4();
 	const turretPosition = turret.position.clone(); let labelHeight = 0; let disposed = false;
+	const scorch = new Color('#766a60'), glassColor = parts.glass.color.clone(), deadGlass = new Color('#302b2b');
 	let previousPose: { time: number; x: number; y: number } | undefined; let wheelPhase = 0;
 	return {
 		root,
@@ -155,8 +157,8 @@ export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Pla
 		pose: function (gait: WalkerGait, heading: number, feedback?: MechFeedback) {
 			responseRig.restore();
 			const time = feedback?.time ?? 0;
-			const flying = kind !== 'tank'; const altitude = kind === 'helicopter' ? 100 : kind === 'vtol' ? 135 : 0;
-			anatomy.position.y = altitude + (flying ? Math.sin(time * 2.4) * 2.8 : 0);
+			const flying = kind !== 'tank';
+			anatomy.position.y = VEHICLE_ALTITUDE[kind] + (flying ? Math.sin(time * 2.4) * 2.8 : 0);
 			hull.rotation.set(flying ? gait.motion.roll * .7 : 0, -gait.body.angle, flying ? gait.motion.pitch * .7 : 0);
 			if (!flying) {
 				const normal = groundNormal(feedback?.terrain, gait.body);
@@ -165,7 +167,7 @@ export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Pla
 			turret.rotation.y = -heading;
 			turret.position.copy(turretPosition);
 			if (kind === 'helicopter') turret.position.applyAxisAngle(up, -gait.body.angle);
-			poseWeapons(gait.body, heading, feedback?.target);
+			poseWeapons?.(gait.body, heading, feedback?.target);
 			for (const rotor of rotors) rotor.part.rotation[rotor.axis] = time * rotor.rate;
 			for (const nacelle of nacelles) nacelle.rotation.z = -0.15 + Math.sin(time * 0.8) * 0.045;
 			if (kind === 'tank' && previousPose && time > previousPose.time) {
@@ -189,6 +191,30 @@ export const createEnemyVehicle = function (kind: VehicleKind, entryPlanes?: Pla
 				relative.multiplyMatrices(inverseRoot, bound.part.matrixWorld);
 				for (const corner of bound.corners) { vertex.copy(corner).applyMatrix4(relative); labelHeight = Math.max(labelHeight, vertex.y - (vertex.x + vertex.z) * 0.5); }
 			}
+		},
+		// Wreck views are separate from active, aimable vehicles. Transform the
+		// whole anatomy so attached guns and pods follow the crash with the hull.
+		poseWreck: function (defeat: VehicleDefeat, pose: VehicleWreckPose, aim: number, terrain?: FieldTerrain) {
+			root.position.set(pose.x, pose.elevation, pose.y);
+			anatomy.position.y = 0;
+			anatomy.rotation.set(pose.roll, -pose.heading, pose.pitch, 'YXZ');
+			const normal = groundNormal(terrain, pose);
+			anatomy.quaternion.premultiply(suspension.setFromUnitVectors(up, vertex.set(normal.x * pose.grounded, normal.elevation, normal.y * pose.grounded).normalize()));
+			const traverse = aim - defeat.hullAngle;
+			turret.rotation.y = kind === 'vtol' ? 0 : -Math.atan2(Math.sin(traverse), Math.cos(traverse)) + pose.damage * .22 * defeat.spin;
+			turret.rotation.z = kind === 'tank' ? -pose.damage * .18 : 0;
+			for (const rotor of rotors) {
+				const coast = -Math.expm1(-3.6 * pose.age) / 3.6;
+				rotor.part.rotation[rotor.axis] = (defeat.defeatedAt + coast) * rotor.rate;
+				rotor.part.rotation.x = pose.damage * .45 * defeat.spin;
+				if (kind === 'helicopter') rotor.part.scale.set(1 - .31 * pose.damage, 1, 1 - .22 * pose.damage);
+			}
+			for (const [index, nacelle] of nacelles.entries()) nacelle.rotation.z = -.15 - .8 * pose.damage * (index === 0 ? 1 : -.65);
+			parts.solid.color.set('#ffffff').lerp(scorch, pose.damage);
+			parts.solid.emissive.set('#7b3011');
+			parts.solid.emissiveIntensity = pose.age < VEHICLE_FIRE_SECONDS ? pose.damage * (.09 + .06 * Math.sin(pose.age * 13)) : 0;
+			parts.glass.color.copy(glassColor).lerp(deadGlass, pose.damage);
+			parts.glass.emissiveIntensity = .7 * (1 - pose.damage);
 		},
 		dispose: function () { if (disposed) return; disposed = true; parts.dispose(); root.removeFromParent(); root.clear(); },
 	};

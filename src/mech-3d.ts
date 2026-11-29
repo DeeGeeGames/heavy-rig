@@ -48,7 +48,7 @@ export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: 
 export const createMech = function (kind?: EnemyKind, commander = false, frame: FrameId = 'warden', skin: MechFinish = 'original', entryPlanes?: Plane[], siloWeapon: WeaponId = 'autocannon'): MechAssetModel {
 	if (kind === 'silo-turret') return createSiloTurret(siloWeapon);
 	if (kind === 'artillery') return createArtilleryEmplacement(entryPlanes);
-	if (kind && isVehicleKind(kind)) return createEnemyVehicle(kind, entryPlanes);
+	if (kind && isVehicleKind(kind)) return createEnemyVehicle(kind, { entryPlanes });
 	const authored = kind ? undefined : getMechAssetBinding(frame);
 	const finish = kind || supportsMechSkin(frame) ? skin : 'original';
 	if (authored) return authored.create(finish);

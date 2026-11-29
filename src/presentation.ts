@@ -504,6 +504,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				objects.update(state, {
 					muzzles: player?.model.muzzles.map(worldAnchor) ?? [], exhaust: player?.model.exhaust ? worldAnchor(player.model.exhaust) : undefined,
 					...views.poseWrecks(state.time + defeatElapsed, terrain, opponentFinish), defeatElapsed,
+					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
 				reticle.visible = barrel.visible = state.player.hp > 0 && !attract && !landing;
