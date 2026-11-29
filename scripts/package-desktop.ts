@@ -12,12 +12,15 @@ if (process.argv.length !== 3 || (target !== 'linux' && target !== 'win32')) {
 const stage = await mkdtemp(join(tmpdir(), 'heavy-rig-package-'));
 try {
 	await buildGame(join(stage, 'game'));
+	const git = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: projectRoot, stderr: 'ignore' });
+	const revision = git.success ? git.stdout.toString().trim() : 'unknown';
 	const shell = await Bun.build({
 		entrypoints: ['main.ts', 'preload.ts'].map(function (path) { return join(projectRoot, 'desktop', path); }),
 		outdir: stage,
 		naming: '[name].cjs',
 		target: 'node',
 		format: 'cjs',
+		define: { HEAVY_RIG_REVISION: JSON.stringify(revision) },
 		external: ['electron'],
 	});
 	if (!shell.success) throw new AggregateError(shell.logs, 'Heavy Rig desktop shell build failed');

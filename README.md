@@ -598,11 +598,12 @@ or review an accepted contract's loadout.
 
 ## Controls
 
-Press any button to register a connected controller. The first press registers
-the controller. Release it and press A / cross / Nintendo B to confirm. Ownership stays with that controller
-when another connects. Losing it pauses combat; a replacement must be claimed
-and the mission explicitly resumed. Release the controller inputs after menu
-transitions to arm combat controls.
+Press any button to register a connected controller. Release it and press
+A / cross / Nintendo B to confirm. Ownership stays with that controller when
+another connects. From the title screen or Pause, hold Menu (the pause button)
+on another controller to switch. Release it before confirming or resuming.
+Losing the controller pauses combat. Claim a replacement and explicitly resume.
+Release the controller inputs after menu transitions to arm combat controls.
 
 Heavy Rig reads the browser's button and axis indices using the standard layout
 below. The system and browser supply the mapping from the physical controller
@@ -637,6 +638,8 @@ Ctrl/Command + wheel retains browser zoom.
 
 The active device changes prompts, using Xbox, PlayStation, Nintendo, or Steam
 Deck glyphs when identified and physical-position labels for unknown pads.
+During combat, mouse movement and wheel zoom keep controller prompts when a
+controller is in use, including with a Steam Input trackpad or gyro layout.
 Nintendo keeps standard physical positions: B confirms and A goes back.
 Controller use enables the larger interface; Settings can enable it for keyboard
 and mouse. Bumpers and triggers switch ship departments and their views.

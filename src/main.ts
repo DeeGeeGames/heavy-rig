@@ -38,6 +38,7 @@ import { viewScale } from './projection-3d';
 import { targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
 import { createGamepadInput, type PadInput } from './gamepad';
+import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
 import { createTraining, touchDrillCue, trainingCopy, trainingFireSlot, type Training, type TrainingSetup } from './training';
 import { mountTrainingSetup } from './training-ui';
@@ -129,6 +130,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let trialSeed = rigTestEnabled ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
 	const sessionOnly = rigTestEnabled || trialSeed !== undefined;
 	const desktop = window.heavyRigDesktop;
+	const reportControllerInput = desktop?.reportControllerInput && createControllerDiagnostics(desktop.reportControllerInput);
 	presentation.setSkin(profile.settings.mechSkin);
 	const companies = createCompanySession(sessionOnly);
 	onCleanup(companies.close);
@@ -465,6 +467,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		renderControllerMappings();
 		updateMenuHint();
 		updateWorkspaceLayout(); updateDialogLayout();
+	};
+	const useCombatPointer = function () {
+		// Steam Input can send mouse motion for trackpad or gyro aim alongside
+		// controller movement and fire. Aim can change without changing the HUD.
+		if (inputMode !== 'gamepad') setInputMode('keyboard');
 	};
 	const save = function () {
 		if (situationSim) return;
@@ -1681,6 +1688,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (event.isTrusted) unlockSound();
 		// The battlefield picks the displayed scene before a touch reveals its dock.
 		if (event.target === canvas && event.pointerType === 'touch') return;
+		if (event.target === canvas && playing()) { useCombatPointer(); return; }
 		const target = event.target instanceof Element ? event.target : undefined;
 		const device = event.pointerType === 'touch' || target?.closest('#touch, #touch-zoom') ? 'touch' : 'keyboard';
 		const control = target?.closest('button, input, select, a, label');
@@ -1754,7 +1762,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			} else if (touchAimPointer === event.pointerId && ground) touchFacing.select(ground, state.player, Boolean(mortarProfile(state.frame)));
 			return;
 		}
-		setInputMode('keyboard');
+		useCombatPointer();
 		const field = canvas.getBoundingClientRect();
 		pointer = { x: event.clientX - field.left, y: event.clientY - field.top }; aimMode = 'pointer';
 	};
@@ -1764,7 +1772,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	}, listenerOptions);
 	canvas.addEventListener('wheel', function (event) {
 		if (!playing() || event.ctrlKey || event.metaKey) return;
-		event.preventDefault(); presentation.zoomWithWheel(event); setInputMode('keyboard');
+		event.preventDefault(); presentation.zoomWithWheel(event); useCombatPointer();
 	}, { ...listenerOptions, passive: false });
 	container.addEventListener('wheel', function (event) {
 		if (inputMode === 'gamepad' && event.target instanceof Element && event.target.closest('.territory-viewport')) setInputMode('keyboard');
@@ -2050,9 +2058,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const rect = canvas.getBoundingClientRect(); const width = rect.width; const height = rect.height;
 		presentation.resize(state, width, height);
 		let pads: readonly (Gamepad | null)[] = [];
-		try { pads = navigator.getGamepads?.() ?? []; } catch { /* Gamepad access can be restricted by an embedding policy. */ }
-		if (!focused || document.hidden || contextLost) padInput.suspend();
-		const pad = padInput.read(pads, now, profile.settings.controller);
+		let pollFailed = false;
+		try { pads = navigator.getGamepads?.() ?? []; } catch { pollFailed = true; /* Embedding policy can restrict gamepad access. */ }
+		const inputActive = focused && !document.hidden && !contextLost;
+		if (!inputActive) padInput.suspend();
+		const allowTakeover = inputActive && !navigation.transitioning && !navigation.auxiliary && !choicePicker.root
+			&& (navigation.screen === 'title' || navigation.screen === 'pause-panel');
+		const pad = padInput.read(pads, now, profile.settings.controller, allowTakeover);
 		const rotateAim = profile.settings.torsoAim === 'rotate';
 		currentPad = pad;
 		mobileFullscreen.update(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
@@ -2064,9 +2076,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (rotateAim && pad.claimed) aimMode = 'gamepad';
 			setInputMode('gamepad');
 		}
+		reportControllerInput?.(now, pads, pad, {
+			screen: navigation.auxiliary ?? navigation.screen, focused, hidden: document.hidden, contextLost, pollFailed,
+			prompts: promptDevice(), aim: aimMode,
+		});
 		container.dataset['controllerState'] = pad.connected ? 'connected' : controllerLost ? 'disconnected' : pad.available ? 'available' : 'none';
+		container.toggleAttribute('data-controller-handoff', pad.takeoverAvailable);
 		const controllerStatus = pad.connected ? 'CONTROLLER CONNECTED' : controllerLost ? 'CONTROLLER LOST · PRESS ANY BUTTON TO RECONNECT' : 'PRESS ANY CONTROLLER BUTTON TO CONNECT';
-		if (element('controller-status').textContent !== controllerStatus) element('controller-status').textContent = controllerStatus;
+		const handoffStatus = pad.takeoverAvailable ? 'Hold Pause on the other controller to switch' : controllerStatus;
+		if (element('controller-status').textContent !== handoffStatus) element('controller-status').textContent = handoffStatus;
 		for (const status of container.querySelectorAll<HTMLElement>('.ship-controller-status')) {
 			status.hidden = pad.connected || !pad.available && !controllerLost;
 			if (status.textContent !== controllerStatus) status.textContent = controllerStatus;
