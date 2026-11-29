@@ -23,6 +23,8 @@ export const mountTouchZoom = function (button: HTMLElement, panel: HTMLElement,
 		panel.hidden = false;
 		const trackLength = portrait.matches ? track.offsetHeight : track.offsetWidth;
 		gesture = { pointerId: event.pointerId, start: position(event), zoom: camera.getZoom(), travel: Math.max(minFullRangeDragPixels, trackLength) };
+		// Take over from the displayed zoom without inheriting a pending transition.
+		camera.setZoom(gesture.zoom);
 		button.setPointerCapture(event.pointerId);
 		showZoom(gesture.zoom);
 	}, { signal });
