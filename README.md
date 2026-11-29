@@ -285,9 +285,11 @@ failed work does not remove earned reputation. Rank thresholds are 0, 100, 250,
 | 12 | 9 · Elite | 4 | 330 |
 | 15 | 10 · Legendary | 5 | 450 |
 
-In conflict zones, the board shows one posting per mission type. It uses the
-highest tier your company rank and employer standing allow, with local work
-available even at hostile standing. The briefing describes the opposing forces.
+In conflict zones, the board lists postings at or below the tier unlocked by
+your company rank, with the toughest work first. Each posting still requires
+sufficient employer standing, and local work is available even at hostile
+standing. Lower-tier postings pay less than tougher postings of the same type.
+The briefing describes the opposing forces.
 Tiers 1–2 field vehicles and fixed defenses only. Priority Target contracts
 mark a command helicopter at tier 1 and a command tank at tier 2. Scout rigs
 first appear at tier 3, and heavy rigs and missile VTOLs enter at tier 7.

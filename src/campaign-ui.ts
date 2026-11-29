@@ -167,15 +167,12 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 	const currentPlans = new Map(review.entries.filter(function (entry) { return local && entry.postingAvailable; }).map(function ({ operation }) {
 		return [operation.contract.id, operation];
 	}));
-	const unlocked = unlockedMissionTier(campaign);
-	const postings = new Map<MissionKind, Contract>();
-	for (const contract of getContracts(forecast, destination)) {
-		if (contract.tier > unlocked.tier || campaign.reputation[contract.employer] < contract.requiredReputation) continue;
-		if (contract.tier > (postings.get(contract.kind)?.tier ?? 0)) postings.set(contract.kind, contract);
-	}
 	const active = campaign.active;
-	const contracts = active ? [active] : [...postings.values()];
-	// A saved agreement may belong to a different tier than today's highest offer of its kind.
+	const unlocked = unlockedMissionTier(campaign);
+	const contracts = active ? [active] : getContracts(forecast, destination)
+		.filter(function (contract) { return contract.tier <= unlocked.tier && campaign.reputation[contract.employer] >= contract.requiredReputation; })
+		.sort(function (a, b) { return b.tier - a.tier; });
+	// Keep staged terms, including older contracts with a legacy posting ID.
 	for (const operation of currentPlans.values()) {
 		if (isAuthoredContract(operation.contract)) continue;
 		const index = contracts.findIndex(function (shown) { return getPlannedOperation(campaign, shown.id) === operation; });
