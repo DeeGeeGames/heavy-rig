@@ -182,6 +182,19 @@
 .manual-binding { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; padding: 7px 8px; border-inline-start: 2px solid var(--hangar-ui-rail); }
 .manual-binding b { font: 12px/1.5 var(--mono); color: var(--paper); }
 .manual-binding > span { font: 14px/1.5 Arial, sans-serif; color: var(--muted); }
+.report-promotion {
+	display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 16px;
+	padding: 10px 16px; border-inline-start: 3px solid var(--amber);
+	background: linear-gradient(110deg, transparent 40%, #ffb45140 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+		linear-gradient(100deg, var(--hangar-ui-raised), var(--hangar-ui-floor));
+}
+#promotion-chevron {
+	grid-row: span 2; width: 20px; height: 20px; color: var(--amber);
+	border: double currentColor; border-width: 7px 7px 0 0; transform: translateY(5px) rotate(-45deg);
+}
+.report-promotion .eyebrow { color: var(--amber); }
+.report-promotion strong { color: var(--muted); font: 700 clamp(20px, 3vw, 26px)/1 var(--display); }
+#promotion-to { display: inline-block; color: var(--amber); font-size: 1.16em; transform-origin: left center; }
 #game .dialog-body .report-score { margin: 0; gap: 20px; }
 #game .dialog-body #result-rank { min-width: 68px; height: 68px; font-size: 44px; background: var(--hangar-ui-floor); box-shadow: inset 3px 0 var(--amber); }
 #game .dialog-body .report-score b { font-size: 35px; }

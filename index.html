@@ -186,7 +186,16 @@
 	<section id="squad-orders" class="squad-orders menu-surface" role="dialog" aria-modal="true" aria-label="Squad orders" hidden inert></section>
 	<section id="result" class="modal result-modal menu-surface" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
 		<header class="dialog-heading"><div class="modal-kicker"><span class="eyebrow">AFTER ACTION REPORT</span><span id="result-difficulty"></span></div><h2 id="result-title">SIGNAL UNBROKEN.</h2></header>
-		<div class="dialog-body"><div data-dialog-topic="report"><p id="result-story" class="result-story" data-dialog-text hidden></p><p id="result-copy" data-dialog-text></p><div class="report-score"><span id="result-rank">A</span><div><small>OPERATION SCORE</small><b id="result-score">0</b></div></div><div id="result-stats" class="result-stats"></div><div id="result-operations" hidden></div><p id="result-upgrades" class="report-upgrades" data-dialog-text></p><p id="record-feedback" class="muted" data-dialog-text></p></div></div>
+		<div class="dialog-body"><div data-dialog-topic="report">
+			<div id="result-promotion" class="report-promotion" hidden>
+				<span id="promotion-chevron"></span><span class="eyebrow">COMPANY PROMOTION</span>
+				<strong><span id="promotion-from"></span> → <b id="promotion-to"></b></strong>
+			</div>
+			<p id="result-story" class="result-story" data-dialog-text hidden></p><p id="result-copy" data-dialog-text></p>
+			<div class="report-score"><span id="result-rank">A</span><div><small>OPERATION SCORE</small><b id="result-score">0</b></div></div>
+			<div id="result-stats" class="result-stats"></div><div id="result-operations" hidden></div>
+			<p id="result-upgrades" class="report-upgrades" data-dialog-text></p><p id="record-feedback" class="muted" data-dialog-text></p>
+		</div></div>
 		<footer class="dialog-actions"><button id="restart" class="primary">DEPLOY AGAIN <span>↗</span></button><button id="result-company" class="text-button" hidden>MECH BAY →</button><button id="result-starmap" class="text-button" hidden>STARMAP →</button></footer>
 	</section>
 	<section id="settings" class="modal compact menu-surface" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
