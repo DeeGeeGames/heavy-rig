@@ -2,6 +2,11 @@ name: Steam Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      web_upload:
+        description: Create depot-root ZIPs for Steamworks Web Uploads
+        type: boolean
+        default: false
   pull_request:
     branches: [master]
     paths:
@@ -11,6 +16,7 @@ on:
       - 'scripts/package-desktop.ts'
       - 'scripts/prepare-steam.ts'
       - 'scripts/smoke-desktop.ts'
+      - 'scripts/steam-web-zip.py'
       - 'scripts/steampipe-config.ts'
       - 'index.html'
       - 'src/campaign-ui.ts'
@@ -65,6 +71,7 @@ jobs:
         # The hosted VM can restrict Chromium user namespaces. Release launch options keep the sandbox on.
         run: xvfb-run -a bun run desktop:smoke --ci-no-sandbox
       - name: Archive unpacked depot
+        if: ${{ !inputs.web_upload }}
         shell: bash
         env:
           DEPOT_DIRECTORY: ${{ matrix.directory }}
@@ -81,9 +88,12 @@ jobs:
             # Use Windows' bsdtar. Git Bash's GNU tar does not write ZIPs.
             /c/Windows/System32/tar.exe -acf "$DEPOT_ARCHIVE" -C desktop-dist "$DEPOT_DIRECTORY"
           fi
+      - name: Build and check Steamworks web-upload ZIP
+        if: github.event_name == 'pull_request' || inputs.web_upload
+        run: python scripts/steam-web-zip.py ${{ matrix.platform }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: steam-${{ matrix.platform }}-x64-${{ github.sha }}
-          path: ${{ matrix.archive }}
+          name: steam-${{ inputs.web_upload && 'web-' || '' }}${{ matrix.platform }}-x64-${{ github.sha }}
+          path: ${{ inputs.web_upload && format('desktop-dist/web/heavy-rig-{0}-depot.zip', matrix.platform) || matrix.archive }}
           compression-level: 0
           if-no-files-found: error
