@@ -138,7 +138,7 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 
 	test('reputation changes payout and gates high-tier work without removing recovery contracts', function () {
 		const campaign = createCampaign(123);
-		const hostile: Campaign = { ...campaign, day: 3, boardRevision: 2, completed: 2, companyReputation: 9200, reputation: { freeholds: -100, combine: -100, accord: -100 }, boardReputation: { freeholds: -100, combine: -100, accord: -100 } };
+		const hostile: Campaign = { ...campaign, day: 3, boardRevision: 2, completed: 2, companyReputation: 36_800, reputation: { freeholds: -100, combine: -100, accord: -100 }, boardReputation: { freeholds: -100, combine: -100, accord: -100 } };
 		const friendly: Campaign = { ...hostile, reputation: { freeholds: 100, combine: 100, accord: 100 }, boardReputation: { freeholds: 100, combine: 100, accord: 100 } };
 		const offers = getContracts(hostile);
 		expect(offers.filter(function (entry) { return canAcceptContract(hostile, entry); })).toHaveLength(7);

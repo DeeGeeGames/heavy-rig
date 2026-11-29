@@ -46,7 +46,7 @@ test('six-tier v8 saves retain accepted and staged missions, payout, and opposit
 		title: 'Cut the command link', briefing: 'Signal Accord has identified a Frontier Freeholds commander coordinating the local offensive. Find and destroy the designated command frame. Supporting forces are optional targets. Leave the surface through the extraction zone.',
 		reward: 3060, favor: 10, hostility: 8, tier: 2, requiredReputation: -15,
 	};
-	const state = { ...createCampaign(317, 'career'), companyReputation: 700, reputation: { freeholds: 50, combine: 50, accord: 50 }, boardReputation: { freeholds: 50, combine: 50, accord: 50 } };
+	const state = { ...createCampaign(317, 'career'), companyReputation: 2_800, reputation: { freeholds: 50, combine: 50, accord: 50 }, boardReputation: { freeholds: 50, combine: 50, accord: 50 } };
 	const current = getContracts(state).find(function (job) { return job.kind === 'assassination' && job.tier === 2; });
 	if (!current) throw new Error('Missing new posting');
 	const operation = stageOperation(state, current.id).operations?.[0];
@@ -79,6 +79,17 @@ test('only a successful settlement grants company reputation, once, and the rank
 	expect(advanceDays(won, 100).companyReputation).toBe(50);
 	expect(travelTo(won, 'cinder').companyReputation).toBe(50);
 	for (const value of [-1, 0.5, 1_000_000_001]) expect(parseCampaign(JSON.stringify({ ...won, companyReputation: value })).companyReputation).toBe(0);
+});
+test('a Local win at 350 company reputation earns rank 2 and unlocks Patrolled missions', function () {
+	const campaign = { ...createCampaign(317, 'career'), companyReputation: 350 };
+	const contract = getContracts(campaign).find(function (entry) { return entry.tier === 1 && canAcceptContract(campaign, entry); });
+	if (!contract) throw new Error('Missing Local contract');
+	expect(companyRank(campaign)).toBe(1);
+	expect(unlockedMissionTier(campaign).tier).toBe(1);
+	const won = settleContract(acceptContract(campaign, contract.id), true);
+	expect(won.companyReputation).toBe(400);
+	expect(companyRank(won)).toBe(2);
+	expect(unlockedMissionTier(won).tier).toBe(2);
 });
 test('every reputation rank retains faction-hostile recovery work', function () {
 	for (const threshold of REPUTATION_RANKS) {

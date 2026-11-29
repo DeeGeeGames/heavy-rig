@@ -53,7 +53,7 @@ test('a crew sortie that reopens the front suppresses an intermediate closure in
 });
 
 test('a successful crew raid disrupts the same local opponent for one later player-led tank defense', function () {
-	const start = createCampaign(4, 'career');
+	const start = { ...createCampaign(4, 'career'), companyReputation: 300 };
 	const opening = getContracts(start).find(function (job) { return job.kind === 'raid' && job.tier === 1; });
 	if (!opening) throw new Error('Missing opening raid');
 	const returned = settleContract(acceptContract(start, opening.id), true);

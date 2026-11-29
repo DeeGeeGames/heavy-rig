@@ -5,7 +5,7 @@ export const FIRST_RIG_TIER = 3;
 export const FIRST_HEAVY_RIG_TIER = 7;
 export interface ReputationState { readonly companyReputation: number }
 export const MAX_COMPANY_REPUTATION = 1_000_000_000;
-export const REPUTATION_RANKS = [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200, 4000, 5000, 6200, 7600, 9200] as const;
+export const REPUTATION_RANKS = [0, 400, 1_000, 1_800, 2_800, 4_000, 5_600, 7_600, 10_000, 12_800, 16_000, 20_000, 24_800, 30_400, 36_800] as const;
 export interface MissionTierDefinition {
 	readonly tier: MissionTier;
 	readonly name: string;
