@@ -41,4 +41,14 @@ describe('SteamPipe preparation', function () {
 		expect(function () { steamBuildConfig('1000', '1001', '0'); }).toThrow('distinct Steamworks IDs');
 		expect(function () { steamBuildConfig('1000', '1001', '1002', 'default'); }).toThrow('distinct Steamworks IDs');
 	});
+
+	test('only the explicit CI mode can set the fixed internal test branch live', function () {
+		const revision = '0123456789abcdef0123456789abcdef01234567';
+		const build = steamBuildConfig('1000', '1001', '1002', '--internal-test', revision);
+		expect(build.file).toBe('app_1000_internal_test.vdf');
+		expect(build.body).toContain('"Preview" "0"');
+		expect(build.body).toContain('"SetLive" "internal-test"');
+		expect(build.body).toContain(revision);
+		expect(function () { steamBuildConfig('1000', '1001', '1002', '--internal-test', 'master'); }).toThrow('full GITHUB_SHA');
+	});
 });

@@ -66,6 +66,32 @@ In Steamworks, assign the returned build ID to a password-protected test branch
 and install through Steam before promoting any build. See Valve's
 [SteamPipe guide](https://partner.steamgames.com/doc/sdk/uploading).
 
+## Automatic updates to `internal-test`
+
+On a push to `master`, CI runs first, then builds and smoke-tests both desktop
+packages from that commit. The publishing job uploads both depots in one
+SteamPipe build with `SetLive` fixed to `internal-test`. Pull requests and
+manual Steam Packages runs still package only. The public Steam branch and
+the web deployment are separate.
+
+In the GitHub Actions `steam` environment, keep deployment restricted to
+protected branches and set these variables and secrets:
+
+- Variables `STEAM_APP_ID`, `STEAM_WINDOWS_DEPOT_ID`, and `STEAM_LINUX_DEPOT_ID`
+  are Heavy Rig's Steamworks IDs.
+- Secret `STEAM_USERNAME` is a Steam build account with **Edit App Metadata**
+  and **Publish App Changes To Steam** permissions for Heavy Rig.
+- Secret `STEAM_CONFIG_VDF` is the single-line base64 of that builder's
+  SteamCMD `config/config.vdf`, saved after authorizing Steam Guard. Confirm
+  `steamcmd +login <builder-username> +quit` works without prompting before
+  saving the config. Use the SteamCMD config, not the Steam desktop client config.
+
+Enable publishing by setting the **repository** Actions variable
+`STEAM_INTERNAL_TEST_ENABLED` to `true`. Unset it to pause future publishes.
+After a run, check the CI summary for the SHA and Steam Build ID and confirm
+the Build ID is assigned to `internal-test` in Steamworks. Install through
+Steam before treating the build as tested.
+
 ## Before release
 
 - Test the Steam-installed Windows and native SteamOS builds. Confirm Linux
