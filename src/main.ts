@@ -2352,6 +2352,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		frame = requestAnimationFrame(tick);
 	};
 	updateSettings(); updateDifficulty(); refreshCampaign();
+	if (desktop) unlockSound();
 	if (rigTestEnabled) {
 		const rigTest = mountRigTest(container, profile.settings, function (initial) {
 			training = undefined; escape = false;
