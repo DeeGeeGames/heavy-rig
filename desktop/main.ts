@@ -4,6 +4,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gameAssetPath, gameScheme, gameUrl } from './game-url';
 
+declare const HEAVY_RIG_REVISION: string;
+
 const appPath = app.getAppPath();
 const renderer = join(appPath, 'game');
 const profileOverride = app.commandLine.getSwitchValue('user-data-dir');
@@ -61,6 +63,7 @@ if (!app.requestSingleInstanceLock()) {
 		indexAssets(renderer);
 		protocol.handle(gameScheme, loadAsset);
 		if (process.platform === 'win32') app.setAppUserModelId('com.deegeegames.heavyrig');
+		const inputDiagnostics = process.env['HEAVY_RIG_INPUT_DIAGNOSTICS'] === '1';
 		const window = new BrowserWindow({
 			width: 1280, height: 800,
 			title: 'Heavy Rig',
@@ -73,6 +76,7 @@ if (!app.requestSingleInstanceLock()) {
 				contextIsolation: true,
 				nodeIntegration: false,
 				sandbox: true,
+				additionalArguments: inputDiagnostics ? ['--heavy-rig-input-diagnostics'] : [],
 				// Native play, including controller-only boot, has no browser audio gate.
 				autoplayPolicy: 'no-user-gesture-required',
 			},
@@ -87,10 +91,32 @@ if (!app.requestSingleInstanceLock()) {
 			event.preventDefault();
 			if (input.type === 'keyDown' && !input.isAutoRepeat) window.setFullScreen(!window.isFullScreen());
 		});
-		ipcMain.on('heavy-rig:quit', function (event) {
+		const fromGame = function (event: Electron.IpcMainEvent) {
 			const frame = event.senderFrame;
-			if (event.sender === window.webContents && frame && frame.parent === null && frame.url === gameUrl) app.quit();
+			return event.sender === window.webContents && frame?.parent === null && frame.url === gameUrl;
+		};
+		ipcMain.on('heavy-rig:quit', function (event) {
+			if (fromGame(event)) app.quit();
 		});
+		if (inputDiagnostics) {
+			let remaining = 4 * 1024 * 1024;
+			console.log('[controller-input] ' + JSON.stringify({
+				event: 'session', revision: HEAVY_RIG_REVISION, platform: process.platform,
+				deck: process.env['SteamDeck'] === '1', electron: process.versions.electron,
+			}));
+			ipcMain.on('heavy-rig:controller-input', function (event, sample: unknown) {
+				if (!remaining || !fromGame(event) || typeof sample !== 'string' || sample.length > 16 * 1024 || /[\r\n]/.test(sample)) return;
+				const line = '[controller-input] ' + sample;
+				const bytes = Buffer.byteLength(line) + 1;
+				if (remaining < bytes) {
+					remaining = 0;
+					console.log('[controller-input] {"event":"sample-limit"}');
+					return;
+				}
+				remaining -= bytes;
+				console.log(line);
+			});
+		}
 		window.once('ready-to-show', function () { window.show(); });
 		await window.loadURL(gameUrl);
 	}).catch(function (error: unknown) {

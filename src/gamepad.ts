@@ -2,11 +2,15 @@ import { defaultController, INDICATOR_INFO_BUTTON, type ControllerBindings } fro
 import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
+export const MENU_BUTTON = 9;
+const TAKEOVER_HOLD_MS = 650;
 export interface PadInput {
 	connected: boolean;
 	available: boolean;
 	lost: boolean;
 	claimed: boolean;
+	takeoverAvailable: boolean;
+	tookOver: boolean;
 	activity: boolean;
 	promptActivity: boolean;
 	ready: boolean;
@@ -77,10 +81,12 @@ export const createGamepadInput = function () {
 	let menuReady = true;
 	let hasClaimed = false;
 	let suspended = false;
-	const requireNeutral = function () { gameplayReady = false; menuReady = false; navigation = undefined; };
+	let takeoverHolds = new Map<string, number>();
+	let waitingForTakeoverRelease = false;
+	const requireNeutral = function () { gameplayReady = false; menuReady = false; navigation = undefined; takeoverHolds.clear(); };
 	const suspend = function () { previous.clear(); previousMenu.clear(); promptAxes = undefined; suspended = true; requireNeutral(); };
-	const reset = function () { suspend(); owner = undefined; hasClaimed = false; repeatAt = 0; };
-	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController()): PadInput {
+	const reset = function () { suspend(); owner = undefined; hasClaimed = false; repeatAt = 0; waitingForTakeoverRelease = false; };
+	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController(), allowTakeover = false): PadInput {
 		// Interpret browser indices using the standard layout, including pads
 		// that expose compatible inputs with an empty mapping.
 		const connected = pads.filter(function (candidate): candidate is GamepadSnapshot { return candidate !== null && candidate.connected; });
@@ -91,8 +97,22 @@ export const createGamepadInput = function () {
 		});
 		let sample = samples.find(function (candidate) { return candidate.key === owner; });
 		const lost = owner !== undefined && !sample;
+		const takeoverAvailable = allowTakeover && Boolean(sample) && samples.length > 1;
+		let tookOver = false;
 		let claimed = false;
-		if (lost) { owner = undefined; promptAxes = undefined; requireNeutral(); }
+		if (lost) { owner = undefined; promptAxes = undefined; waitingForTakeoverRelease = false; requireNeutral(); }
+		if (takeoverAvailable && !suspended) {
+			const holds = new Map<string, number>();
+			for (const candidate of samples) {
+				if (candidate.key === owner || candidate.buttons.size !== 1 || !candidate.buttons.has(MENU_BUTTON)) continue;
+				const before = previous.get(candidate.key);
+				const start = takeoverHolds.get(candidate.key) ?? (before && !before.has(MENU_BUTTON) ? now : undefined);
+				if (start === undefined) continue;
+				if (now - start >= TAKEOVER_HOLD_MS) { sample = candidate; tookOver = true; break; }
+				holds.set(candidate.key, start);
+			}
+			takeoverHolds = holds;
+		} else takeoverHolds.clear();
 		// The browser may first expose a pad while its activation button is held.
 		// Consume that press on startup. After a loss or suspension, require a
 		// fresh edge so controllers held during the interruption cannot take over.
@@ -102,7 +122,10 @@ export const createGamepadInput = function () {
 				return before === undefined ? !hasClaimed && !suspended && candidate.buttons.size > 0
 					: [...candidate.buttons].some(function (button) { return !before.has(button); });
 			});
-			if (sample) { owner = sample.key; claimed = true; hasClaimed = true; repeatAt = 0; requireNeutral(); }
+		}
+		if (sample && (tookOver || !owner)) {
+			owner = sample.key; claimed = true; hasClaimed = true; repeatAt = 0; requireNeutral();
+			waitingForTakeoverRelease = tookOver;
 		}
 		const buttons = sample?.buttons ?? new Set<number>();
 		const before = sample ? previous.get(sample.key) : undefined;
@@ -126,9 +149,10 @@ export const createGamepadInput = function () {
 		else if (claimed || before === undefined || axesChanged || axes.every(function (value) { return value === 0; })) promptAxes = axes;
 		const movementNeutral = x === 0 && y === 0 && aimX === 0 && aimY === 0 && !up && !down && !left && !right;
 		const boundButtons = Object.values(bindings);
-		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON);
+		if (!pressed(MENU_BUTTON)) waitingForTakeoverRelease = false;
+		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON) && !waitingForTakeoverRelease;
 		if (sample && !claimed && neutral) gameplayReady = true;
-		if (sample && !claimed && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, 9].some(menuPressed)) menuReady = true;
+		if (sample && !claimed && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
 			? menuDirection(Number(right) - Number(left), Number(down) - Number(up), navigation)
 			: menuDirection(x, y, navigation);
@@ -138,7 +162,7 @@ export const createGamepadInput = function () {
 		const ready = gameplayReady && !claimed;
 		const combatEdge = function (button: number) { return ready && before !== undefined && pressed(button) && !before.has(button); };
 		const result: PadInput = {
-			connected: Boolean(sample), available: connected.length > 0, lost, claimed,
+			connected: Boolean(sample), available: connected.length > 0, lost, claimed, takeoverAvailable, tookOver,
 			activity: Boolean(sample) && (claimed || buttons.size > 0 || x !== 0 || y !== 0 || aimX !== 0 || aimY !== 0), promptActivity, ready, index: sample?.pad.index, id: sample?.pad.id,
 			drive: ready ? drive : 0, turn: ready ? turn : 0,
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
@@ -148,7 +172,7 @@ export const createGamepadInput = function () {
 			targetNearest: combatEdge(bindings['target-nearest']),
 			targetNext: combatEdge(bindings['target-next']),
 			indicatorInfo: !boundButtons.includes(INDICATOR_INFO_BUTTON) && combatEdge(INDICATOR_INFO_BUTTON),
-			pause: edge(9), confirm: edge(0), back: edge(1), navigate,
+			pause: edge(MENU_BUTTON), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,
 			help: edge(3), discard: edge(2), direction: navigate ? direction : undefined,

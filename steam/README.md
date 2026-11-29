@@ -92,6 +92,59 @@ After a run, check the CI summary for the SHA and Steam Build ID and confirm
 the Build ID is assigned to `internal-test` in Steamworks. Install through
 Steam before treating the build as tested.
 
+## Steam Deck controller layouts
+
+Use Steam Input’s **Gamepad** template as the default. It keeps Heavy Rig’s
+twin-stick controls and uses gamepad outputs for all actions. The Steam build
+does not need a native Steam Input action manifest.
+
+To try an optional **Heavy Rig – Precision Aim** layout in Steam's Controller
+Layout editor, start with Gamepad and make these changes:
+
+| Physical input | Steam Input output |
+| --- | --- |
+| Right trackpad motion | As Mouse. Leave the trackpad click unbound to avoid accidental shots. |
+| Gyro (optional) | Gyro to Mouse, active while touching the right trackpad. Try it separately before combining it with trackpad motion. |
+| L4 / upper left grip | Gamepad A, the default Stop in combat and Confirm in menus. |
+| R4 / upper right grip | Gamepad Y, the default Target Next in combat and Help where offered in menus. |
+
+Leave the right stick and all standard buttons bound. If you remapped A or Y
+in Heavy Rig, those grips will mirror the new in-game combat actions. Try the
+alternate layout with the Steam-installed build before exporting or publishing
+it. Keep Gamepad as the default. See Valve’s [gamepad emulation guide](https://partner.steamgames.com/doc/features/steam_controller/steam_input_gamepad_emulation_bestpractices).
+
+### Input diagnostics
+
+On Steam Deck, set **Launch Options** temporarily to:
+
+```sh
+HEAVY_RIG_INPUT_DIAGNOSTICS=1 %command% >> /home/deck/heavy-rig-input.log 2>&1
+```
+
+The `[controller-input]` lines identify the packaged revision, gamepad IDs and
+indices exposed by Chromium, raw buttons and axes, focus, ownership, neutral
+gating, sampled actions, and current prompts. Button, ownership and focus changes
+are recorded immediately, analog-only updates at most five times a second, and
+unchanged state once a second when the game is rendering. At the 4 MiB per-process
+sample limit the log records a limit marker and stops. This does not capture
+Steam's internal action data or alter controller routing.
+
+In Gaming Mode, start with the built-in controls and play from the title
+through the Starmap, a sortie, and Quit without using touch or a keyboard.
+Repeat after sleep and the Steam overlay. Dock with an external wireless pad,
+let it take control, and undock while it stays connected. At the title screen
+or in Pause, hold the Deck's Menu button, then release it before confirming or
+resuming with a fresh press. Also disconnect the active pad mid-sortie and
+verify it pauses without driving or firing on the replacement pad's claim.
+Check the displayed glyphs against the active controller with the default
+layout. Capture undocking in a separate fresh launch if needed and repeat
+separately with the precision layout. Note the installed Build
+ID and remove Launch Options after recording.
+
+If controller IDs are virtual or ambiguous and the glyphs don't match, first
+check what device and bindings Steam can resolve while retaining gamepad
+emulation. Do not use the Deck fullscreen flag to label external controllers.
+
 ## Before release
 
 - Test the Steam-installed Windows and native SteamOS builds. Confirm Linux
