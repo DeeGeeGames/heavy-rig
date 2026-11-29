@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
-import { createCampaign, parseCampaign } from '../src/campaign';
+import { acceptContract, createCampaign, getContracts, getTransmission, parseCampaign, parseSavedCompany } from '../src/campaign';
 import { createCombatRuntime } from '../src/combat-runtime';
-import { createEscape, INTRO_FRAMES, INTRO_LINES, narrativeFrame } from '../src/intro';
+import { beginDeployment } from '../src/company';
+import { stockPackage } from '../src/hardpoints';
+import { completeEscape, createEscape, INTRO_FRAMES, INTRO_LINES, narrativeFrame } from '../src/intro';
 import { distance } from '../src/simulation';
 
 test('narrative finishes typing before its full hold and fade, then starts the next line empty', function () {
@@ -27,6 +29,22 @@ test('current companies preserve escape completion and earlier campaign versions
 	expect(oldCompany.version).toBe(fresh.version);
 	expect(oldCompany.introComplete).toBe(false);
 	expect(oldCompany.credits).toBe(fresh.credits);
+});
+
+test('the escaped rig survives save and reload and leads the first company deployment', function () {
+	for (const frame of INTRO_FRAMES) {
+		const fresh = createCampaign(317, 'campaign');
+		const saved = completeEscape(fresh, frame);
+		const restored = parseSavedCompany(JSON.parse(JSON.stringify(saved)));
+		if (!restored) throw new Error('Escape completion must produce a valid company save');
+		expect(restored.fleet).toEqual([{ frameId: frame, integrity: 100, ...stockPackage(frame) }]);
+		expect(restored.selectedFrame).toBe(frame);
+		expect(restored.credits).toBe(fresh.credits);
+		expect(getTransmission(restored)?.offers).toHaveLength(1);
+		const [contract] = getContracts(restored);
+		if (!contract) throw new Error('Missing opening company contract');
+		expect(beginDeployment(acceptContract(restored, contract.id)).deployed?.frameId).toBe(frame);
+	}
 });
 
 for (const frame of INTRO_FRAMES) test(`${frame} can escape through real ECS combat without killing the guards`, async function () {

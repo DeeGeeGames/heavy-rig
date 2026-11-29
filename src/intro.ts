@@ -1,5 +1,7 @@
 import { keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
+import type { Campaign } from './campaign';
 import { loadedMounts } from './combat-resources';
+import { createCompany } from './company';
 import type { FrameId } from './frames';
 import { stockPackage } from './hardpoints';
 import type { LegControls, TorsoAim } from './profile';
@@ -17,6 +19,13 @@ export const SADDLE_LINES = [
 ] as const;
 export const INTRO_FRAMES = ['kestrel', 'specter'] as const satisfies readonly FrameId[];
 export type IntroFrame = typeof INTRO_FRAMES[number];
+
+export const completeEscape = function (campaign: Campaign, frame: IntroFrame): Campaign {
+	if (campaign.introComplete) return campaign;
+	// Only the story campaign is guaranteed to still have its provisional fleet.
+	if (campaign.mode !== 'campaign') return { ...campaign, introComplete: true };
+	return { ...campaign, ...createCompany(frame), introComplete: true };
+};
 
 // Each line owns its typing, full-text hold, and fade. Carry surplus frame time
 // through line boundaries so a slow frame cannot shorten the next line's hold.
