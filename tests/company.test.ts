@@ -7,8 +7,8 @@ import { PLAYABLE_FRAMES } from '../src/frames';
 import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
-import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, selectFrame, setAmmunition, unlockAllRigs, WEAPON_PRICES } from '../src/company';
+import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
+import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, setAmmunition, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
 import { getJumpRoute } from '../src/universe';
 
@@ -222,6 +222,69 @@ describe('Company ownership and workshop transactions', function () {
 		}
 	});
 
+	test('a cash-limited company can cancel a partial repair or deploy at its saved target on the due day', function () {
+		const starter = createCampaign(23);
+		const worn = { ...starter, credits: 920, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 42.25 }; }) };
+		expect(queueRepair(worn, 'kestrel', 66)).toBe(worn);
+		const queued = roundTrip(queueRepair(worn, 'kestrel', 65));
+		expect(queued.credits).toBe(10);
+		expect(queued.workOrders[0]).toMatchObject({ targetIntegrity: 65, readyDay: worn.day + 2, payment: { cost: 910, paid: 910, deferred: 0 } });
+		const waiting = advanceDays(queued, 1);
+		expect(getOwnedMech(waiting)?.integrity).toBe(42.25);
+		expect(canDeploy(accept(waiting))).toBe(false);
+		const cancelled = cancelWorkOrder(waiting, 'kestrel');
+		expect(cancelled.credits).toBe(920);
+		expect(cancelled.fleet).toEqual(worn.fleet);
+		const ready = advanceDays(roundTrip(waiting), 1);
+		expect(ready.credits).toBe(10);
+		expect(beginDeployment(accept(ready)).deployed?.startingIntegrity).toBe(65);
+	});
+
+	test('a partial rebuild finances only the selected work and pays the wreck surcharge once', function () {
+		const starter = createCampaign(23);
+		const wreck = { ...starter, credits: 750, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 0 }; }) };
+		const queued = roundTrip(queueRepair(wreck, 'kestrel', 20));
+		expect(queued.workOrders[0]).toMatchObject({ readyDay: wreck.day + 1, payment: { cost: 2800, paid: 750, deferred: 2050 } });
+		expect(cancelWorkOrder(queued, 'kestrel')).toEqual(wreck);
+		const patched = advanceDays(queued, 1);
+		expect(patched.repairDebt).toBe(2050);
+		expect(getOwnedMech(patched)?.integrity).toBe(20);
+		expect(quoteRepair(patched, 'kestrel')?.cost).toBe(3200);
+		expect(quoteRepair(wreck, 'kestrel')?.cost).toBe(6000);
+	});
+
+	test('splitting a repair preserves its total even on a chassis with a fractional credit rate', function () {
+		const starter = withRigs(funded(), 'harrow-b');
+		const damaged = function (integrity: number) {
+			return { ...starter, fleet: starter.fleet.map(function (rig) { return rig.frameId === 'harrow-b' ? { ...rig, integrity } : rig; }) };
+		};
+		const wreck = damaged(0);
+		const patched = advanceDays(queueRepair(wreck, 'harrow-b', 1), 1);
+		expect(queueRepair(patched, 'harrow-b').credits).toBe(queueRepair(wreck, 'harrow-b').credits);
+		// The last fraction of a point can fall within the same whole-credit quote.
+		const almostOne = { ...damaged(.999), credits: 0 };
+		const rounded = roundTrip(queueRepair(almostOne, 'harrow-b', 1));
+		expect(rounded.credits).toBe(0);
+		expect(getOwnedMech(advanceDays(rounded, 1), 'harrow-b')?.integrity).toBe(1);
+	});
+
+	test('older paid and free orders finish at full hull, and invalid repair targets cannot load or queue', function () {
+		const starter = createCampaign(23);
+		const worn = { ...starter, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 65 }; }) };
+		const order = { kind: 'repair', frameId: 'kestrel', startedDay: 1, readyDay: 3 };
+		const payment = { cost: 1400, paid: 1400, deferred: 0 };
+		for (const terms of [{}, { payment }]) {
+			const loaded = parseSavedCompany({ ...worn, workOrders: [{ ...order, ...terms }] });
+			if (!loaded) throw new Error('Legacy repair order failed to load');
+			expect(getOwnedMech(advanceDays(roundTrip(loaded), 2))?.integrity).toBe(100);
+		}
+		for (const targetIntegrity of [40, 65, 80.5, 101, NaN]) {
+			expect(queueRepair(worn, 'kestrel', targetIntegrity)).toBe(worn);
+			expect(parseSavedCompany({ ...worn, workOrders: [{ ...order, targetIntegrity, payment }] })).toBeUndefined();
+		}
+		expect(parseSavedCompany({ ...worn, workOrders: [{ ...order, targetIntegrity: 75, payment }] })).toBeUndefined();
+	});
+
 	test('a spare rig prevents repair financing, and a pending recovery rebuild reserves only one rescue', function () {
 		const company = withRigs(funded(), 'kestrel-b');
 		const fleet = company.fleet.map(function (rig) { return { ...rig, integrity: rig.frameId === 'kestrel' ? 0 : 100 }; });
@@ -248,6 +311,8 @@ describe('Company ownership and workshop transactions', function () {
 		expect(getContracts(arrived)).toHaveLength(0);
 		const company = { ...arrived, credits: 2250, fleet: arrived.fleet.map(function (rig) { return { ...rig, integrity: 50 }; }) };
 		expect(queueRepair(company, 'kestrel')).toBe(company);
+		expect(queueRepair(company, 'kestrel', 94)).toBe(company);
+		expect(queueRepair(company, 'kestrel', 93).credits).toBe(530);
 		const fundedRepair = queueRepair({ ...company, credits: 2500 }, 'kestrel');
 		expect(fundedRepair.credits).toBe(500);
 		const finished = answerDecision(advanceDays(fundedRepair, 3));

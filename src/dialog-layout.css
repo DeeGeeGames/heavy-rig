@@ -62,6 +62,13 @@
 }
 #game .modal.compact { width: min(580px, calc(100% - 32px)); }
 #game :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
+#game #confirm:has(.repair-estimate) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
+#confirm:has(.repair-estimate) .dialog-pager { display: none; }
+.repair-estimate { display: grid; gap: 12px; }
+.repair-estimate .slider-setting { align-items: center; }
+.repair-estimate output { font: 22px/1 var(--display); }
+.repair-estimate .result-stats { grid-template-columns: repeat(2, 1fr); }
+.repair-estimate p { margin: 0; color: var(--muted); font: 14px/1.5 Arial, sans-serif; }
 #game #pause-panel { height: min(480px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
 #game .handbook-modal { width: min(900px, calc(100% - 32px)); }
 #game #training-setup { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
@@ -297,7 +304,7 @@
 	#game.has-mobile-fullscreen:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='settings']) #choice-picker { padding-top: calc(max(14px, env(safe-area-inset-top)) + 48px); }
 	#game.has-mobile-fullscreen .modal { margin-top: 20px; height: min(680px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
 	#game.has-mobile-fullscreen :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
-	#game.has-mobile-fullscreen :is(#training-setup, #situation-setup, #situation-result, #field-trial) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 64px); }
+	#game.has-mobile-fullscreen :is(#training-setup, #situation-setup, #situation-result, #field-trial, #confirm:has(.repair-estimate)) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 64px); }
 }
 @media (max-height: 520px) and (min-height: 340px) {
 	#game[data-input='touch'] .dialog-actions > button { min-height: 44px; }
