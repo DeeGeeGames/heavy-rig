@@ -38,7 +38,7 @@ test('world pools track live combat state and restart removes transient objects'
 	expect(scene.children).toHaveLength(0);
 });
 
-test('mobile vehicle kills immediately leave combat, then crash or burn in place and leave wrecks until reset', function () {
+test('mobile vehicle kills immediately leave combat, then crash or burn before becoming smoldering debris', function () {
 	const scene = new Scene(), world = createWorldObjects(scene), state = createState();
 	const kinds = ['helicopter', 'vtol', 'tank'] as const;
 	for (const [index, kind] of kinds.entries()) state.enemies.push({
@@ -53,8 +53,10 @@ test('mobile vehicle kills immediately leave combat, then crash or burn in place
 		world.update(state);
 		const [helicopter, vtol, tank] = kinds.map(function (kind) { return scene.getObjectByName(`${kind}-wreck-vehicle`); });
 		if (!helicopter || !vtol || !tank) throw new Error('Missing vehicle-specific wrecks');
-		const fire = scene.getObjectByName('vehicle-wreck-effects')?.getObjectByName('weapon-glow');
-		if (!(fire instanceof InstancedMesh)) throw new Error('Missing vehicle fire');
+		const effects = scene.getObjectByName('vehicle-wreck-effects');
+		const fire = effects?.getObjectByName('weapon-glow'), smoke = effects?.getObjectByName('weapon-smoke');
+		if (!(fire instanceof InstancedMesh) || !(smoke instanceof InstancedMesh)) throw new Error('Missing vehicle effects');
+		expect(scene.getObjectByName('vehicle-wreckage-pile')).toBeUndefined();
 		expect(helicopter.position.x).toBe(300); expect(helicopter.position.y).toBeGreaterThan(90);
 		expect(vtol.position.x).toBe(300); expect(vtol.position.y).toBeGreaterThan(125);
 		const anatomy = vtol.getObjectByName('anatomy');
@@ -65,17 +67,24 @@ test('mobile vehicle kills immediately leave combat, then crash or burn in place
 		world.update(state);
 		expect(helicopter.position.y).toBeLessThan(height);
 		expect(tank.position.equals(tankSite)).toBe(true);
-		state.time += 2;
+		state.time += 1.1;
 		world.update(state);
 		expect(helicopter.position.x).toBeGreaterThan(300); expect(helicopter.position.y).toBeLessThan(50);
 		expect(vtol.position.x).toBeGreaterThan(helicopter.position.x); expect(vtol.position.y).toBeLessThan(50);
 		expect(fire.count).toBeGreaterThan(0);
+		state.time += 3;
+		world.update(state);
+		for (const kind of kinds) expect(scene.getObjectByName(`${kind}-wreck-vehicle`)).toBeUndefined();
+		const piles = scene.getObjectsByProperty('name', 'vehicle-wreckage-pile');
+		expect(piles.map(function (pile) { return [pile.position.x, pile.position.z]; })).toEqual(state.wrecks.map(function (wreck) { return [wreck.x, wreck.y]; }));
 		state.time += 20;
 		world.update(state);
 		expect(fire.count).toBe(0);
-		expect(scene.getObjectByName('tank-wreck-vehicle')).toBe(tank);
+		expect(smoke.count).toBeGreaterThan(0);
+		expect(scene.getObjectsByProperty('name', 'vehicle-wreckage-pile')).toEqual(piles);
 		world.update(createState());
-		for (const kind of kinds) expect(scene.getObjectByName(`${kind}-wreck-vehicle`)).toBeUndefined();
+		expect(scene.getObjectByName('vehicle-wreckage-pile')).toBeUndefined();
+		expect(smoke.count).toBe(0);
 	} finally { world.dispose(); }
 });
 

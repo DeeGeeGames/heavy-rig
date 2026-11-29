@@ -21,6 +21,7 @@ import { isFixedEmplacement } from './combat-spatial';
 import { createEnemyVehicle } from './enemy-vehicles';
 import { vehicleWreckPose, type VehicleKind } from './vehicle-destruction';
 import { createVehicleWreckEffects } from './vehicle-wreck-effects';
+import { createVehicleDebrisAssets } from './vehicle-debris';
 
 interface PooledObject { root: Object3D; dispose?: () => void }
 interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefined; rigWrecks?: ReadonlySet<Wreck>; fallenShadows?: readonly FallenRigPose['shadow'][]; defeatElapsed?: number; pickupElapsed?: number }
@@ -135,6 +136,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	};
 	const wrecks: PooledObject[] = [];
 	const vehicleWrecks: Record<VehicleKind, ReturnType<typeof createEnemyVehicle>[]> = { helicopter: [], vtol: [], tank: [] };
+	const vehicleDebris = createVehicleDebrisAssets();
+	const debrisPiles: ReturnType<typeof vehicleDebris.create>[] = [];
 	const wreckFire = createVehicleWreckEffects(); root.add(wreckFire.root);
 	let wreckAssets: ReturnType<typeof createArtilleryWreckAssets> | undefined;
 	const createEmplacementWreck = function () {
@@ -311,19 +314,30 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const footprints = [...(frameEffects?.fallenShadows ?? [])];
 			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
 			const wreckTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			const vehicles = fallen.flatMap(function (wreck) {
+				return wreck.vehicle ? [{ wreck, vehicle: wreck.vehicle, pose: vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime) }] : [];
+			});
+			const broken = vehicles.filter(function ({ pose }) { return pose.breakup > 0; });
+			sync(root, debrisPiles, broken.length, vehicleDebris.create, function (view, index) {
+				const entry = broken[index]; if (entry) view.place(entry.wreck, entry.pose, terrain);
+			});
 			wreckFire.clear();
 			for (const kind of ['helicopter', 'vtol', 'tank'] as const) {
-				const destroyed = fallen.filter(function (wreck) { return wreck.vehicle?.kind === kind; });
+				const destroyed = vehicles.filter(function ({ vehicle, pose }) { return vehicle.kind === kind && pose.breakup < 1; });
 				sync(root, vehicleWrecks[kind], destroyed.length, function () {
 					return createEnemyVehicle(kind, { wreck: true });
 				}, function (view, index) {
-					const wreck = destroyed[index]; if (!wreck?.vehicle) return;
-					const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime);
-					view.poseWreck(wreck.vehicle, pose, wreck.angle, terrain);
-					wreckFire.add(wreck.vehicle, wreck, pose, terrain);
-					footprints.push({ x: pose.x, y: pose.y, heading: pose.heading,
-						length: kind === 'vtol' ? 34 : 44, width: kind === 'helicopter' ? 23 : 35 });
+					const entry = destroyed[index]; if (!entry) return;
+					const { wreck, vehicle, pose } = entry;
+					view.poseWreck(vehicle, pose, wreck.angle, terrain);
+					if (pose.breakup > 0) view.root.position.y -= (pose.elevation - groundHeight(terrain, wreck)) * pose.breakup;
+					view.root.scale.set(1 - .52 * pose.breakup, 1 - .98 * pose.breakup, 1 - .52 * pose.breakup);
 				});
+			}
+			for (const { wreck, vehicle, pose } of vehicles) {
+				wreckFire.add(vehicle, wreck, pose, terrain);
+				footprints.push({ x: pose.x, y: pose.y, heading: pose.heading,
+					length: (vehicle.kind === 'vtol' ? 34 : 44) - 5 * pose.breakup, width: (vehicle.kind === 'helicopter' ? 23 : 35) + 4 * pose.breakup });
 			}
 			wreckFire.update();
 			sync(root, fallenShadows, footprints.length, createFallenShadow, function (view, index) {
@@ -434,6 +448,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			for (const pool of strikePools) for (const strike of pool.views) strike.dispose();
 			wreckAssets?.dispose();
 			wreckFire.dispose();
+			for (const pile of debrisPiles) pile.dispose();
+			vehicleDebris.dispose();
 			for (const views of Object.values(vehicleWrecks)) for (const view of views) view.dispose();
 			for (const view of siloWrecks) view.dispose();
 			for (const batch of relayBatches) batch.dispose();
