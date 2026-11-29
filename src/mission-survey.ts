@@ -2,7 +2,8 @@ import { html, render } from 'lit-html';
 import { BIOME_NAMES, type Contract, type MissionMap } from './campaign-types';
 import { getPlanet } from './campaign';
 import { generateMissionMap } from './missions';
-import { missionSiteName } from './mission-site-labels';
+import { compoundFor } from './mission-compounds';
+import { isOptionalOutpost, missionSiteName } from './mission-site-labels';
 import type { Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
 
@@ -10,19 +11,31 @@ import { groundHeight } from './terrain-elevation';
 // World coordinates are mission metres. Relief is exaggerated for the survey.
 const WIDTH = 320;
 const HEIGHT = 238;
-const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap) {
+const surveySites = function (contract: Contract, map: MissionMap) {
+	return (map.sites.length ? map.sites : [map.objective]).map(function (at, index) {
+		const optional = isOptionalOutpost(contract, index);
+		const planned = contract.fieldLayout === 'spread-sites' ? compoundFor(contract, map.biome, index)?.name : undefined;
+		const processor = contract.kind === 'demolition' && contract.fieldLayout === 'spread-sites' && !optional ? 'Processing facility' : undefined;
+		return { at, index, optional, name: missionSiteName(map, index) ?? planned ?? processor };
+	});
+};
+const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites: ReturnType<typeof surveySites>, showPickup: boolean) {
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return;
+	const low = map.terrain?.elevation?.minHeight ?? 0, high = map.terrain?.elevation?.maxHeight ?? 0;
+	const spanX = map.width * .041 + map.height * .024;
+	const spanY = map.width * .011 + map.height * .024 + (high - low) * .139;
+	const scale = Math.min(1, (WIDTH - 16) / spanX, (HEIGHT - 62) / spanY);
 	const project = function (at: Point): Point {
 		const dx = at.x - map.width / 2;
 		const dy = at.y - map.height / 2;
 		return {
-			x: Math.round(WIDTH / 2 + dx * .041 - dy * .024),
-			y: Math.round(HEIGHT * .54 + dx * .011 + dy * .024 - groundHeight(map.terrain, at) * .139),
+			x: Math.round(WIDTH / 2 + (dx * .041 - dy * .024) * scale),
+			y: Math.round(HEIGHT * .54 + (dx * .011 + dy * .024 - (groundHeight(map.terrain, at) - (low + high) / 2) * .139) * scale),
 		};
 	};
-	const cols = Math.round(map.width / 132);
-	const rows = Math.round(map.height / 132);
+	const cols = Math.max(1, Math.round(map.width * scale / 132));
+	const rows = Math.max(1, Math.round(map.height * scale / 132));
 	const mesh = Array.from({ length: rows + 1 }, function (_, y) {
 		return Array.from({ length: cols + 1 }, function (_, x) {
 			return project({ x: x * map.width / cols, y: y * map.height / rows });
@@ -51,7 +64,7 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap) {
 		for (let i = 1; i < road.length; i++) {
 			const a = road[i - 1], b = road[i];
 			if (!a || !b) continue;
-			const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 65);
+			const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * scale / 65);
 			for (let step = 1; step <= steps; step++) {
 				const t = step / steps;
 				const p = project({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
@@ -63,17 +76,27 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap) {
 	const drop = project(map.drop);
 	ctx.fillStyle = '#b5ead6';
 	ctx.fillRect(drop.x - 2, drop.y - 2, 5, 5);
-	for (const [index, site] of (map.sites.length ? map.sites : [map.objective]).entries()) {
-		const p = project(site);
-		ctx.fillStyle = '#211a18'; ctx.fillRect(p.x - 1, p.y - 15, 3, 16);
-		ctx.fillStyle = '#ffd27c'; ctx.fillRect(p.x, p.y - 14, 1, 15);
-		if (missionSiteName(map, index)) {
-			ctx.fillRect(p.x - 5, p.y - 20, 11, 11);
+	if (showPickup) {
+		const pickup = project(map.extraction);
+		ctx.strokeStyle = '#9fceff'; ctx.lineWidth = 2;
+		ctx.strokeRect(pickup.x - 3, pickup.y - 3, 6, 6);
+	}
+	const flags: Point[] = [];
+	for (const { at, index, optional, name } of sites) {
+		const p = project(at);
+		let top = p.y - (optional ? 9 : 15);
+		// Keep nearby numbered targets legible when their yards share a base.
+		while (flags.some(function (flag) { return Math.abs(flag.x - p.x) < 12 && Math.abs(flag.y - top) < 12; })) top -= 12;
+		flags.push({ x: p.x, y: top });
+		ctx.fillStyle = '#211a18'; ctx.fillRect(p.x - 1, top, 3, p.y - top + 1);
+		ctx.fillStyle = optional ? '#adb8c6' : '#ffd27c'; ctx.fillRect(p.x, top + 1, 1, p.y - top);
+		if (name) {
+			ctx.fillRect(p.x - 5, top - 5, 11, 11);
 			ctx.fillStyle = '#211a18'; ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
-			ctx.fillText(String(index + 1), p.x, p.y - 11);
+			ctx.fillText(String(index + 1), p.x, top + 4);
 		} else {
-			ctx.fillRect(p.x - 2, p.y - 17, 5, 5);
-			ctx.fillStyle = '#fff3ca'; ctx.fillRect(p.x - 1, p.y - 16, 3, 3);
+			ctx.fillRect(p.x - 2, top - 2, 5, 5);
+			ctx.fillStyle = '#fff3ca'; ctx.fillRect(p.x - 1, top - 1, 3, 3);
 		}
 	}
 };
@@ -85,8 +108,11 @@ const surveyChart = function (contract: Contract) {
 	canvas.width = WIDTH; canvas.height = HEIGHT;
 	canvas.setAttribute('role', 'img');
 	canvas.setAttribute('aria-label', `${planet} terrain and objective locations for ${contract.title}`);
-	paintSurvey(canvas, map);
-	return { canvas, planet, biome: BIOME_NAMES[map.biome], sites: map.terrain?.compounds ?? [],
+	const sites = surveySites(contract, map);
+	const showPickup = contract.fieldLayout === 'spread-sites' || contract.fieldLayout === 'staged-defense';
+	paintSurvey(canvas, map, sites, showPickup);
+	return { canvas, planet, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
+		hasOutposts: sites.some(function (site) { return site.optional; }), showPickup,
 		dimensions: `${(map.width / 1000).toFixed(2)} × ${(map.height / 1000).toFixed(2)} km` };
 };
 
@@ -129,10 +155,12 @@ export class MissionSurvey extends HTMLElement {
 			render(html`<div class="survey-scene">
 				${chart.canvas}
 				<header><span>FIELD SURVEY</span><strong>${chart.planet}</strong></header>
-				<div class="survey-legend"><span><i></i> DROP</span><span><i></i> OBJECTIVE</span></div>
+				<div class="survey-legend"><span><i></i> DROP</span><span class="objective"><i></i> OBJECTIVE</span>
+					${chart.hasOutposts ? html`<span class="outpost"><i></i> OPTIONAL OUTPOST</span>` : ''}
+					${chart.showPickup ? html`<span class="pickup"><i></i> PICKUP</span>` : ''}</div>
 			</div><div class="survey-scale"><b>${chart.biome}</b><span>${chart.dimensions}</span></div>
 			${chart.sites.length ? html`<div class="survey-sites">${chart.sites.map(function (site) {
-				return html`<span><b>${site.siteIndex + 1}</b> ${site.name}</span>`;
+				return html`<span class=${site.optional ? 'outpost' : ''}><b>${site.index + 1}</b> ${site.name}</span>`;
 			})}</div>` : ''}`, this);
 			this.drawn = key;
 			this.dataset['contract'] = contract.id;

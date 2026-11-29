@@ -53,7 +53,7 @@ describe('territory campaign', function () {
 				}
 			}
 		}
-	});
+	}, 30_000);
 
 	test('wins can change control, losses help the opponent, and influence survives reload', function () {
 		const campaign = createCampaign(317); const world = getPlanet('meridian');

@@ -259,6 +259,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			if (enabled && !bakedTerrain && !terrainBakeFailed) {
 				try {
 					bakedTerrain = bakeTerrain(renderer, source, camera, light);
+					terrainBakeFailed = !bakedTerrain;
 				} catch (error: unknown) {
 					terrainBakeFailed = true;
 					console.warn('Terrain bake failed. Using screen-space terrain.', error);
@@ -279,7 +280,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				resetTerrainBake();
 				missionEnvironment?.dispose(); missionEnvironment = undefined;
 				missionMap = state.mission?.map;
-				if (missionMap) { missionEnvironment = createMissionEnvironment(missionMap); root.add(missionEnvironment.root); }
+				if (state.mission) { missionEnvironment = createMissionEnvironment(state.mission); root.add(missionEnvironment.root); }
 			}
 			yard.visible = !state.mission;
 			const terrain = state.mission?.map.terrain;

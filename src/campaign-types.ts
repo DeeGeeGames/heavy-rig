@@ -31,7 +31,7 @@ export interface Contract {
 	hostility: number;
 	tier: MissionTier;
 	requiredReputation: number;
-	fieldLayout?: 'extended-defense';
+	fieldLayout?: 'extended-defense' | 'staged-defense' | 'spread-sites';
 	strategy?: StrategicTerms;
 	delayedTanks?: true;
 }

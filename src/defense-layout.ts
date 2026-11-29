@@ -7,6 +7,8 @@ import { mixSeed, randomSource } from './universe';
 
 export const DEFENSE_PACING = { arrivalRadius: 600, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
 export const DEFENSE_APPROACH_BRIEFING = `Approach the relay. Once your rig comes within ${DEFENSE_PACING.arrivalRadius} m, you have nine seconds to set up before the first enemy section is dispatched.`;
+export const DEFENSE_SECTION_INTERVAL = 52;
+export const STAGED_DEFENSE_BRIEFING = `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches. Expect a fresh dispatch every ${DEFENSE_SECTION_INTERVAL} seconds.`;
 
 const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 const bearing = function (from: Point, to: Point) { return Math.atan2(to.y - from.y, to.x - from.x); };
@@ -50,12 +52,13 @@ const route = function (field: ObstacleField, from: Point, objective: Point): Po
 	return [...points, objective];
 };
 
-const survey = function (map: TerrainMap) {
+const survey = function (map: TerrainMap, staged: boolean) {
 	const field = map.terrain;
 	const objective = map.objective;
 	const random = randomSource(mixSeed(map.seed, 0x4445464e));
-	const approachRange = 2210 + random() * 180, turn = .24 + random() * .17;
-	const firstRange = 1770 + random() * 100, secondRange = 1770 + random() * 100;
+	const approachRange = (staged ? 4320 : 2210) + random() * 180, turn = (staged ? .75 : .24) + random() * .17;
+	const stagingRange = staged ? 2650 : 1770;
+	const firstRange = stagingRange + random() * 100, secondRange = stagingRange + random() * 100;
 	const approaches = lanes(field, objective, bearing(objective, map.drop), approachRange,
 		function (at) { return terrainPointClear(field, at, 360); });
 	for (const approach of approaches) {
@@ -80,9 +83,9 @@ const survey = function (map: TerrainMap) {
 	throw new Error(`No extended defense lanes for seed ${map.seed} in ${map.biome}`);
 };
 
-export const extendDefenseField = function (map: TerrainMap): TerrainMap {
+export const extendDefenseField = function (map: TerrainMap, staged = false): TerrainMap {
 	const field = map.terrain;
-	const { drop, staging, inbound, firstRoute, secondRoute } = survey(map);
+	const { drop, staging, inbound, firstRoute, secondRoute } = survey(map, staged);
 	const zones = [drop, ...staging];
 	const minX = Math.min(0, ...zones.map(function (at) { return at.x - 890; }));
 	const minY = Math.min(0, ...zones.map(function (at) { return at.y - 890; }));

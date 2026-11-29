@@ -1,7 +1,8 @@
 import { rigName } from './rigs';
 import { companyRank, getContractTier, reputationProgress, unlockedMissionTier } from './reputation';
-import { ACQUISITION_SECONDS, commandTargetName, missionOpposition } from './missions';
-import { DEFENSE_APPROACH_BRIEFING } from './defense-layout';
+import { commandTargetName, missionOpposition } from './missions';
+import { acquisitionSeconds } from './mission-layout-policy';
+import { DEFENSE_APPROACH_BRIEFING, STAGED_DEFENSE_BRIEFING } from './defense-layout';
 import { getJumpRoute, getSystemIntel, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from './universe';
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
 import { html, nothing } from 'lit-html';
@@ -19,13 +20,19 @@ import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 
 export type ShipView = 'rigs' | 'weapons' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad';
 export type BriefingOrigin = 'board' | 'transmission';
-const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination'>, string>> = {
+const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquisition' | 'raid'>, string>> = {
 	defend: 'Hold the relay against the assault. Keep its integrity above zero, then return to extraction.',
 	demolition: 'Find and destroy the marked installation. Its garrison is optional; extraction is required.',
-	raid: 'Destroy all three marked installations in any order, then extract. Defenders are optional.',
 	recovery: 'Hold the cache zone for five uninterrupted seconds, then extract with the data. Guards are optional.',
-	acquisition: `Activate three beacons within ${ACQUISITION_SECONDS / 60} minutes: hold each zone for three seconds. Activated beacons stay active. Then extract.`,
 	clearance: 'Sweep the marked sectors and eliminate every hostile. Extract once the area is clear.',
+};
+const surfaceObjective = function (contract: Contract): string {
+	switch (contract.kind) {
+		case 'assassination': return `Track down the marked ${commandTargetName(contract)}. Destroy it and reach extraction alive.`;
+		case 'acquisition': return `Activate ${contract.fieldLayout === 'spread-sites' ? 'five' : 'three'} beacons within ${acquisitionSeconds(contract) / 60} minutes. Hold each zone for three seconds, then extract once every beacon is active.`;
+		case 'raid': return `Destroy all ${contract.fieldLayout === 'spread-sites' ? 'four' : 'three'} marked installations in any order, then extract. Defenders are optional.`;
+		default: return OBJECTIVES[contract.kind];
+	}
 };
 const signed = function (value: number) { return `${value > 0 ? '+' : ''}${value}`; };
 
@@ -241,13 +248,13 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 			] : []),
 			...textItems(reserveIntel),
 			...textItems(selected.briefing),
-			...(selected.fieldLayout === 'extended-defense' ? textItems(DEFENSE_APPROACH_BRIEFING) : []),
+			...textItems(selected.fieldLayout === 'staged-defense' ? STAGED_DEFENSE_BRIEFING : selected.fieldLayout === 'extended-defense' ? DEFENSE_APPROACH_BRIEFING : ''),
 			...textItems(missionOpposition(selected)),
 			...textItems(`SUCCESS: +${getContractTier(selected).reputation} company reputation. ${reputationProgress(campaign)}.`),
 			...textItems(selected.strategy
 				? 'Higher strategic impact can move the border further on success. Enough pressure can end a local conflict.'
 				: 'Success increases local pressure in the employer’s favor. Enough pressure can end a local conflict.'),
-			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(selected.kind === 'assassination' ? `Track down the marked ${commandTargetName(selected)}. Destroy it and reach extraction alive.` : OBJECTIVES[selected.kind])]),
+			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(surfaceObjective(selected))]),
 			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Committing the day with this offer closes the other signal.') : []),
 			...(selected.strategy ? [] : [html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR</p>`]),
 			...textItems('Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),

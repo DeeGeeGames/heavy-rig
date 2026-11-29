@@ -319,17 +319,17 @@ each owned rig's fitted weapons in place.
 | Garrison defense | Keep the contracted relay alive through a finite assault. |
 | Facility demolition | Destroy the marked installation; surviving guards are optional. |
 | Priority target | Destroy the designated command vehicle or rig; surviving escorts are optional. |
-| Area clearance | Eliminate every hostile across three deployment sites. |
-| Raid | Destroy three supply installations in any order; surviving defenders are optional. |
+| Area clearance | Eliminate the garrisons across five deployment sites. |
+| Raid | Destroy four installations across three bases in any order. Surviving defenders are optional. |
 | Recovery | Hold the marked cache zone for five uninterrupted seconds, then extract with its data. |
-| Target acquisition | Activate three beacons within four minutes. Hold each zone for three uninterrupted seconds; activated beacons stay active. The deadline stops once all three are active. |
+| Target acquisition | Activate five beacons within eight minutes. Hold each zone for three uninterrupted seconds. The deadline stops at the last beacon. |
 
 Completing the objective opens extraction. Reach the marked landing zone and
 remain within 150 meters for three uninterrupted seconds. Combat and incoming
 ordnance continue; frame destruction or loss of a defended relay still fails the
 contract. Every weapon family can damage facilities. On Pilot difficulty a
-demolition facility absorbs 2,000–4,100 damage across the ten contract tiers.
-Each of the three raid installations has 60% of its tier's demolition durability.
+demolition facility absorbs 1,000–2,050 damage across the ten contract tiers.
+Each raid installation has 60% of its tier's demolition durability.
 
 Hostile forces combine Scout, Striker, and Siege mechs with helicopters, missile
 VTOLs, and tanks. Helicopters circle at gun range; VTOLs strafe at standoff range
@@ -342,7 +342,11 @@ Seeded mission layouts mix ground and air vehicles. Longer mech engagements use
 smaller mission rosters, and defense reinforcements leave more time after heavy
 contacts. Frontal armor still rewards flanking and siege cooling windows.
 
-Most Campaign and Career contracts generate fields 4,200–4,800 by 3,450–4,140 meters.
+New Raid, Area Clearance and Target Acquisition fields cover about eight times the
+area of the original 4.2–4.8 by 3.45–4.14 km fields. Recovery, Priority Target
+and Facility Demolition cover four times the original area. They put two optional
+defended outposts on the approaches to the marked target. You can head straight
+for the target and extract. Previously agreed jobs keep their original terms and layout.
 Each system has a fixed biome. The contract seed places the drop, objectives,
 pickup and terrain. Walkers can climb hills, descend valley slopes and cross
 open gullies where the terrain permits. Free-aim weapons pitch toward the
@@ -362,9 +366,9 @@ the contact count or choose **Show tactical map** in Pause to open the radar. It
 also shows the elevation under your rig.
 Situation Sim offers all seven mission types
 in each biome.
-New Defense postings and Situation Sim Defense use larger fields with a roughly
-2.3 km approach to the relay. The first hostile section is dispatched nine
-seconds after the player rig reaches the relay. Hostile transports land at a
+New Defense postings and Situation Sim Defense use a roughly 4.4 km approach to
+one relay. Entering its 600 m perimeter starts a nine-second dispatch countdown.
+Sections then deploy on alternating approaches every 52 seconds. Hostile transports land at a
 distance, unload their rigs by ramp, and lift away while those rigs advance.
 Tanks drive in from the map edge, while helicopters and VTOLs fly in. Previously
 accepted or staged Defense contracts retain their original layout. On offensive
@@ -374,10 +378,11 @@ Facility Demolition puts the processor inside a walled garrison. The main gate
 opens onto the motor pool, and a service road runs behind the hangars.
 The other Defense and Demolition sites use local buildings, including Cinder’s
 evacuation dispatch, Borealis listening posts, Brackwater pump stations, and
-Elderholt timber yards. A Raid sends the squad to three distinct installations:
-a tank farm, a freight depot, and a smaller transfer station. Their buildings
-fit around the approach roads, leaving room for the squad and extraction.
-Clearance and Acquisition also spread their objectives across the field.
+Elderholt timber yards. A Raid sends the squad to a tank farm and its separate
+pump yard, a freight depot and a transfer station. On early Raids the transfer
+station has the single long-range gun. At tier two the tank farm has helicopters
+and the freight depot has tanks. Clearance and Acquisition extend to two more
+outposts on the outer roads, each with its own defenders.
 
 A sortie uses each assigned frame's saved integrity and installed weapons. There
 are **no random weapon drafts, combat repair/coolant pickups, or field-service
@@ -569,9 +574,9 @@ fight.
 
 On procedural Demolition contracts, fixed guns guard the processing facility's
 perimeter. Raid spreads them among the supply installations. Area Clearance
-posts them on the approaches to the occupied sites. Each contract rolls a gun
-count from its tier through twice its tier, inclusive, in addition to its mobile
-defenders. The briefing reports the roll, which stays the same on replay.
+posts them on the approaches to the occupied sites. New tier-one and tier-two
+fortified postings have one fixed gun. Higher tiers roll a larger gun count.
+The briefing reports the opposition, which stays the same on replay.
 
 Each emplacement can fire across the entire map. It tracks a rig for two
 seconds, then fires toward a random point within 240 m of that rig. An orange
