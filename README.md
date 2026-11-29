@@ -166,13 +166,15 @@ loadout stays unchanged until the work finishes. Both outgoing and incoming
 hardware remain reserved during the job. Canceling restores availability of the
 incoming parts and keeps the original loadout; elapsed days are not refunded.
 
-Damage also persists. Engineering crews restore a frame to full integrity in
-**one day per 20 missing integrity, rounded up**. A frame at 65% needs two days;
-a destroyed frame needs five. For a damaged frame, multiply half its listed
-chassis price by the fraction of integrity lost and round up. A destroyed
-frame costs 75% of its chassis price to rebuild, regardless of its weapons.
-Engineering charges when the repair is queued and refunds that payment if
-the order is cancelled. Integrity is restored on the due day.
+Damage also persists. In Engineering or the Mech Bay, choose **Repair Options**
+and set a target hull percentage. Each point restored is worth 0.5% of the listed
+chassis price. You pay the difference between the full-repair estimates at the
+current and target hull, so splitting a job costs the same in credits. Work takes **one day
+per 20 points restored, rounded up**. For example, a Kestrel at 65% can reach
+75% for 400 CR in one day, or 100% for 1,400 CR in two days.
+Recovering a wreck adds a one-time charge of 25% of its chassis price, bringing
+a full rebuild to 75%. Engineering charges when the repair is queued and refunds
+that payment on cancellation. The hull reaches the selected target on the due day.
 
 When no rig can deploy or return to service from existing work, Engineering can
 finance the shortfall on one recovery order. The balance becomes due when
@@ -182,8 +184,8 @@ affordable jump fare to paying work when possible.
 
 The Mech Bay keeps a color-coded hull gauge visible on every page, including
 phones: green for intact, amber for damaged, and red for critical or disabled
-frames. Use **Repair** beside the gauge to queue work directly; its button shows
-the required days and credit cost before the usual confirmation.
+frames. Open the repair estimate beside the gauge to see how your target affects
+the cost, remaining credits, and ready day before scheduling the work.
 
 A frame can have one repair or refit order at a time and cannot deploy while
 that work is underway. Different frames have separate crews and work in

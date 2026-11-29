@@ -1,14 +1,14 @@
 import { rigFrameId, rigName, type RigId } from './rigs';
 import { getFrameOffer, getMarketFrames, getMarketWeapons } from './market';
 import { companyRank, reputationProgress } from './reputation';
-import { html, nothing } from 'lit-html';
+import { html, nothing, render } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
 import { getWeapon, getWeaponTier, tierLabel, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponId, type WeaponModelId } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor } from './company';
+import { availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
@@ -70,6 +70,41 @@ export const SHIP_SECTIONS: readonly { id: ShipScreen; label: string }[] = [
 const daysLabel = function (days: number) { return `${days} ${days === 1 ? 'DAY' : 'DAYS'}`; };
 const creditsLabel = function (credits: number) { return `${credits.toLocaleString()} CR`; };
 const integrityLabel = function (integrity: number) { return `${Math.ceil(integrity)}%`; };
+
+export const prepareRepairEstimate = function (body: HTMLElement, submit: HTMLElement, campaign: Campaign, mech: OwnedMech, schedule: (target: number) => void) {
+	const quoteFor = function (target: number) { return quoteRepair(campaign, mech.frameId, target); };
+	const full = quoteFor(100);
+	if (!full || campaign.deployed) return;
+	const minimum = Math.floor(mech.integrity) + 1;
+	const currentHull = mech.integrity > 0 && mech.integrity < .01 ? '<0.01%' : `${Math.floor(mech.integrity * 100) / 100}%`;
+	// Prefer the most hull payable in cash. A stranded company can still choose a financed rebuild.
+	let target = full.available ? 100 : minimum;
+	for (let candidate = 100; candidate >= minimum; candidate--) {
+		const quote = candidate === 100 ? full : quoteFor(candidate);
+		if (quote?.available && quote.payment.deferred === 0) { target = candidate; break; }
+	}
+	const draw = function () {
+		const quote = quoteFor(target);
+		submit.toggleAttribute('disabled', !quote?.available);
+		if (!quote) return;
+		const terms = !quote.available
+			? quote.shortfall ? `${creditsLabel(quote.shortfall)} more needed for this repair.` : 'Beyond the ship calendar.'
+			: quote.payment.deferred ? `${creditsLabel(quote.payment.paid)} now. ${creditsLabel(quote.payment.deferred)} deferred at completion, repaid from up to 25% of each successful contract payout.`
+			: `${creditsLabel(campaign.credits - quote.cost)} left after payment.`;
+		render(html`<div class="repair-estimate">
+			<div class="slider-setting"><label for="repair-target">TARGET HULL</label><output for="repair-target">${currentHull} → ${target}%</output>
+				<input type="range" id="repair-target" min=${minimum} max="100" step="1" .value=${String(target)} ?disabled=${minimum === 100} @input=${function (event: Event) {
+					if (!(event.currentTarget instanceof HTMLInputElement)) return;
+					target = event.currentTarget.valueAsNumber; draw();
+				}}></div>
+			<div class="result-stats"><div><b>${creditsLabel(quote.cost)}</b><small>REPAIR COST</small></div><div><b>${daysLabel(quote.days)}</b><small>READY DAY ${quote.readyDay}</small></div></div>
+			<p id="confirm-copy">${terms}</p>
+		</div>`, body);
+	};
+	draw();
+	return function () { schedule(target); };
+};
+
 const renderHullIntegrity = function (integrity: number) {
 	const condition = integrity <= 0 ? 'disabled' : integrity < 35 ? 'critical' : integrity < 100 ? 'damaged' : 'intact';
 	return html`<span class="hull-integrity" data-hull-condition=${condition}>
@@ -343,22 +378,21 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 		], actions: html`<button id="advance-day" class="secondary" ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(1); }}>ADVANCE 1 DAY</button><button id="advance-work" class="primary" ?disabled=${!next || Boolean(campaign.deployed)} @click=${function () { if (next) actions.advanceDays(next.readyDay - campaign.day); }}>${next ? `WAIT ${daysLabel(next.readyDay - campaign.day)}` : 'NO WORK PENDING'}</button>` },
 		{ id: 'orders', label: 'Work orders', items: ordered.length === 0 ? [html`<div class="company-empty"><b>ALL BAYS CLEAR</b><p>Schedule repairs in Condition or plan a refit in the Mech Bay.</p></div>`] : ordered.flatMap(function (order) {
 			const frame = getFrame(rigFrameId(order.frameId)); const total = order.readyDay - order.startedDay;
-			return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<button class="secondary" data-cancel-work=${order.frameId} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to 100%. Weapons stay installed.` : `${frame.name} refit: ${order.loadout.map(function (weapon, index) { const hardpoint = getHardpoints(frame.id)[index]; return `${index + 1}. ${hardpoint?.name ?? 'Mount'}${hardpoint ? ` (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)})` : ''}: ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(order.loadout, order.reserves)}`) : [])];
+			return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<button class="secondary" data-cancel-work=${order.frameId} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${order.loadout.map(function (weapon, index) { const hardpoint = getHardpoints(frame.id)[index]; return `${index + 1}. ${hardpoint?.name ?? 'Mount'}${hardpoint ? ` (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)})` : ''}: ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(order.loadout, order.reserves)}`) : [])];
 		}).concat(textItems('Cancellation refunds repair payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')) },
 		{ id: 'condition', label: 'Condition', scrollable: true, items: [
 			...campaign.fleet.map(function (mech) {
 				const order = workOrderFor(campaign, mech.frameId);
 				const quote = quoteRepair(campaign, mech.frameId);
-				const deferred = order?.kind === 'repair' ? order.payment?.deferred : quote?.available ? quote.payment.deferred : undefined;
-				const notes = deferred ? ` · ${creditsLabel(deferred)} deferred` : quote && !quote.available && quote.shortfall ? ` · need ${creditsLabel(quote.shortfall)} more` : '';
-				const status = order ? `${order.kind === 'repair' ? 'Repair' : 'Refit'} underway · ready day ${order.readyDay}`
-					: quote ? `${daysLabel(quote.days)} to restore · ready day ${quote.readyDay}` : 'Fully serviced.';
-				const label = order ? 'WORK IN PROGRESS' : quote ? `${mech.integrity === 0 ? 'REBUILD' : 'REPAIR'} · ${creditsLabel(quote.cost)}` : 'FRAME INTACT';
+				const deferred = order?.kind === 'repair' ? order.payment?.deferred : 0;
+				const status = order ? `${order.kind === 'repair' ? `Repair to ${order.targetIntegrity}%` : 'Refit'} · ready day ${order.readyDay}${deferred ? ` · ${creditsLabel(deferred)} deferred` : ''}`
+					: quote ? `Full repair · ${creditsLabel(quote.cost)} · ${daysLabel(quote.days)}` : 'Fully serviced.';
+				const label = order ? 'WORK IN PROGRESS' : quote ? 'REPAIR OPTIONS' : 'FRAME INTACT';
 				return html`<div class="maintenance-entry">
-					<article class="maintenance-frame" data-maintenance-frame=${mech.frameId}><div><b>${rigName(mech.frameId)}</b></div>${renderHullIntegrity(mech.integrity)}<p>${status}${notes}</p></article>
-					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote?.available} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
+					<article class="maintenance-frame" data-maintenance-frame=${mech.frameId}><div><b>${rigName(mech.frameId)}</b></div>${renderHullIntegrity(mech.integrity)}<p>${status}</p></article>
+					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
 				</div>`;
-			}), ...textItems('Repairs scale with missing integrity at half the chassis price. Rebuilding a wreck costs 75% of its chassis price and takes five days. If no rig can deploy, Engineering can defer the balance on one recovery repair.'),
+			}), ...textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 25% of its chassis price. If no rig can deploy, Engineering can defer the balance on one recovery repair.'),
 		], actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>MECH BAY →</button>` },
 	];
 };
@@ -398,7 +432,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		<div class="hangar-model"><canvas data-hangar-frame=${frame.id} aria-label=${`${frame.name} frame preview`}></canvas><span class="hangar-fallback">${frame.name} / ${frame.role}</span><span class="mount-pin" aria-hidden="true" hidden></span></div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}
-			${order ? html`<button class="secondary hull-repair" ?disabled=${locked} @click=${function () { actions.navigate('engineering'); }}>VIEW ${order.kind === 'repair' ? 'REPAIRS' : 'REFIT'}<small>READY DAY ${order.readyDay}</small></button>` : repair ? html`<button class="secondary hull-repair" data-quick-repair=${mech.frameId} ?disabled=${locked || !repair.available} @click=${function () { actions.repair(mech.frameId); }}>${mech.integrity === 0 ? 'REBUILD' : 'REPAIR'} · ${daysLabel(repair.days)}<small>${creditsLabel(repair.cost)}${repair.available && repair.payment.deferred ? ' · FINANCING' : !repair.available && repair.shortfall ? ' · SHORT ON FUNDS' : ''}</small></button>` : html``}
+			${order ? html`<button class="secondary hull-repair" ?disabled=${locked} @click=${function () { actions.navigate('engineering'); }}>VIEW ${order.kind === 'repair' ? 'REPAIRS' : 'REFIT'}<small>READY DAY ${order.readyDay}</small></button>` : repair ? html`<button class="secondary hull-repair" data-quick-repair=${mech.frameId} ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>REPAIR OPTIONS<small>FULL · ${creditsLabel(repair.cost)} · ${daysLabel(repair.days)}</small></button>` : html``}
 		</div>
 		<div class="hangar-specs"><div><small>LOADED CRUISE</small><b>${installedWeight?.speed.toFixed(1)}<em>m/s</em></b></div><div><small>COOLING</small><b>${frame.cooling}<em>heat/s</em></b></div></div>
 	` : undefined;

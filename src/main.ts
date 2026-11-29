@@ -58,10 +58,10 @@ import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, quoteRepair, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, workOrderFor, type DeployedPilot } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, workOrderFor, type DeployedPilot } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
-import { adjacentShipScreen, isShipScreen, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
+import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
 import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
@@ -568,7 +568,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			updateMenuHint(); updateDialogLayout();
 			return;
 		}
-		const initial = navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'pause-panel' ? element('resume') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button');
+		const initial = navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? root?.querySelector<HTMLElement>('#repair-target:enabled') ?? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'pause-panel' ? element('resume') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button');
 		if (root?.classList.contains('workspace')) focusWorkspace(root);
 		else focusMenuControl(initial ?? canvas);
 		updateMenuHint(); updateDialogLayout();
@@ -764,9 +764,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const backFromSquadOrders = function () {
 		if (navigation.auxiliary === 'squad-orders' && !navigation.transitioning && !squadOrders.cancelPick()) closeAuxiliary();
 	};
-	const confirm = function (action: () => void, label: string, copy = 'The current operation will be lost. Your recorded results and settings will be kept.', title = 'ABANDON THIS RUN?') {
+	const openConfirmation = function (action: () => void, label: string, title: string) {
 		element('confirm-cancel').textContent = isShipScreen(navigation.screen) ? 'KEEP BROWSING' : 'CANCEL';
-		confirmedAction = action; element('confirm-action').textContent = label; element('confirm-copy').textContent = copy; element('confirm-title').textContent = title; showAuxiliary('confirm');
+		confirmedAction = action; element('confirm-action').textContent = label; element('confirm-title').textContent = title; showAuxiliary('confirm');
+	};
+	const confirm = function (action: () => void, label: string, copy = 'The current operation will be lost. Your recorded results and settings will be kept.', title = 'ABANDON THIS RUN?') {
+		render(html`<p id="confirm-copy" data-dialog-text>${copy}</p>`, element('confirm-details'));
+		element('confirm-action').removeAttribute('disabled');
+		openConfirmation(action, label, title);
 	};
 	const stopForConflict = function () {
 		campaignConflict = true; silenceAudio(); padInput.suspend(); transition(navigation.showAuxiliary('save-conflict'));
@@ -922,13 +927,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}, 'SELL ONE', `Sell one spare copy for ${price}.${draft}`, `SELL ${name}?`);
 			},
 			repair: function (id) {
-				const quote = quoteRepair(campaign, id);
-				if (!quote?.available) return;
-				const { days, cost, readyDay, payment } = quote;
-				const terms = payment.deferred ? ` ${payment.paid.toLocaleString()} CR now. ${payment.deferred.toLocaleString()} CR deferred at completion, repaid from up to 25% of each successful contract payout.` : ' Charged when queued.';
-				const action = getOwnedMech(campaign, id)?.integrity === 0 ? 'REBUILD' : 'REPAIR';
-				confirm(function () { updateCompany(queueRepair(campaign, id), 'Repair queued. The mech cannot deploy until work is complete.', 'engineering'); },
-					`SCHEDULE ${action}`, `${cost.toLocaleString()} CR total.${terms} ${days} calendar ${days === 1 ? 'day' : 'days'}. Ready day ${readyDay}.`, `${action} ${rigName(id)}?`);
+				const shown = campaign;
+				const mech = getOwnedMech(shown, id);
+				if (!mech) return;
+				const schedule = prepareRepairEstimate(element('confirm-details'), element('confirm-action'), shown, mech, function (target) {
+					if (campaign === shown) updateCompany(queueRepair(shown, id, target), `${rigName(id)} queued for repair to ${target}% hull.`, 'engineering');
+				});
+				const action = mech.integrity === 0 ? 'REBUILD' : 'REPAIR';
+				if (schedule) openConfirmation(schedule, `SCHEDULE ${action}`, `${action} ${rigName(id)}?`);
 			},
 			cancelWork: function (id) {
 				const order = workOrderFor(campaign, id);
@@ -1626,7 +1632,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (root === squadOrdersRoot && squadOrders.moveCursor(direction)) return;
 		const current = document.activeElement;
 		if ((direction === 'left' || direction === 'right') && current instanceof HTMLInputElement && current.type === 'range' && root.contains(current)) {
-			const steps = inputMode === 'gamepad' ? 5 : 1;
+			const steps = inputMode === 'gamepad' && root.id === 'settings' ? 5 : 1;
 			if (direction === 'right') current.stepUp(steps); else current.stepDown(steps);
 			current.dispatchEvent(new Event('input', { bubbles: true }));
 		} else if (root.classList.contains('workspace')) moveWorkspaceFocus(root, direction);
