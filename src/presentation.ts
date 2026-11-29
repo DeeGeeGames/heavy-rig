@@ -123,7 +123,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		renderer.localClippingEnabled = true;
 		canvas.after(labels);
 		const scene = new Scene(); allocated.push(function () { scene.clear(); }); scene.background = new Color('#142329');
-		const fog = new Fog('#1c3035', 1700, 3200); scene.fog = fog;
+		const fogStart = 1700, fogSpan = 1500;
+		const fog = new Fog('#1c3035', fogStart, fogStart + fogSpan); scene.fog = fog;
 		const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
 		scene.add(new HemisphereLight('#c4e5e7', '#28302c', 1.4));
 		const sun = new DirectionalLight('#ffd9a0', 3.1); allocated.push(function () { sun.shadow.dispose(); }); sun.position.set(-300, 800, 500); sun.castShadow = true;
@@ -302,9 +303,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			views = undefined; combat = undefined; overlay = undefined;
 			disposeAllocated();
 		};
-		const alignView = function (state: CombatStateView, viewHeight: number, focus: Point) {
+		const alignView = function (state: CombatStateView, viewHeight: number, focus: Point, fogZoom = zoom) {
 			const depthOffset = alignCamera(camera, width, viewHeight, state, zoom, focus);
-			fog.near = 1700 + depthOffset; fog.far = 3200 + depthOffset;
+			fog.near = fogStart + depthOffset;
+			// Spread the haze over the longer visible ground span at wide zoom.
+			fog.far = fog.near + fogSpan * Math.max(1, DEFAULT_COMBAT_ZOOM / fogZoom);
 		};
 		const resize = function (state: CombatStateView, nextWidth: number, nextHeight: number) {
 			width = nextWidth; height = nextHeight;
@@ -424,7 +427,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				fill.position.set(state.player.x + 700, playerGround + 450, state.player.y + 600); fill.target.position.set(state.player.x, playerGround + 50, state.player.y);
 				if (landing) {
 					const viewHeight = Math.max(1, height - launchDockHeight * landing.dockBlend);
-					alignView(state, viewHeight, landing.focus);
+					alignView(state, viewHeight, landing.focus, DEFAULT_COMBAT_ZOOM);
 					camera.zoom = landing.zoom;
 					if (viewHeight < height) camera.setViewOffset(width, viewHeight, 0, 0, width, height);
 					else camera.updateProjectionMatrix();

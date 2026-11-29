@@ -74,7 +74,7 @@ export const createInkSurfaces = function () {
 					if (node instanceof Mesh) {
 						const source: Material | Material[] = node.material;
 						const gun = accord && (node.name === 'geometry_kestrel_mount_left-gun' || node.name === 'geometry_kestrel_mount_right-gun');
-						const surface = actor ? gun ? 'gun' : 'mech' : 'yard';
+						const surface = actor ? gun ? 'gun' : 'mech' : node.userData['inkGround'] === true ? 'ground' : 'yard';
 						const ink = Array.isArray(source)
 							? source.length && source.every(eligible) ? source.map(function (m) { return variant(m, surface); }) : undefined
 							: eligible(source) ? variant(source, surface) : undefined;

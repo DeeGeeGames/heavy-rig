@@ -1,3 +1,5 @@
+import { INK_GROUND_TAG } from './solid-ink-material';
+
 export const terrainShader = `
 	varying vec2 at;
 	uniform sampler2D terrainColor, terrainDepth;
@@ -125,7 +127,9 @@ export const edgeShader = `
 			float other=floor(next.a*.5);
 			float dz=((next.a-2.*other)-(here.a-2.*tag))*depthRange;
 			if(other==0. || (other!=tag && dz>=0.)) edges[i]=1.;
-			else if(other==tag && dz>max(4.,worldCell(here.a)*3.1)) edges[i]=.70;
+			// A steep continuous heightfield can cross the depth threshold
+			// without any break in the surface. Keep silhouettes and creases.
+			else if(other==tag && tag!=${INK_GROUND_TAG}. && dz>max(4.,worldCell(here.a)*3.1)) edges[i]=.70;
 			else if(other==tag && dot(here.xyz,next.xyz)<.48) {
 				// Ink just the more edge-on face of a crease, independent of the paint.
 				float facing=abs(next.z)-abs(here.z);

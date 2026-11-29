@@ -38,7 +38,8 @@ const housingAccent = `
 	}`;
 
 export type InkSource = MeshBasicMaterial | MeshStandardMaterial;
-export type InkSurface = 'yard' | 'mech' | 'gun';
+export type InkSurface = 'yard' | 'ground' | 'mech' | 'gun';
+export const INK_GROUND_TAG = 2;
 
 export interface InkLighting { keyDirection: { value: Vector3 }; fillDirection: { value: Vector3 }; illumination: { value: Vector3 }; lightTint: { value: Vector3 } }
 
@@ -48,7 +49,8 @@ export const createInkMaterial = function (source: InkSource, surface: InkSurfac
 	ink.onBeforeCompile = function (shader, renderer) {
 		// Apply the original livery hook to the clone's shader first.
 		source.onBeforeCompile(shader, renderer);
-		const tag = surface === 'yard' ? '1.' : '3.';
+		const scenery = surface === 'yard' || surface === 'ground';
+		const tag = surface === 'ground' ? `${INK_GROUND_TAG}.` : scenery ? '1.' : '3.';
 		let normal = 'nonPerturbedNormal';
 		let declarations = 'layout(location=1) out highp vec4 inkSurface;';
 		if (source instanceof MeshStandardMaterial) {
@@ -74,8 +76,8 @@ vec3 paintBand(vec3 pigment, vec3 n, float shadow, float metal, float roughness)
 	if (c.r > c.g + .095 && c.r > c.b + .13) return (c.g-c.b > .08) ? sand[i] : rust[i];
 	if (c.r > c.b + .07 && c.g > c.b + .045 && c.r >= c.g) return sand[i];
 	if (c.g > c.b + .035 && c.g >= c.r*.97) return moss[i];
-	${surface === 'yard' ? '' : 'if (c.b - c.r > max(.092,.145*c.b) && c.b >= c.g) return navy[i];'}
-	return ${surface === 'yard' ? 'terrain' : 'steel'}[i];
+	${scenery ? '' : 'if (c.b - c.r > max(.092,.145*c.b) && c.b >= c.g) return navy[i];'}
+	return ${scenery ? 'terrain' : 'steel'}[i];
 }
 void main() {`)
 				.replace('#include <opaque_fragment>', `
