@@ -90,14 +90,14 @@ const includeLoadout = function (inventory: Readonly<Record<WeaponId, number>>, 
 	}
 	return next;
 };
-export const createCompany = function (): CompanyState {
-	const mech: OwnedMech = { frameId: 'kestrel', integrity: 100, ...stockPackage('kestrel') };
+export const createCompany = function (frame: FrameId = 'kestrel'): CompanyState {
+	const mech: OwnedMech = { frameId: frame, integrity: 100, ...stockPackage(frame) };
 	const inventory = includeLoadout(emptyInventory(), mech.loadout);
 	if (!inventory) throw new RangeError('Starter loadout exceeds inventory capacity');
 	const lineup = Array.from({ length: SQUAD_SIZE }, function (_, index): PilotAssignment {
 		return index === 0 ? { pilotId: 'player', frameId: mech.frameId } : { pilotId: null, frameId: null };
 	});
-	return { fleet: [mech], selectedFrame: 'kestrel', pilots: ['player'], lineup, inventory, workOrders: [], deployed: undefined };
+	return { fleet: [mech], selectedFrame: frame, pilots: ['player'], lineup, inventory, workOrders: [], deployed: undefined };
 };
 
 export const getOwnedMech = function (campaign: CompanyState, frameId: RigId = campaign.selectedFrame): OwnedMech | undefined {

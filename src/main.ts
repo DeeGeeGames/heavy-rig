@@ -67,7 +67,7 @@ import { resolveCompanyEvent } from './company-events';
 import { renderCompanyEvent } from './company-event-ui';
 import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focusWorkspace, rememberWorkspaceFocus, moveWorkspaceFocus, cycleWorkspaceView, inspectWorkspacePane, workspaceBackTarget, workspaceControls, workspaceNavigationLocked } from './workspace';
 import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
-import { createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, narrativeFrame, SADDLE_LINES, type IntroFrame } from './intro';
+import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, narrativeFrame, SADDLE_LINES, type IntroFrame } from './intro';
 
 const upkeepNotice = function (campaign: Campaign, days: number): string {
 	const due = newUpkeepDue(campaign, days);
@@ -2235,7 +2235,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (escape && state.outcome === 'won') {
 				if (replayingEscape) { leaveEscape(); return; }
 				const opening = !campaign.introComplete && campaign.mode === 'campaign';
-				if (!campaign.introComplete && !replaceCampaign({ ...campaign, introComplete: true })) return;
+				if (!campaign.introComplete && !replaceCampaign(completeEscape(campaign, introFrame))) return;
 				if (opening) toTransmission();
 				else toShip();
 			}
