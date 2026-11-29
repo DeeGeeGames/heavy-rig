@@ -4,7 +4,7 @@ export const steamBuildConfig = function (app: string | undefined, windows: stri
 	};
 	if (!isId(app) || !isId(windows) || !isId(linux) || new Set([app, windows, linux]).size !== 3
 		|| (mode !== undefined && mode !== '--upload')) {
-		throw new Error('Usage: bun run steam:prepare <app-id> <windows-depot-id> <linux-depot-id> [--upload] (use distinct Steamworks IDs)');
+		throw new Error('Provide distinct Steamworks IDs as <app-id> <windows-depot-id> <linux-depot-id> or set STEAM_APP_ID, STEAM_WINDOWS_DEPOT_ID and STEAM_LINUX_DEPOT_ID. The optional final flag is --upload.');
 	}
 	const preview = mode !== '--upload';
 	const depots = [

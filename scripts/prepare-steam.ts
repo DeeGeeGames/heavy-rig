@@ -3,8 +3,12 @@ import { join } from 'node:path';
 import { projectRoot } from './build-game';
 import { steamBuildConfig } from './steampipe-config';
 
-const [, , app, windows, linux, mode, ...extra] = process.argv;
-if (extra.length > 0) throw new Error('Expected three Steamworks IDs and optionally --upload.');
+const args = process.argv.slice(2);
+// Preserve explicit app/depot IDs for existing SteamCMD builders.
+const [app, windows, linux, mode, ...extra] = args.length <= 1
+	? [process.env['STEAM_APP_ID'], process.env['STEAM_WINDOWS_DEPOT_ID'], process.env['STEAM_LINUX_DEPOT_ID'], ...args]
+	: args;
+if (extra.length > 0) throw new Error('Expected [app-id windows-depot-id linux-depot-id] [--upload].');
 const config = steamBuildConfig(app, windows, linux, mode);
 const outputDir = join(projectRoot, 'desktop-dist');
 for (const { directory, executable } of config.depots) {

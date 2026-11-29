@@ -834,9 +834,9 @@ bun run preview
 production build. `preview` serves that `dist/` build; use `bun run build` first
 when building separately. The game dev server and production preview default
 to port 3000; set `PORT` to choose another. Runtime dependencies are ECSpresso,
-Three.js, lit-html, and d3-contour
-(for interpolated territory outlines). The game has
-no backend, desktop packaging, or Steam integration.
+Three.js, lit-html, and d3-contour (for interpolated territory outlines).
+The standalone browser build is a static site. The Windows and Linux Steam
+packages bundle the game and its assets for offline play.
 
 TypeScript enables strict checking, checked indexed access, exact optional
 properties, explicit index-signature access, unused/dead code checks, checked
