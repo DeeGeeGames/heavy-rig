@@ -2103,6 +2103,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (combatInput) {
 			if (pad.targetNearest) selectTarget('nearest');
 			if (pad.targetNext) selectTarget('cycle');
+			const arcade = profile.settings.legControls === 'arcade' || inputMode === 'touch';
+			const gamepadArcade = inputMode === 'gamepad' && arcade;
 			const aimTargets = combatTargets(state).map(function ({ id, body }) { return { id, point: body }; });
 			const mortar = mortarProfile(state.frame);
 			const stickAim = !rotateAim && Math.hypot(pad.aimX, pad.aimY) > 0.2;
@@ -2114,7 +2116,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				return isContactVisible(presentation.toScreen(point, targetElevation(point)), width, height, hudObstructions);
 			};
 			if (!aimTargets.some(function (target) { return target.id === acquiredTargetId; })) acquiredTargetId = undefined;
-			if (aimMode === 'target') {
+			if (aimMode === 'target' && !gamepadArcade) {
 				const locked = touchTargeting.resolve(touchContacts()); acquiredTargetId = locked?.id;
 				if (locked) aim = { ...locked.point };
 			}
@@ -2158,19 +2160,20 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			makeInput = function (): Controls {
 				let centerTorso = !rotateAim && !stickAim
 					&& (aimMode === 'gamepad' || inputMode === 'gamepad' && aimMode === 'pointer' && !pointer);
-				if (aimMode === 'touch') {
+				let faceAim = aimMode === 'gamepad' && stickAim;
+				if (aimMode === 'touch' || aimMode === 'target' && gamepadArcade) {
 					// Visibility gates picking, not retention. Feet follow the live lock.
 					const locked = touchTargeting.resolve(aimTargets);
 					acquiredTargetId = locked?.id;
-					const touchAim = locked?.point ?? touchFacing.resolve(state.player);
-					centerTorso = touchAim === undefined;
-					if (touchAim) aim = { x: touchAim.x, y: touchAim.y };
+					const trackedAim = locked?.point ?? (aimMode === 'touch' ? touchFacing.resolve(state.player) : undefined);
+					centerTorso = trackedAim === undefined;
+					faceAim = trackedAim !== undefined;
+					if (trackedAim) aim = { x: trackedAim.x, y: trackedAim.y };
 				}
 				if (centerTorso) {
 					acquiredTargetId = undefined;
 					aim = touchAimPoint(state.player, state.player.angle);
 				}
-				const arcade = profile.settings.legControls === 'arcade' || inputMode === 'touch';
 				if (active('stop') || pad.stop) touchDrive.stop();
 				const touch = touchDrive.read();
 				const touchFire = container.classList.contains('touch-enabled') && active('touch-fire');
@@ -2181,7 +2184,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const destination = arcade && length > 0 ? presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 }) : undefined;
 				return {
 					...(arcade ? { throttleTarget: Math.min(1, length), ...(destination ? { heading: Math.atan2(destination.y - state.player.y, destination.x - state.player.x) } : {}) } : {}),
-					...(aimMode === 'touch' && !centerTorso || aimMode === 'gamepad' && stickAim ? { faceAim: true } : {}),
+					...(faceAim ? { faceAim } : {}),
 					...(rotateAim && aimMode === 'gamepad' ? { turretTurn: pad.aimX } : {}),
 					...(centerTorso ? { centerTorso } : {}),
 					drive: -y, stop: active('stop') || pad.stop, turn: x, aim, ...(acquiredTargetId !== undefined ? { targetId: acquiredTargetId } : {}),
