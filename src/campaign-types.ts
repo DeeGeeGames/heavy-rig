@@ -1,5 +1,6 @@
 import type { MissionTier } from './reputation';
 import type { StrategicTerms } from './strategic-impact';
+import type { ContractRisk } from './contract-risk';
 import type { Point } from './simulation';
 import type { FieldTerrain } from './field-terrain';
 
@@ -33,6 +34,7 @@ export interface Contract {
 	requiredReputation: number;
 	fieldLayout?: 'extended-defense' | 'staged-defense' | 'spread-sites';
 	strategy?: StrategicTerms;
+	risk?: ContractRisk;
 	delayedTanks?: true;
 }
 

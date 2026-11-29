@@ -5,6 +5,21 @@ import { advanceDays, getOwnedMech, queueRefit } from '../src/company';
 import { forecastCrew, resolveCrew } from '../src/crew-resolution';
 import type { PilotAssignment } from '../src/pilots';
 
+test('a reinforced contract lowers both crew checks by the amounts shown before commitment', function () {
+	const company = withPilots({ ...createCampaign(317, 'career'), planetId: 'system-6', credits: 10_000 }, 'flint');
+	const job = getContracts(company).find(function (offer) { return offer.kind === 'raid' && offer.tier === 1; });
+	if (job?.risk?.zone !== 'hostile') throw new Error('Missing the enemy-side raid at Nacre Reach');
+	const { risk, ...terms } = job;
+	const lineup = [{ pilotId: 'flint', frameId: 'kestrel' }] as const;
+	const prior = resolveCrew(company, { ...terms, reward: job.reward - risk.hazardPay }, lineup, 'flint');
+	const forecast = forecastCrew(company, job, lineup, 'flint');
+	const result = resolveCrew(company, job, lineup, 'flint');
+	expect(forecast.objectiveChance).toBeLessThan(prior.objective.chance);
+	expect(forecast.extractionChance).toBeLessThan(prior.extraction.chance);
+	expect(result.objective).toMatchObject({ chance: forecast.objectiveChance, roll: prior.objective.roll });
+	expect(result.extraction).toMatchObject({ chance: forecast.extractionChance, roll: prior.extraction.roll });
+});
+
 test('a Tempest with zero ammunition contributes to the preview and the actual demolition check', function () {
 	const hired = withPilots(withRigs({ ...createCampaign(2, 'career'), credits: 40_000 }, 'warden-b'), 'flint');
 	const company = withWeapons(hired, 'machine-gun', 'ppc');

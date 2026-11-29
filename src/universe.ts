@@ -103,14 +103,19 @@ export const territoryScores = function (context: TerritoryContext, x: number, y
 	};
 	return { freeholds: score('freeholds', 0), combine: score('combine', 1), accord: score('accord', 2) };
 };
-export const getSystemIntel = function (context: TerritoryContext, planetId: PlanetId): SystemIntel {
+export const getSystemScores = function (context: TerritoryContext, planetId: PlanetId) {
 	const world = getPlanet(planetId);
-	const scores = territoryScores(context, world.x, world.y);
+	return territoryScores(context, world.x, world.y);
+};
+export const systemIntelFromScores = function (scores: Readonly<Record<FactionId, number>>): SystemIntel {
 	const ranked = [...FACTION_IDS].sort(function (a, b) { return scores[b] - scores[a]; });
 	const first = ranked[0] ?? 'freeholds'; const second = ranked[1] ?? 'combine';
 	const owner = scores[first] >= 0 ? first : undefined;
 	const conflict = scores[second] > -9 && scores[first] - scores[second] < 18;
 	return { owner, conflict, participants: conflict ? [first, second] : owner ? [owner] : [] };
+};
+export const getSystemIntel = function (context: TerritoryContext, planetId: PlanetId): SystemIntel {
+	return systemIntelFromScores(getSystemScores(context, planetId));
 };
 export const missionInfluenceDelta = function (impact: number | undefined, won: boolean): number {
 	// A rated win moves 2–7 points on each side of a front. Older contracts keep their six-point win.

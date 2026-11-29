@@ -4,8 +4,9 @@ import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLa
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
-import { createUniverse, dayFrontChange, FACTION_IDS, getJumpRoute, getSystemIntel, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
+import { createUniverse, dayFrontChange, FACTION_IDS, getJumpRoute, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
+import { isContractRisk, quoteContractRisk } from './contract-risk';
 export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
 
 import { advanceDays, beginDeployment, createCompany, deploymentIssue, forecastCalendar, isAssignment, isDeployedSquad, isSortieSquad, MAX_DAY, parseCompany, type CompanyState, type DeployedPilot } from './company';
@@ -167,6 +168,10 @@ export const contractCopy = function (kind: MissionKind, tier: MissionTier, lega
 		? briefing.replace('command frame', tier < FIRST_RIG_TIER ? 'command vehicle' : 'command rig') : briefing };
 };
 
+const baseContractPay = function (kind: MissionKind, tierMultiplier: number, employerStanding: number): number {
+	return Math.round(CONTRACT_COPY[kind].reward * tierMultiplier * (1 + employerStanding * .0025));
+};
+
 // A board is a pure function of its campaign seed and revision. Acceptance keeps
 // its reputation snapshot, so posting terms cannot move after the pilot agrees.
 const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, legacy: boolean, agreed: readonly (Contract | undefined)[]): Contract[] {
@@ -185,7 +190,7 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 			const fieldLayout = legacy ? undefined : saved ? saved.fieldLayout : newFieldLayout(kind);
 			const contract = { id, seed, planetId, kind, employer, opponent, tier, ...(fieldLayout ? { fieldLayout } : {}) };
 			const copy = contractCopy(kind, tier, legacy, contract);
-			const reward = Math.round(copy.reward * level.reward * (1 + campaign.boardReputation[employer] * 0.0025));
+			const reward = baseContractPay(kind, level.reward, campaign.boardReputation[employer]);
 			const standingChange = Math.round(missionTierPressure(contract) * 2);
 			return {
 				...contract, title: copy.title, briefing: copy.briefing, reward, favor: 8 + standingChange, hostility: 6 + standingChange,
@@ -199,7 +204,8 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 // live front, including after Engineering advances the calendar.
 const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, legacy: boolean, agreed: readonly (Contract | undefined)[]): Contract[] {
 	if (campaign.universe.boardVersion === 1) return getContractTemplates(campaign, planetId, legacy, agreed);
-	const intel = getSystemIntel({ ...campaign, day: campaign.active ? campaign.universe.boardDay : campaign.day }, planetId);
+	const scores = getSystemScores({ ...campaign, day: campaign.active ? campaign.universe.boardDay : campaign.day }, planetId);
+	const intel = systemIntelFromScores(scores);
 	const [holder, challenger] = intel.participants;
 	if (!intel.conflict || !holder || !challenger) return [];
 	return getContractTemplates(campaign, planetId, legacy, agreed).map(function (contract) {
@@ -207,6 +213,11 @@ const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, lega
 		const index = (contract.tier - 1) * 4 + MISSION_KINDS.indexOf(contract.kind);
 		const employer = contract.kind === 'defend' || index % 2 === 1 ? holder : challenger;
 		const opponent = employer === holder ? challenger : holder;
+		const basePay = baseContractPay(contract.kind, getContractTier(contract).reward, campaign.boardReputation[employer]);
+		const employerLead = intel.owner ? scores[employer] - scores[opponent] : 0;
+		// Agreed contracts from before territorial risk keep their original payout and garrison.
+		const saved = agreed.find(function (entry) { return entry?.id === contract.id; });
+		const risk = legacy || (saved && !saved.risk) ? undefined : quoteContractRisk(employerLead, basePay);
 		const faction = getFaction(employer); const rival = getFaction(opponent);
 		const asset = employer === 'freeholds' ? 'settlement water routes' : employer === 'combine' ? 'ore processing network' : 'orbital relay network';
 		const context = contract.kind === 'defend' ? `${faction.name} needs its ${asset} protected from a ${rival.name} assault.`
@@ -218,7 +229,7 @@ const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, lega
 			: `${faction.name} needs ${rival.name} patrols cleared from the contested approaches.`;
 		return { ...contract, employer, opponent,
 			seed: mixSeed(contract.seed, PLANETS.findIndex(function (world) { return world.id === planetId; }) + 1),
-			reward: Math.round(CONTRACT_COPY[contract.kind].reward * getContractTier(contract).reward * (1 + campaign.boardReputation[employer] * .0025)),
+			reward: basePay + (risk?.hazardPay ?? 0), ...(risk ? { risk } : {}),
 			briefing: `${context} ${contract.briefing}`,
 		};
 	});
@@ -513,6 +524,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& isInteger(value['reward'], 0, 100_000) && isInteger(value['favor'], 0, 100) && isInteger(value['hostility'], 0, 100)
 		&& isMissionTier(value['tier']) && isInteger(value['requiredReputation'], -100, 100)
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
+		&& (value['risk'] === undefined || value['strategy'] !== undefined && isContractRisk(value['risk'], value['reward']))
 		&& (value['delayedTanks'] === undefined || value['delayedTanks'] === true && value['kind'] === 'defend' && value['strategy'] !== undefined)
 		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && value['id'].startsWith(postingPrefix));
 };
@@ -616,6 +628,7 @@ const sameContract = function (saved: Contract, generated: Contract): boolean {
 	return saved.id === generated.id && saved.seed === generated.seed && saved.planetId === generated.planetId && saved.kind === generated.kind
 		&& saved.employer === generated.employer && saved.opponent === generated.opponent && sameCopy
 		&& saved.reward === generated.reward && saved.favor === generated.favor && saved.hostility === generated.hostility
+		&& saved.risk?.zone === generated.risk?.zone && saved.risk?.hazardPay === generated.risk?.hazardPay
 		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout
 		&& saved.strategy?.role === generated.strategy?.role && saved.strategy?.impact === generated.strategy?.impact && saved.delayedTanks === generated.delayedTanks;
 };

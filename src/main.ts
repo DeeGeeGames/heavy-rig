@@ -942,7 +942,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { updateCompany(cancelWorkOrder(campaign, id), 'Work order cancelled. Original equipment and condition retained.'); },
 					'CANCEL WORK ORDER', `Installed weapons and current integrity are retained. Reserved equipment returns to stores. Elapsed calendar time remains spent.${refund}`, `CANCEL ${rigName(id)} WORK?`);
 			},
-			advanceDays: function (days) { confirm(function () { updateCompany(advanceDays(campaign, days), `${days} calendar ${days === 1 ? 'day' : 'days'} elapsed. Due work orders are complete.`); }, `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`, `Move from day ${campaign.day} to day ${campaign.day + days}. Work orders progress and contract postings stay the same.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?'); },
+			advanceDays: function (days) { confirm(function () { updateCompany(advanceDays(campaign, days), `${days} calendar ${days === 1 ? 'day' : 'days'} elapsed. Due work orders are complete.`); }, `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`, `Move from day ${campaign.day} to day ${campaign.day + days}. Work orders progress. Local offers can change as the front moves.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?'); },
 			hire: function (id) {
 				const pilot = getPilot(id);
 				confirm(function () { updateCompany(hirePilot(campaign, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Deploy screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);

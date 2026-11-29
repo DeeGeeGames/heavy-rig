@@ -1,6 +1,6 @@
 import { withPilots, withRigs } from './company-fixture';
 import { describe, expect, test } from 'bun:test';
-import { abandonContract, acceptContract, canAcceptContract, createCampaign, getContracts, parseCampaign, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, canAcceptContract, createCampaign, getContracts, parseCampaign, reviewOperations, settleContract, stageOperation, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
 import type { Contract, MissionKind } from '../src/campaign-types';
 import { getJumpRoute } from '../src/universe';
 import { advanceDays } from '../src/company';
@@ -202,6 +202,38 @@ test('new mission contracts restore and settle their payment exactly once', func
 	}
 });
 
+test('territorial pay follows the employer on an open board and freezes with an accepted raid', function () {
+	const start = createCampaign(317, 'career');
+	const near = { ...start, planetId: 'system-29' as const };
+	const inside = { ...start, planetId: 'system-6' as const };
+	const front = posted(near, 'raid');
+	const enemy = posted(inside, 'raid');
+	expect(front).toMatchObject({ employer: 'freeholds', reward: 1870, risk: { zone: 'frontline', hazardPay: 170 } });
+	expect(enemy).toMatchObject({ employer: 'freeholds', reward: 2125, risk: { zone: 'hostile', hazardPay: 425 } });
+	expect(posted(inside, 'defend')).toMatchObject({ employer: 'combine', reward: 1200, risk: { zone: 'friendly', hazardPay: 0 } });
+	const favored = { ...inside, boardReputation: { ...inside.boardReputation, freeholds: 20 } };
+	expect(posted(favored, 'raid')).toMatchObject({ reward: 2231, risk: { hazardPay: 446 } });
+
+	const wait = 62;
+	expect(posted(advanceDays(near, wait), 'raid')).toMatchObject({ id: front.id, employer: front.employer, risk: { zone: 'hostile' } });
+	const staged = roundTrip(advanceDays(stageOperation(near, front.id), wait));
+	expect(reviewOperations(staged).entries[0]?.postingAvailable).toBe(false);
+	const accepted = roundTrip(advanceDays(acceptContract(near, front.id), wait));
+	expect(accepted.active).toEqual(front);
+	expect(settleContract(accepted, true).lastResult?.payout).toBe(front.reward);
+	expect(abandonContract(accepted).lastResult?.payout).toBe(0);
+
+	// A pre-risk agreement can already have the current field layout and strategic impact.
+	const historical = { ...enemy, reward: 1700 };
+	delete historical.risk;
+	const active = acceptContract(inside, enemy.id);
+	const restored = roundTrip({ ...active, active: historical });
+	expect(restored.active).toEqual(historical);
+	expect(settleContract(restored, true).lastResult?.payout).toBe(1700);
+	const altered = { ...active, active: { ...enemy, reward: front.reward, risk: front.risk } };
+	expect(parseCampaign(JSON.stringify(altered)).active).toBeUndefined();
+});
+
 test('new contracts use current fields and previously accepted defense saves keep their original dispatch schedule', function () {
 	for (const boardVersion of [1, 2] as const) {
 		const fresh = createCampaign(317);
@@ -214,9 +246,10 @@ test('new contracts use current fields and previously accepted defense saves kee
 
 		const accepted = acceptContract(campaign, defense.id);
 		expect(roundTrip(accepted).active).toEqual(defense);
-		const extended: Contract = { ...defense, fieldLayout: 'extended-defense' };
+		const extended: Contract = { ...defense, reward: 1200, fieldLayout: 'extended-defense' };
+		delete extended.risk;
 		expect(roundTrip({ ...accepted, active: extended }).active).toEqual(extended);
-		const oldDefense = { ...defense };
+		const oldDefense = { ...extended };
 		delete oldDefense.fieldLayout;
 		delete oldDefense.strategy;
 		const restored = roundTrip({ ...accepted, active: oldDefense });
@@ -244,9 +277,10 @@ test('accepted acquisition saves preserve their current deadline and reject alte
 		if (!contract) throw new Error('Missing accepted acquisition');
 		expect(contract.briefing).toContain('within 8 minutes.');
 		expect(roundTrip(accepted)).toEqual(accepted);
-		const old = { ...contract, briefing: (boardVersion === 1 ? '' : 'Signal Accord needs targeting beacons established for a strike on Frontier Freeholds. ')
+		const old = { ...contract, reward: 1900, briefing: (boardVersion === 1 ? '' : 'Signal Accord needs targeting beacons established for a strike on Frontier Freeholds. ')
 			+ 'Activate three targeting beacons within 4 minutes. Stay in each zone for three uninterrupted seconds; activated beacons remain active. Then return to extraction. Fighting defenders is optional.' };
 		delete old.fieldLayout;
+		delete old.risk;
 		const prior = roundTrip({ ...accepted, active: old });
 		expect(prior.active).toEqual(old);
 		expect(posted(prior, 'acquisition')).toEqual(old);

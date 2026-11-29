@@ -9,7 +9,7 @@ import { isFieldContact } from '../src/enemy-perimeter';
 import { createFieldTrial, DEFENSE_TRIAL_SEED } from '../src/field-trial';
 import { RIG_RADIUS } from '../src/combat-spatial';
 import { hasTerrainRoute, terrainPathClear } from '../src/field-terrain';
-import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_TARGET_ID, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, defenseFieldsTanks, missionStructures, generateMissionField, generateMissionMap, missionArtilleryCount, missionDeploymentSlot, missionHostileCount, missionObjective, missionOpposition, missionSpawn } from '../src/missions';
+import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_TARGET_ID, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, defenseFieldsTanks, missionStructures, generateMissionField, generateMissionMap, missionArtilleryCount, missionDeploymentSlot, missionHostileCount, missionObjective, missionOpposition, missionSpawn, territorialReinforcements } from '../src/missions';
 import { SILO_TRIGGER_RADIUS } from '../src/silo-turret';
 import { getMissionTier, MISSION_TIERS } from '../src/reputation';
 import { ARENA, createState, createMissionState, distance, outcomeStep, spawningStep, step, type Controls, type State } from '../src/simulation';
@@ -24,6 +24,40 @@ const run = function (state: State, seconds: number, controls = idle) { for (let
 const missionOf = function (state: State) { if (!state.mission) throw new Error('Expected mission state'); return state.mission; };
 
 describe('Heavy Rig surface contracts', function () {
+	test('reinforcements guard required targets and are included in the Defense and Clearance quotas', function () {
+		for (const kind of ['raid', 'recovery', 'assassination', 'clearance', 'defend'] as const) {
+			const original: Contract = { ...contract(kind), fieldLayout: kind === 'defend' ? 'staged-defense' : 'spread-sites' };
+			const baseline = createMissionState(original);
+			const map = missionOf(baseline).map;
+			const regular = baseline.enemies.filter(function (unit) { return !unit.stationary; });
+			for (const zone of ['frontline', 'hostile'] as const) {
+				const hazardPay = zone === 'frontline' ? 100 : 250;
+				const job: Contract = { ...original, reward: original.reward + hazardPay, risk: { zone, hazardPay } };
+				const reinforced = createMissionState(job, { map });
+				const expected = territorialReinforcements(job);
+				expect(expected).toBeGreaterThan(0);
+				if (kind === 'defend') {
+					const quota = missionOf(reinforced).required;
+					expect(quota).toBe(missionOf(baseline).required + expected);
+					expect(missionSpawn(job, map, quota - 1).kind).toBe('helicopter');
+					continue;
+				}
+				const reserves = reinforced.enemies.filter(function (unit) { return !unit.stationary; }).slice(regular.length);
+				expect(reserves).toHaveLength(expected);
+				expect(reserves.every(function (unit) { return unit.kind === 'helicopter'; })).toBe(true);
+				if (kind === 'clearance') {
+					expect(missionOf(reinforced).required).toBe(reinforced.enemies.length);
+				} else if (kind === 'raid') {
+					const depot = map.sites[1], first = reserves[0];
+					if (!depot || !first) throw new Error('Missing reinforced freight depot');
+					expect(distance(first, depot)).toBeLessThan(500);
+				} else {
+					expect(reserves.every(function (unit) { return distance(unit, map.objective) < 500; })).toBe(true);
+				}
+			}
+		}
+	});
+
 	test('a new Raid keeps the fourth installation live after three fall, then permits pickup with every guard still alive', function () {
 		const state = createSituationMission({ kind: 'raid', planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [] }, 123, 'standard');
 		const mission = missionOf(state);

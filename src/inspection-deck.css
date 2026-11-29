@@ -205,6 +205,17 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#bridge[data-view='briefing'] .pane-actions { margin-top: 3px; }
 	#bridge[data-view='briefing'] .pane-actions > button { min-height: 28px; padding: 3px 5px; font-size: 15px; }
 }
+@media (max-width: 400px) and (max-height: 540px) and (orientation: portrait) {
+	#bridge.workspace.paired-workspace[data-view='board'] > .workspace-body { grid-template-rows: minmax(82px, 28%) minmax(0, 1fr); gap: 4px; }
+	#bridge[data-view='board'] [data-pane='board'] > .pane-heading { display: none; }
+	#bridge mission-survey:has(.survey-sites) { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, .9fr) minmax(0, 1.1fr); }
+	#bridge mission-survey:has(.survey-sites) .survey-scene { grid-row: 1 / -1; }
+	#bridge .survey-scale { flex-wrap: wrap; gap: 2px 5px; padding: 2px 4px; }
+	#bridge .survey-sites { align-content: start; gap: 2px 6px; padding: 2px 4px; overflow-y: auto; }
+	#bridge .survey-scene header { inset: 3px auto auto 4px; padding: 0; }
+	#bridge .survey-scene header span { display: none; }
+	#bridge .survey-scene header strong { font-size: 16px; }
+}
 @media (max-height: 360px) and (orientation: landscape) {
 	#bridge [data-pane='briefing'] .paged-content { gap: 3px; }
 	#bridge [data-pane='briefing'] .page-item h2 { margin: 1px 0; font-size: 22px; }
