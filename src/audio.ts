@@ -3,6 +3,7 @@ import { launchCues, type LaunchCue } from './launch-timing';
 import type { FeedbackFamily, WeaponCue } from './weapon-feedback';
 import { firingReportTime, reserveImpactOnsets, type FireReport } from './audio-timing';
 import type { ArmorBurst } from './rig-defeat-audio';
+import { createInductionCoil } from './induction-coil';
 
 export type AudioPhase = 'briefing' | 'launch' | 'combat' | 'result';
 export type AudioTheme = 'standard' | 'pursuit';
@@ -67,9 +68,7 @@ interface Synth {
 	engineGain: GainNode;
 	mechanical: AudioBufferSourceNode;
 	mechanicalGain: GainNode;
-	laser: OscillatorNode;
-	laserFilter: BiquadFilterNode;
-	laserGain: GainNode;
+	laser: ReturnType<typeof createInductionCoil>;
 	noise: AudioBuffer;
 	nodes: AudioNode[];
 }
@@ -191,6 +190,7 @@ export const createAudio = function () {
 		for (const voice of voices) if (!bus || voice.bus === bus || (bus === 'effects' && voice.bus === 'contact')) stopVoice(voice);
 		if (!bus || bus === 'music') launchScoreStarted = false;
 		if (!bus || bus === 'effects') {
+			synth?.laser.clear();
 			launchEffectsScheduled = false;
 			nextContact = 0; lastBlastContact = -10; lastBlastTail = -10; lastArmorBurst = -10; foregroundTail = false; contactSerial = 0;
 			lastReport.clear();
@@ -341,13 +341,10 @@ export const createAudio = function () {
 				const mechanicalFilter = context.createBiquadFilter(); mechanicalFilter.type = 'bandpass'; mechanicalFilter.frequency.value = 420; mechanicalFilter.Q.value = 1.2;
 				const mechanicalGain = context.createGain(); mechanicalGain.gain.value = 0;
 				mechanical.connect(mechanicalFilter).connect(mechanicalGain).connect(effectsInput);
-				const laser = context.createOscillator(); laser.type = 'sawtooth'; laser.frequency.value = 180;
-				const laserFilter = context.createBiquadFilter(); laserFilter.frequency.value = 1250; laserFilter.Q.value = 2;
-				const laserGain = context.createGain(); laserGain.gain.value = 0;
-				laser.connect(laserFilter).connect(laserGain).connect(effectsInput);
-				const nodes = [master, compressor, music, effects, ui, musicInput, effectsInput, echoSend, echo, echoFilter, feedback, engineFilter, engineGain, mechanicalFilter, mechanicalGain, laserFilter, laserGain];
-				synth = { context, master, music, effects, ui, musicInput, musicEcho: echo, effectsInput, engine, engineFilter, engineGain, mechanical, mechanicalGain, laser, laserFilter, laserGain, noise: buffer, nodes };
-				engine.start(); mechanical.start(); laser.start();
+				const laser = createInductionCoil(context, effectsInput);
+				const nodes = [master, compressor, music, effects, ui, musicInput, effectsInput, echoSend, echo, echoFilter, feedback, engineFilter, engineGain, mechanicalFilter, mechanicalGain];
+				synth = { context, master, music, effects, ui, musicInput, musicEcho: echo, effectsInput, engine, engineFilter, engineGain, mechanical, mechanicalGain, laser, noise: buffer, nodes };
+				engine.start(); mechanical.start();
 			}
 			const current = synth;
 			for (const recording of [jog, hatch, launchScore]) void preload(current.context, recording);
@@ -559,7 +556,7 @@ export const createAudio = function () {
 		active = frame.active;
 		uiActive = frame.uiActive ?? frame.active;
 		if (!synth || disposed) return;
-		const { context, engine, engineFilter, engineGain, mechanicalGain, laser, laserFilter, laserGain } = synth;
+		const { context, engine, engineFilter, engineGain, mechanicalGain, laser } = synth;
 		const at = context.currentTime;
 		const audible = active && !muted && mix.master > 0 && context.state === 'running';
 		const nextPhase = frame.phase ?? 'combat';
@@ -588,9 +585,7 @@ export const createAudio = function () {
 		engineFilter.frequency.setTargetAtTime(95 + speed * 105 + burn * 715, at, 0.1);
 		engineGain.gain.setTargetAtTime(driving ? 0.035 + speed * 0.055 : burn * 0.23, at, 0.06);
 		mechanicalGain.gain.setTargetAtTime(driving ? speed * 0.045 : burn * 0.17, at, 0.08);
-		laser.frequency.setTargetAtTime(160 + clamp(frame.heat, 0, 100) * 0.7, at, 0.03);
-		laserFilter.frequency.setTargetAtTime(780 + clamp(frame.heat, 0, 100) * 8, at, 0.03);
-		laserGain.gain.setTargetAtTime(driving && frame.laser ? 0.09 : 0, at, 0.015);
+		laser.update(at, driving && frame.laser && mix.effects > 0, clamp(frame.heat, 0, 100));
 		if (!uiActive) clearVoices('ui');
 		if (!audible) { clearVoices('music'); clearVoices('effects'); nextMusic = 0; return; }
 		if (combatScore && !combatScore.request && mix.music > 0 && theme === 'standard' && (phase === 'launch' || driving)) {
@@ -857,7 +852,7 @@ export const createAudio = function () {
 		for (const recording of [jog, hatch, launchScore]) delete recording.buffer;
 		if (!synth) return;
 		const current = synth; synth = undefined;
-		for (const source of [current.engine, current.mechanical, current.laser]) {
+		for (const source of [current.engine, current.mechanical]) {
 			source.stop(); source.disconnect();
 		}
 		for (const node of current.nodes) node.disconnect();
