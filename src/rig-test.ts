@@ -70,7 +70,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	}, { signal: abort.signal });
 	const telemetry = document.createElement('output'); telemetry.id = 'rig-test-telemetry';
 	const guide = document.createElement('p'); guide.textContent = 'Compare: accelerate → release throttle → brake → reverse → turn a circle → aim while turning → fire. Use the normal keyboard, controller or touch controls. Pause → Controls for bindings. No enemy waves; reset restores ammo and heat. Preferences and campaign are not saved.';
-	if (backup) guide.textContent = 'Close this panel to see the scout. Hold right stick up on a controller, or tap the scout on touch. Drive down and fire while backing away. Release aim or tap the lock again, then compare. RESET RUN restores the target and ammo. Nothing is saved.';
+	if (backup) guide.textContent = 'Close this panel to see the scout. Use CLOSEST or NEXT on a controller, or tap the scout on touch. Drive down and fire while backing away. Move the right stick or tap the scout again to release the lock. RESET RUN restores the target and ammo. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {
 		const frame = PLAYABLE_FRAMES.find(function (candidate) { return candidate.id === rig.value; });

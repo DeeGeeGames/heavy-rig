@@ -662,6 +662,9 @@ current heading within the firing arc. In Point, hold the stick in the screen
 direction you want to aim and release it to return to forward aim. With Arcade
 legs and Point aim, the legs turn to keep that aim in the firing arc and the rig
 backs up at reverse speed when you drive away from where you are aiming.
+An explicit controller target lock (CLOSEST or NEXT) uses the same Arcade leg
+behavior in either torso aim setting, like a touch lock. Move the right stick
+to take back manual aim.
 Each chassis keeps its leg and torso rotation speeds. Mouse aiming works
 in either mode, including while moving or firing with a controller. The touch
 stick always uses Arcade movement, with its own aiming controls.
