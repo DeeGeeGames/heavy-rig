@@ -119,6 +119,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	}
 	const ground = new Mesh(surface, groundSurface);
 	ground.name = 'planet-surface'; ground.rotation.x = -Math.PI / 2; ground.position.set(map.width / 2, -0.03, map.height / 2); ground.receiveShadow = true; staticArt.add(ground);
+	ground.userData['inkGround'] = true;
 	const field = map.terrain ? createFieldStructures(map.terrain, map.seed, map.biome) : undefined;
 	if (field) staticArt.add(field.root);
 	if (field?.rotors) root.add(field.rotors.mesh);
