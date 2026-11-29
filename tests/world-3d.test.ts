@@ -8,7 +8,7 @@ import { createMech } from '../src/mech-3d';
 import { alignCamera, toScreen } from '../src/projection-3d';
 import { PERIMETER_RIDGE_HEIGHT } from '../src/scenery-flight';
 import { MIN_COMBAT_ZOOM } from '../src/shared/camera-zoom';
-import { createState, projectilesStep, spawningStep, step, weaponsStep } from '../src/simulation';
+import { createState, deathsStep, projectilesStep, spawningStep, step, weaponsStep } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { groundHeight } from '../src/terrain-elevation';
 import { emplacementLaunch } from '../src/artillery-emplacement-rig';
@@ -36,6 +36,47 @@ test('world pools track live combat state and restart removes transient objects'
 		expect(floor instanceof InstancedMesh && floor.count).toBe(150);
 	} finally { presentation.dispose(); }
 	expect(scene.children).toHaveLength(0);
+});
+
+test('mobile vehicle kills immediately leave combat, then crash or burn in place and leave wrecks until reset', function () {
+	const scene = new Scene(), world = createWorldObjects(scene), state = createState();
+	const kinds = ['helicopter', 'vtol', 'tank'] as const;
+	for (const [index, kind] of kinds.entries()) state.enemies.push({
+		id: state.nextId++, kind, x: 300, y: 200 + 140 * index, angle: Math.PI / 2,
+		hullAngle: 0, hp: 0, maxHp: 100, cooldown: 0, heavy: kind === 'tank',
+	});
+	try {
+		state.time = 3;
+		deathsStep(state); deathsStep(state);
+		expect(state.enemies).toHaveLength(0);
+		expect(state.kills).toBe(3);
+		world.update(state);
+		const [helicopter, vtol, tank] = kinds.map(function (kind) { return scene.getObjectByName(`${kind}-wreck-vehicle`); });
+		if (!helicopter || !vtol || !tank) throw new Error('Missing vehicle-specific wrecks');
+		const fire = scene.getObjectByName('vehicle-wreck-effects')?.getObjectByName('weapon-glow');
+		if (!(fire instanceof InstancedMesh)) throw new Error('Missing vehicle fire');
+		expect(helicopter.position.x).toBe(300); expect(helicopter.position.y).toBeGreaterThan(90);
+		expect(vtol.position.x).toBe(300); expect(vtol.position.y).toBeGreaterThan(125);
+		const anatomy = vtol.getObjectByName('anatomy');
+		expect(vtol.getObjectByName('left-missile-pod')?.parent?.parent).toBe(anatomy);
+		expect(vtol.getObjectByName('right-missile-pod')?.parent?.parent).toBe(anatomy);
+		const tankSite = tank.position.clone(), height = helicopter.position.y;
+		state.time += 1;
+		world.update(state);
+		expect(helicopter.position.y).toBeLessThan(height);
+		expect(tank.position.equals(tankSite)).toBe(true);
+		state.time += 2;
+		world.update(state);
+		expect(helicopter.position.x).toBeGreaterThan(300); expect(helicopter.position.y).toBeLessThan(50);
+		expect(vtol.position.x).toBeGreaterThan(helicopter.position.x); expect(vtol.position.y).toBeLessThan(50);
+		expect(fire.count).toBeGreaterThan(0);
+		state.time += 20;
+		world.update(state);
+		expect(fire.count).toBe(0);
+		expect(scene.getObjectByName('tank-wreck-vehicle')).toBe(tank);
+		world.update(createState());
+		for (const kind of kinds) expect(scene.getObjectByName(`${kind}-wreck-vehicle`)).toBeUndefined();
+	} finally { world.dispose(); }
 });
 
 test('a fallen rig casts its widening shadow onto both sides of a ridge', function () {

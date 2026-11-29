@@ -18,9 +18,12 @@ import { fieldClippingPlanes } from './field-clipping';
 import { createArtilleryWreckAssets } from './artillery-emplacement';
 import { createSiloWreck } from './silo-turret-model';
 import { isFixedEmplacement } from './combat-spatial';
+import { createEnemyVehicle } from './enemy-vehicles';
+import { vehicleWreckPose, type VehicleKind } from './vehicle-destruction';
+import { createVehicleWreckEffects } from './vehicle-wreck-effects';
 
 interface PooledObject { root: Object3D; dispose?: () => void }
-interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefined; rigWrecks?: ReadonlySet<Wreck>; fallenShadows?: readonly FallenRigPose['shadow'][]; defeatElapsed?: number }
+interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefined; rigWrecks?: ReadonlySet<Wreck>; fallenShadows?: readonly FallenRigPose['shadow'][]; defeatElapsed?: number; pickupElapsed?: number }
 
 // World presentation owns its meshes and GPU assets. Simulation objects never
 // retain Three.js objects; pools shrink with live state, including on restart.
@@ -131,6 +134,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		for (const group of terrainBakeSource()?.art ?? []) group.visible = true;
 	};
 	const wrecks: PooledObject[] = [];
+	const vehicleWrecks: Record<VehicleKind, ReturnType<typeof createEnemyVehicle>[]> = { helicopter: [], vtol: [], tank: [] };
+	const wreckFire = createVehicleWreckEffects(); root.add(wreckFire.root);
 	let wreckAssets: ReturnType<typeof createArtilleryWreckAssets> | undefined;
 	const createEmplacementWreck = function () {
 		wreckAssets ??= createArtilleryWreckAssets();
@@ -303,7 +308,24 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				value.commitment.scale.setScalar(radius + 8); value.commitment.visible = enemy.attack?.phase === 'committed';
 			});
 			const fallen = state.wrecks;
-			const footprints = frameEffects?.fallenShadows ?? [];
+			const footprints = [...(frameEffects?.fallenShadows ?? [])];
+			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
+			const wreckTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			wreckFire.clear();
+			for (const kind of ['helicopter', 'vtol', 'tank'] as const) {
+				const destroyed = fallen.filter(function (wreck) { return wreck.vehicle?.kind === kind; });
+				sync(root, vehicleWrecks[kind], destroyed.length, function () {
+					return createEnemyVehicle(kind, { wreck: true });
+				}, function (view, index) {
+					const wreck = destroyed[index]; if (!wreck?.vehicle) return;
+					const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime);
+					view.poseWreck(wreck.vehicle, pose, wreck.angle, terrain);
+					wreckFire.add(wreck.vehicle, wreck, pose, terrain);
+					footprints.push({ x: pose.x, y: pose.y, heading: pose.heading,
+						length: kind === 'vtol' ? 34 : 44, width: kind === 'helicopter' ? 23 : 35 });
+				});
+			}
+			wreckFire.update();
 			sync(root, fallenShadows, footprints.length, createFallenShadow, function (view, index) {
 				const shape = footprints[index]; if (!shape) return;
 				view.root.position.set(shape.x, groundHeight(terrain, shape) + .25, shape.y);
@@ -311,7 +333,6 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				view.root.scale.set(shape.length, 1, shape.width);
 				drapeGroundGeometry(view.root.geometry, terrain, shape, shape.heading, shape.length, shape.width);
 			});
-			const vehicleWrecks = fallen.filter(function (wreck) { return !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
 			const gunWrecks = fallen.filter(function (wreck) { return wreck.kind === 'artillery'; });
 			sync(root, emplacementWrecks, gunWrecks.length, createEmplacementWreck, function (view, index) {
 				const wreck = gunWrecks[index]; if (wreck) view.place(terrain, wreck);
@@ -321,12 +342,12 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				const wreck = destroyedSilos[index];
 				if (wreck) { placeOnGround(view.root, terrain, wreck); view.remains.rotation.y = -wreck.angle; }
 			});
-			sync(root, wrecks, vehicleWrecks.length, function () {
+			sync(root, wrecks, scrapWrecks.length, function () {
 				const value = new Group(); value.name = 'wreck'; disc(value, shadow, 40).position.y = 0.04;
 				box(value, dark, 0, 0, 0, 32, 29, 8); box(value, steel, -8, 8, 0, 19, 23, 7).rotation.z = -0.2;
 				box(value, dark, 24, 0, -19, 24, 7, 5).rotation.y = 0.5; box(value, dark, -21, 0, 22, 17, 10, 4).rotation.y = -0.3;
 				return { root: value };
-			}, function (value, index) { const wreck = vehicleWrecks[index]; if (wreck) placeOnGround(value.root, terrain, wreck, 0, -wreck.angle); });
+			}, function (value, index) { const wreck = scrapWrecks[index]; if (wreck) placeOnGround(value.root, terrain, wreck, 0, -wreck.angle); });
 			const inbound = state.warnings;
 			dropships.update(state, inbound, planes);
 			sync(feedback, warnings, inbound.length, function () { const value = new Group(); value.name = 'inbound-warning'; disc(value, warningMaterial, 1, true); return { root: value }; }, function (value, index) {
@@ -412,6 +433,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			weaponVfx.dispose();
 			for (const pool of strikePools) for (const strike of pool.views) strike.dispose();
 			wreckAssets?.dispose();
+			wreckFire.dispose();
+			for (const views of Object.values(vehicleWrecks)) for (const view of views) view.dispose();
 			for (const view of siloWrecks) view.dispose();
 			for (const batch of relayBatches) batch.dispose();
 			missionEnvironment?.dispose();
