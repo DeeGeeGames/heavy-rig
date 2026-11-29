@@ -94,9 +94,12 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .briefing-faction .faction-emblem { grid-row: 1 / span 3; align-self: center; }
 .briefing-faction small { color: var(--muted); font: 10px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .briefing-faction b { color: var(--paper); font: 20px/1.05 var(--display); }
-.briefing-faction span { font: 10px/1.3 var(--mono); }
+.briefing-standing { display: grid; gap: 2px; color: var(--muted); font: 11px/1.3 var(--mono); }
+.briefing-standing strong:not([class]) { color: var(--paper); }
+.briefing-standing-scope { grid-column: 1 / -1; color: var(--muted); font: 10px/1.3 var(--mono); }
 
 @media (max-width: 620px) and (orientation: portrait) {
+	.briefing-factions { grid-template-columns: 1fr; }
 	#mechbay.workspace.has-hangar > .workspace-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(100px, 29%) auto minmax(0, 1fr); }
 	#mechbay .hangar-heading { grid-area: 1 / 1; padding: 0 0 6px; }
 	#mechbay .hangar-model { grid-area: 2 / 1; background-size: cover; background-position: center 70%; }
@@ -180,11 +183,20 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#bridge .contract-card .contract-bottom { margin: 0; padding: 0; }
 	#bridge .survey-scene header strong { font-size: 23px; }
 	#bridge .survey-scale { padding: 2px 5px; }
+}
+
+@media (max-width: 400px) and (max-height: 700px) and (orientation: portrait) {
 	#bridge.workspace.paired-workspace[data-view='briefing'] > .workspace-body { grid-template-rows: minmax(62px, 25%) minmax(0,1fr); gap: 4px; }
 	#bridge[data-view='briefing'] [data-pane='briefing'] > .pane-heading { display: none; }
 	#bridge[data-view='briefing'] .survey-scene header { inset: 3px auto auto 7px; padding: 0; }
 	#bridge[data-view='briefing'] .survey-scene header span { display: none; }
 	#bridge[data-view='briefing'] .survey-scene header strong { font-size: 18px; }
+	.briefing-factions { padding-block: 4px; gap: 6px; }
+	.briefing-faction { grid-template-columns: auto minmax(0, 1fr) auto; --emblem-size: 30px; }
+	.briefing-faction .faction-emblem { grid-row: 1 / span 2; }
+	.briefing-faction small { grid-area: 1 / 3; align-self: center; }
+	.briefing-faction b { grid-area: 1 / 2; font-size: 17px; }
+	.briefing-standing { grid-column: 2 / -1; }
 }
 
 @media (max-width: 400px) and (max-height: 620px) and (orientation: portrait), (max-height: 360px) and (orientation: landscape) {
@@ -198,9 +210,9 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	.briefing-factions { padding-block: 2px; gap: 6px; }
 	.briefing-faction { --emblem-size: 30px; gap: 1px 4px; }
 	.briefing-faction .faction-emblem { grid-row: 1 / span 2; padding: 3px; }
-	.briefing-faction small, .briefing-faction span { font-size: 9px; }
+	.briefing-faction small, .briefing-standing { font-size: 9px; }
 	.briefing-faction b { font-size: 15px; }
-	.briefing-faction span { grid-column: 1 / -1; }
+	.briefing-standing { grid-column: 1 / -1; }
 }
 
 @media (max-height: 280px) and (orientation: landscape) {
