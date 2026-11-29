@@ -1,11 +1,13 @@
 import { Color, Group, PlaneGeometry } from 'three';
 import type { FieldTerrain } from './field-terrain';
 import type { Point } from './simulation';
+import { groundHeight } from './terrain-elevation';
 import { VEHICLE_FIRE_SECONDS, vehicleImpactTime, vehicleWreckPose, type VehicleDefeat, type VehicleWreckPose } from './vehicle-destruction';
 import { createWeaponParticleBatch } from './weapon-particle-batch';
 
 interface Puff { x: number; y: number; z: number; size: number; alpha: number; roll: number; color: Color; born: number; life: number }
 const smokeColor = new Color('#3f3637'), dustColor = new Color('#8b7461');
+const ashColor = new Color('#615957'), emberColor = new Color('#b84412');
 const flame = new Color('#ff661e'), core = new Color('#ffb744'), spark = new Color('#ff953a');
 
 export const createVehicleWreckEffects = function () {
@@ -26,10 +28,31 @@ export const createVehicleWreckEffects = function () {
 		root,
 		clear: function () { smoke.clear(); fire.clear(); },
 		add: function (vehicle: VehicleDefeat, landing: Point, pose: VehicleWreckPose, terrain?: FieldTerrain) {
-			const { age } = pose, impact = vehicleImpactTime[vehicle.kind], after = age - impact;
-			const burn = Math.min(1, (VEHICLE_FIRE_SECONDS - after) / 5);
-			if (burn <= 0) return;
+			const { age, breakup } = pose, impact = vehicleImpactTime[vehicle.kind], after = age - impact;
+			const heat = Math.max(0, Math.min(1, (VEHICLE_FIRE_SECONDS - after) / 5));
+			const burn = heat * (1 - breakup);
 			const seed = vehicle.origin.x * .2 + vehicle.origin.y * .3, time = vehicle.defeatedAt + age;
+			if (breakup > 0) {
+				const ground = groundHeight(terrain, landing);
+				// The pile keeps a low, thin plume rather than a buoyant fireball.
+				for (let i = 0; i < 5; i++) {
+					const lift = (age * .46 + i * .2 + seed) % 1;
+					const wander = Math.sin(i * 2.4 + Math.floor(age * .46 + i * .2 + seed)) * 9;
+					add(smoke, landing.x + lift * 31 + wander, ground + 8 + lift * 54, landing.y + lift * 16 - wander * .5,
+						18 + lift * 28, Math.sin(lift * Math.PI) ** 1.6 * (.44 + .16 * heat) * breakup, seed + i, ashColor);
+				}
+				for (let i = 0; i < 3 && heat > 0; i++) {
+					const angle = seed + i * 2.4, flicker = .47 + .24 * Math.sin(age * 8 + i * 2.6);
+					add(fire, landing.x + 13 * Math.cos(angle), ground + 10, landing.y + 13 * Math.sin(angle),
+						9, flicker * heat * breakup, 0, emberColor);
+				}
+				if (breakup < 1) for (let i = 0; i < 5; i++) {
+					const angle = seed + i * 2.4, spread = 12 + breakup * 31;
+					add(smoke, landing.x + Math.cos(angle) * spread, ground + 6 + breakup * 15, landing.y + Math.sin(angle) * spread,
+						26 + breakup * 22, Math.sin(breakup * Math.PI) * .65, angle, ashColor);
+				}
+			}
+			if (burn <= 0) return;
 			const tank = vehicle.kind === 'tank';
 			// Sample the earlier flight path for the smoke's birth positions. The
 			// trail stays behind even while the burning airframe spins away.
