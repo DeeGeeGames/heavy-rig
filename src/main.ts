@@ -20,7 +20,7 @@ import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDr
 import { mountTouchZoom } from './touch-zoom';
 import { mountMobileFullscreen } from './mobile-fullscreen';
 import { mountFullscreenViewport } from './fullscreen-viewport';
-import { ACTIONS, LABELS, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
+import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, LABELS, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { getFrame } from './frames';
@@ -406,7 +406,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		for (const node of container.querySelectorAll<HTMLElement>('[data-controller-bindings]')) {
 			const names = node.dataset['controllerBindings']?.split(' ') ?? [];
 			const bindings = names.flatMap(function (name) {
-				switch (name) { case 'target-nearest': case 'target-next': case 'stop': case 'coolant': case 'mount-0': case 'mount-1': case 'mount-2': case 'mount-3': return [profile.settings.controller[name]]; default: return []; }
+				const action = CONTROLLER_ACTIONS.find(function (action) { return action === name; });
+				return action === undefined ? [] : [profile.settings.controller[action]];
 			});
 			render(html`${bindings.map(function (index) { return renderControllerButton(controllerFamily, index); })}`, node);
 		}
@@ -1375,17 +1376,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!capture || row?.dataset['action'] !== capture || navigation.auxiliary !== 'settings') return;
 		event.preventDefault(); event.stopPropagation(); consumedMouseButtons.add(event.button); assignKey(`Mouse${event.button}`);
 	}, listenerOptions);
-	const controllerActions = ['target-nearest', 'target-next', 'stop', 'coolant', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
-	const assignableButtons = Array.from({ length: 17 }, function (_, index) { return index + 1; }).filter(function (index) { return index !== 9; });
 	const renderControllerMappings = function () {
-		render(controllerActions.map(function (action) {
-			const options = assignableButtons.map(function (index) {
-				const assigned = controllerActions.filter(function (other) { return other !== action && profile.settings.controller[other] === index; });
+		render(CONTROLLER_ACTIONS.map(function (action) {
+			const options = CONTROLLER_BUTTONS.map(function (index) {
+				const assigned = CONTROLLER_ACTIONS.filter(function (other) { return other !== action && profile.settings.controller[other] === index; });
 				return { value: index, label: controllerButtonLabel(controllerFamily, index), detail: assigned.length ? `Swap with ${assigned.map(function (other) { return LABELS[other]; }).join(', ')}` : '' };
 			});
 			return choicePicker.field(`mapping-${action}`, LABELS[action], profile.settings.controller[action], options, function (next) {
 				const previous = profile.settings.controller[action];
-				for (const other of controllerActions) {
+				for (const other of CONTROLLER_ACTIONS) {
 					if (other !== action && profile.settings.controller[other] === next) profile.settings.controller[other] = previous;
 				}
 				profile.settings.controller[action] = next;
@@ -1825,7 +1824,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const key = bindings.find(function (code) { return code.startsWith('Digit'); }) ?? bindings.find(function (code) { return !code.startsWith('Mouse'); });
 		return [key, mouse].filter(function (code) { return code !== undefined; });
 	};
-	const combatPrompt = function (action: keyof ControllerBindings) {
+	const combatPrompt = function (action: Exclude<keyof ControllerBindings, 'zoom'>) {
 		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, profile.settings.controller[action]) : renderKeyboardBindings(keysForPrompt(action));
 	};
 	const drivePrompts = function (arcade: boolean) {
@@ -1842,7 +1841,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				: arcade ? row(directions(['forward', 'left', 'back', 'right']), 'Move')
 					: html`${row(directions(['forward', 'back']), 'Throttle')}${row(directions(['left', 'right']), 'Steer')}`}
 			${row(renderAimGlyph(device), controller && profile.settings.torsoAim === 'rotate' ? 'Rotate turret' : 'Aim')}
-			${row(controller ? renderControllerButton(controllerFamily, 0) : renderZoomGlyph(), controller ? 'Cycle zoom' : 'Zoom')}
+			${row(controller ? renderControllerButton(controllerFamily, profile.settings.controller.zoom) : renderZoomGlyph(), controller ? 'Cycle zoom' : 'Zoom')}
 		`;
 	};
 	const updateHud = function () {
@@ -2093,7 +2092,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			} else if (pad.scroll) scrollMenu(root, pad.scroll, dt);
 		}
 		const combatInput = playing() && screenRevision === revisionAtFrame;
-		if (combatInput && pad.ready && pad.confirm) presentation.cycleZoom();
+		if (combatInput && pad.zoom) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
 		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt);

@@ -1,11 +1,13 @@
 export const ACTIONS = ['forward', 'back', 'left', 'right', 'stop', 'mount-0', 'mount-1', 'mount-2', 'mount-3', 'coolant', 'target-nearest', 'target-next', 'indicator-info'] as const;
 export type Action = typeof ACTIONS[number];
 export type KeyboardBindings = Record<Action, string[]>;
-export type ControllerBindings = Record<'stop' | 'mount-0' | 'mount-1' | 'mount-2' | 'mount-3' | 'coolant' | 'target-nearest' | 'target-next', number>;
-export const LABELS: Record<Action, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', 'mount-0': 'Mount 1', 'mount-1': 'Mount 2', 'mount-2': 'Mount 3', 'mount-3': 'Mount 4', coolant: 'Vent coolant', 'target-nearest': 'Target closest', 'target-next': 'Target next', 'indicator-info': 'Toggle battlefield labels' };
+export const CONTROLLER_ACTIONS = ['target-nearest', 'target-next', 'stop', 'zoom', 'coolant', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
+export const CONTROLLER_BUTTONS = Array.from({ length: 18 }, function (_, index) { return index; }).filter(function (index) { return index !== 9; });
+export type ControllerBindings = Record<typeof CONTROLLER_ACTIONS[number], number>;
+export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', zoom: 'Cycle zoom', 'mount-0': 'Mount 1', 'mount-1': 'Mount 2', 'mount-2': 'Mount 3', 'mount-3': 'Mount 4', coolant: 'Vent coolant', 'target-nearest': 'Target closest', 'target-next': 'Target next', 'indicator-info': 'Toggle battlefield labels' };
 export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], 'target-nearest': ['KeyT'], 'target-next': ['Tab'], 'indicator-info': ['KeyI'] }; };
 export const INDICATOR_INFO_BUTTON = 8;
-export const defaultController = function (): ControllerBindings { return { stop: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 }; };
+export const defaultController = function (): ControllerBindings { return { stop: 0, zoom: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 }; };
 export const validKey = function (value: unknown): value is string { return typeof value === 'string' && /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|F[1-9]|F1[0-2]|Numpad[0-9]|Mouse[0-4]|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote)$/.test(value) && !['Escape', 'Enter'].includes(value); };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 export const parseKeyboard = function (value: unknown): KeyboardBindings {
@@ -19,7 +21,20 @@ export const parseKeyboard = function (value: unknown): KeyboardBindings {
 };
 export const parseController = function (value: unknown): ControllerBindings {
 	const result = defaultController();
-	if (object(value)) for (const action of ACTIONS) { if (!(action in result)) continue; const button = value[action]; if (typeof button === 'number' && Number.isInteger(button) && button >= 1 && button <= 17 && button !== 9) { switch (action) { case 'target-nearest': case 'target-next': case 'stop': case 'coolant': case 'mount-0': case 'mount-1': case 'mount-2': case 'mount-3': result[action] = button; } } }
+	if (!object(value)) return result;
+	const legacy = !Object.hasOwn(value, 'zoom');
+	const isButton = function (button: unknown): button is number { return typeof button === 'number' && CONTROLLER_BUTTONS.includes(button); };
+	for (const action of CONTROLLER_ACTIONS) {
+		const button = value[action];
+		// Before zoom was remappable, west was the default stop and south was reserved for zoom.
+		if (legacy && (button === 0 || action === 'stop' && button === 2)) continue;
+		if (isButton(button)) result[action] = button;
+	}
+	if (!isButton(value['zoom'])) {
+		const occupied = CONTROLLER_ACTIONS.filter(function (action) { return action !== 'zoom'; }).map(function (action) { return result[action]; });
+		// Keep a saved custom west-button assignment. Prefer its original zoom button if free.
+		if (occupied.includes(result.zoom)) result.zoom = CONTROLLER_BUTTONS.find(function (button) { return !occupied.includes(button); }) ?? result.zoom;
+	}
 	return result;
 };
 export const keyLabel = function (code: string) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Mouse/, 'Mouse '); };
