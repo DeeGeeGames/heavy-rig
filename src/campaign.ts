@@ -122,7 +122,7 @@ const isInteger = function (value: unknown, min: number, max: number): value is 
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 const isFactionId = function (value: unknown): value is FactionId { return value === 'freeholds' || value === 'combine' || value === 'accord'; };
 const isMissionKind = function (value: unknown): value is MissionKind { return value === 'defend' || value === 'demolition' || value === 'assassination' || value === 'clearance' || value === 'raid' || value === 'recovery' || value === 'acquisition'; };
-const boundedReputation = function (value: number) { return Math.max(-100, Math.min(100, value)); };
+export const boundedReputation = function (value: number) { return Math.max(-100, Math.min(100, value)); };
 const zeroReputation = function (): Record<FactionId, number> { return { freeholds: 0, combine: 0, accord: 0 }; };
 const freshSeed = function () {
 	try { return crypto.getRandomValues(new Uint32Array(1))[0] ?? 1; } catch { return Date.now() >>> 0; }
