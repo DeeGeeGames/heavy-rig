@@ -7,6 +7,7 @@ import { generateMissionMap } from '../src/missions';
 import { createMissionState, enemiesStep, missileTracking, projectilesStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { groundHeight } from '../src/terrain-elevation';
 import type { WeaponCue } from '../src/weapon-feedback';
+import { holdTriggers } from './weapon-ticks';
 
 const contract: Contract = {
 	id: 'cover', seed: 123, planetId: 'cinder', kind: 'recovery', employer: 'accord', opponent: 'combine',
@@ -120,7 +121,7 @@ test('a fixed step publishes every swept contact once, with the struck surface a
 test('laser endpoint, damage and missile acquisition switch together when the line of fire clears the roof', function () {
 	for (const height of [120, 1]) {
 		const state = scenario(height); const target = scout(31, 860); state.enemies = [target];
-		weaponsStep(state, { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire: [false, false, true, false], coolant: false }, 1 / 60);
+		holdTriggers(state, { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire: [false, false, true, false], coolant: false }, 31);
 		const beam = state.beam;
 		if (!beam) throw new Error('Laser did not fire');
 		expect(beam.contact).toBe(true);
@@ -144,6 +145,7 @@ test('a ridge shelters a target from direct fire and missile locks until the fir
 	const target = scout(31, 945); state.enemies = [target];
 	state.loadout.push({ ...createMount('autocannon'), slot: 0 });
 	const controls: Controls = { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire: [true, false, true, false], coolant: false };
+	holdTriggers(state, { ...controls, fire: [false, false, true, false] }, 30);
 	weaponsStep(state, controls, 1 / 60);
 	const beam = state.beams[0]; const round = state.shots[0];
 	if (!beam?.origin || !round?.origin) throw new Error('Expected laser and cannon fire');
@@ -179,7 +181,9 @@ test('without a selected target the cannon and laser follow the grade to the ret
 			minHeight: Math.min(0, farHeight), maxHeight: Math.max(0, farHeight),
 		} };
 		state.loadout.push({ ...createMount('autocannon'), slot: 0 });
-		weaponsStep(state, { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 900 }, fire: [true, false, true, false], coolant: false }, 1 / 60);
+		const controls: Controls = { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 900 }, fire: [true, false, true, false], coolant: false };
+		holdTriggers(state, { ...controls, fire: [false, false, true, false] }, 30);
+		weaponsStep(state, controls, 1 / 60);
 		const shot = state.shots[0], beam = state.beams[0];
 		if (!shot || shot.vElevation === undefined || !beam?.origin || beam.elevation === undefined) throw new Error('Expected cannon and laser fire');
 		expect(shot.vElevation / Math.hypot(shot.vx, shot.vy)).toBeCloseTo(grade, 5);

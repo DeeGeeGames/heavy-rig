@@ -8,7 +8,8 @@ import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
 import { CHASSIS_IDS, PLAYABLE_FRAMES } from '../src/frames';
-import { createState, weaponsStep, type Unit } from '../src/simulation';
+import { createState, weaponsStep, type Controls, type Unit } from '../src/simulation';
+import { holdTriggers } from './weapon-ticks';
 
 const chassisMeshes = function (node: Object3D) {
 	return node.children.flatMap(function collect(part): Mesh[] {
@@ -97,12 +98,14 @@ test('every playable authored ARC socket holds its pivot and moves the physical 
 					const model = createMech(undefined, false, frame);
 					model.root.position.set(body.x, 0, body.y);
 					const fire: FireInputs = [slot === 0, slot === 1, slot === 2, slot === 3];
+					const aimAt = function (target: Unit): Controls { return { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire, coolant: false }; };
 					try {
 						const gimbal = model.root.getObjectByName(`laser-gimbal-${slot}`);
 						if (!gimbal) throw new Error(`Missing ${frame}/${slot} gimbal`);
 						const poses = [];
+						holdTriggers(state, aimAt(tank), 30);
 						for (const [tick, target] of [tank, air, ...Array<Unit>(28).fill(air)].entries()) {
-							weaponsStep(state, { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire, coolant: false }, 1 / 60);
+							weaponsStep(state, aimAt(target), 1 / 60);
 							const beam = state.beams[0]; if (!beam?.aim || !beam.origin) throw new Error(`Missing ${frame}/${slot} beam`);
 							model.pose(gait, body.turret, { recoil: 0, hit: 0, heat: 0, time: tick / 60, authoredPose: context, mountDirections: new Map([[slot, beam.aim.direction]]) });
 							const origin = new Vector3(beam.origin.x - body.x, beam.origin.elevation, beam.origin.y - body.y);
@@ -121,11 +124,11 @@ test('every playable authored ARC socket holds its pivot and moves the physical 
 							// The close centerline requires more inboard traverse than
 							// this gauntlet has before its ray crosses the chassis.
 							for (const enemy of [tank, air]) {
-								state.beams = [];
+								weaponsStep(state, { ...aimAt(enemy), fire: [false, false, false, false] }, 1 / 60);
 								enemy.x = body.x + Math.cos(body.turret) * 45;
 								enemy.y = body.y + Math.sin(body.turret) * 45;
 								state.enemies = [enemy];
-								weaponsStep(state, { drive: 0, turn: 0, stop: false, aim: enemy, targetId: enemy.id, fire, coolant: false }, 1 / 60);
+								holdTriggers(state, aimAt(enemy), 31);
 								const beam = state.beams[0]; if (!beam?.aim || !beam.origin) throw new Error('Missing point-blank beam');
 								const direction = beam.aim.direction;
 								model.pose(gait, body.turret, { recoil: 0, hit: 0, heat: 0, time: 1, authoredPose: context, mountDirections: new Map([[slot, direction]]) });

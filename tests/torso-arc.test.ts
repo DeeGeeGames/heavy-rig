@@ -7,6 +7,7 @@ import { getFrame, FRAMES } from '../src/frames';
 import { targetSolution } from '../src/overlay';
 import { angleDelta, createState, enemiesStep, movementStep, weaponsStep, type Controls, type PresetEnemyKind, type Unit } from '../src/simulation';
 import { inFiringArc, TORSO_LIMIT } from '../src/torso-arc';
+import { holdTriggers } from './weapon-ticks';
 
 const dt = 1 / 60;
 const idle: Controls = { drive: 0, stop: false, turn: 0, aim: { x: 1500, y: 780 }, fire: [false, false, false, false], coolant: false };
@@ -73,12 +74,14 @@ test('out-of-arc selection blocks every weapon without spending ammo, heat or co
 		const state = createState({ starter }); const p = state.player; p.angle = 0; p.turret = TORSO_LIMIT;
 		const target = enemy(1, 'striker', p.x - 150, p.y); state.enemies = [target];
 		const supplies = JSON.stringify(state.loadout);
-		weaponsStep(state, { ...idle, targetId: 1, fire: [true, true, true, true] }, dt);
+		const controls: Controls = { ...idle, targetId: 1, fire: [true, true, true, true] };
+		holdTriggers(state, controls, starter === 'laser' ? 31 : 1);
 		expect(state.shots).toHaveLength(0); expect(state.beams).toHaveLength(0);
+		expect(state.laserIgnitions).toHaveLength(0);
 		expect(JSON.stringify(state.loadout)).toBe(supplies); expect(p.heat).toBe(0); expect(p.targetId).toBe(1);
 		expect(targetSolution(state, target, target).guided).toBe(false);
 		target.x = p.x + 150; p.turret = 0; acquireMissileTarget(state, 1);
-		weaponsStep(state, { ...idle, targetId: 1, fire: [true, true, true, true] }, dt);
+		holdTriggers(state, controls, starter === 'laser' ? 31 : 1);
 		expect(state.shots.length + state.beams.length).toBeGreaterThan(0); expect(p.heat).toBeGreaterThan(0);
 	}
 });

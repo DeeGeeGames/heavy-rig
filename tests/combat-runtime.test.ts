@@ -353,6 +353,8 @@ test('changed observers see repeated facility damage and no paused capability wr
 	world.addSystem('test:reactor-change-observer').inPhase('update').setProcessEach({ with: ['player', 'reactor'], changed: ['reactor'], mutates: [] }, function () { reactorChanges++; });
 	try {
 		combat.setControls(function () { return { ...idle, aim: facility, drive: 1, fire: [true, false, false, false] }; });
+		for (let tick = 0; tick < 30; tick++) world.update(1 / 60);
+		damage.length = 0;
 		for (let tick = 0; tick < 4; tick++) world.update(1 / 60);
 		expect(damage).toHaveLength(4); expect(damage[3]).toBeLessThan(damage[2] ?? 0);
 		const before = { damage: damage.length, movementChanges, reactorChanges, x: state.player.x, heat: state.player.heat };

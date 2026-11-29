@@ -1,4 +1,5 @@
 import { AdditiveBlending, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Vector4 } from 'three';
+import { LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS } from './arsenal';
 
 // Both the shaft and the impact are oriented by the viewing direction. Their
 // profiles are in world units, so they scale with the rest of the battlefield.
@@ -34,6 +35,70 @@ const emit = `
 	#endif
 `;
 const additive = { transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, fog: true } as const;
+
+export const cuttingOrbMaterial = function (elapsed: { value: number }, hostile: boolean) {
+	return new ShaderMaterial({
+		...additive,
+		uniforms: {
+			...UniformsUtils.clone(UniformsLib.fog), elapsed,
+			tint: { value: hostile ? new Vector3(.96, .19, .065) : new Vector3(.01, .85, .51) },
+			haze: { value: hostile ? new Vector3(.51, .16, .025) : new Vector3(.022, .44, .51) },
+		},
+		vertexShader: `
+			#include <fog_pars_vertex>
+			${viewAxis}
+			varying vec2 local;
+			void main() {
+				vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+				vec2 axis = axisOf((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xy);
+				local = position.xy;
+				mvPosition.xy += axis * local.x + vec2(-axis.y, axis.x) * local.y;
+				mvPosition.z += 0.58;
+				gl_Position = projectionMatrix * mvPosition;
+				#include <fog_vertex>
+			}
+		`,
+		fragmentShader: `
+			${lightProfile}
+			uniform float elapsed;
+			uniform vec3 tint, haze;
+			varying vec2 local;
+			void main() {
+				const float ignition = ${LASER_CHARGE_SECONDS};
+				const vec3 hot = vec3(.93, 1.0, .94);
+				float build = clamp(elapsed / (ignition - .03), 0.0, 1.0);
+				float squeeze = smoothstep(ignition - .05, ignition + .025, elapsed);
+				float fade = 1.0 - smoothstep(ignition - .03, ${LASER_IGNITION_SECONDS}, elapsed);
+				float radius = (1.6 + 8.7 * pow(build, .8)) * (1.0 + .031 * sin(elapsed * 74.0));
+				vec2 center = local - vec2(radius * (.38 + .72 * squeeze), 0.0);
+				vec2 p = center / (radius * vec2(1.0 + 1.55 * squeeze, 1.0 - .83 * squeeze));
+				float r = length(p);
+				float fringe = glow((r - .84) / .16);
+				float arc = pow(.5 + .5 * cos(2.0 * atan(p.y, p.x) + 11.0 * elapsed + 2.1 * r), 2.0);
+				float shell = (1.0 - smoothstep(.8, 1.02, r)) * (.16 + .20 * build);
+				vec3 emission = haze * .28 * glow(r / 2.45)
+					+ tint * (.69 * glow(r / 1.13) + shell + fringe * (.25 + arc * .48))
+					+ hot * (.68 * glow(r / .55) + .67 * spot(p - vec2(.10, .12), vec2(.27, .24)));
+				// Short radial streaks contract toward the growing sphere and cease as it flattens.
+				float motes = smoothstep(.055, .18, elapsed) * (1.0 - smoothstep(.39, .49, elapsed));
+				if (motes > 0.0) {
+					for (int i = 0; i < 9; i++) {
+						float id = float(i), phase = fract(1.72 * elapsed + id * .61803);
+						float angle = id * 2.39996 + phase * .42;
+						vec2 axis = vec2(cos(angle), sin(angle));
+						float start = radius + (1.0 - phase) * (1.0 - phase) * (12.0 + mod(id * 13.0, 18.0));
+						float end = start + 1.2 + 3.5 * (1.0 - phase);
+						float distanceToStreak = length(center - axis * clamp(dot(center, axis), start, end));
+						emission += (.42 * hot + .32 * tint) * glow(distanceToStreak / (.52 + .17 * phase))
+							* sin(phase * 3.14159) * motes;
+					}
+				}
+				emission *= fade * smoothstep(0.0, .10, elapsed);
+				${emit}
+			}
+		`,
+	});
+};
 
 export const cuttingBeamMaterial = function (clock: { value: number }, hostile: boolean) {
 	return new ShaderMaterial({
