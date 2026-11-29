@@ -6,7 +6,7 @@ import { getJumpRoute, getSystemIntel, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from '
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
 import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
-import { canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
+import { boundedReputation, canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
 import { getAuthoredStep, isAuthoredContract } from './contract-chains';
 import { getOwnedMech, newUpkeepDue, workOrderFor } from './company';
@@ -33,12 +33,20 @@ const factionEmblem = function (faction: FactionDefinition) {
 	return html`<svg class="faction-emblem" viewBox="0 0 40 40" fill="currentColor" style="color:${faction.color}" aria-hidden="true"><use href=${`./brand/faction-emblems.svg#${faction.id}`}></use></svg>`;
 };
 
-const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition', standing: string) {
+const standingText = function (value: number) { return `${reputationLabel(value)} ${signed(value)}`; };
+
+const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition', current: number, change?: number) {
 	const faction = getFaction(id);
+	const timing = role === 'Employer' ? 'On success' : 'On commit';
+	const projected = change === undefined ? current : boundedReputation(current + change);
 	return html`<div class="briefing-faction">
 		${factionEmblem(faction)}
 		<small>${role}</small><b>${faction.name}</b>
-		<span class=${role === 'Employer' ? 'positive' : 'negative'}>${standing}</span>
+		<div class="briefing-standing">
+			<span>Now · <strong>${standingText(current)}</strong></span>
+			${change === undefined ? html`<span>Penalty applied on acceptance</span>` : html`
+				<span>${timing} · ${projected === current ? 'No change' : html`<strong class=${projected > current ? 'positive' : 'negative'}>${standingText(projected)}</strong>`}</span>`}
+		</div>
 	</div>`;
 };
 
@@ -225,8 +233,9 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
 			html`<div class="briefing-factions">
-				${briefingFaction(selected.employer, 'Employer', `+${selected.favor} on success`)}
-				${briefingFaction(selected.opponent, 'Opposition', `−${selected.hostility} ${active ? 'applied on acceptance' : 'on day commitment'}`)}
+				${briefingFaction(selected.employer, 'Employer', campaign.reputation[selected.employer], selected.favor)}
+				${briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
+				${campaign.operations?.some(function (operation) { return operation !== planned; }) ? html`<small class="briefing-standing-scope">This contract only · excludes other staged jobs</small>` : nothing}
 			</div>`,
 			...(storyStep ? [html`<span class="eyebrow">${storyStep.contact} · COMMANDER REQUIRED</span>`, ...textItems(storyStep.pitch)] : []),
 			...(selected.strategy ? [
@@ -251,11 +260,11 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 			<button class="text-button" @click=${backFromBriefing}>← BACK TO ${briefingParent === 'transmission' ? 'SIGNAL' : 'BOARD'}</button>` : html`` },
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),
 		...operationPanes(campaign, actions, review),
-		{ id: 'factions', label: 'Reputation', secondary: true, items: [
-			html`<span class="eyebrow">COMPANY REPUTATION</span><h2>RANK ${companyRank(campaign)} / 15</h2>`,
-			...textItems(reputationProgress(campaign)),
-			...textItems('Successful extractions build company reputation. Higher rank opens tougher contracts and better weapons. Faction standing affects which jobs each employer offers.'),
+		{ id: 'factions', label: 'Faction standing', secondary: true, items: [
 			...FACTIONS.map(function (faction) { const value = campaign.reputation[faction.id]; return html`<div class="faction-standing" style="--faction-color:${faction.color}"><div><b>${faction.name}</b><strong>${signed(value)}</strong></div><span>${reputationLabel(value)}</span><div class="reputation-track"><i style="left:${value < 0 ? 50 + value / 2 : 50}%;width:${Math.abs(value) / 2}%"></i></div></div>`; }),
+			...textItems('Faction standing affects which jobs each employer offers.'),
+			html`<section class="company-standing"><span class="eyebrow">COMPANY REPUTATION</span><h3>Company rank ${companyRank(campaign)} / 15</h3><p class="workspace-copy">${reputationProgress(campaign)}</p></section>`,
+			...textItems('Successful extractions build company reputation. Higher rank opens tougher contracts and better weapons.'),
 			...(campaign.lastResult ? textItems(`${campaign.lastResult.aborted ? 'ABORTED' : campaign.lastResult.won ? 'COMPLETED' : 'FAILED'}: ${campaign.lastResult.contract.title} · ${campaign.lastResult.payout.toLocaleString()} CR · ${signed(campaign.lastResult.favor)} employer favor · +${campaign.lastResult.companyReputation} company reputation`) : []),
 		], ...(campaign.lastResult ? { actions: html`<button class="secondary" @click=${actions.openLastReport}>OPEN LATEST DEBRIEF →</button>` } : {}) },
 	];
@@ -266,6 +275,6 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 		...(transmission ? [{ id: 'transmission', label: 'Signal', panes: ['transmission'] }] : []),
 		...(selected ? [{ id: 'briefing', label: 'Briefing', parentTab: briefingParent, panes: ['briefing', 'survey'] }] : []),
 		{ id: 'operations', label: 'Operations', panes: ['operations-heading', 'operations', 'day-orders'] },
-		{ id: 'factions', label: 'Reputation', panes: ['factions'] },
+		{ id: 'factions', label: 'Standings', panes: ['factions'] },
 	]);
 };
