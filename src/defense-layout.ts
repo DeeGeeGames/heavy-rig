@@ -5,8 +5,8 @@ import { hasTerrainRoute, terrainPathClear, terrainPointClear, terrainWaypoint, 
 import type { Point } from './simulation';
 import { mixSeed, randomSource } from './universe';
 
-export const DEFENSE_PACING = { arrivalRadius: 150, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
-export const DEFENSE_APPROACH_BRIEFING = 'Travel to the relay. Once your rig reaches it, you have nine seconds to set up before the first enemy section is dispatched.';
+export const DEFENSE_PACING = { arrivalRadius: 600, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
+export const DEFENSE_APPROACH_BRIEFING = `Approach the relay. Once your rig comes within ${DEFENSE_PACING.arrivalRadius} m, you have nine seconds to set up before the first enemy section is dispatched.`;
 
 const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 const bearing = function (from: Point, to: Point) { return Math.atan2(to.y - from.y, to.x - from.x); };

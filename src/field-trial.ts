@@ -1,6 +1,6 @@
 import type { Contract, MissionMap } from './campaign-types';
 import { defaultReserves } from './combat-resources';
-import { DEFENSE_PACING } from './defense-layout';
+import { DEFENSE_APPROACH_BRIEFING, DEFENSE_PACING } from './defense-layout';
 import type { TerrainObstacle } from './field-terrain';
 import { createStarterLoadout } from './hardpoints';
 import { generateElevation } from './mission-elevation';
@@ -14,7 +14,7 @@ const createDefenseTrial = function (): State {
 	const contract: Contract = {
 		// Reuse the legacy roster for the exact six-contact playtest the owner tried.
 		id: `${seed}-0-galeward-defend-1`, seed, planetId: 'galeward', kind: 'defend', employer: 'accord', opponent: 'combine',
-		title: 'Long approach', briefing: 'Reach the relay to start the defense. Hold it against incoming sections, then extract.',
+		title: 'Long approach', briefing: `${DEFENSE_APPROACH_BRIEFING} Hold against incoming sections, then extract.`,
 		tier: 1, requiredReputation: 0, reward: 0, favor: 0, hostility: 0,
 	};
 	const drop = { x: 1040, y: 2450 }, objective = { x: 3310, y: 2450 }, extraction = { x: 2830, y: 3110 };
