@@ -87,3 +87,70 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - run: bun scripts/mech-design/verify-game-ready.mjs
+
+  steam-packages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.STEAM_INTERNAL_TEST_ENABLED == 'true'
+    needs: [tests, typecheck, build, lint, design-assets]
+    uses: ./.github/workflows/steam-packages.yml
+
+  publish-internal-test:
+    name: Publish to Steam internal-test
+    needs: steam-packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: steam
+    concurrency:
+      group: steam-internal-test
+      queue: max
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Skip superseded commits
+        id: current
+        shell: bash
+        run: |
+          tip=$(git ls-remote --exit-code origin refs/heads/master | cut -f1)
+          if [[ "$tip" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Steam publish skipped: $GITHUB_SHA is no longer the tip of master." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        if: steps.current.outputs.publish == 'true'
+        with:
+          bun-version: 1.3.14
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.current.outputs.publish == 'true'
+        with:
+          pattern: steam-*-x64-${{ github.sha }}
+          path: steam-archives
+          merge-multiple: true
+      - name: Prepare both depots
+        if: steps.current.outputs.publish == 'true'
+        shell: bash
+        env:
+          STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
+          STEAM_WINDOWS_DEPOT_ID: ${{ vars.STEAM_WINDOWS_DEPOT_ID }}
+          STEAM_LINUX_DEPOT_ID: ${{ vars.STEAM_LINUX_DEPOT_ID }}
+        run: |
+          mkdir -p desktop-dist
+          unzip -q steam-archives/steam-windows-x64.zip -d desktop-dist
+          tar -xzf steam-archives/steam-linux-x64.tar.gz -C desktop-dist
+          bun run steam:prepare "$STEAM_APP_ID" "$STEAM_WINDOWS_DEPOT_ID" "$STEAM_LINUX_DEPOT_ID" --internal-test
+      - name: Install Valve SteamCMD
+        if: steps.current.outputs.publish == 'true'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libc6-i386
+          mkdir -p "$RUNNER_TEMP/heavy-rig-steamcmd"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP/heavy-rig-steamcmd"
+      - name: Run SteamPipe upload
+        if: steps.current.outputs.publish == 'true'
+        shell: bash
+        env:
+          STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: bash scripts/publish-steam-internal-test.sh "$RUNNER_TEMP/heavy-rig-steamcmd"

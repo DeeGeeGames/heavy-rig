@@ -2,6 +2,7 @@ name: Steam Packages
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     branches: [master]
     paths:
@@ -87,3 +88,4 @@ jobs:
           path: ${{ matrix.archive }}
           compression-level: 0
           if-no-files-found: error
+          overwrite: true

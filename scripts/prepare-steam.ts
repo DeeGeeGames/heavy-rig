@@ -4,8 +4,8 @@ import { projectRoot } from './build-game';
 import { steamBuildConfig } from './steampipe-config';
 
 const [, , app, windows, linux, mode, ...extra] = process.argv;
-if (extra.length > 0) throw new Error('Expected three Steamworks IDs and optionally --upload.');
-const config = steamBuildConfig(app, windows, linux, mode);
+if (extra.length > 0) throw new Error('Expected three Steamworks IDs and at most one build mode.');
+const config = steamBuildConfig(app, windows, linux, mode, process.env['GITHUB_SHA']);
 const outputDir = join(projectRoot, 'desktop-dist');
 for (const { directory, executable } of config.depots) {
 	const depot = join(outputDir, directory);
