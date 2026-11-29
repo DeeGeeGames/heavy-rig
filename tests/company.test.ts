@@ -443,7 +443,7 @@ test('sorties consume independent runtime supplies and replenish selected reserv
 });
 
 test('newly granted rigs carry equipment at company tier and account for each fitted copy exactly once', function () {
-	const initial = { ...createCampaign(912), companyReputation: 2500 };
+	const initial = { ...createCampaign(912), companyReputation: 10_000 };
 	const company = unlockAllRigs(initial);
 	expect(getOwnedMech(company, 'kestrel')).toEqual(getOwnedMech(initial));
 	for (const mech of company.fleet) {
@@ -464,7 +464,7 @@ test('newly granted rigs carry equipment at company tier and account for each fi
 });
 
 test('a chassis purchase refuses the complete package atomically when a duplicate stock weapon would overflow', function () {
-	const posting = { ...createCampaign(0), companyReputation: 2500, credits: 80_000 };
+	const posting = { ...createCampaign(0), companyReputation: 10_000, credits: 80_000 };
 	const packageLoadout = getFrameOffer(posting, 'maul-b').loadout;
 	const inventory = { ...posting.inventory };
 	for (const id of packageLoadout) inventory[id] = 1000;

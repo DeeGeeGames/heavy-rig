@@ -269,8 +269,9 @@ and the debrief reports the fee alongside the contract outcome.
 Company reputation is separate, permanent progression earned only by successful
 extraction. New companies start at rank 1 with mission tier 1 and weapon tier 0.
 Failures, aborts, travel, waiting, and training grant no company reputation;
-failed work does not remove earned reputation. Rank thresholds are 0, 100, 250,
-450, 700, 1000, 1400, 1900, 2500, 3200, 4000, 5000, 6200, 7600, and 9200.
+failed work does not remove earned reputation. Rank thresholds are 0, 400, 1,000,
+1,800, 2,800, 4,000, 5,600, 7,600, 10,000, 12,800, 16,000, 20,000, 24,800, 30,400,
+and 36,800.
 
 | Company rank | Mission tier | Weapon quality | Reputation per extraction |
 | --- | --- | --- | --- |
