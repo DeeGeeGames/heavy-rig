@@ -420,6 +420,50 @@ test('rocket volleys stagger by 0.1 seconds, finish on release, and freeze durin
 	} finally { await world.dispose(); }
 });
 
+test('Sprint boosts commanded movement, cancels a volley and trips the normal reactor lockout', async function () {
+	const initial = createState({ frame: 'maul' }); initial.spawnIn = 3600;
+	initial.loadout = [{ ...createMount('cluster-rockets'), slot: 0 }];
+	initial.player.throttle = 1;
+	const { world, combat, state } = await harness(initial);
+	try {
+		let controls: Controls = { ...idle, throttleTarget: 1, heading: initial.player.angle, fire: [true, false, false, false] };
+		combat.setControls(function () { return controls; });
+		const advance = function (ticks: number) { for (let i = 0; i < ticks; i++) world.update(1 / 60); };
+		advance(1);
+		const shots = state.stats.shotsFired;
+		expect(shots).toBe(1);
+		expect(state.loadout[0]?.rocketVolley).toBeDefined();
+		controls = { ...controls, sprint: true };
+		advance(60);
+		expect(state.player.sprinting).toBe(true);
+		expect(state.player.speed).toBeGreaterThan(90);
+		expect(state.stats.shotsFired).toBe(shots);
+		expect(state.loadout[0]?.rocketVolley).toBeUndefined();
+		controls = { ...idle, sprint: true, throttleTarget: 0 };
+		const priorHeat = state.player.heat;
+		advance(2);
+		expect(state.player.sprinting).toBe(false);
+		expect(state.player.heat).toBeLessThan(priorHeat);
+
+		state.player.heat = 99.99;
+		controls = { ...idle, sprint: true, throttleTarget: 1, heading: initial.player.angle, fire: [true, false, false, false] };
+		advance(1);
+		expect(state.player.heat).toBe(100);
+		expect(state.player.overheated).toBe(true);
+		expect(state.stats.overheats).toBe(1);
+		expect(state.stats.shotsFired).toBe(shots);
+		expect(state.events).toContain('overheat');
+		advance(150);
+		expect(state.player.sprinting).toBe(false);
+		expect(state.player.overheated).toBe(true);
+		expect(state.stats.shotsFired).toBe(shots);
+		controls = idle;
+		advance(240);
+		expect(state.player.overheated).toBe(false);
+		expect(state.stats.overheats).toBe(1);
+	} finally { await world.dispose(); }
+});
+
 test('new mission objectives run in ECS, pause their timers, and release raid structures on replacement', async function () {
 	const contract: Contract = { id: 'objectives', seed: 123, planetId: 'meridian', kind: 'raid', employer: 'freeholds', opponent: 'combine', title: 'Objectives', briefing: 'Test', reward: 100, favor: 8, hostility: 5, tier: 1, requiredReputation: -100 };
 	const { world, combat, state } = await harness(createMissionState(contract));
