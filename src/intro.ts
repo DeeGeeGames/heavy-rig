@@ -30,17 +30,20 @@ export const completeEscape = function (campaign: Campaign, frame: IntroFrame): 
 // Each line owns its typing, full-text hold, and fade. Carry surplus frame time
 // through line boundaries so a slow frame cannot shorten the next line's hold.
 export const narrativeFrame = function (lines: readonly string[], elapsed: number) {
-	let remaining = Math.max(0, elapsed);
+	elapsed = Math.max(0, elapsed);
+	let start = 0;
 	for (const [index, line] of lines.entries()) {
 		const typing = line.length / 10;
-		const duration = typing + 2 + 1;
-		if (remaining < duration) return {
+		const end = start + (typing + 2 + 1);
+		const remaining = elapsed - start;
+		if (elapsed < end) return {
 			index, text: line.slice(0, Math.min(line.length, Math.floor((remaining + 1e-8) * 10))),
-			opacity: Math.max(0, Math.min(1, 1 - (remaining - typing - 2))), done: false,
+			opacity: Math.max(0, Math.min(1, 1 - (remaining - typing - 2))),
+			typedAt: start + typing, end, done: false as const,
 		};
-		remaining -= duration;
+		start = end;
 	}
-	return { index: lines.length, text: '', opacity: 0, done: true };
+	return { index: lines.length, text: '', opacity: 0, done: true as const };
 };
 
 export const createEscape = function (frame: IntroFrame): State {
