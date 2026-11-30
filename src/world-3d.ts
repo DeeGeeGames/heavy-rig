@@ -20,7 +20,8 @@ import { createArtilleryWreckAssets } from './artillery-emplacement';
 import { createSiloWreck } from './silo-turret-model';
 import { isFixedEmplacement } from './combat-spatial';
 import { createEnemyVehicle } from './enemy-vehicles';
-import { vehicleWreckPose, type VehicleKind } from './vehicle-destruction';
+import { vehicleWreckPose } from './vehicle-destruction';
+import { isVehicleKind, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 import { createVehicleWreckEffects } from './vehicle-wreck-effects';
 import { createVehicleDebrisAssets } from './vehicle-debris';
 
@@ -321,7 +322,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			});
 			const broken = vehicles.filter(function ({ pose }) { return pose.breakup > 0; });
 			sync(root, debrisPiles, broken.length, vehicleDebris.create, function (view, index) {
-				const entry = broken[index]; if (entry) view.place(entry.wreck, entry.pose, terrain);
+				const entry = broken[index]; if (entry) view.place(entry.wreck, entry.vehicle, entry.pose, terrain);
 			});
 			wreckFire.clear();
 			for (const kind of ['helicopter', 'vtol', 'tank'] as const) {
@@ -338,8 +339,9 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			}
 			for (const { wreck, vehicle, pose } of vehicles) {
 				wreckFire.add(vehicle, wreck, pose, terrain);
+				const scale = VEHICLE_SCALE[vehicle.kind];
 				footprints.push({ x: pose.x, y: pose.y, heading: pose.heading,
-					length: (vehicle.kind === 'vtol' ? 34 : 44) - 5 * pose.breakup, width: (vehicle.kind === 'helicopter' ? 23 : 35) + 4 * pose.breakup });
+					length: ((vehicle.kind === 'vtol' ? 34 : 44) - 5 * pose.breakup) * scale, width: ((vehicle.kind === 'helicopter' ? 23 : 35) + 4 * pose.breakup) * scale });
 			}
 			wreckFire.update();
 			sync(root, fallenShadows, footprints.length, createFallenShadow, function (view, index) {
@@ -398,7 +400,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - fieldEnemies.length] : index === 0 ? state.player : mate);
 				value.root.visible = unit !== undefined && enemy?.kind !== 'silo-turret' && (enemy !== undefined || (mate ?? state.player).hp > 0);
 				if (!unit) return;
-				const scale = enemy ? mechScale(enemy.kind) : mate ? getFrame(mate.frameId).size : 1;
+				const scale = enemy ? isVehicleKind(enemy.kind) ? VEHICLE_SCALE[enemy.kind] : mechScale(enemy.kind) : mate ? getFrame(mate.frameId).size : 1;
 				placeOnGround(value.root, terrain, unit, .15); value.root.scale.setScalar(scale);
 			});
 			const smokePositions = new Map<Shot, Vector3>();

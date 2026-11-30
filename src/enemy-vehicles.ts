@@ -7,9 +7,10 @@ import { articulateWeapons } from './weapon-articulation';
 import { getEnemyWeaponRig } from './weapon-rig';
 import { groundNormal } from './terrain-elevation';
 import type { FieldTerrain } from './field-terrain';
-import { VEHICLE_ALTITUDE, VEHICLE_FIRE_SECONDS, type VehicleDefeat, type VehicleKind, type VehicleWreckPose } from './vehicle-destruction';
+import { VEHICLE_FIRE_SECONDS, type VehicleDefeat, type VehicleWreckPose } from './vehicle-destruction';
+import { VEHICLE_ALTITUDE, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 
-export { isVehicleKind, type VehicleKind } from './vehicle-destruction';
+export { isVehicleKind, type VehicleKind } from './vehicle-dimensions';
 
 // Vehicles share the mech view contract and combat weapon geometry. Cosmetic
 // motion follows combat time so pausing freezes moving parts.
@@ -123,6 +124,7 @@ export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wr
 		barrel(turret, 45, 7, 2.3);
 	}
 	anatomy.position.y = VEHICLE_ALTITUDE[kind];
+	anatomy.scale.setScalar(VEHICLE_SCALE[kind]);
 	const assemblies = muzzles.map(function (muzzle) {
 		const part = muzzle.parent; if (!(part instanceof Group)) throw new Error('Vehicle muzzle must belong to an articulated assembly');
 		return { part, muzzle };
@@ -173,7 +175,7 @@ export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wr
 			if (kind === 'tank' && previousPose && time > previousPose.time) {
 				const dx = gait.body.x - previousPose.x; const dy = gait.body.y - previousPose.y;
 				const direction = Math.sign(dx * Math.cos(gait.body.angle) + dy * Math.sin(gait.body.angle));
-				wheelPhase -= Math.min(80, Math.hypot(dx, dy)) * direction / 7;
+				wheelPhase -= Math.min(80, Math.hypot(dx, dy)) * direction / (7 * VEHICLE_SCALE[kind]);
 			} else if (previousPose && time < previousPose.time) wheelPhase = 0;
 			previousPose = { time, x: gait.body.x, y: gait.body.y };
 			for (const wheel of wheels) wheel.rotation.z = wheelPhase;
