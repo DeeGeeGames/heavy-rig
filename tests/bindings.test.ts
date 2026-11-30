@@ -25,6 +25,14 @@ test('legacy profiles pick up the default A/X swap without overwriting a custom 
 	expect(legacy(restored)).toEqual(restored);
 });
 
+test('adding cruise preserves a saved L3 assignment without triggering both actions', function () {
+	const old = { stop: 0, zoom: 2, 'mount-0': 10, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 };
+	const restored = parseProfile(JSON.stringify({ settings: { controller: old } })).settings.controller;
+	expect(restored).toMatchObject(old);
+	expect(restored.cruise).toBe(7);
+	expect(parseProfile(JSON.stringify({ settings: { controller: restored } })).settings.controller).toEqual(restored);
+});
+
 test('remapped fire requires neutral after a transition and remains separate from default trigger', function () {
 	const input = createGamepadInput(); const bindings = { ...defaultController(), 'mount-0': 3 };
 	const pad = function (buttons: number[]): GamepadSnapshot { return { connected: true, mapping: 'standard', index: 0, id: 'test', axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, function (_, index) { return { pressed: buttons.includes(index), value: buttons.includes(index) ? 1 : 0, touched: false }; }) }; };

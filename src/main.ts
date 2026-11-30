@@ -37,7 +37,7 @@ import { advanceGaits, createGaits } from './gait';
 import { viewScale } from './projection-3d';
 import { targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
-import { createGamepadInput, type PadInput } from './gamepad';
+import { createGamepadCruise, createGamepadInput, type PadInput } from './gamepad';
 import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
 import { createTraining, touchDrillCue, trainingCopy, trainingFireSlot, type Training, type TrainingSetup } from './training';
@@ -123,6 +123,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!usesMenuScore(navigation.screen)) audio.reset();
 	};
 	const padInput = createGamepadInput();
+	const padCruise = createGamepadCruise();
 	onCleanup(padInput.reset);
 	const feedback = createControllerFeedback();
 	onCleanup(feedback.dispose);
@@ -309,7 +310,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
-	const resetInput = function () { touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
+	const resetInput = function () { touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); padCruise.reset(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
 	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state; };
 	const infoButton = element('touch-info');
@@ -1869,7 +1870,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const key = bindings.find(function (code) { return code.startsWith('Digit'); }) ?? bindings.find(function (code) { return !code.startsWith('Mouse'); });
 		return [key, mouse].filter(function (code) { return code !== undefined; });
 	};
-	const combatPrompt = function (action: Exclude<keyof ControllerBindings, 'zoom'>) {
+	const combatPrompt = function (action: Action & keyof ControllerBindings) {
 		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, profile.settings.controller[action]) : renderKeyboardBindings(keysForPrompt(action));
 	};
 	const drivePrompts = function (arcade: boolean) {
@@ -1934,7 +1935,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('combat-frame-name').textContent = `${definition.chassisName} ${definition.variant}`;
 		const arcadeMovement = inputMode === 'touch' || profile.settings.legControls === 'arcade';
 		element('combat-control-mode').textContent = arcadeMovement ? 'ARCADE' : 'TANK';
-		element('drive-behavior').textContent = arcadeMovement ? 'RELEASE TO SLOW' : 'RELEASE TO CRUISE';
+		render(inputMode === 'gamepad' && arcadeMovement
+			? html`CRUISE ${padCruise.enabled ? 'ON' : 'OFF'} ${renderControllerButton(controllerFamily, profile.settings.controller.cruise)}`
+			: arcadeMovement ? 'RELEASE TO SLOW' : 'RELEASE TO CRUISE', element('drive-behavior'));
 		render(touchLayout ? '' : combatPrompt('stop'), element('stop-prompt'));
 		render(touchLayout ? '' : drivePrompts(arcadeMovement), element('drive-prompts'));
 		container.classList.toggle('reactor-locked', p.overheated);
@@ -2160,6 +2163,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.targetNext) selectTarget('cycle');
 			const arcade = profile.settings.legControls === 'arcade' || inputMode === 'touch';
 			const gamepadArcade = inputMode === 'gamepad' && arcade;
+			const wasCruising = padCruise.enabled;
+			const padMovement = padCruise.sample(pad, gamepadArcade && pad.ready, active('stop') || pad.stop);
+			if (padCruise.enabled !== wasCruising) lastHud = 0;
 			const aimTargets = combatTargets(state).map(function ({ id, body }) { return { id, point: body }; });
 			const mortar = mortarProfile(state.frame);
 			const stickAim = !rotateAim && Math.hypot(pad.aimX, pad.aimY) > 0.2;
@@ -2232,8 +2238,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (active('stop') || pad.stop) touchDrive.stop();
 				const touch = touchDrive.read();
 				const touchFire = container.classList.contains('touch-enabled') && active('touch-fire');
-				const x = Math.max(-1, Math.min(1, Number(active('right')) - Number(active('left')) + pad.turn + touch.turn));
-				const y = Math.max(-1, Math.min(1, Number(active('back')) - Number(active('forward')) - pad.drive - touch.drive));
+				const x = Math.max(-1, Math.min(1, Number(active('right')) - Number(active('left')) + padMovement.turn + touch.turn));
+				const y = Math.max(-1, Math.min(1, Number(active('back')) - Number(active('forward')) - padMovement.drive - touch.drive));
 				const length = Math.hypot(x, y);
 				const origin = presentation.toScreen(state.player);
 				const destination = arcade && length > 0 ? presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 }) : undefined;

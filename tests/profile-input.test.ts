@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
+import { createGamepadCruise, createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
 import { addOperationRecord, defaultSettings, parseProfile } from '../src/profile';
 import { createControllerFeedback } from '../src/controller-feedback';
 import { defaultController, INDICATOR_INFO_BUTTON } from '../src/bindings';
@@ -23,6 +23,26 @@ class NativeGamepadSnapshot implements GamepadSnapshot {
 	get mapping() { return this.snapshot.mapping; }
 }
 describe('Heavy Rig player preferences and input boundaries', function () {
+	test('L3 holds Arcade movement through release, but toggle-off and Stop discard it', function () {
+		const input = claimedInput();
+		const cruise = createGamepadCruise();
+		const sample = function (snapshot: GamepadSnapshot, now: number) {
+			const read = input.read([snapshot], now);
+			return cruise.sample(read, read.ready, read.stop);
+		};
+		expect(sample(pad([10]), 16)).toMatchObject({ drive: 0, turn: 0 });
+		expect(sample(pad([10], [0, -1, 0, 0]), 32).drive).toBe(1);
+		expect(sample(pad(), 48).drive).toBe(1);
+		expect(sample(pad([], [-1, 0, 0, 0]), 64).turn).toBe(-1);
+		expect(sample(pad(), 80)).toMatchObject({ drive: 0, turn: -1 });
+		expect(sample(pad([10]), 96)).toMatchObject({ drive: 0, turn: 0 });
+		sample(pad(), 112);
+		sample(pad([10], [0, -1, 0, 0]), 128);
+		expect(sample(pad([0]), 144).drive).toBe(0);
+		expect(sample(pad(), 160).drive).toBe(0);
+		expect(sample(pad([10]), 176).drive).toBe(0);
+	});
+
 	test('View toggles indicator info once per press unless assigned to combat', function () {
 		const input = claimedInput();
 		const view = pad([INDICATOR_INFO_BUTTON]);

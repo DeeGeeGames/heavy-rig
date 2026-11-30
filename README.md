@@ -642,6 +642,7 @@ to those indices.
 | --- | --- | --- | --- |
 | Drive up/down in Arcade or adjust throttle in Tank | W/S or up/down | D-pad or left stick up/down | Drag left stick up/down |
 | Neutral; momentum decays | X | A / Cross / Switch B | STOP |
+| Toggle cruise in Arcade | — | L3 / left stick press | CRUISE |
 | Move sideways in Arcade or turn in Tank | A/D or left/right | D-pad or left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
@@ -685,6 +686,9 @@ to steer and up/down to adjust persistent throttle. In Arcade, the D-pad, left s
 mapped movement keys accelerate the rig in the chosen screen direction while its
 legs turn to follow. Push the stick farther for more speed. Reversing input
 bleeds off momentum before the rig gains speed the other way. Release to slow.
+On a controller, press the left stick (L3) to toggle Cruise in Arcade.
+Cruise holds the last direction and speed you set while it was on. Stop or pause
+cancels it. Tank's persistent throttle works as before.
 **Controller Torso Aim** selects **Rotate** or **Point** (default). In Rotate,
 push the right stick left or right to turn the torso. Release it to hold the
 current heading within the firing arc. In Point, hold the stick in the screen
