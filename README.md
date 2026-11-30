@@ -252,16 +252,21 @@ Its tanks arrive 18 seconds later on the next tank-bearing local defense you com
 to lead against it. The defense briefing identifies the delay. A crew can earn the
 disruption, and sending a crew to defend preserves it for a later player-led sortie.
 
-Only conflict zones post ordinary contracts. Story transmissions can offer work
-in quiet systems. The two factions with competing local
+Only conflict zones post ordinary contracts. Most zones carry one to three jobs.
+Taking a job off the board uses its slot whether the sortie succeeds, fails, or
+is aborted. Slots refill one at a time, four to six calendar days after settlement.
+Staging, reloading, and jumping do not reroll offers. Story transmissions can offer
+work in quiet systems and do not use these slots. The two factions with competing local
 influence supply employers and opponents; briefings describe their settlement,
 industrial, or relay interests. Quiet interiors and unclaimed systems away from
 a contested front have no military work. Accepted contracts keep their factions,
-objective, and payment even as time moves the border. Unaccepted listings follow
-the current front. A jump takes one day and costs **250 CR per 25 light-years or
+objective, and payment even as time moves the border. Unaccepted listings can
+change if the front breaks up or its participants change. A jump takes one day and costs **250 CR per 25 light-years or
 part thereof**, payable in full at departure. Meridian to Cinder is 21 light-years
-and costs 250 CR. The Starmap shows the fare and remote listings preview the
-arrival-day board even when the company cannot afford passage. Resolve or remove staged
+and costs 250 CR. The Starmap shows the fare and the eligible job count on arrival.
+Remote listings preview the arrival-day board even when the company cannot afford
+passage. If a local board is depleted, it shows when the next posting is expected.
+Resolve or remove staged
 contracts before traveling. A confirmed jump follows the Wayfarer from its
 four-drive afterburn over the departure world to orbit at the destination.
 **Skip Jump** goes straight to the arrival Starmap or the plotted story signal.

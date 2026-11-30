@@ -1,5 +1,5 @@
 import { rigName } from './rigs';
-import { companyRank, getContractTier, reputationProgress, unlockedMissionTier } from './reputation';
+import { companyRank, getContractTier, reputationProgress } from './reputation';
 import { commandTargetName, missionOpposition } from './missions';
 import { acquisitionSeconds } from './mission-layout-policy';
 import { DEFENSE_APPROACH_BRIEFING, STAGED_DEFENSE_BRIEFING } from './defense-layout';
@@ -7,7 +7,7 @@ import { getJumpRoute, getSystemIntel, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from '
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
 import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
-import { boundedReputation, canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
+import { boundedReputation, canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, meetsContractTerms, nextContractPostingDay, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
 import { getAuthoredStep, isAuthoredContract } from './contract-chains';
 import { getOwnedMech, newUpkeepDue, workOrderFor } from './company';
@@ -80,11 +80,24 @@ const renderCampaignFooter = function (saved: boolean, actions: BridgeActions) {
 		${window.heavyRigDesktop ? nothing : html`<a href="https://deegeegames.com/">← DEEGEE GAMES</a>`}</footer>`;
 };
 
+const eligiblePostings = function (campaign: Campaign, planetId: PlanetId): Contract[] {
+	return getContracts(campaign, planetId).filter(function (contract) { return meetsContractTerms(campaign, contract); });
+};
+const postingEta = function (campaign: Campaign, planetId: PlanetId): string {
+	const next = nextContractPostingDay(campaign, planetId);
+	if (next === undefined) return '';
+	const days = next - campaign.day;
+	return `Next posting in ${days} ${days === 1 ? 'day' : 'days'} if the conflict continues.`;
+};
 export const renderStarmap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, saved: boolean, actions: BridgeActions) {
 	const planet = getPlanet(destination);
 	const forecast = forecastArrival(campaign, destination);
 	const intel = getSystemIntel(forecast, destination);
 	const local = destination === campaign.planetId;
+	const count = eligiblePostings(forecast, destination).length;
+	const postingIntel = !local && forecast === campaign ? 'Arrival postings unavailable until transit can be forecast.'
+		: !intel.conflict ? 'No ordinary contracts posted.'
+		: `${count} eligible ${count === 1 ? 'contract' : 'contracts'} ${local ? 'here' : 'on arrival'}. ${count === 0 ? postingEta(forecast, destination) : ''}`.trim();
 	const { distanceLy, fare } = getJumpRoute(campaign.planetId, destination);
 	const upkeep = forecast === campaign ? 0 : newUpkeepDue(campaign, 1);
 	const transit = local ? 'Current location' : `${distanceLy} LY · 1 DAY · ${fare.toLocaleString()} CR${upkeep ? ` + ${upkeep.toLocaleString()} CR UPKEEP` : ''}`;
@@ -103,7 +116,8 @@ export const renderStarmap = function (root: HTMLElement, campaign: Campaign, de
 		${storyHere ? html`<p class="system-transmission">◆ CAMPAIGN SIGNAL</p>` : ''}
 		<p class="system-control">${intel.owner ? getFaction(intel.owner).name : 'Unclaimed space'}</p>
 		<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>
-		<p class="planet-summary">${intel.conflict ? intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ') : 'No ordinary contracts posted.'}</p>
+		${intel.conflict ? html`<p class="planet-summary">${intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ')}</p>` : nothing}
+		<p class="planet-summary">${postingIntel}</p>
 		<p class="planet-summary"><b>${BIOME_NAMES[planet.biome]}</b> · ${planet.description}</p>
 		<div class="planet-transit">${transit}</div>
 		<div class="planet-actions">${local && storyHere ? html`<button class="primary" @click=${function () { closePlanetDetails(root); openTransmission(); }}>OPEN SIGNAL →</button>` : html`<button class="primary" ?disabled=${local || Boolean(travelLock)} @click=${function () { actions.travel(); closePlanetDetails(root); }}>${local ? 'ORBIT ESTABLISHED' : travelLock || 'JUMP HERE →'}</button>`}<button @click=${function () { closePlanetDetails(root); actions.navigate('bridge', 'board'); }}>CONTRACTS →</button></div>
@@ -114,7 +128,8 @@ export const renderStarmap = function (root: HTMLElement, campaign: Campaign, de
 			html`<span class="eyebrow">${local ? 'WAYFARER / IN ORBIT' : `ARRIVAL FORECAST / DAY ${forecast.day}`}</span><h3>${planet.name}</h3><p class="system-control">${intel.owner ? getFaction(intel.owner).name : 'Unclaimed space'}</p>`,
 			...(storyHere ? [html`<p class="system-transmission">◆ CAMPAIGN SIGNAL</p>`] : []),
 			html`<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>`,
-			...textItems(intel.conflict ? intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ') : 'No ordinary contracts posted.'),
+			...textItems(intel.conflict ? intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ') : ''),
+			...textItems(postingIntel),
 			...textItems(`${BIOME_NAMES[planet.biome]} · ${planet.description}`),
 			html`<div class="planet-transit">${transit}</div>`,
 			...textItems(`Each full or partial ${JUMP_RANGE_LY}-light-year leg costs ${JUMP_FARE_PER_LEG} CR.`),
@@ -175,10 +190,7 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 		return [operation.contract.id, operation];
 	}));
 	const active = campaign.active;
-	const unlocked = unlockedMissionTier(campaign);
-	const contracts = active ? [active] : getContracts(forecast, destination)
-		.filter(function (contract) { return contract.tier <= unlocked.tier && campaign.reputation[contract.employer] >= contract.requiredReputation; })
-		.sort(function (a, b) { return b.tier - a.tier; });
+	const contracts = active ? [active] : eligiblePostings(forecast, destination).sort(function (a, b) { return b.tier - a.tier; });
 	// Keep staged terms, including older contracts with a legacy posting ID.
 	for (const operation of currentPlans.values()) {
 		if (isAuthoredContract(operation.contract)) continue;
@@ -216,10 +228,14 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 	const signalCopy = `A campaign contract is available at ${getPlanet(campaign.planetId).name}. Open Signal to review the offer.`;
 	const signalAction = localSignal ? html`<button class="primary" @click=${function () { actions.navigate('bridge', 'transmission'); }}>OPEN LOCAL SIGNAL →</button>` : undefined;
 	const emptyBoard = contracts.length === 0;
+	const eta = emptyBoard ? postingEta(forecast, destination) : '';
+	const emptyCopy = localSignal ? `No ordinary postings at ${planet.name}. ${eta ? eta + ' ' : ''}${signalCopy}`
+		: eta ? `No contracts at ${planet.name}${local ? '' : ' on arrival'}. ${eta} ${local ? 'Find work elsewhere or wait in Engineering.' : 'Check other systems on the Starmap.'}`
+		: `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and check its arrival postings.`;
 	const panes: WorkspacePane[] = [
 		...(transmission ? [transmissionPane(root, campaign, transmission, actions)] : []),
 		{ id: 'board', label: 'Contracts', items: [
-			...(emptyBoard ? textItems(localSignal ? `No ordinary postings at ${planet.name}. ${signalCopy}` : `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and travel there for work.`) : []),
+			...(emptyBoard ? textItems(emptyCopy) : []),
 			...contracts.map(function (contract) {
 				const employer = getFaction(contract.employer);
 				const risk = contractRiskSummary(contract);
@@ -238,7 +254,8 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 				</button>`;
 			}),
 			...(!emptyBoard ? textItems(active ? `${getFaction(active.opponent).name}: −${active.hostility} reputation applied on acceptance. Assign pilots and rigs before deployment.` : `Current postings on ${planet.name}. ${local ? 'Local uplink.' : `Arrival-day ${forecast.day} forecast; travel here to accept work.`}`) : []),
-		], ...(emptyBoard ? { actions: signalAction ?? html`<button @click=${function () { actions.navigate('starmap', 'route'); }}>FIND CONFLICT ZONE →</button>` } : {}) },
+		], ...(emptyBoard ? { actions: html`${signalAction ?? html`<button @click=${function () { actions.navigate('starmap', 'route'); }}>FIND WORK →</button>`}
+			${local && eta ? html`<button @click=${function () { actions.navigate('engineering', 'calendar'); }}>SHIP CALENDAR →</button>` : nothing}` } : {}) },
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
 			html`<div class="briefing-factions">

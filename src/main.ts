@@ -45,7 +45,7 @@ import { mountTrainingSetup } from './training-ui';
 import { createSituationMission } from './situation-sim';
 import { mountSituationSetup } from './situation-sim-ui';
 import { isDifficulty, readProfile, saveProfile, type Settings } from './profile';
-import { abandonContract, assignOperationLead, assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign, type CampaignResult } from './campaign';
+import { abandonContract, assignOperationLead, assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign, type CampaignResult } from './campaign';
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
@@ -785,8 +785,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const resetEditor = function (notice = '') {
 		editor = { loadout: [...(getOwnedMech(campaign)?.loadout ?? [])], reserves: [...(getOwnedMech(campaign)?.reserves ?? [])], slot: null, notice };
 	};
-	const replaceCampaign = function (next: Campaign): boolean {
+	const replaceCampaign = function (updated: Campaign): boolean {
 		if (!companies.openForPlay || situationSim || replayingEscape || campaignConflict) return false;
+		const next = enableContractBoards(updated);
 		if (!companies.write(next)) { stopForConflict(); return false; }
 		const current = getOwnedMech(campaign); const upcoming = getOwnedMech(next);
 		const installedChanged = current?.frameId !== upcoming?.frameId || current?.loadout.some(function (weapon, index) { return weapon !== upcoming?.loadout[index]; }) || current?.reserves.some(function (rounds, index) { return rounds !== upcoming?.reserves[index]; });
@@ -1047,7 +1048,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					element('jump-location').textContent = origin.name;
 					element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${campaign.day - 1}`;
 					transition(navigation.setScreen('jump'));
-				}, 'CONFIRM JUMP', `Pay ${fare.toLocaleString()} CR to jump to ${getPlanet(target).name}.${upkeepNotice(departure, 1)} Arrive on day ${next.day} with ${next.credits.toLocaleString()} CR. Work orders progress and contract postings change.`, 'CONFIRM TRANSIT?');
+				}, 'CONFIRM JUMP', `Pay ${fare.toLocaleString()} CR to jump to ${getPlanet(target).name}.${upkeepNotice(departure, 1)} Arrive on day ${next.day} with ${next.credits.toLocaleString()} CR. Work orders and posting timers advance one day.`, 'CONFIRM TRANSIT?');
 			},
 			stage: function (contract) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== campaign.planetId) return;
@@ -1201,6 +1202,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}
 			if (expected.company) useCompany(expected.company);
 			campaignSaved = companies.saved;
+			if (expected.company) {
+				const stocked = enableContractBoards(campaign);
+				if (stocked !== campaign && !replaceCampaign(stocked)) return;
+			}
 			titleFileStatus(''); setTitleGroup(undefined);
 			enter();
 		} finally { openingCompany = false; }
