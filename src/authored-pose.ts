@@ -14,8 +14,6 @@ export interface AuthoredPoseContext {
 	readonly gait?: AuthoredGait;
 	/** Native Y-up correction for the pelvis supporting the leg solve. */
 	readonly pelvisDrop?: number;
-	/** When set, the torso stays level at the height of the neutral supported pose. */
-	readonly standingPelvisDrop?: number;
 }
 export interface AuthoredMotion { readonly name: AuthoredMotionName; readonly clip: AnimationClip; readonly nominalSpeed: number }
 export interface AuthoredTransform { readonly name: string; readonly position: Vector3; readonly quaternion: Quaternion; readonly scale: Vector3 }
@@ -51,7 +49,7 @@ const prepareTrack = function (source: KeyframeTrack) {
 
 // Capture immutable source curves and rest transforms once. Sampling never reads
 // a render graph: the same numeric upper-body pose drives visuals and combat.
-export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4) {
+export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4, keepTorsoLevel: boolean) {
 	const nativeScale = new Vector3().setFromMatrixScale(basis).y;
 	const chain: Object3D[] = []; let current: Object3D | null = torso;
 	while (current) { chain.unshift(current); current = current.parent; }
@@ -68,9 +66,10 @@ export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: r
 				const pelvisOffset = lift * 0.3 / nativeScale + (context.pelvisDrop ?? 0);
 				if (rest.originalName === 'rig_pelvis') position.y += pelvisOffset;
 				if (rest.originalName === 'rig_torso') {
-					// Warden's upright torso is a direct child of its Y-up pelvis.
-					if (context.standingPelvisDrop !== undefined) position.y += context.standingPelvisDrop - pelvisOffset;
-					else quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll));
+					// The torso inherits vertical suspension from the pelvis. Shift
+					// across the hull (native -X) before applying independent aim.
+					position.x -= roll * 26 / nativeScale;
+					if (!keepTorsoLevel) quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll));
 				}
 				return { name: rest.name, position, quaternion, scale };
 			}
