@@ -63,6 +63,17 @@
 #game .modal.compact { width: min(580px, calc(100% - 32px)); }
 #game :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
 #game #confirm:has(.repair-estimate) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
+#game #confirm:has(.mount-purchase-receipt) { height: min(310px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
+#confirm:has(.mount-purchase-receipt) .dialog-pager { display: none; }
+.mount-purchase-receipt p { margin: 8px 0 0; color: var(--muted); font: 13px/1.4 Arial, sans-serif; }
+.mount-purchase-terms {
+	display: block; margin: 0; padding: 3px 8px; border-inline-start: 3px solid var(--hangar-ui-rail); background: var(--hangar-ui-floor);
+}
+.mount-purchase-terms > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; }
+.mount-purchase-terms > div + div { border-top: 1px solid var(--border); }
+.mount-purchase-terms dt { font: 10px/1.35 var(--mono); color: var(--muted); text-transform: uppercase; }
+.mount-purchase-terms dd { margin: 0; text-align: right; font: 700 11px/1.25 var(--mono); }
+.mount-purchase-cost { color: var(--amber); }
 #confirm:has(.repair-estimate) .dialog-pager { display: none; }
 .repair-estimate { display: grid; gap: 12px; }
 .repair-estimate .slider-setting { align-items: center; }
@@ -267,6 +278,7 @@
 @media (max-height: 420px) {
 	.dialog-heading .eyebrow { letter-spacing: .08em; }
 	#game .dialog-heading h2 { margin-top: 0; font-size: 23px; }
+	.mount-purchase-terms > div { padding-block: 2px; }
 	.manual-binding { padding-block: 3px; }
 }
 @media (min-width: 531px) and (max-height: 420px) {
@@ -304,6 +316,7 @@
 	#game.has-mobile-fullscreen:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='settings']) #choice-picker { padding-top: calc(max(14px, env(safe-area-inset-top)) + 48px); }
 	#game.has-mobile-fullscreen .modal { margin-top: 20px; height: min(680px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
 	#game.has-mobile-fullscreen :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
+	#game.has-mobile-fullscreen #confirm:has(.mount-purchase-receipt) { height: min(310px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
 	#game.has-mobile-fullscreen :is(#training-setup, #situation-setup, #situation-result, #field-trial, #confirm:has(.repair-estimate)) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 64px); }
 }
 @media (max-height: 520px) and (min-height: 340px) {

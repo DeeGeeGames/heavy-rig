@@ -3,12 +3,12 @@ import { getFrameOffer, getMarketFrames, getMarketWeapons } from './market';
 import { companyRank, reputationProgress } from './reputation';
 import { html, nothing, render } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
-import { getWeapon, getWeaponTier, tierLabel, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponId, type WeaponModelId } from './arsenal';
-import { canEquipWeapon, getHardpoints } from './hardpoints';
+import { getWeapon, getWeaponTier, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinition, type WeaponId, type WeaponModelId } from './arsenal';
+import { canEquipWeapon, getHardpoints, type Hardpoint } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech } from './company';
+import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
@@ -19,9 +19,7 @@ import { deploymentPanes, pilotPanes, type AssignmentPicker } from './pilot-ui';
 
 export type CompanyScreen = 'mechbay' | 'market' | 'engineering' | 'pilots' | 'deploy';
 export type ShipScreen = 'starmap' | 'bridge' | CompanyScreen;
-export interface CompanyEditor {
-	loadout: readonly (WeaponId | null)[];
-	reserves: readonly number[];
+export interface CompanyEditor extends RefitDraft {
 	slot: number | null;
 	notice: string;
 }
@@ -36,6 +34,7 @@ export interface CompanyActions {
 	selectFrame: (frameId: RigId) => void;
 	editSlot: (slot: number) => void;
 	setWeapon: (weapon: WeaponId | null) => void;
+	buyWeaponForMount: (weapon: WeaponId) => void;
 	setReserve: (slot: number, rounds: number) => void;
 	discardRefit: () => void;
 	closePicker: () => void;
@@ -180,6 +179,49 @@ const liveryItems = function (actions: CompanyActions, deployed: boolean) {
 	</div>`];
 };
 
+const mountPickerItems = function (campaign: Campaign, mech: OwnedMech, editor: CompanyEditor, slot: number, hardpoint: Hardpoint, actions: CompanyActions) {
+	const frame = rigFrameId(mech.frameId);
+	const installed = mech.loadout[slot] ?? null;
+	const staged = editor.loadout[slot] ?? null;
+	const label = function (id: WeaponId | null) { return id ? getWeapon(id).name : 'Empty mount'; };
+	const fits = function (weapon: WeaponDefinition) { return canEquipWeapon(frame, slot, weapon.id); };
+	const usable = function (id: WeaponId) { return availableMountWeapons(campaign, mech.frameId, editor.loadout, slot, id); };
+	const inventory = WEAPONS.flatMap(function (weapon) {
+		if (!campaign.inventory[weapon.id] || !fits(weapon) || weapon.id === installed && weapon.id === staged) return [];
+		const copies = usable(weapon.id);
+		return copies > 0 ? [{ weapon, copies }] : [];
+	});
+	const available = inventory.reduce(function (total, { weapon, copies }) { return total + (weapon.id === staged ? 0 : copies); }, 0);
+	const compatibleStock = getMarketWeapons(campaign).filter(fits);
+	const offers = compatibleStock.filter(function (item) { return usable(item.id) <= 0; })
+		.sort(function (left, right) { return WEAPON_PRICES[left.id] - WEAPON_PRICES[right.id]; });
+	const [onlyModel] = hardpoint.weapons;
+	const mountClass = onlyModel && hardpoint.weapons.length === 1 ? `${getWeapon(onlyModel).name.replace(/ · T0$/, '')} only`
+		: `${WEAPON_FAMILY_LABELS[hardpoint.family]} · Up to ${WEAPON_SIZE_LABELS[hardpoint.maxSize]}`;
+	return [
+		html`<header class="mount-picker-heading"><b class="mount-number">0${slot + 1}</b><div><h3>${hardpoint.name}</h3><small>${mountClass}</small></div></header>
+			<div class="mount-picker-installed"><span>INSTALLED <b>${label(installed)}</b></span>${installed !== staged ? html`<span>DRAFT <b>${label(staged)}</b></span>` : nothing}</div>`,
+		html`<div class="mount-section-heading"><h3>Inventory</h3><small>${available} available</small></div>`,
+		...inventory.map(function ({ weapon, copies }) {
+			const selected = weapon.id === staged;
+			return html`<div class="mount-weapon-option inventory-weapon"><div><b>${weapon.name}</b><small>${selected ? 'In this draft' : weapon.id === installed ? 'Currently installed' : `${copies} available to fit · No purchase`}</small></div>
+				<button class="mount-offer-action" data-equip-weapon=${weapon.id} aria-pressed=${selected} ?disabled=${selected || Boolean(campaign.deployed)} aria-label=${`Stage ${weapon.name}`} @click=${function () { actions.setWeapon(weapon.id); }}>${selected ? 'STAGED' : weapon.id === installed ? 'KEEP INSTALLED' : 'STAGE FIT'}</button></div>`;
+		}),
+		...(inventory.length === 0 ? textItems('No compatible spares available for this mount.') : []),
+		html`<div class="mount-section-heading"><h3>Market</h3><small>Local stock · ${offers.length} compatible</small></div>`,
+		...offers.map(function (weapon) {
+			const price = WEAPON_PRICES[weapon.id];
+			const shortfall = price - campaign.credits;
+			return html`<div class="mount-weapon-option" data-mount-offer=${weapon.id}><div><b>${weapon.name}</b><small>${WEAPON_SIZE_LABELS[weapon.size]} · ${weapon.role}</small></div>
+				${shortfall > 0
+					? html`<span class="mount-offer-action mount-shortfall"><span>${creditsLabel(price)}</span><small>${creditsLabel(shortfall)} short</small></span>`
+					: html`<button class="mount-offer-action mount-buy" data-buy-for-mount=${weapon.id} ?disabled=${Boolean(campaign.deployed)} aria-label=${`Buy and stage ${weapon.name} for ${creditsLabel(price)}`} @click=${function () { actions.buyWeaponForMount(weapon.id); }}><small>${creditsLabel(price)}</small>BUY &amp; STAGE</button>`}</div>`;
+		}),
+		...(offers.length ? textItems('Purchases go into this mount’s draft. Queue the refit separately.')
+			: textItems(compatibleStock.length ? 'No other compatible weapons in local stock.' : 'No compatible weapons in local stock.')),
+	];
+};
+
 const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, actions: CompanyActions): WorkspacePane[] {
 	const mech = getOwnedMech(campaign);
 	if (!mech) return [{ id: 'fleet', label: 'Rigs', items: textItems('No frame is selected.') }];
@@ -207,18 +249,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 		const rounds = editor.reserves[index] ?? 0; const step = Math.max(1, Math.round(ammunition.capacity / 20));
 		return [html`<div class="ammunition-control" data-ammunition-slot=${index}><div><b>${hardpoint.name} / ${weapon.name}</b><span>${rounds} / ${ammunition.capacity} ROUNDS · ${massLabel(rounds * ammunition.mass)} AMMO</span></div><div class="ammunition-buttons">${[{ label: 'ZERO', value: 0 }, { label: '−', value: Math.max(0, rounds - step) }, { label: '+', value: Math.min(ammunition.capacity, rounds + step) }, { label: 'STD', value: ammunition.defaultLoad }, { label: 'MAX', value: ammunition.capacity }].map(function (choice) { return html`<button data-ammo-choice=${`${index}-${choice.label}`} aria-label=${`${hardpoint.name}, ${choice.label === '−' ? 'decrease ammunition' : choice.label === '+' ? 'increase ammunition' : choice.label === 'STD' ? 'standard ammunition' : choice.label === 'MAX' ? 'maximum ammunition' : 'unload ammunition'}, ${choice.value} rounds`} ?disabled=${Boolean(order) || Boolean(campaign.deployed) || rounds === choice.value} @click=${function () { actions.setReserve(index, choice.value); }}>${choice.label}</button>`; })}</div><small>${massLabel(weapon.mass)} HARDWARE · ${sustainedHeat(weapon).toFixed(1)} HEAT/S SUSTAINED</small></div>`];
 	});
-	const compatibleOwned = slot === null ? [] : WEAPONS.filter(function (weapon) { return campaign.inventory[weapon.id] > 0 && canEquipWeapon(frame.id, slot, weapon.id); });
-	const choices = !equipment || slot === null || !selectedHardpoint ? [] : [
-		...textItems(`${selectedHardpoint.name}. Fits one ${WEAPON_FAMILY_LABELS[selectedHardpoint.family].toLowerCase()} weapon up to ${WEAPON_SIZE_LABELS[selectedHardpoint.maxSize]}.`),
-		html`<button class="equipment-choice" data-equip-weapon="empty" aria-pressed=${editor.loadout[slot] === null} @click=${function () { actions.setWeapon(null); }}><b>EMPTY</b><small>Unmount weapon</small></button>`,
-		...compatibleOwned.map(function (weapon) {
-			const used = editor.loadout.filter(function (id, index) { return index !== slot && id === weapon.id; }).length;
-			const usable = availableWeapons(campaign, weapon.id, mech.frameId) - used;
-			return html`<button class="equipment-choice" data-equip-weapon=${weapon.id} data-weapon-family=${weapon.family} data-weapon-tier=${weapon.tier} aria-pressed=${editor.loadout[slot] === weapon.id} ?disabled=${usable <= 0} @click=${function () { actions.setWeapon(weapon.id); }}><span><b>${weapon.name}</b><small>${tierLabel(weapon.tier)} · ${WEAPON_SIZE_LABELS[weapon.size]} · ${weapon.type}</small></span><small>${usable > 0 ? `${usable} available to fit` : 'Allocated elsewhere'}</small></button>`;
-		}),
-		...(compatibleOwned.length === 0 ? textItems('No compatible weapons owned. Buy equipment for this hardpoint at the Market.') : []),
-		...textItems('Only compatible owned copies are listed. Every tier fits the same hardpoint; each tier is separate inventory.'),
-	];
+	const choices = equipment ? mountPickerItems(campaign, mech, editor, slot, selectedHardpoint, actions) : [];
 	return [
 		{ id: 'fleet', label: 'Rigs', items: [
 			html`<span class="eyebrow">${campaign.fleet.length} RIGS OWNED</span>`,
@@ -233,7 +264,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 			...textItems(hardpointSummary(frame.id)), ...textItems(frame.tradeoff),
 		] },
 		...(supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Company livery', items: liveryItems(actions, Boolean(campaign.deployed)), scrollable: true }] : []),
-		{ id: 'loadout', label: equipment && slot !== null ? `Mount ${slot + 1}` : 'Loadout', items: equipment ? choices : [
+		{ id: 'loadout', label: equipment ? `Mount ${slot + 1}` : 'Loadout', scrollable: equipment, items: equipment ? choices : [
 			...mounts,
 			...(story ? [html`<span class="eyebrow">CAMPAIGN / ${story.contract.title}</span>`, ...textItems(story.contract.briefing), ...textItems(status)] : []),
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves)}`),
@@ -241,10 +272,10 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 			...(order?.kind === 'refit' ? textItems(`PENDING DAY ${order.readyDay}: ${loadSummary(frame.id, order.loadout, order.reserves)}`) : []),
 			...reserves,
 			...textItems('Ammunition refills free before each sortie. Reserve changes alone cost 0 CR and no workshop time. Extra rounds add weight; firing sheds it.'),
-			...textItems(order ? `${order.kind === 'repair' ? 'Repairs' : 'Refit'} underway. Ready day ${order.readyDay} · ${daysLabel(order.readyDay - campaign.day)} remaining.` : changed > 0 ? `Fitting estimate: ${daysLabel(changed)}. Ready day ${campaign.day + changed}. Parts are reserved when queued. Installed weapons stay in place until work finishes.` : `${hardpointSummary(frame.id)} Select a mount to fit a compatible owned weapon. Each changed mount takes one calendar day.`),
+			...textItems(order ? `${order.kind === 'repair' ? 'Repairs' : 'Refit'} underway. Ready day ${order.readyDay} · ${daysLabel(order.readyDay - campaign.day)} remaining.` : changed > 0 ? `Fitting estimate: ${daysLabel(changed)}. Ready day ${campaign.day + changed}. Parts are reserved when queued. Installed weapons stay in place until work finishes.` : `${hardpointSummary(frame.id)} Select a mount to fit or buy a compatible weapon. Each changed mount takes one calendar day.`),
 			...(changed > 0 && !editor.loadout.some(function (weapon) { return weapon !== null; }) ? textItems('An unarmed frame cannot deploy. Removed equipment returns to stores when the refit finishes.') : []),
 			...(story ? [] : [html`<span class="eyebrow">${campaign.active ? `ACCEPTED / ${campaign.active.title}` : 'NO CONTRACT ACCEPTED'}</span>`, ...textItems(status)]),
-		], actions: equipment ? html`<button class="secondary" @click=${actions.closePicker}>BACK TO MOUNTS</button><button class="text-button" @click=${function () { actions.closePicker(); actions.navigate('market', 'weapons'); }}>MARKET →</button>` : draft ? html`<button id="queue-refit" class="primary" ?disabled=${!canRefit(campaign, mech.frameId, editor.loadout, editor.reserves)} @click=${actions.queueRefit}>${changed > 0 ? `QUEUE ${daysLabel(changed)} REFIT →` : 'APPLY AMMUNITION · FREE'}</button><button class="text-button" data-discard-refit @click=${actions.discardRefit}>DISCARD DRAFT</button>` : order ? html`<button class="secondary" @click=${function () { actions.navigate('engineering'); }}>VIEW ENGINEERING →</button>` : html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
+		], actions: equipment ? html`<button class="secondary" data-close-mount-picker @click=${actions.closePicker}>← BACK TO MOUNTS</button><button class="text-button" data-equip-weapon="empty" ?disabled=${editor.loadout[slot] === null || Boolean(campaign.deployed)} @click=${function () { actions.setWeapon(null); }}>UNMOUNT</button>` : draft ? html`<button id="queue-refit" class="primary" ?disabled=${!canRefit(campaign, mech.frameId, editor.loadout, editor.reserves)} @click=${actions.queueRefit}>${changed > 0 ? `QUEUE ${daysLabel(changed)} REFIT →` : 'APPLY AMMUNITION · FREE'}</button><button class="text-button" data-discard-refit @click=${actions.discardRefit}>DISCARD DRAFT</button>` : order ? html`<button class="secondary" @click=${function () { actions.navigate('engineering'); }}>VIEW ENGINEERING →</button>` : html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
 	];
 };
 
