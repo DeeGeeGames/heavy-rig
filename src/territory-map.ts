@@ -113,16 +113,10 @@ const updateTransform = function (root: HTMLElement, aim = false) {
 	}
 	stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`;
 	positionPlanetPopover(root);
-	const reset = root.querySelector<HTMLElement>('[data-chart-reset]'); if (reset) reset.dataset['zoom'] = String(Math.round(view.zoom * 100));
 };
 const zoomChart = function (root: HTMLElement, delta: number) {
 	const view = viewFor(root);
 	view.zoom = Math.max(1, Math.min(3, view.zoom + delta));
-	updateTransform(root);
-};
-const resetChart = function (root: HTMLElement) {
-	const view = viewFor(root);
-	view.zoom = 1; view.x = 0; view.y = 0;
 	updateTransform(root);
 };
 export const moveTerritoryReticle = function (root: HTMLElement, x: number, y: number, zoom: number, dt: number) {
@@ -164,7 +158,6 @@ export const handleTerritoryZoomKey = function (root: HTMLElement, event: Keyboa
 	if (root.dataset['view'] !== 'route' || event.ctrlKey || event.metaKey || event.altKey || root.querySelector('.planet-popover:popover-open')) return false;
 	if (event.key === '+' || event.key === '=') zoomChart(root, .5);
 	else if (event.key === '-') zoomChart(root, -.5);
-	else if (event.key === '0') resetChart(root);
 	else return false;
 	event.preventDefault();
 	return true;
@@ -219,7 +212,12 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 		root.dispatchEvent(new CustomEvent('workspacechange', { bubbles: true }));
 	};
 	return html`<div class="territory-chart">
-		<div class="chart-caption"><span>THE WAYFARER REACH</span><small>LIVE FRONT / DAY ${String(campaign.day).padStart(3, '0')}</small></div>
+		<div class="chart-caption">
+			<span>THE WAYFARER REACH</span>
+			<span class="chart-pad-help"><span>LEFT STICK · PAN / AIM</span><span>RIGHT STICK ↑↓ · ZOOM</span><span><span data-controller-button="0"></span> INSPECT</span></span>
+			<span class="chart-pointer-help">PINCH / SCROLL / + − TO ZOOM · DRAG TO PAN</span>
+			<small>LIVE FRONT / DAY ${String(campaign.day).padStart(3, '0')}</small>
+		</div>
 		<div class="territory-viewport" tabindex="-1" ${ref(observe)}
 			@pointerdown=${function (event: PointerEvent) {
 				if (event.button !== 0 || view.pointers.size >= 2) return;
@@ -297,11 +295,6 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 			<button class="planet-popover-close" aria-label="Close planet details" @click=${function () { closePlanetDetails(root); }}>×</button>
 			${details}
 		</aside>
-		<div class="chart-tools">
-			<button data-chart-reset data-zoom=${Math.round(view.zoom * 100)} @click=${function () { resetChart(root); }}>RESET</button>
-			<span class="chart-pad-help"><span>LEFT STICK · PAN / AIM</span><span>RIGHT STICK ↑↓ · ZOOM</span><span><span data-controller-button="0"></span> INSPECT</span></span>
-			<span class="chart-pointer-help">PINCH / SCROLL / + − TO ZOOM · 0 TO RESET · DRAG TO PAN</span>
-		</div>
 		<div class="chart-legend">${FACTIONS.map(function (faction) { return html`<span style="--legend-color:${faction.color}"><i></i>${faction.shortName}</span>`; })}<span style="--legend-color:#718792"><i></i>UNCLAIMED</span><span class="conflict-key">◌ CONFLICT</span></div>
 	</div>`;
 };

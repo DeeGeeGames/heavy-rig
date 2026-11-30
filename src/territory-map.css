@@ -6,8 +6,13 @@
 #starmap[data-view='route'] [data-pane='route']>.paged-content { display: block; overflow: hidden; }
 #starmap[data-view='route'] [data-pane='route'] .page-item { height: 100%; }
 .territory-chart { --map-alert: #ee8f68; position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.chart-caption { display: flex; justify-content: space-between; align-items: center; padding: 13px 16px; font: 21px/1 var(--display); text-transform: uppercase; letter-spacing: .07em; color: var(--paper); border-bottom: 1px solid #88b3bd25; }
+.chart-caption { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 13px 16px; font: 21px/1 var(--display); text-transform: uppercase; letter-spacing: .07em; color: var(--paper); border-bottom: 1px solid #88b3bd25; }
 .chart-caption small { font-size: 9px; letter-spacing: 1px; font-family: var(--mono); color: #c0c7df; }
+.chart-pointer-help, .chart-pad-help { color: var(--muted); font: 9px/1.2 var(--mono); letter-spacing: normal; }
+.chart-pad-help { display: none; flex-wrap: wrap; justify-content: center; gap: 3px 14px; }
+.chart-pad-help>span { display: flex; align-items: center; gap: 4px; }
+.using-gamepad .chart-pad-help { display: flex; }
+.using-gamepad .chart-pointer-help { display: none; }
 .territory-viewport { position: relative; flex: 1; min-height: 0; container-type: size; overflow: hidden; touch-action: none; cursor: grab; background:
 		repeating-linear-gradient(0deg, transparent 0 27px, #a4aed919 27px 28px),
 		repeating-linear-gradient(90deg, transparent 0 27px, #a4aed919 27px 28px),
@@ -41,13 +46,6 @@
 .workspace .system-marker[aria-pressed='true'] { outline: 1px solid var(--amber); outline-offset: 1px; border-radius: 50%; background: #f3b35b22; z-index: 2; }
 .workspace .system-marker.current-system>i { background: var(--amber); }
 .workspace .system-marker:focus { z-index: 3; border-radius: 50%; box-shadow: none; }
-.chart-tools { display: flex; gap: 5px; align-items: center; padding: 7px 10px; border-top: 1px solid #88b3bd25; }
-.using-gamepad .chart-pointer-help, #game:not(.using-gamepad) .chart-tools :is(button, .chart-pad-help) { display: none; }
-.chart-tools button { padding: 4px 10px; min-height: 26px; font: 15px/1 var(--display); letter-spacing: .045em; background: var(--console-steel); }
-.chart-tools [data-chart-reset]:before { content: attr(data-zoom) '% · '; }
-.chart-pointer-help, .chart-pad-help { margin-left: auto; color: var(--muted); font: 9px var(--mono); }
-.chart-pad-help { display: flex; flex-wrap: wrap; justify-content: end; gap: 3px 14px; }
-.chart-pad-help>span { display: flex; align-items: center; gap: 4px; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 9px 15px; padding: 4px 12px 10px; font: 10px var(--mono); color: var(--muted); }
 .chart-legend span { display: flex; gap: 5px; align-items: center; }
 .chart-legend i { width: 12px; height: 3px; background: var(--legend-color); }
@@ -64,13 +62,15 @@
 	.chart-legend { gap: 7px 10px; font-size: 9px; }
 }
 @media (max-width: 760px), (max-height: 520px) {
-	#game:not(.using-gamepad) .chart-tools { display: none; }
+	.chart-pointer-help { display: none; }
+}
+@media (max-width: 600px) {
+	.chart-caption { flex-wrap: wrap; }
+	.chart-pad-help { order: 1; flex-basis: 100%; justify-content: start; }
 }
 @media (max-height: 520px) {
 	.chart-caption { position: absolute; inset: 0 0 auto; z-index: 4; padding: 5px 8px; border: 0; background: #181c24c9; pointer-events: none; font-size: 15px; }
-	.chart-tools { position: absolute; bottom: 4px; left: 4px; padding: 3px; background: #181c24e8; border: 0; }
-	.chart-tools button { min-height: 22px; padding: 3px 8px; }
-	.using-gamepad :is(.chart-caption, .chart-tools) { position: static; flex-shrink: 0; }
+	.using-gamepad .chart-caption { position: static; }
 	.chart-legend, .unclaimed-label { display: none; }
 	.territory-name { font-size: 11px; letter-spacing: 1px; }
 	.system-marker>span { font-size: 8px; }
