@@ -1,6 +1,6 @@
 import { answerDecision, withPilots, withRigs, withWeapons } from './company-fixture';
 import { rigFrameId } from '../src/rigs';
-import { getFrameOffer } from '../src/market';
+import { getFrameOffer, getMarketWeapons } from '../src/market';
 import { describe, expect, test } from 'bun:test';
 import { WEAPONS, getWeapon } from '../src/arsenal';
 import { PLAYABLE_FRAMES } from '../src/frames';
@@ -8,7 +8,7 @@ import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, setAmmunition, unlockAllRigs, WEAPON_PRICES } from '../src/company';
+import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
 import { getJumpRoute } from '../src/universe';
 
@@ -70,6 +70,47 @@ describe('Company ownership and workshop transactions', function () {
 		expect(getOwnedMech(buyFrame(purchased, 'warden'), 'warden#2')?.loadout).toEqual(getFrameOffer(purchased, 'warden').loadout);
 		expect(JSON.stringify(company)).toBe(before);
 		expect(roundTrip(purchased)).toEqual(purchased);
+	});
+
+	test('buying for a mount pays for an extra copy only when the draft needs it and does not queue a refit', function () {
+		const weapon = 'cluster-missiles:t1';
+		const initial = withRigs({ ...createCampaign(7, 'career'), companyReputation: 1000, credits: 3200 }, 'warden');
+		const company = withWeapons(initial, weapon);
+		const rig = getOwnedMech(company, 'warden');
+		if (!rig) throw new Error('Missing fixture rig');
+		expect(buyWeaponForMount(company, rig.frameId, rig, 3, weapon)).toBeUndefined();
+		const draft = stageMountWeapon(rig, 2, weapon);
+		const purchase = buyWeaponForMount(company, rig.frameId, draft, 3, weapon);
+		if (!purchase) throw new Error('Expected an extra stock copy for the second mount');
+		expect(purchase.campaign.credits).toBe(company.credits - WEAPON_PRICES[weapon]);
+		expect(purchase.campaign.inventory[weapon]).toBe(2);
+		expect(purchase.campaign.day).toBe(company.day);
+		expect(purchase.campaign.workOrders).toEqual([]);
+		expect(getOwnedMech(roundTrip(purchase.campaign), rig.frameId)).toEqual(rig);
+		expect(availableWeapons(roundTrip(purchase.campaign), weapon)).toBe(2);
+		expect(purchase.draft.loadout).toEqual([...rig.loadout.slice(0, 2), weapon, weapon]);
+		expect(purchase.draft.reserves).toEqual([...draft.reserves.slice(0, 3), getWeapon(weapon).ammunition?.defaultLoad ?? 0]);
+		const queued = queueRefit(purchase.campaign, rig.frameId, purchase.draft.loadout, purchase.draft.reserves);
+		expect(queued.workOrders[0]).toMatchObject({ readyDay: company.day + 2, loadout: purchase.draft.loadout });
+	});
+
+	test('a contextual purchase cannot charge for an unlisted, unaffordable, or unfittable selection', function () {
+		const company = withRigs({ ...createCampaign(7, 'career'), companyReputation: 1000, credits: 3200 }, 'warden', 'harrow');
+		const warden = getOwnedMech(company, 'warden');
+		const harrow = getOwnedMech(company, 'harrow');
+		if (!warden || !harrow) throw new Error('Missing fixture rigs');
+		const stock = getMarketWeapons(company).map(function (weapon) { return weapon.id; });
+		const before = JSON.stringify(company);
+		expect(stock).toContain('machine-gun:t1');
+		expect(buyWeaponForMount(company, harrow.frameId, harrow, 0, 'machine-gun:t1')).toBeUndefined();
+		expect(stock).not.toContain('cluster-rockets-6:t1');
+		expect(buyWeaponForMount(company, warden.frameId, warden, 3, 'cluster-rockets-6:t1')).toBeUndefined();
+		expect(stock).toContain('cluster-missiles-4:t1');
+		expect(buyWeaponForMount(company, warden.frameId, warden, 3, 'cluster-missiles-4:t1')).toBeUndefined();
+		const busy = queueRefit(company, warden.frameId, stageMountWeapon(warden, 0, null).loadout);
+		expect(busy.workOrders).toHaveLength(1);
+		expect(buyWeaponForMount(busy, warden.frameId, warden, 3, 'cluster-missiles:t1')).toBeUndefined();
+		expect(JSON.stringify(company)).toBe(before);
 	});
 
 	test('refits reserve physical copies across mechs, keep existing slots until completion, and conserve inventory', function () {

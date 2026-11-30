@@ -7,7 +7,7 @@ import ECSpresso from 'ecspresso';
 import { mountRigTest, rigTestEnabled } from './rig-test';
 import { createFieldTrial, DEFENSE_TRIAL_SEED } from './field-trial';
 import { drawFieldSurvey, fieldTrialSeed } from './field-trial-ui';
-import { html, nothing, render } from 'lit-html';
+import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { createHangarPreview, createHangarPreviewSlot } from './hangar-preview';
 import { detectControllerFamily, controllerButtonLabel, renderAimGlyph, renderControllerButton, renderGlyph, renderKeyboardBindings, renderScrollGlyph, renderZoomGlyph, type ControllerFamily, type PromptDevice } from './input-prompts';
 import { refreshNavigationGlyphs } from './menu-prompts';
@@ -58,7 +58,7 @@ import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, workOrderFor, type DeployedPilot } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
@@ -769,8 +769,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('confirm-cancel').textContent = isShipScreen(navigation.screen) ? 'KEEP BROWSING' : 'CANCEL';
 		confirmedAction = action; element('confirm-action').textContent = label; element('confirm-title').textContent = title; showAuxiliary('confirm');
 	};
-	const confirm = function (action: () => void, label: string, copy = 'The current operation will be lost. Your recorded results and settings will be kept.', title = 'ABANDON THIS RUN?') {
-		render(html`<p id="confirm-copy" data-dialog-text>${copy}</p>`, element('confirm-details'));
+	const confirm = function (action: () => void, label: string, copy: string | TemplateResult = 'The current operation will be lost. Your recorded results and settings will be kept.', title = 'ABANDON THIS RUN?') {
+		render(typeof copy === 'string' ? html`<p id="confirm-copy" data-dialog-text>${copy}</p>` : copy, element('confirm-details'));
 		element('confirm-action').removeAttribute('disabled');
 		openConfirmation(action, label, title);
 	};
@@ -827,11 +827,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const discardDraft = function () {
 		if (!hasRefitDraft()) return;
-		confirm(function () { resetEditor('Staged changes discarded.'); if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign(); else refreshCompany(); }, 'DISCARD DRAFT', 'Installed equipment stays unchanged. No work order is queued and no calendar time passes.', 'DISCARD REFIT DRAFT?');
+		confirm(function () { resetEditor('Staged changes discarded.'); if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign(); else refreshCompany(); }, 'DISCARD DRAFT', 'Installed equipment stays unchanged. Purchased weapons stay in inventory. No work order is queued.', 'DISCARD REFIT DRAFT?');
 	};
 	const focusCompany = function (selector: string, fallback?: string) {
 		const target = element('mechbay').querySelector<HTMLElement>(selector) ?? (fallback ? element('mechbay').querySelector<HTMLElement>(fallback) : null);
 		if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); }
+	};
+	const finishMountSelection = function (draft: RefitDraft, slot: number, notice: string) {
+		editor = { ...draft, slot: null, notice };
+		refreshCompany();
+		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
 	const openOperations = function (focusCommit = false) {
 		destination = campaign.planetId;
@@ -869,17 +874,45 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			navigate: navigateShip,
 			selectFrame: function (id) { const select = function () { updateCompany(selectFrame(campaign, id), 'Rig selected.'); }; if (hasRefitDraft() && id !== campaign.selectedFrame) confirm(select, 'DISCARD & SELECT RIG', 'Changing rigs discards this unqueued refit. Installed equipment is unchanged.', 'DISCARD REFIT DRAFT?'); else select(); },
 			editSlot: function (slot) {
-				if (!getHardpoints(rigFrameId(campaign.selectedFrame))[slot]) return;
-				editor = { ...editor, slot }; refreshCompany(); focusCompany('.equipment-choice[aria-pressed="true"]:not(:disabled)', '.equipment-choice:not(:disabled)');
+				if (campaign.deployed || workOrderFor(campaign, campaign.selectedFrame) || !getHardpoints(rigFrameId(campaign.selectedFrame))[slot]) return;
+				editor = { ...editor, slot };
+				refreshCompany();
+				const choices = root.querySelector<HTMLElement>('[data-pane="loadout"] .paged-content');
+				choices?.scrollTo({ top: 0 });
+				if (inputMode === 'touch') choices?.focus({ preventScroll: true });
+				else focusCompany('[data-equip-weapon]:enabled:not([data-equip-weapon="empty"]), [data-buy-for-mount]:enabled', '[data-close-mount-picker]');
 			},
 			setWeapon: function (weapon) {
-				if (editor.slot === null || !getHardpoints(rigFrameId(campaign.selectedFrame))[editor.slot]) return;
+				if (editor.slot === null || campaign.deployed || workOrderFor(campaign, campaign.selectedFrame) || !getHardpoints(rigFrameId(campaign.selectedFrame))[editor.slot]) return;
 				const slot = editor.slot;
-				if (weapon !== null && !canEquipWeapon(rigFrameId(campaign.selectedFrame), slot, weapon)) {
-					editor = { ...editor, notice: 'This weapon does not fit the selected hardpoint.' }; refreshCompany(); return;
+				if (weapon !== null && (!canEquipWeapon(rigFrameId(campaign.selectedFrame), slot, weapon) || availableMountWeapons(campaign, campaign.selectedFrame, editor.loadout, slot, weapon) <= 0)) return;
+				const installed = getOwnedMech(campaign);
+				const staged = stageMountWeapon(editor, slot, weapon);
+				const reserves = installed?.loadout[slot] === weapon && editor.loadout[slot] !== weapon
+					? staged.reserves.map(function (rounds, index) { return index === slot ? installed.reserves[index] ?? rounds : rounds; })
+					: staged.reserves;
+				finishMountSelection({ ...staged, reserves }, slot, 'Loadout updated. Queue any remaining changes to apply them.');
+			},
+			buyWeaponForMount: function (id) {
+				const shown = campaign; const draft = editor; const slot = draft.slot; const rig = shown.selectedFrame;
+				const hardpoint = slot === null ? undefined : getHardpoints(rigFrameId(rig))[slot];
+				if (slot === null || !hardpoint) return;
+				const purchase = buyWeaponForMount(shown, rig, draft, slot, id);
+				if (!purchase) {
+					editor = { ...editor, notice: 'This offer cannot be bought for this mount.' };
+					refreshCompany();
+					return;
 				}
-				editor = { ...editor, reserves: editor.reserves.map(function (rounds, index) { return index !== slot || editor.loadout[slot] === weapon ? rounds : weapon === null ? 0 : getWeapon(weapon).ammunition?.defaultLoad ?? 0; }), loadout: editor.loadout.map(function (current, index) { return index === slot ? weapon : current; }), slot: null, notice: 'Refit staged. Queue the work order to fit these weapons.' }; refreshCompany();
-				focusCompany(`[data-loadout-slot="${slot}"]`);
+				const weapon = getWeapon(id);
+				confirm(function () {
+					if (campaign !== shown || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(purchase.campaign)) return;
+					finishMountSelection(purchase.draft, slot, `${weapon.name} purchased. Added to refit draft.`);
+					presentShipDecision();
+				}, 'BUY & STAGE', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
+					<div><dt>Fitting target</dt><dd>${rigName(rig)} · Mount 0${slot + 1}</dd></div>
+					<div><dt>Cost</dt><dd class="mount-purchase-cost">${WEAPON_PRICES[id].toLocaleString()} CR</dd></div>
+					<div><dt>Balance after purchase</dt><dd>${purchase.campaign.credits.toLocaleString()} CR</dd></div>
+				</dl><p id="confirm-copy">Add this weapon to the ${hardpoint.name.toLowerCase()} refit draft. No work order is queued.</p></div>`, `BUY ${weapon.name}?`);
 			},
 			closePicker: function () { const slot = editor.slot; editor = { ...editor, slot: null }; refreshCompany(); focusCompany(`[data-loadout-slot="${slot}"]`, '[data-loadout-slot]'); },
 			discardRefit: discardDraft,

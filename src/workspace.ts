@@ -104,10 +104,12 @@ export const refreshWorkspace = function (root: HTMLElement, preserveFocus = tru
 	const panes = [...root.querySelectorAll<HTMLElement>('.workspace-pane')];
 	for (const pane of panes) { pane.hidden = !view.panes.includes(pane.dataset['pane'] ?? ''); pane.inert = pane.hidden; }
 	for (const pane of panes) {
-		if (pane.hidden || pane.dataset['scrollable'] === 'true') continue;
+		if (pane.hidden) continue;
 		const content = pane.querySelector<HTMLElement>('.paged-content'); if (!content) continue;
 		const items = [...content.children].filter(function (item): item is HTMLElement { return item instanceof HTMLElement; });
 		for (const item of items) { item.hidden = false; item.inert = false; }
+		// A pane can switch from pages to a scrollable picker while reusing its items.
+		if (pane.dataset['scrollable'] === 'true') { content.style.removeProperty('--page-height'); continue; }
 		const gap = Number.parseFloat(getComputedStyle(content).rowGap) || 0;
 		const pager = pane.querySelector<HTMLElement>('.page-controls');
 		if (pager) pager.hidden = true;

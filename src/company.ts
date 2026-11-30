@@ -2,10 +2,10 @@ import { isRigId, rigFrameId, type RigId } from './rigs';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 export { WEAPON_PRICES } from './equipment-prices';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment } from './market';
-import { WEAPONS, createWeaponRecord, type WeaponId } from './arsenal';
+import { WEAPONS, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
 import { getContracts, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
-import { stockPackage, isFrameLoadout } from './hardpoints';
+import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
 import { isPilotId, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
 import { getJumpRoute, getSystemIntel, PLANETS } from './universe';
@@ -18,6 +18,7 @@ export interface OwnedMech {
 	loadout: Loadout;
 	reserves: readonly number[];
 }
+export type RefitDraft = Pick<OwnedMech, 'loadout' | 'reserves'>;
 interface WorkOrderDates { frameId: RigId; startedDay: number; readyDay: number }
 interface RepairPayment { paid: number; deferred: number }
 export type WorkOrder = (WorkOrderDates & { kind: 'repair'; targetIntegrity: number; payment?: RepairPayment & { cost: number } }) | (WorkOrderDates & { kind: 'refit'; loadout: Loadout; reserves: readonly number[] });
@@ -120,6 +121,16 @@ export const availableWeapons = function (campaign: CompanyState, weapon: Weapon
 	}, 0);
 	return campaign.inventory[weapon] - reserved;
 };
+export const availableMountWeapons = function (campaign: CompanyState, rig: RigId, draft: Loadout, slot: number, weapon: WeaponId): number {
+	return availableWeapons(campaign, weapon, rig) - draft.filter(function (id, index) { return index !== slot && id === weapon; }).length;
+};
+export const stageMountWeapon = function (draft: RefitDraft, slot: number, weapon: WeaponId | null): RefitDraft {
+	const rounds = weapon === null ? 0 : getWeapon(weapon).ammunition?.defaultLoad ?? 0;
+	return {
+		loadout: draft.loadout.map(function (current, index) { return index === slot ? weapon : current; }),
+		reserves: draft.reserves.map(function (current, index) { return index === slot && draft.loadout[slot] !== weapon ? rounds : current; }),
+	};
+};
 export const repairDays = function (integrity: number, targetIntegrity = 100): number { return Math.max(0, Math.ceil((targetIntegrity - integrity) / 20)); };
 export const refitDays = function (current: Loadout, target: Loadout): number { return target.filter(function (weapon, index) { return current[index] !== weapon; }).length; };
 export const canRefit = function (campaign: Campaign, frameId: RigId, target: Loadout, reserves?: readonly number[]): boolean {
@@ -204,6 +215,15 @@ export const applyRigCheat = function (campaign: Campaign): Campaign {
 export const buyWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
 	if (campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; }) || campaign.credits < WEAPON_PRICES[weapon] || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
 	return { ...campaign, credits: campaign.credits - WEAPON_PRICES[weapon], inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
+};
+export const buyWeaponForMount = function (campaign: Campaign, rig: RigId, draft: RefitDraft, slot: number, weapon: WeaponId): { campaign: Campaign; draft: RefitDraft } | undefined {
+	if (!canEquipWeapon(rigFrameId(rig), slot, weapon) || availableMountWeapons(campaign, rig, draft.loadout, slot, weapon) > 0) return;
+	const purchased = buyWeapon(campaign, weapon);
+	if (purchased === campaign) return;
+	const staged = stageMountWeapon(draft, slot, weapon);
+	// A contextual purchase is only committed if its complete draft can use the new copy.
+	if (!canRefit(purchased, rig, staged.loadout, staged.reserves)) return;
+	return { campaign: purchased, draft: staged };
 };
 
 interface SaleQuote { price: number; issue?: string }

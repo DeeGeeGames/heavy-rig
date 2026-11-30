@@ -158,9 +158,12 @@ Sales take no calendar time. Selling a rig clears its assignments and requires
 another deployment-ready rig. Finish or cancel any work order on the hull first.
 
 The service lift shows the selected rig with its current livery and the weapons
-in the refit draft. Focus a mount to locate it on the rig by number. Choose an
-owned weapon or empty slot, then queue the refit. Staged changes show their duration and completion date before they
-are scheduled. Each changed mount takes **one calendar day**: moving a gun from
+in the refit draft. Focus a mount to locate it on the rig by number. Open it to
+stage a compatible copy from Inventory, **Buy & Stage** from local Market stock,
+or unmount the weapon. A confirmed purchase stays in inventory even if you
+discard the draft. Queue the refit separately once the draft is ready. Staged
+changes show their duration and completion date before they are scheduled. Each
+changed mount takes **one calendar day**: moving a gun from
 mount 1 to empty mount 2 changes two mounts and takes two days. The installed
 loadout stays unchanged until the work finishes. Both outgoing and incoming
 hardware remain reserved during the job. Canceling restores availability of the

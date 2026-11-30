@@ -45,6 +45,43 @@
 #mechbay .company-mount:is(:focus, :hover, [aria-pressed='true']) :is(.mount-number,.hardpoint-location,em,.mount-change) { color: #423321; }
 #mechbay .company-mount.changed { border-inline-start-color: var(--amber); }
 #mechbay[data-picker='true'] .hangar-model { border-color: var(--amber); }
+#mechbay[data-picker='true'] [data-pane='loadout'] > .pane-heading { display: none; }
+.mount-picker-heading {
+	display: flex; align-items: center; gap: 9px; padding: 7px 9px;
+	border-inline-start: 3px solid var(--amber); background: var(--console-steel);
+}
+.mount-picker-heading .mount-number { padding: 3px 6px; background: var(--amber); color: var(--console-ink); font: 21px/1 var(--display); }
+#mechbay .mount-picker-heading h3 { margin: 0; font: 24px/1 var(--display); text-transform: uppercase; }
+.mount-picker-heading small, .mount-section-heading small, .mount-picker-installed {
+	color: var(--muted); font: 10px/1.35 var(--mono); text-transform: uppercase;
+}
+.mount-picker-installed { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 5px 0; border-bottom: 1px solid var(--border); }
+.mount-picker-installed b { margin-inline-start: 3px; color: var(--paper); }
+.mount-section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-top: 4px; }
+#mechbay .mount-section-heading h3 { margin: 0; font: 20px/1.05 var(--display); letter-spacing: .05em; text-transform: uppercase; }
+.mount-section-heading small { text-align: right; }
+.mount-weapon-option {
+	display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 9px;
+	padding: 4px 5px 4px 9px; border-inline-start: 3px solid #697269; background: var(--console-row);
+}
+.mount-weapon-option.inventory-weapon { border-inline-start-color: #8aa48d; }
+.mount-weapon-option b { display: block; font: 22px/1 var(--display); }
+.mount-weapon-option small { display: block; color: var(--muted); font: 11px/1.25 Arial, sans-serif; margin-top: 2px; }
+.mount-offer-action {
+	display: grid; align-content: center; min-height: 37px; min-width: 88px; padding: 3px 7px;
+	border: 1px solid var(--border); background: var(--console-steel); text-align: center; font: 16px/1.03 var(--display);
+}
+.mount-offer-action.mount-buy { color: var(--amber); border-color: #ffb34f70; background: #30291f; }
+#mechbay .mount-offer-action:enabled:is(:focus, :hover) { color: var(--console-ink); background: var(--amber); }
+.mount-offer-action small { font: 10px/1.25 var(--mono); color: inherit; margin: 0; }
+.mount-offer-action.mount-shortfall { color: var(--muted); background: none; font: 11px/1.2 var(--mono); }
+.mount-shortfall small { color: #edb69e; }
+@media (max-width: 620px), (max-height: 545px) {
+	#mechbay .mount-picker-heading h3 { font-size: 21px; }
+	.mount-weapon-option b { font-size: 19px; }
+	.mount-weapon-option small { font-size: 10px; }
+	.mount-offer-action { min-height: 35px; }
+}
 
 #bridge.workspace.paired-workspace:is([data-view='board'], [data-view='briefing']) > .workspace-body { grid-template-rows: minmax(0, 1fr); }
 #bridge :is([data-pane='board'], [data-pane='briefing']) { grid-area: 1 / 1; }
@@ -103,6 +140,7 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 @media (max-width: 620px) and (orientation: portrait) {
 	.briefing-factions { grid-template-columns: 1fr; }
 	#mechbay.workspace.has-hangar > .workspace-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(100px, 29%) auto minmax(0, 1fr); }
+	#mechbay.workspace.has-hangar[data-picker='true'] > .workspace-body { grid-template-rows: auto minmax(84px, 19%) auto minmax(0, 1fr); }
 	#mechbay .hangar-heading { grid-area: 1 / 1; padding: 0 0 6px; }
 	#mechbay .hangar-model { grid-area: 2 / 1; background-size: cover; background-position: center 70%; }
 	#mechbay .hangar-service { grid-area: 3 / 1; margin: 4px 0; }
