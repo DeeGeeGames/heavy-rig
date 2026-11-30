@@ -586,7 +586,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			updateMenuHint(); updateDialogLayout();
 			return;
 		}
-		const initial = navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? root?.querySelector<HTMLElement>('#repair-target:enabled') ?? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'pause-panel' ? element('resume') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button');
+		const initial = navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? root?.querySelector<HTMLElement>('#repair-target:enabled') ?? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro-advance') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'pause-panel' ? element('resume') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button');
 		if (root?.classList.contains('workspace')) focusWorkspace(root);
 		else focusMenuControl(initial ?? canvas);
 		updateMenuHint(); updateDialogLayout();
@@ -718,12 +718,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			syncScreen();
 		});
 	};
+	const setNarrativeWaiting = function (waiting: boolean) {
+		narrativeWaiting = waiting;
+		element('intro-begin').hidden = !waiting; element('intro-line').hidden = waiting;
+		element('intro-advance').hidden = waiting;
+	};
+	const prepareNarrative = function (part: typeof narrativePart, waiting: boolean) {
+		narrativePart = part; narrativeElapsed = 0;
+		setNarrativeWaiting(waiting);
+		element('intro-line').textContent = ''; element('intro-line').style.opacity = '1';
+		element('intro-advance-label').textContent = 'REVEAL TEXT';
+	};
 	const startIntro = function (replay = false) {
 		replayingEscape = replay;
-		training = undefined; escape = false; narrativePart = 'before'; narrativeElapsed = 0;
-		narrativeWaiting = audio.status() === 'locked' || audio.status() === 'unavailable';
-		element('intro-begin').hidden = !narrativeWaiting; element('intro-line').hidden = narrativeWaiting;
-		element('intro-line').textContent = ''; element('intro-line').style.opacity = '1';
+		training = undefined; escape = false;
+		prepareNarrative('before', audio.status() === 'locked' || audio.status() === 'unavailable');
 		audio.reset(); transition(navigation.setScreen('intro'));
 	};
 	const startEscape = function () {
@@ -1357,18 +1366,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('result-training-loadout', showTrainingSetup);
 	listen('title-intro', function () { startIntro(true); });
 	listen('intro-begin', function () {
-		unlockSound(); narrativeWaiting = false;
-		element('intro-begin').hidden = true; element('intro-line').hidden = false;
-		element('intro').focus({ preventScroll: true });
+		unlockSound(); setNarrativeWaiting(false);
+		focusMenuControl(element('intro-advance'));
 	});
 	listen('escape-retry', startEscape);
 	listen('rig-bay-exit', back);
 	listen('escape-result-exit', back);
 	listen('escape-change-rig', function () { audio.reset(); transition(navigation.setScreen('rig-bay')); });
 	for (const id of INTRO_FRAMES) listen(`intro-${id}`, function () {
-		introFrame = id; narrativePart = 'after'; narrativeElapsed = 0;
-		narrativeWaiting = false; element('intro-begin').hidden = true; element('intro-line').hidden = false;
-		element('intro-line').textContent = ''; element('intro-line').style.opacity = '1';
+		introFrame = id;
+		prepareNarrative('after', false);
 		transition(navigation.setScreen('intro'));
 	});
 	listen('title-settings', function () { showAuxiliary('settings'); });
@@ -2097,11 +2104,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		presentation.setLaunchTime(launchSceneTime(elapsed), dockHeight);
 		if (elapsed >= LAUNCH_DURATION) finishLaunch();
 	});
-	world.addSystem('intro-narrative').inScreens(['intro']).inPhase('preUpdate').setProcess(function ({ dt }) {
-		if (narrativeWaiting || navigation.transitioning || navigation.auxiliary || !focused || document.hidden || contextLost) return;
+	const updateNarrative = function (dt: number, advance = false) {
+		if (navigation.screen !== 'intro' || narrativeWaiting || navigation.transitioning || navigation.auxiliary || !focused || document.hidden || contextLost) return;
 		const lines = narrativePart === 'before' ? INTRO_LINES : SADDLE_LINES;
 		const previousNarrative = narrativeFrame(lines, narrativeElapsed);
-		narrativeElapsed += dt;
+		if (advance && !previousNarrative.done) {
+			narrativeElapsed = narrativeElapsed < previousNarrative.typedAt ? previousNarrative.typedAt : previousNarrative.end;
+		} else narrativeElapsed += dt;
 		const narrative = narrativeFrame(lines, narrativeElapsed);
 		const line = element('intro-line');
 		const fullText = lines[narrative.index] ?? '';
@@ -2120,13 +2129,19 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			span.style.visibility = characterOffset <= narrative.text.length ? 'visible' : 'hidden';
 		}
 		line.style.opacity = String(narrative.opacity);
+		const label = element('intro-advance-label');
+		const action = narrative.done || narrativeElapsed < narrative.typedAt ? 'REVEAL TEXT'
+			: narrative.index === lines.length - 1 ? 'CONTINUE' : 'NEXT LINE';
+		if (label.textContent !== action) label.textContent = action;
 		const revealed = narrative.text.slice(previousNarrative.index === narrative.index ? previousNarrative.text.length : 0);
-		if (revealed) { audio.update(audioFrame(frameTime)); audio.typeText(revealed); }
+		if (!advance && revealed) { audio.update(audioFrame(frameTime)); audio.typeText(revealed); }
 		if (narrative.done) {
 			if (narrativePart === 'before') transition(navigation.setScreen('rig-bay'));
 			else startEscape();
 		}
-	});
+	};
+	listen('intro-advance', function () { updateNarrative(0, true); });
+	world.addSystem('intro-narrative').inScreens(['intro']).inPhase('preUpdate').setProcess(function ({ dt }) { updateNarrative(dt); });
 	world.addSystem('browser-input').inPhase('preUpdate').setProcess(function ({ dt }) {
 		const now = frameTime;
 		const revisionAtFrame = screenRevision;
