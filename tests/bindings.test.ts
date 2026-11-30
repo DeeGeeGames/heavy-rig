@@ -25,11 +25,19 @@ test('legacy profiles pick up the default A/X swap without overwriting a custom 
 	expect(legacy(restored)).toEqual(restored);
 });
 
-test('adding cruise preserves a saved L3 assignment without triggering both actions', function () {
+test('Sprint migration preserves custom controls and independent activation modes', function () {
 	const old = { stop: 0, zoom: 2, 'mount-0': 10, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 };
 	const restored = parseProfile(JSON.stringify({ settings: { controller: old } })).settings.controller;
 	expect(restored).toMatchObject(old);
-	expect(restored.cruise).toBe(7);
+	expect(restored.sprint).toBe(7);
+	const migrated = parseProfile(JSON.stringify({ settings: {
+		controller: { zoom: 2, cruise: 16 }, keyboard: { 'indicator-info': ['ShiftLeft'] },
+		keyboardSprintMode: 'toggle', controllerSprintMode: 'hold',
+	} })).settings;
+	expect(migrated.controller.sprint).toBe(16);
+	expect(migrated.keyboard.sprint).toEqual([]);
+	expect(migrated.keyboard['indicator-info']).toEqual(['ShiftLeft']);
+	expect(parseProfile(JSON.stringify({ settings: migrated })).settings).toEqual(migrated);
 	expect(parseProfile(JSON.stringify({ settings: { controller: restored } })).settings.controller).toEqual(restored);
 });
 

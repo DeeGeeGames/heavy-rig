@@ -23,7 +23,8 @@ export interface PadInput {
 	fire: FireInputs;
 	coolant: boolean;
 	stop: boolean;
-	toggleCruise: boolean;
+	sprintHeld: boolean;
+	sprintPressed: boolean;
 	zoom: boolean;
 	targetNearest: boolean;
 	targetNext: boolean;
@@ -169,7 +170,8 @@ export const createGamepadInput = function () {
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
 			fire: [ready && pressed(bindings['mount-0']), ready && pressed(bindings['mount-1']), ready && pressed(bindings['mount-2']), ready && pressed(bindings['mount-3'])],
 			coolant: ready && pressed(bindings.coolant), stop: ready && pressed(bindings.stop),
-			toggleCruise: combatEdge(bindings.cruise),
+			sprintHeld: ready && pressed(bindings.sprint),
+			sprintPressed: combatEdge(bindings.sprint),
 			zoom: combatEdge(bindings.zoom),
 			targetNearest: combatEdge(bindings['target-nearest']),
 			targetNext: combatEdge(bindings['target-next']),
@@ -187,22 +189,4 @@ export const createGamepadInput = function () {
 		return result;
 	};
 	return { read, reset, requireNeutral, suspend };
-};
-
-export const createGamepadCruise = function () {
-	let enabled = false;
-	const neutral = { drive: 0, turn: 0 } as const;
-	let demand: Readonly<{ drive: number; turn: number }> = neutral;
-	const reset = function () { enabled = false; demand = neutral; };
-	const sample = function ({ drive, turn, toggleCruise }: Pick<PadInput, 'drive' | 'turn' | 'toggleCruise'>, available: boolean, stop: boolean) {
-		if (!available || stop) reset();
-		else if (toggleCruise) {
-			if (enabled) reset();
-			else enabled = true;
-		}
-		if (!enabled) return { drive, turn };
-		if (drive !== 0 || turn !== 0) demand = { drive, turn };
-		return demand;
-	};
-	return { sample, reset, get enabled() { return enabled; } };
 };
