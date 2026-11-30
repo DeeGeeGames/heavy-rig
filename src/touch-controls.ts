@@ -112,7 +112,7 @@ export const createTouchDrive = function () {
 	};
 };
 
-export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, cruiseButton: HTMLElement, hint: HTMLElement) {
+export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, cruiseButton: HTMLElement) {
 	const input = createTouchDrive();
 	const refresh = function () {
 		const value = input.read();
@@ -120,7 +120,6 @@ export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement,
 		cruiseButton.setAttribute('aria-pressed', String(input.isCruising()));
 		const status = cruiseButton.querySelector('small');
 		if (status) status.textContent = input.isCruising() ? 'ON' : 'OFF';
-		hint.textContent = input.isCruising() ? 'CRUISE / STICK HELD' : 'RELEASE TO SLOW';
 	};
 	const reset = function () { input.reset(); refresh(); };
 	const stop = function () { input.stop(); refresh(); };

@@ -9,7 +9,7 @@ import { createFieldTrial, DEFENSE_TRIAL_SEED } from './field-trial';
 import { drawFieldSurvey, fieldTrialSeed } from './field-trial-ui';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { createHangarPreview, createHangarPreviewSlot } from './hangar-preview';
-import { detectControllerFamily, controllerButtonLabel, renderAimGlyph, renderControllerButton, renderGlyph, renderKeyboardBindings, renderScrollGlyph, renderZoomGlyph, type ControllerFamily, type PromptDevice } from './input-prompts';
+import { detectControllerFamily, controllerButtonLabel, renderControllerButton, renderGlyph, renderKeyboardBindings, renderScrollGlyph, type ControllerFamily, type PromptDevice } from './input-prompts';
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
@@ -163,11 +163,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	if (!(fullscreenButton instanceof HTMLButtonElement)) throw new Error('Missing fullscreen button');
 	const mobileFullscreen = mountMobileFullscreen(container, fullscreenButton, element('fullscreen-status'), abort.signal);
 	const ui = {
-		phase: element('phase'), status: element('status'), armor: element('armor-value'), armorFill: element('armor-fill'),
-		relay: element('relay-value'), relayFill: element('relay-fill'), heat: element('heat-value'), heatFill: element('heat-fill'),
-		drive: element('drive-value'), throttleFill: element('throttle-fill'), speed: element('speed-value'), squad: element('squad-readout'),
+		phase: element('phase'), status: element('status'),
 		coolant: element('coolant-value'), message: element('message'),
-		sound: element('sound'), stripHull: element('strip-hull'), stripHeat: element('strip-heat'), stripDrive: element('strip-drive'),
+		sound: element('sound'), stripHull: element('strip-hull'), stripHeat: element('strip-heat'), stripDrive: element('strip-drive'), stripDriveLabel: element('strip-drive-label'),
 		stripHullFill: element('strip-hull-fill'), stripHeatFill: element('strip-heat-fill'), stripRelay: element('strip-relay'),
 		strip: element('combat-strip'), weapons: element('fire-console'), radar: element('tactical-radar'), radarButton: element('toggle-radar'), pauseRadar: element('pause-radar'),
 	};
@@ -177,9 +175,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const zoomControl = element('touch-zoom');
 	const stripTask = ui.phase.parentElement;
 	const touchTargetStatus = element('touch-target-status');
-	const cockpitElements = [...container.querySelectorAll<HTMLElement>('.strip-vitals, .strip-task, .strip-actions, #tactical-radar, .left-instruments, .weapon-console, #zoom-hold, #zoom-panel, #zoom-value')];
+	const cockpitElements = [...container.querySelectorAll<HTMLElement>('.strip-vitals, .strip-task, .strip-actions, #tactical-radar, #touch-target-status, .weapon-console, #zoom-hold, #zoom-panel, #zoom-value')];
 	const touchClusters = [...container.querySelectorAll<HTMLElement>('.touch-drive-cluster, .touch-fire-cluster')];
-	const touchControls = [...touchDock.querySelectorAll<HTMLElement>('button, .touch-control-label')];
+	const touchControls = [...touchDock.querySelectorAll<HTMLElement>('button')];
 	let hudObstructions: ScreenRect[] = [];
 	const refreshHudObstructions = function () {
 		const field = canvas.getBoundingClientRect();
@@ -187,7 +185,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (portrait.matches) {
 				// The task may wrap below the strip and the mount row may sit above the dock.
 				const top = Math.max(ui.strip.getBoundingClientRect().bottom, stripTask?.getBoundingClientRect().bottom ?? 0);
-				const bottom = Math.min(touchDock.getBoundingClientRect().top, ui.weapons.getBoundingClientRect().top, touchTargetStatus.getBoundingClientRect().top);
+				const bottom = Math.min(touchDock.getBoundingClientRect().top, ui.weapons.getBoundingClientRect().top,
+					touchTargetStatus.offsetHeight ? touchTargetStatus.getBoundingClientRect().top : Infinity);
 				zoomControl.style.setProperty('--touch-zoom-center', `${(top + bottom) / 2 - field.top}px`);
 				zoomControl.style.setProperty('--touch-zoom-room', `${bottom - top}px`);
 			} else {
@@ -206,7 +205,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const weaponButtons = MOUNTS.map(function (binding) {
 		const button = document.createElement('button'); button.className = 'weapon'; button.dataset['control'] = binding.action;
-		button.innerHTML = '<span class="weapon-mount"></span><span class="weapon-icon" aria-hidden="true"></span><b></b><span class="weapon-ammo"></span><small class="weapon-prompt"></small><em></em><i></i>';
+		button.innerHTML = '<b></b><small class="weapon-prompt"></small><span class="weapon-resource"><span class="weapon-ammo"></span><em></em></span><i></i>';
 		return button;
 	});
 	element('weapon-bank').replaceChildren(...weaponButtons);
@@ -328,7 +327,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clearTouchFacing();
 	}, listenerOptions);
 	const touchZoom = mountTouchZoom(element('zoom-hold'), element('zoom-panel'), element('zoom-value'), element('zoom-track'), portrait, abort.signal, playing, presentation);
-	const touchDrive = mountTouchDrive(element('touch-drive'), element('touch-drive-knob'), abort.signal, playing, element('touch-cruise'), element('touch-drive-hint'));
+	const touchDrive = mountTouchDrive(element('touch-drive'), element('touch-drive-knob'), abort.signal, playing, element('touch-cruise'));
 	const touchSprint = element('touch-sprint');
 	touchSprint.addEventListener('click', function () {
 		if (playing()) pending.add('touch-sprint');
@@ -477,7 +476,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		container.classList.toggle('using-gamepad', value === 'gamepad');
 		container.classList.toggle('couch-ui', value === 'gamepad' || profile.settings.couchUI);
 		render(touchLayout ? '' : renderGlyph(promptDevice(), inputMode === 'keyboard' ? 'back' : 'settings'), element('pause-prompt'));
-		element('weapon-hint').textContent = touchLayout ? 'TAP TO ARM / HOLD FIRE' : 'HOLD TO FIRE · COMBINE MOUNTS';
 		renderControllerMappings();
 		updateMenuHint();
 		updateWorkspaceLayout(); updateDialogLayout();
@@ -536,7 +534,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const detail = training && training.stage !== 'range' && inputMode === 'touch'
 				? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
 			const squad = state.squadmates.map(function (mate) { return `${mate.callsign} ${mate.hp > 0 ? Math.ceil(mate.hp) + '%' : 'DOWN'}`; });
-			element('pause-mission').textContent = [operation, ui.phase.textContent, detail, ui.speed.textContent, element('weight-value').textContent, ...squad].filter(Boolean).join(' · ');
+			const p = state.player;
+			const frame = getFrame(state.frame);
+			const weight = frameWeight(state.frame, state.loadout);
+			const speedLimit = p.arcadeBacking || p.speed < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
+			const speed = `${Math.abs(p.speed).toFixed(0)} / ${(speedLimit * (p.sprinting && !p.overheated ? SPRINT_SPEED_MULTIPLIER : 1)).toFixed(0)} m/s`;
+			const load = `${massLabel(weight.total)} / ${massLabel(weight.recommended)} REC · ${weight.modifier < .9999 ? 'OVERLOAD' : weight.modifier > 1.0001 ? 'LIGHT' : 'NOMINAL'}`;
+			element('pause-mission').textContent = [operation, ui.phase.textContent, detail, `${frame.chassisName} ${frame.variant}`, speed, load, ...squad].filter(Boolean).join(' · ');
 			updateRadar();
 		}
 		element('pause-copy').textContent = finishingSortie ? sortieEnding?.kind === 'pickup' ? 'Extraction in progress. Resume to finish the pickup.' : 'Your rig was disabled. Resume to finish the sortie.'
@@ -1928,35 +1932,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const combatPrompt = function (action: Action & keyof ControllerBindings) {
 		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, profile.settings.controller[action]) : renderKeyboardBindings(keysForPrompt(action));
 	};
-	const drivePrompts = function (arcade: boolean) {
-		const device = promptDevice();
-		const row = function (glyph: ReturnType<typeof renderGlyph>, label: string) {
-			return html`<span class="drive-prompt">${glyph}<span>${label}</span></span>`;
-		};
-		const directions = function (actions: readonly Action[]) {
-			return renderKeyboardBindings(actions.flatMap(function (action) { return keysForPrompt(action).slice(0, 1); }));
-		};
-		const controller = inputMode === 'gamepad';
-		return html`
-			${controller ? row(renderGlyph(device, 'move'), arcade ? 'Move' : '↑↓ Throttle · ←→ Steer')
-				: arcade ? row(directions(['forward', 'left', 'back', 'right']), 'Move')
-					: html`${row(directions(['forward', 'back']), 'Throttle')}${row(directions(['left', 'right']), 'Steer')}`}
-			${row(renderAimGlyph(device), controller && profile.settings.torsoAim === 'rotate' ? 'Rotate turret' : 'Aim')}
-			${row(controller ? renderControllerButton(controllerFamily, profile.settings.controller.zoom) : renderZoomGlyph(), controller ? 'Cycle zoom' : 'Zoom')}
-		`;
-	};
 	const updateHud = function () {
-		const squad = state.squadmates;
-		ui.squad.hidden = squad.length === 0;
-		render(html`${squad.map(function (member) {
-			return html`<div class="squad-contact" data-disabled=${member.hp <= 0}><span>${member.callsign}</span><strong>${member.hp <= 0 ? 'DOWN' : `${Math.ceil(member.hp)}%`}</strong></div>`;
-		})}`, ui.squad);
 		const p = state.player;
 		const touchLayout = container.classList.contains('touch-enabled');
 		if (touchLoadout !== state.loadout) { armedTouchMounts.clear(); state.loadout.forEach(function (mount, index) { armedTouchMounts.add(mount.slot ?? index); }); touchLoadout = state.loadout; }
 		const showRelay = !training && (!state.mission || state.mission.contract.kind === 'defend');
-		element('relay-readout').hidden = !showRelay;
-		element('relay-name').textContent = state.mission ? 'CONTRACT RELAY' : 'RELAY 09';
 		const pickup = sortieEnding?.owner === state && sortieEnding.kind === 'pickup' ? sortieEnding : undefined;
 		container.classList.toggle('pickup-active', pickup !== undefined);
 		const drill = training && training.stage !== 'range' ? training.stage : undefined;
@@ -1972,41 +1952,25 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 		ui.phase.textContent = task.title;
 		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : task.detail;
-		ui.armor.textContent = `${Math.max(0, Math.ceil(p.hp))}%`; ui.armorFill.style.width = `${Math.max(0, p.hp)}%`; ui.armorFill.style.background = p.hp < 30 ? 'var(--danger)' : 'var(--cyan)';
-		ui.relay.textContent = `${Math.max(0, Math.ceil(state.relay))}%`; ui.relayFill.style.width = `${Math.max(0, state.relay)}%`; ui.relayFill.style.background = state.relay < 30 ? 'var(--danger)' : 'var(--cyan)';
-		ui.heat.textContent = p.overheated ? 'LOCKOUT' : `${Math.ceil(p.heat)}%`; ui.heatFill.style.width = `${p.heat}%`; ui.heatFill.style.background = p.heat > 80 ? 'var(--danger)' : 'var(--amber)';
+		ui.stripHull.textContent = `${Math.max(0, Math.ceil(p.hp))}%`;
+		ui.stripHullFill.style.width = `${Math.max(0, p.hp)}%`;
+		ui.stripHeat.textContent = p.overheated ? 'LOCKOUT' : `${Math.ceil(p.heat)}%`;
+		ui.stripHeatFill.style.width = `${p.heat}%`;
+		ui.stripHeatFill.style.background = p.heat > 80 ? 'var(--danger)' : 'var(--amber)';
 		const backing = p.arcadeBacking || p.throttle < 0;
-		ui.drive.textContent = `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
-		ui.stripHull.textContent = ui.armor.textContent;
-		ui.stripHullFill.style.width = ui.armorFill.style.width;
-		ui.stripHeat.textContent = ui.heat.textContent;
-		ui.stripHeatFill.style.width = ui.heatFill.style.width;
-		ui.stripHeatFill.style.background = ui.heatFill.style.background;
-		ui.stripDrive.textContent = ui.drive.textContent;
+		ui.stripDrive.textContent = `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
 		ui.stripRelay.hidden = !showRelay;
-		if (showRelay) ui.stripRelay.textContent = `Relay ${ui.relay.textContent}`;
-		const definition = getFrame(state.frame);
-		const weight = frameWeight(state.frame, state.loadout);
-		element('combat-frame-name').textContent = `${definition.chassisName} ${definition.variant}`;
-		const arcadeMovement = inputMode === 'touch' || profile.settings.legControls === 'arcade';
-		element('combat-control-mode').textContent = arcadeMovement ? 'ARCADE' : 'TANK';
+		if (showRelay) ui.stripRelay.textContent = `Relay ${Math.max(0, Math.ceil(state.relay))}%`;
 		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
-		const sprintMode = inputMode === 'gamepad' ? profile.settings.controllerSprintMode : profile.settings.keyboardSprintMode;
-		render(html`SPRINT ${sprintStatus} ${combatPrompt('sprint')} <span class="sprint-mode">${sprintMode.toUpperCase()}</span>`, element('drive-behavior'));
+		ui.stripDriveLabel.textContent = !touchLayout && sprintStatus === 'ARMED' ? 'Sprint armed' : 'Drive';
 		touchSprint.setAttribute('aria-pressed', String(sprint.requested));
 		touchSprint.toggleAttribute('disabled', p.overheated);
 		const touchSprintStatus = touchSprint.querySelector('small');
 		if (touchSprintStatus) touchSprintStatus.textContent = sprintStatus;
-		render(touchLayout ? '' : combatPrompt('stop'), element('stop-prompt'));
-		render(touchLayout ? '' : drivePrompts(arcadeMovement), element('drive-prompts'));
 		container.classList.toggle('reactor-locked', p.overheated);
 		container.classList.toggle('hull-critical', p.hp < 30);
-		ui.throttleFill.style.left = `${backing ? 50 - Math.abs(p.throttle) * 50 : 50}%`; ui.throttleFill.style.width = `${Math.abs(p.throttle) * 50}%`; ui.speed.textContent = `${Math.abs(p.speed).toFixed(0)} / ${((p.arcadeBacking || p.speed < 0 ? definition.reverseSpeed * weight.modifier : weight.speed) * (sprinting ? SPRINT_SPEED_MULTIPLIER : 1)).toFixed(0)} m/s`;
-		element('weight-value').textContent = `${massLabel(weight.total)} / ${massLabel(weight.recommended)} REC · ${weight.modifier < .9999 ? 'OVERLOAD' : weight.modifier > 1.0001 ? 'LIGHT' : 'NOMINAL'}`;
 		const hardpoints = getHardpoints(state.frame);
-		element('weapon-bank').style.setProperty('--hardpoint-columns', String(hardpoints.length));
-		element('weapon-bank').style.setProperty('--hardpoint-mobile-columns', String(Math.min(2, hardpoints.length)));
 		for (const [index, button] of weaponButtons.entries()) {
 			const hardpoint = hardpoints[index];
 			button.hidden = hardpoint === undefined;
@@ -2015,7 +1979,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const family = mortar ? 'ARTILLERY' : WEAPON_FAMILY_LABELS[hardpoint.family];
 			const mount = state.loadout.find(function (entry, position) { return (entry.slot ?? position) === index; }); const binding = MOUNTS[index]; if (!binding) continue;
 			const weapon = mount ? getWeapon(mount.weapon) : undefined;
-			button.hidden = !hardpoint || touchLayout && !mount;
+			button.hidden = touchLayout && !mount;
 			button.classList.toggle('armed', touchLayout && armedTouchMounts.has(index));
 			button.setAttribute('aria-pressed', String(touchLayout && armedTouchMounts.has(index)));
 			const touchFiring = touchLayout && armedTouchMounts.has(index) && active('touch-fire');
@@ -2032,11 +1996,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting);
 			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
 			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} mount ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Mount ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
-			const location = button.querySelector('.weapon-mount'); if (location) location.textContent = `${hardpoint.name}${!touchLayout && mount ? ` · ${weapon?.ammunition ? `${mount.rounds} RDS` : 'ENERGY'}` : ''}`;
-			button.title = `${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
+			button.title = `${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
 			const title = button.querySelector('b');
 			if (title) title.textContent = weaponName ?? 'EMPTY';
-			const icon = button.querySelector('.weapon-icon'); if (icon) icon.textContent = `${String(index + 1).padStart(2, '0')}`;
 			const prompt = button.querySelector<HTMLElement>('.weapon-prompt');
 			if (prompt) render(touchLayout || button.disabled ? '' : combatPrompt(binding.action), prompt);
 			const ammunitionLabel = !mount || !weapon ? '' : weapon.ammunition ? `${mount.rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY';
@@ -2056,7 +2018,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		touchFireButton.classList.toggle('firing', touchFiring);
 		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !weaponButtons.some(function (button, index) { return !button.hidden && !button.disabled && button.dataset['resourceState'] !== 'dry' && armedTouchMounts.has(index); }));
 		element('touch-fire-status').textContent = p.overheated || sprinting ? 'LOCKED' : 'HOLD';
-		ui.coolant.textContent = `${state.coolantCharges} ${state.coolantCharges === 1 ? 'CHARGE' : 'CHARGES'}`;
+		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS' : p.overheated ? 'REACTOR LOCKOUT / VENT COOLANT OR CEASE FIRE' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL' : sprinting ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
 		for (const action of ['target-nearest', 'target-next', 'coolant'] as const) {
@@ -2436,7 +2398,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				marker.style.left = `${rect.left - field.left + lockScreen.x}px`;
 				marker.style.top = `${rect.top - field.top + lockScreen.y}px`;
 			}
-			element('touch-target-status').textContent = locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
+			touchTargetStatus.textContent = locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
 				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE';
 			for (const action of ['target-nearest', 'target-next', 'touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', contacts.length === 0);
 		} else world.disableSystemGroup('renderer3d');

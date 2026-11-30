@@ -39,47 +39,8 @@ kbd { font: 10px var(--mono); color: var(--muted); border: 1px solid var(--borde
 #hud { transition: opacity .2s; }
 .menu-open #hud, .menu-open .world-labels { opacity: 0; pointer-events: none; }
 .insignia { font: 32px var(--display); border: 1px solid var(--border); padding: 7px 8px; letter-spacing: -2px; }
-.left-instruments { position: absolute; bottom: max(25px, env(safe-area-inset-bottom)); left: max(28px, env(safe-area-inset-left)); width: 232px; pointer-events: none; }
-.relay-readout { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; padding: 10px 12px; background: #0c191cce; border-left: 2px solid var(--cyan); }
-.signal-icon { font-size: 28px; color: var(--cyan); }
-.relay-readout>div { flex: 1; }
-.relay-readout b { float: right; color: var(--cyan); font: 16px var(--mono); }
 .track { height: 4px; background: #a0c5ce22; overflow: hidden; }
 .track i { display: block; height: 100%; width: 100%; background: var(--cyan); transition: width .1s linear; }
-.relay-readout .track { margin-top: 8px; height: 2px; }
-.frame-readout { padding: 15px; background: var(--panel); border: 1px solid var(--border); }
-.readout-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.readout-heading .eyebrow { font-size: 9px; letter-spacing: 1px; max-width: 90px; }
-.readout-heading strong { font: 30px var(--display); }
-.armor-track { margin: 9px 0 16px; height: 6px; }
-.heat-heading, .drive-heading { display: flex; justify-content: space-between; font: 10px var(--mono); color: var(--muted); gap: 8px; }
-.heat-heading b { color: var(--amber); }
-.heat-track { margin-top: 7px; height: 3px; }
-.heat-track i { background: var(--amber); }
-.drive-heading { margin-top: 18px; font-size: 9px; }
-.drive-heading b { color: var(--paper); font-weight: normal; }
-.throttle-track { margin-top: 8px; height: 6px; position: relative; background: #a0c5ce1a; }
-.throttle-track>span { position: absolute; left: 50%; top: -2px; width: 1px; height: 10px; background: var(--muted); }
-.throttle-track i { position: absolute; top: 0; height: 6px; background: var(--paper); }
-.weapon-console { position: absolute; bottom: max(25px, env(safe-area-inset-bottom)); right: max(28px, env(safe-area-inset-right)); width: 380px; }
-.weapon-console-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; padding: 0 2px; }
-.weapon-console-heading .eyebrow { font-size: 9px; }
-#weapon-hint { font: 9px var(--mono); color: var(--muted); }
-.weapon-bank { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.weapon { position: relative; display: grid; justify-items: start; gap: 5px; height: 112px; padding: 12px; background: var(--panel); text-align: left; touch-action: none; overflow: hidden; }
-.weapon-icon { position: absolute; right: 10px; top: 8px; font: 29px var(--mono); color: #64787a; }
-.weapon b { font: 22px var(--display); letter-spacing: .5px; padding-top: 16px; }
-.weapon small { font: 9px var(--mono); color: var(--muted); }
-.weapon small kbd { font-size: 8px; padding: 1px 3px; }
-.weapon em { font: 9px var(--mono); color: var(--cyan); margin-top: 5px; }
-.weapon>i { position: absolute; bottom: 0; left: 0; height: 2px; background: var(--cyan); width: 100%; }
-.weapon.selected { border-color: var(--amber); box-shadow: inset 0 2px var(--amber); }
-.weapon.selected .weapon-icon { color: var(--amber); }
-.weapon.firing { background: #31413b; }
-.weapon.locked em { color: var(--danger); }
-.weapon.locked>i { background: var(--danger); }
-.coolant-button { width: 100%; padding: 10px 12px; margin-top: 6px; display: flex; justify-content: space-between; font: 9px var(--mono); background: var(--panel); touch-action: none; }
-.coolant-button b { color: var(--cyan); font-weight: normal; }
 #touch { display: none; }
 .brief-screen { position: absolute; inset: 0; background: linear-gradient(90deg, #081417fa 0%, #081417ee 26%, #081417a8 49%, #08141711 76%), linear-gradient(0deg, #081417e8, transparent 30%); overflow-y: auto; }
 .brief-top, .brief-footer { position: absolute; left: 5%; right: 5%; display: flex; justify-content: space-between; font: 9px var(--mono); letter-spacing: 1.5px; color: var(--muted); }
@@ -160,9 +121,6 @@ dd { margin: 0; color: var(--muted); }
 	.brief-footer { bottom: 18px; }
 }
 @media (max-width: 1000px) {
-	.weapon-console { width: 330px; right: 20px; }
-	.left-instruments { width: 200px; left: 20px; }
-	.weapon small kbd { display: none; }
 	.brief-content { margin-left: 5%; }
 }
 @media (pointer: coarse) {
@@ -179,27 +137,6 @@ dd { margin: 0; color: var(--muted); }
 	.brief-footer { position: static; margin: 20px 24px; font-size: 8px; line-height: 1.6; }
 	.brief-footer span:last-child { display: none; }
 	.insignia { display: none; }
-	.left-instruments { left: 14px; width: 144px; bottom: 16px; }
-	.frame-readout { padding: 10px; }
-	.readout-heading strong { font-size: 25px; }
-	.readout-heading .eyebrow { font-size: 8px; letter-spacing: .5px; max-width: 65px; }
-	.armor-track { margin: 6px 0 10px; height: 4px; }
-	.drive-heading { font-size: 8px; flex-wrap: wrap; gap: 5px; margin-top: 12px; }
-	.relay-readout { padding: 8px; gap: 8px; margin-bottom: 8px; }
-	.signal-icon { font-size: 18px; }
-	.relay-readout .eyebrow { font-size: 8px; letter-spacing: .5px; }
-	.relay-readout b { font-size: 12px; }
-	.weapon-console { right: 14px; bottom: 16px; width: 190px; }
-	.weapon-bank { gap: 4px; }
-	.weapon { height: 92px; padding: 8px 5px; }
-	.weapon-icon { right: 7px; top: 3px; font-size: 22px; }
-	.weapon b { font-size: 15px; padding-top: 18px; }
-	.weapon small { font-size: 7px; }
-	.weapon em { font-size: 7px; }
-	.weapon-console-heading { margin-bottom: 6px; }
-	#weapon-hint { display: none; }
-	.coolant-button { font-size: 8px; min-height: 42px; align-items: center; padding: 8px; }
-	.coolant-button kbd { display: none; }
 	.modal { width: calc(100% - 28px); max-height: calc(100% - 32px); padding: 24px 20px; }
 	h2 { font-size: 30px; }
 	.refit-cards { grid-template-columns: 1fr; gap: 8px; margin: 18px 0; }
@@ -221,28 +158,8 @@ dd { margin: 0; color: var(--muted); }
 	.brief-top, .brief-footer { font-size: 8px; }
 	.brief-footer { position: static; margin: 20px 5%; }
 	.frame-dossier { bottom: 12%; right: 5%; }
-	.left-instruments { bottom: 14px; width: 176px; }
-	.relay-readout { margin-bottom: 7px; padding: 7px 10px; }
-	.frame-readout { padding: 10px; }
-	.readout-heading strong { font-size: 24px; }
-	.armor-track { margin: 6px 0 10px; }
-	.drive-heading { margin-top: 10px; }
-	.weapon-console { bottom: 14px; width: 280px; }
-	.weapon { height: 86px; padding: 9px; }
-	.weapon b { font-size: 18px; padding-top: 9px; }
-	.weapon-icon { font-size: 21px; }
-	.weapon-console-heading { margin-bottom: 5px; }
 }
 
-@media (max-width: 380px) {
-	.left-instruments { width: 142px; }
-	.weapon-console { width: 140px; }
-	.weapon { padding: 8px 3px; }
-	.weapon b { font-size: 13px; }
-	.weapon small { font-size: 6.5px; }
-	.coolant-button { font-size: 7px; padding: 7px 5px; }
-	.readout-heading { gap: 5px; }
-}
 /* The large layout is automatic for a controller and available for every pilot. */
 .training-launch { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 10px; }
 .training-launch span { color: var(--muted); font-size: 10px; }
@@ -254,8 +171,6 @@ dd { margin: 0; color: var(--muted); }
 #menu-input-hint { padding: 5px 9px; background: #0a171ef2; color: var(--muted); }
 .using-gamepad :is(button, a, input):focus { outline: 3px solid var(--amber); outline-offset: 4px; }
 .using-gamepad .difficulty-picker input:focus+span { outline: 3px solid var(--amber); outline-offset: 3px; background: #4c3c20; }
-.using-gamepad .weapon.selected { border-color: var(--border); box-shadow: none; }
-.using-gamepad .weapon.firing { border-color: var(--amber); box-shadow: inset 0 2px var(--amber); }
 .couch-ui { --couch-label: clamp(14px, 1.05vw, 18px); }
 .couch-ui .eyebrow, .couch-ui kbd { font-size: var(--couch-label); letter-spacing: 1px; }
 .couch-ui .muted, .couch-ui .modal>p { font-size: 16px; }
@@ -295,25 +210,6 @@ dd { margin: 0; color: var(--muted); }
 .couch-ui .menu-controls { font-size: 15px; }
 @media (min-width: 1001px) {
 	.couch-ui .insignia { display: none; }
-	.couch-ui .left-instruments { left: 40px; bottom: 32px; width: 285px; }
-	.couch-ui .relay-readout { margin-bottom: 8px; padding: 12px; }
-	.couch-ui .relay-readout b { font-size: 21px; }
-	.couch-ui .frame-readout { padding: 14px; }
-	.couch-ui .readout-heading .eyebrow { font-size: var(--couch-label); max-width: none; }
-	.couch-ui .readout-heading strong { font-size: 34px; }
-	.couch-ui .heat-heading, .couch-ui .drive-heading { font-size: var(--couch-label); }
-	.couch-ui .drive-heading { margin-top: 14px; flex-wrap: wrap; }
-	.couch-ui .armor-track { margin: 8px 0 12px; }
-	.couch-ui .weapon-console { width: 420px; right: 40px; bottom: 32px; }
-	.couch-ui .weapon-console-heading .eyebrow { font-size: var(--couch-label); }
-	.couch-ui #weapon-hint { font-size: 12px; }
-	.couch-ui .weapon { height: 118px; padding: 10px; gap: 6px; }
-	.couch-ui .weapon b { font-size: 26px; padding-top: 12px; }
-	.couch-ui .weapon small { font-size: 11px; }
-	.couch-ui .weapon small kbd { display: inline; font-size: 14px; }
-	.couch-ui .weapon em { font-size: 16px; }
-	.couch-ui .weapon-icon { font-size: 22px; }
-	.couch-ui .coolant-button { font-size: 14px; min-height: 48px; align-items: center; }
 }
 @media (min-width: 701px) and (max-height: 850px) {
 	.couch-ui .brief-content { margin-top: 66px; width: min(460px, 46%); }
@@ -331,9 +227,6 @@ dd { margin: 0; color: var(--muted); }
 	.couch-ui .modal.compact { width: min(580px, calc(100% - 40px)); }
 	.couch-ui .refit-card { padding: 18px; min-height: 250px; }
 	.couch-ui .refit-card p { font-size: 15px; }
-	.couch-ui .heat-heading, .couch-ui .drive-heading { font-size: 12px; }
-	.couch-ui .weapon em { font-size: 13px; }
-	.couch-ui .weapon small kbd { display: inline; font-size: 12px; }
 	.couch-ui .menu-controls { font-size: 12px; }
 }
 @media (max-width: 700px) {
@@ -347,14 +240,6 @@ dd { margin: 0; color: var(--muted); }
 	.couch-ui h2 { font-size: 32px; }
 	.couch-ui .handbook-grid { grid-template-columns: 1fr; gap: 5px; }
 	.couch-ui .training-launch { flex-wrap: wrap; }
-}
-@media (max-width: 700px) {
-	.training-active .left-instruments { top: auto; bottom: 172px; left: 14px; right: 14px; width: auto; display: block; }
-	.training-active .relay-readout, .training-active .readout-heading, .training-active .armor-track, .training-active .throttle-track { display: none; }
-	.training-active .frame-readout { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; padding: 9px; }
-	.training-active .heat-heading { grid-column: 1; font-size: 11px; }
-	.training-active .heat-track { grid-row: 2; margin: 0; }
-	.training-active .drive-heading { grid-row: 1 / 3; grid-column: 2; margin: 0; font-size: 10px; align-items: center; }
 }
 .menu-open .menu-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
 #game[data-controller-state='none'] #controller-status { display: none; }
@@ -371,22 +256,9 @@ dd { margin: 0; color: var(--muted); }
 .brief-content { margin-bottom: 45px; }
 .brief-footer { display: none; }
 .menu-controls span { width: fit-content; }
-.using-gamepad .weapon-kind { display: none; }
-.using-gamepad .weapon small kbd { white-space: nowrap; }
 @media (max-width: 700px) {
 	.brief-screen { bottom: 110px; }
 	.brief-content, .couch-ui .brief-content { margin-bottom: 36px; }
-}
-@media (max-width: 700px) {
-	.training-active .left-instruments { bottom: 190px; }
-}
-@media (min-width: 701px) and (max-height: 540px) {
-	.training-active .left-instruments { top: auto; bottom: 116px; left: 20px; width: 280px; display: block; }
-	.training-active .relay-readout, .training-active .readout-heading, .training-active .armor-track, .training-active .throttle-track { display: none; }
-	.training-active .frame-readout { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; padding: 9px; }
-	.training-active .heat-heading { grid-column: 1; font-size: 11px; }
-	.training-active .heat-track { grid-row: 2; margin: 0; }
-	.training-active .drive-heading { grid-row: 1 / 3; grid-column: 2; margin: 0; font-size: 10px; align-items: center; }
 }
 /* Keep the briefing backdrop continuous behind its separately scrolling menu. */
 #game.menu-open[data-screen='brief']::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(90deg, #081417fa 0%, #081417ee 26%, #081417a8 49%, #08141711 76%), linear-gradient(0deg, #081417e8, transparent 30%); }
@@ -436,16 +308,6 @@ dd { margin: 0; color: var(--muted); }
 #replace-cards { margin-bottom: 20px; }
 #replace-cards button { min-height: 90px; border-color: var(--amber); }
 .draft-note { font: 10px/1.5 var(--mono) !important; color: var(--muted); margin-bottom: 0 !important; }
-.weapon-console { width: 420px; }
-.weapon-bank { grid-template-columns: repeat(var(--hardpoint-columns, 4), minmax(0, 1fr)); }
-.weapon { padding: 10px 8px; border-top: 2px solid var(--weapon-color); }
-.weapon b { font-size: 18px; letter-spacing: 0; }
-.weapon-icon { right: 8px; top: 6px; font: 12px var(--mono); color: var(--weapon-color); }
-.weapon small kbd { font-size: 8px; white-space: nowrap; }
-.weapon.firing { border-color: var(--weapon-color); box-shadow: inset 0 0 14px #a2ead022; }
-.weapon>i { background: var(--weapon-color); }
-.weapon.empty { opacity: .65; border-style: dashed; }
-.weapon.empty b { font-size: 17px; color: var(--muted); }
 .draft-progress { padding: 9px 2px 2px; font: 9px var(--mono); color: var(--cyan); }
 .draft-progress .track { height: 2px; margin-top: 6px; }
 .draft-progress .track i { width: 0; }
@@ -454,17 +316,11 @@ dd { margin: 0; color: var(--muted); }
 .couch-ui .arsenal-card>p { font-size: 15px; }
 .couch-ui .weapon-family, .couch-ui .weapon-spec, .couch-ui .weapon-badge { font-size: 12px; }
 .couch-ui .mount-chip small, .couch-ui .armory-footer small { font-size: 13px; }
-.couch-ui .weapon-console { width: 460px; }
-.couch-ui .weapon b { font-size: 21px; }
-.couch-ui .weapon small kbd { font-size: 12px; }
-.couch-ui .weapon-icon { font-size: 13px; }
 .couch-ui .draft-progress { font-size: 12px; }
 @media (max-width: 1000px) {
 	.arsenal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.draft-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	.draft-cards .arsenal-card { padding: 16px; }
-	.weapon-console, .couch-ui .weapon-console { width: 350px; }
-	.couch-ui .weapon b { font-size: 18px; }
 }
 @media (max-width: 700px) {
 	.armory-modal, .couch-ui .armory-modal { width: calc(100% - 28px); padding: 18px; }
@@ -485,38 +341,14 @@ dd { margin: 0; color: var(--muted); }
 	.draft-cards .arsenal-card>b { font-size: 26px; }
 	.draft-cards .arsenal-card>p { font-size: 13px; }
 	.mount-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.weapon-console, .couch-ui .weapon-console { width: 188px; right: 14px; bottom: 14px; }
-	.weapon-bank { grid-template-columns: repeat(var(--hardpoint-mobile-columns, 2), minmax(0, 1fr)); gap: 4px; }
-	.weapon, .couch-ui .weapon { height: 70px; padding: 6px; gap: 3px; }
-	.weapon b, .couch-ui .weapon b { font-size: 17px; padding-top: 5px; }
-	.weapon em, .couch-ui .weapon em { font-size: 9px; margin-top: 0; }
-	.weapon small kbd, .couch-ui .weapon small kbd { font-size: 8px; }
-	.weapon-icon { font-size: 9px; top: 4px; right: 5px; }
-	.weapon-console-heading { margin-bottom: 5px; }
-	#weapon-hint { display: none; }
 	.draft-progress, .couch-ui .draft-progress { font-size: 8px; padding: 6px 0 0; }
-	.coolant-button { min-height: 40px; flex-wrap: wrap; gap: 5px; }
-	.training-active .left-instruments { bottom: 248px; }
 	.modal-kicker { font-size: 9px; gap: 8px; flex-wrap: wrap; }
 }
 @media (max-width: 380px) {
 	.arsenal-grid:not(.draft-cards) { grid-template-columns: 1fr; }
-	.weapon-console, .couch-ui .weapon-console { width: 152px; }
-	.weapon b, .couch-ui .weapon b { font-size: 15px; }
-	.weapon small kbd { font-size: 7px; }
-	.left-instruments { width: 138px; }
 }
-@media (max-height: 540px) and (min-width: 701px) {
-	.weapon-console, .couch-ui .weapon-console { width: 350px; bottom: 14px; }
-	.weapon, .couch-ui .weapon { height: 76px; padding: 6px; }
-	.weapon b, .couch-ui .weapon b { font-size: 17px; padding-top: 7px; }
-	.weapon em, .couch-ui .weapon em { font-size: 10px; }
-	.couch-ui .weapon small kbd { font-size: 10px; }
-}
-.weapon b { white-space: nowrap; }
 .weapon-heat { color: var(--muted); font-size: 9px; }
 .couch-ui .weapon-heat { font-size: 11px; }
-@media (max-width: 380px) { .weapon b, .couch-ui .weapon b { font-size: 14px; } }
 
 /* The list owns its clipped paint layer over WebGL. Deployment stays outside
    the scrolling region and remains reachable at every viewport size. */
@@ -583,17 +415,3 @@ dd { margin: 0; color: var(--muted); }
 
 .mapping-list { display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; padding: 4px; }
 .mapping-list button { text-align: left; font-size: 12px; min-height: 32px; }
-
-.weapon-mount { position: absolute; top: 7px; left: 8px; right: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 8px/1.2 var(--mono); }
-.weapon em { line-height: 1.3; }
-@media (max-width: 700px) {
-	.weapon, .couch-ui .weapon { height: 86px; }
-	.weapon b, .couch-ui .weapon b { padding-top: 13px; }
-	.weapon-mount { top: 5px; left: 6px; right: 19px; font-size: 7px; }
-	.weapon em, .couch-ui .weapon em { font-size: 8px; }
-}
-@media (max-height: 540px) and (min-width: 701px) {
-	.weapon, .couch-ui .weapon { height: 88px; }
-	.weapon b, .couch-ui .weapon b { padding-top: 13px; }
-	.weapon em, .couch-ui .weapon em { font-size: 8px; }
-}

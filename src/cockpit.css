@@ -14,184 +14,85 @@
 	--rig-hazard: repeating-linear-gradient(125deg, var(--rig-amber) 0 3px, transparent 3px 6px);
 }
 #hud { color: var(--rig-ivory); }
-#hud :is(.target-controls button, .coolant-button) {
-	border-color: var(--rig-edge);
-	background: var(--rig-panel);
+/* Shared weapon tile surface. Touch uses the same DOM as an arming button. */
+.weapon-console { position: absolute; }
+.weapon-bank { display: grid; gap: 4px; }
+.weapon {
+	position: relative; display: grid; gap: 3px;
+	border-color: var(--rig-edge); background: var(--rig-panel);
+	text-align: left; touch-action: none; overflow: hidden;
 }
-#hud :is(.target-controls button, .coolant-button):hover:not(:disabled) { border-color: var(--rig-amber); }
-#hud .weapon-console-heading .eyebrow {
-	color: var(--rig-ivory);
-	background: var(--rig-hazard) left center / 12px 7px no-repeat;
-	padding-inline-start: 18px;
-}
-#hud #weapon-hint { color: var(--rig-label); }
-#hud :is(.frame-readout, .relay-readout) {
-	border-color: var(--rig-edge);
-	background: var(--rig-panel);
-}
-#hud .relay-readout {
-	border-inline-start-color: var(--cyan);
-	background: linear-gradient(90deg, #92d6c515, transparent 40%), var(--rig-panel);
-}
-#hud .frame-readout {
-	border-block-start: 2px solid var(--rig-amber);
-	background:
-		linear-gradient(var(--rig-grid) 1px, transparent 1px) top right / 8px 8px,
-		linear-gradient(90deg, var(--rig-grid) 1px, transparent 1px) top right / 8px 8px,
-		var(--rig-panel);
-	background-size: 64px 32px, 64px 32px, auto;
-	background-repeat: no-repeat;
-}
-#hud .frame-readout :is(.eyebrow, .heat-heading, .drive-heading, .load-heading) { color: var(--rig-label); }
-#hud .frame-readout :is(.armor-track, .heat-track), #hud .relay-readout .track {
-	background: #d5dbc828;
-	mask-image: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 7px);
-}
-#hud .throttle-track { background: repeating-linear-gradient(90deg, #9ca5c039 0 1px, #9ca5c01a 1px calc(100% / 20)); }
-#hud .throttle-track i { z-index: 1; background: var(--rig-amber); }
-#hud .throttle-track>span { z-index: 2; background: var(--rig-ivory); }
-#game.hull-critical #hud .frame-readout { border-block-start-color: var(--danger); }
-#game.hull-critical #armor-value, #game.reactor-locked #heat-value { color: var(--danger); }
+.weapon b { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weapon em { font-style: normal; }
+.weapon > i { position: absolute; bottom: 0; left: 0; height: 2px; }
+.weapon.empty { opacity: .65; border-style: dashed; }
 
-.cockpit-frame, .drive-assist, #drive-prompts { display: none; }
-.weapon-ammo { display: none; }
-.load-heading { margin-top: 6px; font: 8px/1.4 var(--mono); color: var(--muted); }
 #game:not(.touch-enabled) {
 	--cockpit-edge: clamp(14px, 2vw, 32px);
-	--cockpit-label: 10px;
+	--weapon-name-size: 16px;
+	--weapon-resource-size: 10px;
+	--combat-prompt-size: 20px;
 }
-#game:where(.couch-ui):not(.touch-enabled) { --cockpit-label: clamp(12px, 1vw, 16px); }
-#game:not(.touch-enabled) .left-instruments { left: var(--cockpit-edge); bottom: var(--cockpit-edge); top: auto; right: auto; width: 240px; display: block; }
-#game:not(.touch-enabled) .relay-readout { display: flex; margin: 0 0 8px; padding: 9px 12px; gap: 10px; }
-#game:not(.touch-enabled) .relay-readout .eyebrow { font-size: var(--cockpit-label); letter-spacing: .5px; }
-#game:not(.touch-enabled) .relay-readout b { font-size: 16px; }
-#game:not(.touch-enabled) .signal-icon { font-size: 22px; }
-#game:not(.touch-enabled) .frame-readout { display: block; padding: 12px 14px; }
-#game:not(.touch-enabled) .cockpit-frame { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px solid var(--rig-rule); }
-.cockpit-frame b { font: 20px var(--display); letter-spacing: 1px; }
-.cockpit-frame span { font: 9px var(--mono); color: var(--rig-amber); }
-#game:not(.touch-enabled) .readout-heading { display: flex; gap: 10px; }
-#game:not(.touch-enabled) .readout-heading .eyebrow { font-size: var(--cockpit-label); letter-spacing: .5px; max-width: none; }
-#game:not(.touch-enabled) .readout-heading strong { font: 32px/1 var(--display); }
-#game:not(.touch-enabled) .armor-track { display: block; height: 4px; margin: 7px 0 12px; }
-#game:not(.touch-enabled) .heat-heading, #game:not(.touch-enabled) .drive-heading { font: var(--cockpit-label)/1.4 var(--mono); display: flex; flex-wrap: wrap; width: auto; }
-#game:not(.touch-enabled) .heat-track { width: auto; margin: 5px 0 0; }
-#game:not(.touch-enabled) .drive-heading { margin-top: 12px; }
-#game:not(.touch-enabled) .throttle-track { display: block; width: auto; margin-top: 6px; }
-#game:not(.touch-enabled) .drive-assist { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font: 8px/1.5 var(--mono); color: var(--muted); }
-.drive-assist>span:last-child { white-space: nowrap; }
-.squad-readout { display: flex; flex-wrap: wrap; gap: 4px 6px; border-top: 1px solid var(--border); padding-top: 6px; margin-top: 8px; grid-column: 1 / -1; }
-.squad-contact { display: flex; align-items: baseline; gap: 4px; color: var(--cyan); font: 10px/1.2 var(--mono); text-transform: uppercase; }
-.squad-contact strong { font: inherit; font-weight: 700; color: var(--paper); }
-.squad-contact[data-disabled='true'] strong { color: var(--danger); }
-#game:not(.touch-enabled) #drive-prompts {
-	display: flex; flex-wrap: wrap; gap: 6px 12px; padding-top: 9px; margin-top: 9px;
-	border-top: 1px solid var(--rig-rule); font: var(--cockpit-label)/1.3 var(--mono); color: var(--rig-label);
+#game.couch-ui:not(.touch-enabled) {
+	--weapon-name-size: 19px;
+	--weapon-resource-size: 11px;
+	--combat-prompt-size: 22px;
 }
-.drive-prompt { display: inline-flex; align-items: center; gap: 6px; }
-.drive-prompt:first-child { flex-basis: 100%; }
-#game:not(.touch-enabled) .combat-prompt, #game:not(.touch-enabled) .weapon-prompt { --input-icon-size: 22px; color: var(--paper); }
-#game:not(.touch-enabled) :is(.combat-prompt, .weapon-prompt) .input-keycap {
-	display: inline-flex; min-width: 20px; height: 20px; padding: 0 4px; font: var(--cockpit-label)/1 var(--mono); letter-spacing: 0;
-	color: var(--rig-ivory); background: var(--rig-ink); border-color: var(--rig-edge);
+#game:not(.touch-enabled) .weapon-console {
+	right: max(var(--cockpit-edge), env(safe-area-inset-right));
+	bottom: max(var(--cockpit-edge), env(safe-area-inset-bottom));
+	width: min(324px, calc(100% - 2 * var(--cockpit-edge)));
 }
-.input-unbound { color: var(--muted); font: 8px var(--mono); }
-#pause .combat-prompt, #coolant .combat-prompt { margin-left: 4px; }
-.touch-enabled #pause-prompt { display: none; }
-#game:not(.touch-enabled) .weapon-console { right: var(--cockpit-edge); bottom: var(--cockpit-edge); width: clamp(290px, 27vw, 370px); }
-#game:not(.touch-enabled) .weapon-console-heading { margin-bottom: 8px; gap: 10px; }
-#game:not(.touch-enabled) .weapon-console-heading .eyebrow { font-size: var(--cockpit-label); letter-spacing: 1px; }
-#game:not(.touch-enabled) #weapon-hint { font: 8px var(--mono); }
-#game:not(.touch-enabled) .weapon-bank { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+#game:not(.touch-enabled) .weapon-bank { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #game:not(.touch-enabled) .weapon {
-	display: grid; grid-template-columns: 35px minmax(0, 1fr) auto; grid-template-rows: auto auto;
-	align-content: center; align-items: center; justify-items: start; gap: 3px 9px;
-	width: 100%; height: 54px; min-height: 0; padding: 8px 12px 9px 9px;
-	background: var(--rig-panel); border-color: var(--rig-edge); border-left: 2px solid var(--weapon-color); box-shadow: none;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: auto auto;
+	align-content: center; align-items: center; gap: 4px 5px;
+	min-height: 52px; padding: 4px 8px 5px;
+	border-inline-start: 2px solid var(--weapon-color);
 }
-#game:not(.touch-enabled) .weapon .weapon-icon { position: static; grid-column: 1; grid-row: 1 / 3; width: 100%; padding: 0 6px 1px 0; border-inline-end: 1px solid var(--rig-rule); font: 23px/1 var(--display); color: var(--weapon-color); }
-#game:not(.touch-enabled) .weapon .weapon-mount { position: static; grid-column: 2; grid-row: 1; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 9px/1.2 var(--mono); color: var(--rig-label); }
-#game:not(.touch-enabled) .weapon b { grid-column: 2; grid-row: 2; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; font: 20px/1 var(--display); letter-spacing: .4px; }
-#game:not(.touch-enabled) .weapon small { display: block; grid-column: 3; grid-row: 1; justify-self: end; }
-#game:not(.touch-enabled) .weapon em { display: block; grid-column: 3; grid-row: 2; justify-self: end; margin: 0; font: 9px/1.2 var(--mono); color: var(--rig-amber); }
-#game:not(.touch-enabled) .weapon>i { height: 2px; background: var(--rig-amber); mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+#game:not(.touch-enabled) .weapon b { font: var(--weapon-name-size)/1 var(--display); }
+#game:not(.touch-enabled) .weapon-resource {
+	grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px;
+	font: var(--weapon-resource-size)/1.2 var(--mono); color: var(--rig-label);
+}
+#game:not(.touch-enabled) .weapon-ammo { white-space: nowrap; }
+#game:not(.touch-enabled) .weapon em { color: var(--rig-amber); }
+#game:not(.touch-enabled) .weapon > i {
+	background: var(--rig-amber);
+	mask-image: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px);
+}
 #game:not(.touch-enabled) .weapon:is(:hover:not(:disabled), :focus-visible) { border-color: var(--rig-amber); }
 #game:not(.touch-enabled) .weapon.firing {
 	background: var(--rig-notch) right bottom / 9px 9px no-repeat, var(--rig-amber);
-	color: var(--rig-ink);
-	border-color: var(--rig-amber);
+	color: var(--rig-ink); border-color: var(--rig-amber);
 	box-shadow: inset 0 0 0 1px #3f2a1466;
 }
-#game:not(.touch-enabled) .weapon.firing :is(.weapon-icon, .weapon-mount, em) { color: var(--rig-ink); }
-#game:not(.touch-enabled) .weapon.firing .weapon-icon { border-inline-end-color: #3f2a1466; }
-#game:not(.touch-enabled) .weapon.firing>i { background: #584228; }
-#game:not(.touch-enabled) .weapon[data-resource-state='cooldown']:not(.firing) em { color: var(--rig-label); }
-#game:not(.touch-enabled) .weapon[data-resource-state='cooldown']:not(.firing)>i { background: var(--rig-label); }
-#game:not(.touch-enabled) .weapon.locked { border-left-color: var(--danger); }
-#game:not(.touch-enabled) .weapon.locked em { color: var(--danger); }
-#game:not(.touch-enabled) .weapon.locked>i { background: var(--danger); }
-#game:not(.touch-enabled) .weapon.empty { border-left-color: var(--muted); }
+#game:not(.touch-enabled) .weapon.firing :is(.weapon-resource, em) { color: var(--rig-ink); }
+#game:not(.touch-enabled) .weapon.firing > i { background: #584228; }
+#game:not(.touch-enabled) .weapon[data-resource-state='cooldown']:not(.firing) em,
 #game:not(.touch-enabled) .weapon.empty:not(.locked) em { color: var(--rig-label); }
-#game:not(.touch-enabled) .coolant-button { min-height: 36px; padding: 7px 11px; margin-top: 6px; align-items: center; font: var(--cockpit-label)/1.4 var(--mono); }
-#game:where(.couch-ui):not(.touch-enabled) .left-instruments { width: 280px; }
-#game:where(.couch-ui):not(.touch-enabled) .weapon-console { width: clamp(320px, 29vw, 440px); }
-#game:where(.couch-ui):not(.touch-enabled) .weapon { height: 62px; grid-template-columns: 42px minmax(0, 1fr) auto; }
-#game:where(.couch-ui):not(.touch-enabled) .weapon b { font-size: 24px; }
-#game:where(.couch-ui):not(.touch-enabled) .weapon :is(.weapon-mount, em) { font-size: var(--cockpit-label); }
-#game:where(.couch-ui):not(.touch-enabled) .weapon .weapon-icon { font-size: 27px; }
-#game:where(.couch-ui):not(.touch-enabled) .cockpit-frame b { font-size: 24px; }
-#game:where(.couch-ui):not(.touch-enabled) .cockpit-frame span, #game:where(.couch-ui):not(.touch-enabled) .drive-assist { font-size: 10px; }
+#game:not(.touch-enabled) .weapon[data-resource-state='cooldown']:not(.firing) > i { background: var(--rig-label); }
+#game:not(.touch-enabled) .weapon.empty { border-inline-start-color: var(--muted); }
+#game:not(.touch-enabled) .weapon.locked { border-inline-start-color: var(--danger); }
+#game:not(.touch-enabled) .weapon.locked em { color: var(--danger); }
+#game:not(.touch-enabled) .weapon.locked > i { background: var(--danger); }
 
-@media (max-width: 1000px) {
-	#game:not(.touch-enabled) .insignia { display: none; }
-	#game:not(.touch-enabled) .left-instruments { width: 210px; }
-	#game:where(.couch-ui):not(.touch-enabled) .left-instruments { width: 240px; }
-	#game:not(.touch-enabled) #weapon-hint { display: none; }
+#game:not(.touch-enabled) :is(.combat-prompt, .weapon-prompt) {
+	--input-icon-size: var(--combat-prompt-size); color: var(--paper);
 }
-@media (max-width: 700px) {
-	#game:not(.touch-enabled) { --cockpit-label: 9px; }
-	#game:not(.touch-enabled) .left-instruments { width: calc(42% - 18px); }
-	#game:not(.touch-enabled) .frame-readout { padding: 9px; }
-	#game:not(.touch-enabled) .cockpit-frame { flex-wrap: wrap; gap: 3px; }
-	#game:not(.touch-enabled) .cockpit-frame b { font-size: 19px; }
-	#game:not(.touch-enabled) .cockpit-frame span { font-size: 8px; }
-	#game:not(.touch-enabled) .readout-heading .eyebrow { font-size: 8px; }
-	#game:not(.touch-enabled) .readout-heading strong { font-size: 23px; }
-	#game:not(.touch-enabled) .drive-assist { flex-wrap: wrap; font-size: 8px; }
-	#game:not(.touch-enabled) .relay-readout { padding: 8px; gap: 5px; }
-	#game:not(.touch-enabled) .relay-readout .eyebrow { font-size: 8px; }
-	#game:not(.touch-enabled) .signal-icon { display: none; }
-	#game:not(.touch-enabled) .weapon-console { width: calc(58% - 24px); }
-	#game:not(.touch-enabled) .weapon { height: 58px; padding: 7px; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
-	#game:not(.touch-enabled) .weapon .weapon-icon { display: none; }
-	#game:not(.touch-enabled) .weapon :is(.weapon-mount, b) { grid-column: 1; }
-	#game:not(.touch-enabled) .weapon :is(small, em) { grid-column: 2; }
-	#game:not(.touch-enabled) .weapon .weapon-mount { font-size: 8px; }
-	#game:not(.touch-enabled) .weapon b { font-size: 18px; }
-	#game:not(.touch-enabled) .weapon em { font-size: 8px; }
-	#game:not(.touch-enabled) .coolant-button { flex-wrap: wrap; gap: 4px; font-size: 9px; }
+#game:not(.touch-enabled) :is(.combat-prompt, .weapon-prompt) .input-keycap {
+	min-width: 18px; height: 18px; padding: 0 3px; font: 10px/1 var(--mono); letter-spacing: 0;
+	color: var(--rig-ivory); background: var(--rig-ink); border-color: var(--rig-edge);
 }
-@media (max-height: 540px) and (min-width: 701px) {
-	#game:not(.touch-enabled) { --cockpit-edge: 14px; --cockpit-label: 9px; }
-	#game:not(.touch-enabled) .left-instruments { width: 230px; }
-	#game:not(.touch-enabled) .frame-readout { padding: 8px 11px; }
-	#game:not(.touch-enabled) .cockpit-frame { margin-bottom: 5px; padding-bottom: 5px; }
-	#game:not(.touch-enabled) .cockpit-frame b { font-size: 18px; }
-	#game:not(.touch-enabled) .readout-heading strong { font-size: 22px; }
-	#game:not(.touch-enabled) .armor-track { margin: 4px 0 7px; }
-	#game:not(.touch-enabled) .drive-heading { margin-top: 7px; }
-	#game:not(.touch-enabled) .drive-assist { margin-top: 7px; }
-	#game:not(.touch-enabled) .relay-readout { padding: 6px 10px; margin-bottom: 5px; }
-	#game:not(.touch-enabled) .weapon-console { width: 280px; }
-	#game:not(.touch-enabled) .weapon { height: 48px; padding: 5px 8px; gap: 2px 7px; }
-	#game:not(.touch-enabled) .weapon b { font-size: 18px; }
-	#game:not(.touch-enabled) .weapon :is(.weapon-mount, em) { font-size: 8px; }
-	#game:not(.touch-enabled) .weapon .weapon-icon { font-size: 20px; }
-	#game:not(.touch-enabled) .coolant-button { min-height: 30px; padding-block: 5px; }
-}
+.input-unbound { color: var(--muted); font: 8px var(--mono); }
+#pause .combat-prompt { margin-left: 4px; }
+.touch-enabled #pause-prompt { display: none; }
+#hud :is(.target-controls button, #coolant) { border-color: var(--rig-edge); background: var(--rig-panel); }
+#hud :is(.target-controls button, #coolant):hover:not(:disabled) { border-color: var(--rig-amber); }
 
 .target-controls { display: flex; gap: 6px; margin-bottom: 6px; }
-.target-controls button { flex: 1; min-height: 32px; padding: 5px; font: 10px var(--mono); }
+.target-controls button { flex: 1; min-height: 28px; padding: 5px; font: 10px var(--mono); }
 .target-controls .combat-prompt { margin-left: 4px; }
 .touch-enabled .target-controls { display: none; }
 
@@ -202,12 +103,12 @@
 }
 
 /* Keep the mission phase and pause controls on screen during pickup. */
-#game.pickup-active #hud :is(.left-instruments, .weapon-console, #touch, #touch-zoom) { display: none; }
+#game.pickup-active #hud :is(.weapon-console, #coolant, #touch, #touch-zoom, #touch-target-status) { display: none; }
 
 /* The gauges, task and actions share one row wherever the viewport permits it. */
 .combat-strip {
 	--strip-edge: max(8px, env(safe-area-inset-left));
-	position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+	position: absolute; inset: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center; padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0 var(--strip-edge);
 	background: var(--rig-panel); box-shadow: 0 1px var(--rig-edge); pointer-events: none;
 }
@@ -231,11 +132,19 @@
 .couch-ui #tactical-radar { width: 210px; height: 185px; }
 .couch-ui .strip-actions button { min-height: 44px; font-size: 20px; }
 .couch-ui .strip-task #status, .couch-ui .strip-task #message { font-size: var(--couch-label); }
-.strip-vitals, #strip-relay { display: none; }
-#game[data-screen='playing'] #mobile-fullscreen, #game.touch-enabled #hud .left-instruments { display: none; }
-.touch-enabled .combat-strip { grid-template-columns: auto minmax(0, 1fr) auto; }
-.touch-enabled .strip-vitals { display: flex; gap: clamp(6px, 2vw, 16px); padding: 4px 10px 4px 0; }
-.strip-vitals>div { display: grid; align-content: start; gap: 1px; min-width: 39px; }
+#game[data-screen='playing'] #mobile-fullscreen { display: none; }
+.strip-vitals { display: flex; gap: clamp(6px, 1vw, 10px); align-items: center; padding: 3px 10px 3px 0; }
+#coolant {
+	display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+	min-height: 26px; padding: 2px 6px; font: 10px/1 var(--mono); color: var(--cyan);
+	pointer-events: auto; touch-action: none;
+}
+#coolant strong { font-weight: normal; }
+.touch-enabled #coolant { display: none; }
+.touch-enabled .strip-vitals { align-items: start; gap: clamp(6px, 2vw, 16px); padding: 4px 10px 4px 0; }
+.strip-vitals>div { align-self: stretch; display: grid; align-content: start; gap: 1px; min-width: 39px; }
+#game:not(.touch-enabled) .strip-vitals > div:nth-child(2) { min-width: 58px; }
+#game:not(.touch-enabled) .strip-vitals > div:nth-child(3) { min-width: 64px; }
 .strip-vitals small { color: var(--rig-label); font: 9px/1 var(--mono); letter-spacing: .5px; text-transform: uppercase; }
 .strip-vitals b { font: 21px/1 var(--display); white-space: nowrap; }
 .strip-track { display: block; height: 2px; margin-top: 2px; background: var(--rig-rule); }
@@ -243,7 +152,21 @@
 .hull-critical #strip-hull, .reactor-locked #strip-heat { color: var(--danger); }
 .hull-critical #strip-hull-fill { background: var(--danger); }
 .touch-enabled .strip-actions button { min-height: 44px; min-width: 44px; padding-inline: 8px; }
-.touch-enabled #strip-relay { display: inline; color: var(--cyan); font: 13px var(--display); }
+#strip-relay { display: inline; color: var(--cyan); font: 14px var(--display); white-space: nowrap; }
+@media (max-width: 700px) {
+	#game:not(.touch-enabled) .combat-strip { grid-template-columns: minmax(0, 1fr) auto; }
+	#game:not(.touch-enabled) .strip-task { grid-column: 1 / -1; grid-row: 2; }
+	#game:not(.touch-enabled) .strip-actions { grid-column: 2; grid-row: 1; }
+	#game:not(.touch-enabled) .strip-actions button { padding-inline: 7px; }
+}
+@media (max-width: 420px) {
+	#game:not(.touch-enabled) .strip-vitals { flex-wrap: wrap; padding-right: 4px; }
+	#game:not(.touch-enabled) .strip-vitals b { font-size: 17px; }
+	#game:not(.touch-enabled) .strip-vitals > div { min-width: 31px; }
+	#game:not(.touch-enabled) .strip-vitals > div:nth-child(2) { min-width: 47px; }
+	#game:not(.touch-enabled) .strip-vitals > div:nth-child(3) { min-width: 52px; }
+	#game:not(.touch-enabled) .strip-actions button { font-size: 15px; }
+}
 @media (orientation: portrait), (max-width: 600px) {
 	.touch-enabled .combat-strip { grid-template-columns: minmax(0, 1fr) auto; }
 	.touch-enabled .strip-actions { grid-column: 2; grid-row: 1; }

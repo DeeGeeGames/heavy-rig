@@ -713,11 +713,11 @@ clears held inputs; deployment starts in neutral. Focus loss, hidden pages,
 controller disconnection, and WebGL context loss pause and silence combat.
 Recovery requires explicit resume.
 
-Keyboard/mouse and controller share a direct-fire cockpit. Frame integrity, reactor
-heat, throttle, and the mapped stop input sit at the lower left; hardpoints, fitted
-weapons, live fire bindings, remaining ammunition, readiness/reload/heat lock, and coolant sit at the
-lower right. Controller use enlarges the same layout and changes the prompts to
-the detected controller family. Combined fire uses independent mapped inputs;
+Keyboard/mouse and controller share a direct-fire cockpit. The top strip shows
+hull, heat, drive, and remaining coolant on the VENT button. The lower-right
+weapon tiles show fitted weapons, live fire bindings, ammo, and combat status.
+Controller use enlarges the text and switches the prompts to the detected
+controller family. Combined fire uses independent mapped inputs;
 there is no mount arming step or touch target tracking in these modes.
 
 The cockpit follows active input, including on touchscreen laptops: a key press
