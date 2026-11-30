@@ -215,8 +215,14 @@ const centerInViewport = function (item: HTMLElement, viewport: Element) {
 export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDirection) {
 	const items = workspaceControls(root);
 	const focused = document.activeElement;
-	if (!(focused instanceof HTMLElement) || !items.includes(focused)) { focusWorkspace(root); return; }
 	const chart = root.querySelector<HTMLElement>('.territory-viewport');
+	if (chart && focused === chart) {
+		const reset = direction === 'down' && items.find(function (item) { return item.matches('[data-chart-reset]'); });
+		if (reset) focusMenuControl(reset);
+		else moveMenuFocus(root, direction, [chart, ...items.filter(function (item) { return !chart.contains(item); })]);
+		return;
+	}
+	if (!(focused instanceof HTMLElement) || !items.includes(focused)) { focusWorkspace(root); return; }
 	if (chart?.contains(focused)) {
 		// Moving across the zoomed chart pans the next system into view.
 		const marker = directionalControl(items.filter(function (item) { return chart.contains(item); }), focused, direction);

@@ -50,7 +50,7 @@ import { abandonContract, assignOperationLead, assignOperationSlot, CAMPAIGN_STO
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
-import { focusTerritoryMap, handleTerritoryZoomKey } from './territory-map';
+import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
 import { renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { getJumpRoute } from './universe';
@@ -424,6 +424,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		for (const node of container.querySelectorAll<HTMLElement>('[data-controller-button]')) render(renderControllerButton(controllerFamily, Number(node.dataset['controllerButton'])), node);
 		const root = menu();
 		const focusedElement = document.activeElement;
+		const onChart = root?.matches('#starmap[data-view="route"]');
+		const chartAiming = inputMode === 'gamepad' && onChart && focusedElement?.matches('.territory-viewport');
 		if (root && focusedElement instanceof HTMLElement && root.contains(focusedElement) && focusedElement.matches('button, input, select, a')) lastMenuTarget = focusedElement;
 		if (device === 'touch') { render(nothing, element('menu-input-hint')); return; }
 		const target = root && lastMenuTarget?.isConnected && root.contains(lastMenuTarget) && availableMenuControl(lastMenuTarget) ? lastMenuTarget : undefined;
@@ -434,7 +436,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const directionLabel = slider ? '↑↓ Move · ←→ Adjust' : pickingOrder && target?.matches('.squad-map-confirm')
 			? pick === 'move' ? 'Move cursor' : 'Choose target' : 'Navigate';
 		const toggling = target?.matches('input[type="checkbox"], input[type="radio"]');
-		const canSelect = target && (target.matches('button, a') || toggling);
+		const canSelect = !chartAiming && target && (target.matches('button, a') || toggling);
 		const popoverId = root?.matches('.planet-popover:popover-open') ? root.id : nothing;
 		const companyShortcuts = companyNavigationReady();
 		const canGoBack = choicePicker.root || (navigation.auxiliary ? navigation.auxiliary !== 'save-conflict' && !(navigation.auxiliary === 'company-event' && campaign.events?.pending)
@@ -442,8 +444,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const backLabel = choicePicker.root || capture || pickingOrder ? 'Cancel' : navigation.auxiliary ? 'Back' : navigation.screen === 'pause-panel' ? 'Resume'
 			: companyShortcuts && !workspaceBackTarget(element(navigation.screen)) ? 'Title' : 'Back';
 		render(html`
-			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move')}<span class="key-label">${directionLabel}</span></span>` : ''}
-			${root && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderScrollGlyph()}<span class="key-label">Scroll</span></span>` : ''}
+			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
+			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderScrollGlyph()}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
 				event.preventDefault();
 				if (root && root === menu() && availableMenuControl(target)) { focusMenuControl(target); selectMenuControl(root, target); }
@@ -458,7 +460,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (container.classList.contains('touch-enabled') === touchLayout && inputMode === value && container.dataset['input'] === value && container.dataset['promptDevice'] === promptDevice() && container.classList.contains('couch-ui') === (value === 'gamepad' || profile.settings.couchUI)) return;
 		if (!touchLayout) touchZoom.reset();
 		if (inputMode !== value) sprint.cancel();
-		if (inputMode === 'gamepad' && value !== 'gamepad' && menu()) padInput.requireNeutral();
+		if (inputMode === 'gamepad' && value !== 'gamepad' && menu()) {
+			padInput.requireNeutral();
+			clearTerritoryReticle(element('starmap'));
+		}
 		if (inputMode !== value && (value === 'touch' || inputMode === 'touch')) {
 			aimMode = value === 'keyboard' ? 'pointer' : value;
 			pointer = undefined; acquiredTargetId = undefined; clearTouchFacing();
@@ -1185,8 +1190,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'jump') { finishJump(); return; }
 		const planetPopover = element('starmap').querySelector<HTMLElement>('.planet-popover:popover-open');
 		if (navigation.screen === 'starmap' && planetPopover) {
-			planetPopover.hidePopover();
-			element('starmap').querySelector<HTMLElement>('.system-marker[aria-pressed="true"]')?.focus({ preventScroll: true });
+			closePlanetDetails(element('starmap'));
 			return;
 		}
 		if (navigation.screen === 'intro' || navigation.screen === 'rig-bay' || navigation.screen === 'escape-result') { confirm(leaveEscape, 'RETURN TO TITLE', 'The escape will restart from the beginning when you return. Company progress is untouched.', 'LEAVE THE ESCAPE?'); return; }
@@ -2157,7 +2161,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!inputActive) padInput.suspend();
 		const allowTakeover = inputActive && !navigation.transitioning && !navigation.auxiliary && !choicePicker.root
 			&& (navigation.screen === 'title' || navigation.screen === 'pause-panel');
-		const pad = padInput.read(pads, now, profile.settings.controller, allowTakeover);
+		const mapActive = menu()?.matches('#starmap[data-view="route"]');
+		const pad = padInput.read(pads, now, profile.settings.controller, allowTakeover, !mapActive);
 		const rotateAim = profile.settings.torsoAim === 'rotate';
 		currentPad = pad;
 		mobileFullscreen.update(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
@@ -2198,13 +2203,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.help && companyNavigationReady()) { showAuxiliary('handbook'); return; }
 			if (pad.discard && companyNavigationReady() && hasRefitDraft()) { discardDraft(); return; }
 			if (pad.direction) directMenu(root, pad.direction);
-			else if (pad.confirm) {
-				const current = document.activeElement;
-				if (!(current instanceof HTMLElement) || !selectMenuControl(root, current)) {
-					if (root.classList.contains('workspace')) focusWorkspace(root);
-					else { const first = menuControls(root)[0]; if (first) focusMenuControl(first); }
-				}
-			} else if (pad.scroll) scrollMenu(root, pad.scroll, dt);
+			else {
+				if (mapActive) moveTerritoryReticle(root, pad.menuX, pad.menuY, pad.scroll, dt);
+				if (pad.confirm && !(mapActive && selectTerritoryReticle(root))) {
+					const current = document.activeElement;
+					if (!(current instanceof HTMLElement) || !selectMenuControl(root, current)) {
+						if (root.classList.contains('workspace')) focusWorkspace(root);
+						else { const first = menuControls(root)[0]; if (first) focusMenuControl(first); }
+					}
+				} else if (!mapActive && pad.scroll) scrollMenu(root, pad.scroll, dt);
+			}
 		}
 		const combatInput = playing() && screenRevision === revisionAtFrame;
 		if (combatInput && pad.zoom) presentation.cycleZoom();

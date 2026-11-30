@@ -39,6 +39,8 @@ export interface PadInput {
 	navigate: number;
 	direction: 'up' | 'down' | 'left' | 'right' | undefined;
 	adjust: number;
+	menuX: number;
+	menuY: number;
 	scroll: number;
 }
 const deadZone = function (value: number, zone = 0.18) {
@@ -88,7 +90,7 @@ export const createGamepadInput = function () {
 	const requireNeutral = function () { gameplayReady = false; menuReady = false; navigation = undefined; takeoverHolds.clear(); };
 	const suspend = function () { previous.clear(); previousMenu.clear(); promptAxes = undefined; suspended = true; requireNeutral(); };
 	const reset = function () { suspend(); owner = undefined; hasClaimed = false; repeatAt = 0; waitingForTakeoverRelease = false; };
-	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController(), allowTakeover = false): PadInput {
+	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController(), allowTakeover = false, stickDirections = true): PadInput {
 		// Interpret browser indices using the standard layout, including pads
 		// that expose compatible inputs with an empty mapping.
 		const connected = pads.filter(function (candidate): candidate is GamepadSnapshot { return candidate !== null && candidate.connected; });
@@ -157,7 +159,7 @@ export const createGamepadInput = function () {
 		if (sample && !claimed && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
 			? menuDirection(Number(right) - Number(left), Number(down) - Number(up), navigation)
-			: menuDirection(x, y, navigation);
+			: stickDirections ? menuDirection(x, y, navigation) : undefined;
 		let navigate = 0;
 		if (menuReady && !claimed && direction && (navigation !== direction || now >= repeatAt)) { navigate = direction === 'up' || direction === 'left' ? -1 : 1; repeatAt = now + (navigation === direction ? 160 : 400); }
 		navigation = direction;
@@ -181,6 +183,8 @@ export const createGamepadInput = function () {
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,
 			help: edge(3), discard: edge(2), direction: navigate ? direction : undefined,
 			adjust: direction === 'left' || direction === 'right' ? navigate : 0,
+			menuX: claimed || !menuReady ? 0 : x,
+			menuY: claimed || !menuReady ? 0 : y,
 			scroll: claimed || !menuReady ? 0 : aimY,
 		};
 		previous = new Map(samples.map(function (candidate) { return [candidate.key, candidate.buttons]; }));
