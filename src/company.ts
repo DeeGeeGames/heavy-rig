@@ -3,7 +3,7 @@ import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-pri
 export { WEAPON_PRICES } from './equipment-prices';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment } from './market';
 import { WEAPONS, createWeaponRecord, type WeaponId } from './arsenal';
-import { getTransmission, MAX_CREDITS, type Campaign } from './campaign';
+import { getContracts, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
@@ -52,7 +52,11 @@ export const newUpkeepDue = function (company: Campaign, days: number): number {
 export const spendableMaintenanceFunds = function (campaign: Campaign, day: number): number {
 	const { credits, planetId } = campaign;
 	const offers = getTransmission(campaign)?.offers ?? [];
-	if (campaign.universe.boardVersion === 1 || getSystemIntel({ ...campaign, day }, planetId).conflict
+	const hasWork = function (system: Campaign, id: Campaign['planetId']) {
+		return system.contractBoards ? getContracts(system, id).some(function (contract) { return meetsContractTerms(system, contract); })
+			: getSystemIntel(system, id).conflict;
+	};
+	if (campaign.universe.boardVersion === 1 || hasWork({ ...campaign, day }, planetId)
 		|| offers.some(function ({ contract }) { return contract.planetId === planetId; })) return credits;
 	// A cheap jump to another quiet system is not a route back to paying work.
 	const arrival = { ...campaign, day: day + 1 };
@@ -62,7 +66,7 @@ export const spendableMaintenanceFunds = function (campaign: Campaign, day: numb
 		if (id === planetId) continue;
 		const fare = getJumpRoute(planetId, id).fare;
 		cheapestExit = Math.min(cheapestExit, fare);
-		if (fare < cheapestWork && (getSystemIntel(arrival, id).conflict || offers.some(function ({ contract }) { return contract.planetId === id; }))) cheapestWork = fare;
+		if (fare < cheapestWork && (hasWork(arrival, id) || offers.some(function ({ contract }) { return contract.planetId === id; }))) cheapestWork = fare;
 	}
 	const reserve = credits >= cheapestWork ? cheapestWork : credits >= cheapestExit ? cheapestExit : 0;
 	return credits - reserve;
@@ -329,9 +333,9 @@ export const forecastCalendar = function (campaign: Campaign, days: number): Cam
 	}, 0);
 	const due = newUpkeepDue(campaign, days) + (campaign.upkeepOwed ?? 0);
 	const paid = due ? Math.min(spendableMaintenanceFunds(campaign, day), due) : 0;
-	return { ...campaign, day, fleet, workOrders: campaign.workOrders.filter(function (order) { return order.readyDay > day; }),
+	return refreshContractBoards({ ...campaign, day, fleet, workOrders: campaign.workOrders.filter(function (order) { return order.readyDay > day; }),
 		...(deferredRepairs ? { repairDebt: Math.min(MAX_CREDITS, (campaign.repairDebt ?? 0) + deferredRepairs) } : {}),
-		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) };
+		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) });
 };
 export const advanceDays = function (campaign: Campaign, days: number): Campaign {
 	return scheduleCompanyEvent(campaign.day, forecastCalendar(campaign, days));

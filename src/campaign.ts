@@ -4,7 +4,7 @@ import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLa
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
-import { createUniverse, dayFrontChange, FACTION_IDS, getJumpRoute, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
+import { createUniverse, dayFrontChange, FACTION_IDS, getJumpRoute, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
 import { isContractRisk, quoteContractRisk } from './contract-risk';
 export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
@@ -77,6 +77,12 @@ interface OperationReview {
 	forecast?: CrewForecast;
 }
 
+type ContractSlot = Contract | { readonly readyDay: number };
+interface SystemContractBoard {
+	readonly planetId: PlanetId;
+	readonly slots: readonly ContractSlot[];
+}
+
 export interface Campaign extends CompanyState {
 	version: 8;
 	introComplete: boolean;
@@ -87,6 +93,8 @@ export interface Campaign extends CompanyState {
 	planetId: PlanetId;
 	day: number;
 	boardRevision: number;
+	/** Absent on legacy companies until their outstanding agreements are resolved. */
+	contractBoards?: readonly SystemContractBoard[];
 	credits: number;
 	upkeepOwed?: number;
 	repairDebt?: number;
@@ -110,6 +118,12 @@ export interface Campaign extends CompanyState {
 const CAMPAIGN_VERSION = 8;
 export const CAMPAIGN_STORAGE_KEY = `heavy-rig:campaign:v${CAMPAIGN_VERSION}`;
 const postingPrefix = 'mission:';
+const stockedPrefix = `${postingPrefix}stock:`;
+const MIN_REFILL_DAYS = 4;
+const MAX_REFILL_DAYS = 6;
+// Save format bounds are independent of balance tuning for new postings.
+const MAX_SAVED_BOARD_SLOTS = 3;
+const MAX_SAVED_REFILL_DAYS = 365;
 const postingKey = function (id: string): string { return id.startsWith(postingPrefix) ? id.slice(postingPrefix.length) : id; };
 export const MISSION_KINDS: readonly MissionKind[] = ['defend', 'demolition', 'assassination', 'clearance', 'raid', 'recovery', 'acquisition'];
 const MAX_COUNT = 1_000_000;
@@ -237,24 +251,125 @@ const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, lega
 const reserveMatches = function (reserve: DisruptedReserve, contract: Contract): boolean {
 	return reserve.planetId === contract.planetId && reserve.factionId === contract.opponent;
 };
+const rateContract = function (contract: Contract, disrupted: boolean): Contract {
+	const rated = { ...contract, strategy: strategicTerms(contract, disrupted) };
+	if (isArmoredReserveRaid(rated)) return { ...rated, title: 'Raid the armored reserve depots' };
+	return disrupted && defenseFieldsTanks(contract) ? { ...rated, delayedTanks: true } : rated;
+};
+const hasDisruptedReserve = function (campaign: Campaign, contract: Contract): boolean {
+	const claimed = campaign.active?.delayedTanks ? campaign.active : undefined;
+	return Boolean(campaign.universe.disruptedReserves?.some(function (reserve) { return reserveMatches(reserve, contract); })
+		|| claimed?.planetId === contract.planetId && claimed.opponent === contract.opponent);
+};
 const getBoardContracts = function (campaign: Campaign, planetId: PlanetId, legacy: boolean): Contract[] {
 	const agreed = [campaign.active, ...(campaign.operations ?? []).map(function (op) { return op.contract; }),
 		...(campaign.committedCrew ?? []).map(function (sortie) { return sortie.contract; })];
 	const postings = getFrontContracts(campaign, planetId, legacy, agreed);
 	if (legacy) return postings;
-	// Capture the reserve claimed by the live sortie when regenerating its committed board on reload.
-	const claimed = campaign.active?.delayedTanks ? campaign.active : undefined;
 	return postings.map(function (contract): Contract {
 		const saved = agreed.find(function (entry) { return entry?.id === contract.id; });
 		if (saved && !saved.strategy && sameContract(saved, contract)) return contract;
-		const disrupted = campaign.universe.disruptedReserves?.some(function (reserve) { return reserveMatches(reserve, contract); })
-			|| claimed?.planetId === planetId && claimed.opponent === contract.opponent;
-		const rated = { ...contract, strategy: strategicTerms(contract, disrupted) };
-		if (isArmoredReserveRaid(rated)) return { ...rated, title: 'Raid the armored reserve depots' };
-		return disrupted && defenseFieldsTanks(contract) ? { ...rated, delayedTanks: true } : rated;
+		return rateContract(contract, hasDisruptedReserve(campaign, contract));
 	});
 };
+
+const stockedId = function (seed: number, planetId: PlanetId, day: number, slot: number): string {
+	return `${stockedPrefix}${seed}:${planetId}:${day}:${slot}`;
+};
+const boardSeedFor = function (seed: number, planetId: PlanetId): number {
+	return mixSeed(seed, PLANETS.findIndex(function (world) { return world.id === planetId; }) + 1);
+};
+const boardCapacity = function (seed: number, planetId: PlanetId): number {
+	const density = boardSeedFor(seed, planetId) % 5;
+	return planetId === 'meridian' ? 2 : density === 0 ? 1 : density === 4 ? 3 : 2;
+};
+export const meetsContractTerms = function (campaign: Campaign, contract: Contract): boolean {
+	return companyRank(campaign) >= getContractTier(contract).rank && campaign.reputation[contract.employer] >= contract.requiredReputation;
+};
+const refreshSystemBoard = function (campaign: Campaign, planetId: PlanetId, previous: SystemContractBoard | undefined): SystemContractBoard | undefined {
+	// Keeping an accepted posting's board snapshot also keeps its settlement and reload atomic.
+	if (previous && campaign.active && campaign.planetId === planetId) return previous;
+	const intel = getSystemIntel(campaign, planetId);
+	if (!intel.conflict && !previous) return undefined;
+	const capacity = previous?.slots.length ?? boardCapacity(campaign.seed, planetId);
+	const slots = (previous?.slots ?? Array.from({ length: capacity }, function () { return { readyDay: campaign.day }; }))
+		.map(function (slot): ContractSlot {
+			if ('readyDay' in slot) return slot;
+			return intel.conflict && intel.participants.includes(slot.employer) && intel.participants.includes(slot.opponent)
+				&& meetsContractTerms(campaign, slot) ? slot : { readyDay: campaign.day };
+		});
+	if (!intel.conflict || !slots.some(function (slot) { return 'readyDay' in slot && slot.readyDay <= campaign.day; })) return { planetId, slots };
+
+	// Use the existing mission and territorial quote generation, but give each slot
+	// its own identity. Travel and market revisions never change an open offer.
+	const context = { ...campaign, active: undefined, boardRevision: campaign.day, boardReputation: campaign.reputation,
+		universe: { ...campaign.universe, boardVersion: 2 } } satisfies Campaign;
+	const eligible = getFrontContracts(context, planetId, false, []).filter(function (contract) { return meetsContractTerms(campaign, contract); });
+	const takenKinds = new Set(slots.flatMap(function (slot) { return 'kind' in slot ? [slot.kind] : []; }));
+	const systemSeed = boardSeedFor(campaign.seed, planetId);
+	return { planetId, slots: slots.map(function (slot, index): ContractSlot {
+		if (!('readyDay' in slot) || slot.readyDay > campaign.day) return slot;
+		const pool = eligible.filter(function (contract) { return !takenKinds.has(contract.kind); });
+		const choices = pool.length ? pool : eligible;
+		const highest = choices.reduce(function (tier, contract) { return Math.max(tier, contract.tier); }, 1);
+		const band = choices.filter(function (contract) {
+			return index === 0 && capacity > 1 && highest > 1 ? contract.tier < highest
+				: index < 2 ? contract.tier === highest : true;
+		});
+		const roll = mixSeed(mixSeed(systemSeed, campaign.day), index + 1);
+		const selected = band[roll % band.length];
+		if (!selected) return slot;
+		takenKinds.add(selected.kind);
+		return { ...selected, id: stockedId(campaign.seed, planetId, campaign.day, index), strategy: strategicTerms(selected) };
+	}) };
+};
+const systemBoard = function (campaign: Campaign, planetId: PlanetId): SystemContractBoard | undefined {
+	return refreshSystemBoard(campaign, planetId, campaign.contractBoards?.find(function (board) { return board.planetId === planetId; }));
+};
+export const refreshContractBoards = function (campaign: Campaign): Campaign {
+	if (!campaign.contractBoards) return campaign;
+	const systems = new Set([campaign.planetId, ...campaign.contractBoards.map(function (board) { return board.planetId; })]);
+	const contractBoards = [...systems].flatMap(function (planetId) {
+		const board = systemBoard(campaign, planetId);
+		return board ? [board] : [];
+	});
+	return { ...campaign, contractBoards };
+};
+export const enableContractBoards = function (campaign: Campaign): Campaign {
+	if (campaign.contractBoards || campaign.active || campaign.deployed || campaign.operations?.length || campaign.committedCrew?.length) return campaign;
+	return refreshContractBoards({ ...campaign, contractBoards: [], universe: { ...campaign.universe, boardVersion: 2, boardDay: campaign.day } });
+};
+export const nextContractPostingDay = function (campaign: Campaign, planetId: PlanetId = campaign.planetId): number | undefined {
+	if (!campaign.contractBoards || !getSystemIntel(campaign, planetId).conflict) return undefined;
+	return systemBoard(campaign, planetId)?.slots.reduce<number | undefined>(function (next, slot) {
+		return 'readyDay' in slot && slot.readyDay > campaign.day && (next === undefined || slot.readyDay < next) ? slot.readyDay : next;
+	}, undefined);
+};
+const consumeContractSlots = function (campaign: Campaign, spent: readonly Contract[]): Campaign {
+	if (!campaign.contractBoards || !spent.length) return campaign;
+	const ids = new Set(spent.map(function (contract) { return contract.id; }));
+	const contractBoards = campaign.contractBoards.map(function (board) {
+		if (board.planetId !== campaign.planetId) return board;
+		const occupied = new Set(board.slots.flatMap(function (slot) { return 'readyDay' in slot ? [slot.readyDay] : []; }));
+		return { ...board, slots: board.slots.map(function (slot, index): ContractSlot {
+			if ('readyDay' in slot || !ids.has(slot.id)) return slot;
+			const window = MAX_REFILL_DAYS - MIN_REFILL_DAYS + 1;
+			const offset = mixSeed(mixSeed(slot.seed, campaign.day), index + 1) % window;
+			for (let i = 0; i < window; i++) {
+				const readyDay = campaign.day + 1 + MIN_REFILL_DAYS + (offset + i) % window;
+				if (!occupied.has(readyDay)) { occupied.add(readyDay); return { readyDay }; }
+			}
+			throw new Error('No free posting date for contract slot');
+		}) };
+	});
+	return { ...campaign, contractBoards };
+};
 export const getContracts = function (campaign: Campaign, planetId: PlanetId = campaign.planetId): Contract[] {
+	if (campaign.contractBoards) {
+		return systemBoard(campaign, planetId)?.slots.flatMap(function (slot) {
+			return 'readyDay' in slot ? [] : [rateContract(slot, hasDisruptedReserve(campaign, slot))];
+		}) ?? [];
+	}
 	return getBoardContracts(campaign, planetId, false);
 };
 
@@ -266,13 +381,13 @@ const findPosting = function (campaign: Campaign, id: string, legacy = false): C
 	const story = getTransmission(campaign)?.offers.find(function (step) {
 		return step.contract.id === id && step.contract.planetId === campaign.planetId;
 	});
-	return story ? { ...story.contract } : getBoardContracts(campaign, campaign.planetId, legacy).find(function (posted) { return posted.id === id; });
+	return story ? { ...story.contract } : (legacy && !campaign.contractBoards ? getBoardContracts(campaign, campaign.planetId, true) : getContracts(campaign))
+		.find(function (posted) { return posted.id === id; });
 };
 
 export const canAcceptContract = function (campaign: Campaign, contract: Contract): boolean {
 	return !campaign.events?.pending && !campaign.active && !campaign.deployed && campaign.boardRevision < MAX_COUNT && campaign.day < MAX_DAY
-		&& companyRank(campaign) >= getContractTier(contract).rank
-		&& contract.planetId === campaign.planetId && campaign.reputation[contract.employer] >= contract.requiredReputation
+		&& meetsContractTerms(campaign, contract) && contract.planetId === campaign.planetId
 		&& Boolean(findPosting(campaign, contract.id));
 };
 
@@ -368,7 +483,7 @@ export const assignOperationLead = function (campaign: Campaign, contractId: str
 export const reviewOperations = function (campaign: Campaign): { entries: readonly OperationReview[]; issues: readonly string[] } {
 	const operations = campaign.operations ?? [];
 	const board = operations.length ? getContracts(campaign) : [];
-	if (operations.some(function ({ contract }) { return usesLegacyMissionTiers(contract); })) board.push(...getBoardContracts(campaign, campaign.planetId, true));
+	if (!campaign.contractBoards && operations.some(function ({ contract }) { return usesLegacyMissionTiers(contract); })) board.push(...getBoardContracts(campaign, campaign.planetId, true));
 	const postings = new Map(board.map(function (contract) { return [contract.id, contract]; }));
 	const storyOffers = getTransmission(campaign)?.offers ?? [];
 	const entries = operations.map(function (operation): OperationReview {
@@ -441,7 +556,8 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 };
 
 const endDay = function (departure: Campaign, campaign: Campaign, reports?: readonly CampaignResult[]): Campaign {
-	const returned = advanceDays({ ...campaign,
+	const spent = reports?.map(function (report) { return report.contract; }) ?? (campaign.lastResult ? [campaign.lastResult.contract] : []);
+	const returned = advanceDays({ ...consumeContractSlots(campaign, spent),
 		universe: { ...campaign.universe, boardDay: campaign.day + 1, boardVersion: 2 },
 		active: undefined, deployed: undefined, committedCrew: undefined, boardReputation: { ...campaign.reputation }, boardRevision: campaign.boardRevision + 1,
 	}, 1);
@@ -655,6 +771,31 @@ const parseUniverse = function (value: unknown, day: number): UniverseState | un
 	return { ...universe, disruptedReserves };
 };
 
+const parseContractBoards = function (value: unknown, seed: number, day: number): readonly SystemContractBoard[] | undefined {
+	if (!Array.isArray(value) || value.length > PLANETS.length) return undefined;
+	const boards: SystemContractBoard[] = [];
+	for (const entry of value) {
+		if (!object(entry) || !isPlanetId(entry['planetId'])) return undefined;
+		const planetId = entry['planetId'];
+		const raw = entry['slots'];
+		if (boards.some(function (board) { return board.planetId === planetId; })
+			|| !Array.isArray(raw) || raw.length < 1 || raw.length > MAX_SAVED_BOARD_SLOTS) return undefined;
+		const slots: ContractSlot[] = [];
+		for (const slot of raw) {
+			if (object(slot) && isInteger(slot['readyDay'], 1, day + MAX_SAVED_REFILL_DAYS)) {
+				slots.push({ readyDay: slot['readyDay'] });
+				continue;
+			}
+			if (!isContract(slot) || slot.planetId !== planetId || !slot.strategy || slot.delayedTanks !== undefined) return undefined;
+			const postedDay = Number(slot.id.split(':')[4]);
+			if (!isInteger(postedDay, 1, day) || slot.id !== stockedId(seed, planetId, postedDay, slots.length)) return undefined;
+			slots.push(slot);
+		}
+		boards.push({ planetId, slots });
+	}
+	return boards;
+};
+
 // Validate the saved transaction, including the already-paid acceptance penalty.
 export const parseSavedCompany = function (value: unknown): Campaign | undefined {
 	try {
@@ -668,6 +809,8 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			|| value['active'] !== undefined && !isContract(value['active']) || value['lastResult'] !== undefined && !isResult(value['lastResult'])) return undefined;
 		const universe = parseUniverse(value['universe'], value['day']);
 		if (!universe) return undefined;
+		const contractBoards = parseContractBoards(value['contractBoards'], value['seed'], value['day']);
+		if (value['contractBoards'] !== undefined && !contractBoards) return undefined;
 		const company = parseCompany(value, value['day'], value['active'] !== undefined);
 		if (!company) return undefined;
 		const operations = value['operations']; const committedCrew = value['committedCrew']; const lastOperationDay = value['lastOperationDay'];
@@ -701,6 +844,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			...(value['upkeepOwed'] === undefined ? {} : { upkeepOwed: value['upkeepOwed'] }),
 			...(value['repairDebt'] === undefined ? {} : { repairDebt: value['repairDebt'] }),
 			boardReputation: { ...value['boardReputation'] }, active: value['active'], lastResult: value['lastResult'],
+			...(contractBoards ? { contractBoards } : {}),
 			...(operations ? { operations } : {}), ...(committedCrew ? { committedCrew } : {}), ...(lastOperationDay ? { lastOperationDay } : {}),
 			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), legacyRecruitSlots: legacyRecruitSlots ?? {},
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
@@ -723,6 +867,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		if (active) {
 			if (campaign.day >= MAX_DAY || campaign.boardRevision >= MAX_COUNT) return undefined;
 			if (isAuthoredContract(active) && story?.committed !== active.id) return undefined;
+			if (contractBoards && !isAuthoredContract(active) && !contractBoards.some(function (board) { return board.planetId === campaign.planetId; })) return undefined;
 			const generated = findPosting(campaign, active.id, usesLegacyMissionTiers(active));
 			if (!generated || !sameContract(active, generated) || companyRank(campaign) < getContractTier(active).rank || campaign.boardReputation[active.employer] < active.requiredReputation) return undefined;
 			campaign.active = generated;
