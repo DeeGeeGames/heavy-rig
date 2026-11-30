@@ -945,9 +945,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			buyFrame: function (id) {
 				const offer = getFrameOffer(campaign, id);
-				confirm(function () { updateCompany(buyFrame(campaign, id), `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Mech Bay or repair it in Engineering.`); }, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
+				confirm(function () { updateCompany(buyFrame(campaign, id), `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`); }, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
 			},
-			buyWeapon: function (id) { confirm(function () { updateCompany(buyWeapon(campaign, id), `${getWeapon(id).name} purchased. Fit it in the Mech Bay.`); }, 'BUY WEAPON', `${WEAPON_PRICES[id].toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`); },
+			buyWeapon: function (id) { confirm(function () { updateCompany(buyWeapon(campaign, id), `${getWeapon(id).name} purchased. Fit it in the Rig Bay.`); }, 'BUY WEAPON', `${WEAPON_PRICES[id].toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`); },
 			sellRig: function (id) {
 				const shown = campaign;
 				const rig = getOwnedMech(shown, id);
@@ -1014,7 +1014,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			deploy: function () {
 				if (!canDeploySquad(campaign)) return;
 				if (hasRefitDraft() && campaign.lineup.some(function (slot) { return slot.frameId === campaign.selectedFrame; })) {
-					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN MECH BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
+					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
 				}
 				const squad = campaign.lineup.flatMap(function (slot) { return slot.pilotId && slot.frameId ? [`${getPilot(slot.pilotId).callsign} / ${rigName(slot.frameId)}`] : []; });
 				confirm(start, 'DEPLOY SQUAD', `${squad.join(' · ')}. Rigs load their selected ammunition and retain damage after the sortie.`, 'DEPLOY ON THIS CONTRACT?');
@@ -1038,7 +1038,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const { entries, issues } = reviewOperations(campaign);
 				if (!entries.length || issues.length) return;
 				if (hasRefitDraft() && entries.some(function (entry) { return entry.operation.lineup.some(function (seat) { return seat.frameId === campaign.selectedFrame; }); })) {
-					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN MECH BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
+					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
 				}
 				const live = entries.find(function (entry) { return entry.live; })?.operation.contract;
 				const stakes = entries.map(function ({ operation: { contract } }) { return `${getFaction(contract.opponent).name} −${contract.hostility}`; }).join(' · ');
@@ -1633,7 +1633,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		upgrades.textContent = `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
 		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'RETURN TO SHIP →';
 		element('result-company').hidden = !step && !damage;
-		element('result-company').textContent = damage ? 'ENGINEERING →' : 'MECH BAY →';
+		element('result-company').textContent = damage ? 'ENGINEERING →' : 'RIG BAY →';
 		element('result-starmap').hidden = !step;
 		openReport(companyReputation, mode);
 	};
@@ -2027,7 +2027,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const firing = Boolean(mount && !dry && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && trigger));
 			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting);
 			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
-			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} mount ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Mount ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Mech Bay.'}`);
+			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} mount ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Mount ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
 			const location = button.querySelector('.weapon-mount'); if (location) location.textContent = `${hardpoint.name}${!touchLayout && mount ? ` · ${weapon?.ammunition ? `${mount.rounds} RDS` : 'ENERGY'}` : ''}`;
 			button.title = `${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
 			const title = button.querySelector('b');

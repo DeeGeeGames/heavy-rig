@@ -63,7 +63,7 @@ Company funds and the calendar are visible across the ship:
 | Contracts | Inspect briefings, stage local contracts, and commit the day from Operations. |
 | Deploy | Assign up to four pilots and ready rigs to a staged contract. |
 | Pilots | Hire or dismiss squadmates and review their skills and successful sorties. |
-| Mech Bay | Inspect and refit owned rigs and see their pilot assignments. |
+| Rig Bay | Inspect and refit owned rigs and see their pilot assignments. |
 | Market | Buy weapons and equipped rigs, or sell spare weapons and bare hulls. |
 | Engineering | Schedule repairs, inspect or cancel work orders, and advance calendar days. |
 
@@ -77,7 +77,7 @@ keys move focus toward the control on that side of the screen. The right stick
 scrolls longer panels. Previous/Next buttons turn measured content pages.
 Pages remember their focus and refit drafts survive department changes.
 With touch input, use the on-screen controls instead of the button key. The ship
-footer has Return to Title, and you can discard a staged refit in Mech Bay.
+footer has Return to Title, and you can discard a staged refit in Rig Bay.
 Purchases, work orders, calendar advances, travel, and committing deployments
 show a confirmation with their cost or consequences first.
 
@@ -169,7 +169,7 @@ loadout stays unchanged until the work finishes. Both outgoing and incoming
 hardware remain reserved during the job. Canceling restores availability of the
 incoming parts and keeps the original loadout; elapsed days are not refunded.
 
-Damage also persists. In Engineering or the Mech Bay, choose **Repair Options**
+Damage also persists. In Engineering or the Rig Bay, choose **Repair Options**
 and set a target hull percentage. Each point restored is worth 0.5% of the listed
 chassis price. You pay the difference between the full-repair estimates at the
 current and target hull, so splitting a job costs the same in credits. Work takes **one day
@@ -185,7 +185,7 @@ the work finishes, and up to 25% of each successful contract payout goes
 toward it. Where there are no local contracts, Engineering reserves an
 affordable jump fare to paying work when possible.
 
-The Mech Bay keeps a color-coded hull gauge visible on every page, including
+The Rig Bay keeps a color-coded hull gauge visible on every page, including
 phones: green for intact, amber for damaged, and red for critical or disabled
 frames. Open the repair estimate beside the gauge to see how your target affects
 the cost, remaining credits, and ready day before scheduling the work.
@@ -193,7 +193,7 @@ the cost, remaining credits, and ready day before scheduling the work.
 A frame can have one repair or refit order at a time and cannot deploy while
 that work is underway. Different frames have separate crews and work in
 parallel. A damaged frame above 0% can deploy if it has at least one installed
-usable weapon with ammunition, or an energy weapon. A destroyed, unarmed, or completely dry frame cannot deploy. The Mech Bay requires staged
+usable weapon with ammunition, or an energy weapon. A destroyed, unarmed, or completely dry frame cannot deploy. The Rig Bay requires staged
 loadout edits to be applied, queued, or discarded before launch.
 
 Engineering can advance one day or wait until the next scheduled completion.
@@ -203,7 +203,7 @@ while the browser is idle. A staged contract can remain open
 while the crew finishes work; company changes and calendar advancement are
 locked during a deployment.
 
-Ammunition reserves are selected per mount in the Mech Bay. Ammunition-only
+Ammunition reserves are selected per mount in the Rig Bay. Ammunition-only
 changes take **zero credits and zero days**; changes to fitted hardware retain
 the refit timing above. Pending refits keep their own desired reserves until
 completion. Every new sortie loads the selected quantities for free, including
@@ -486,7 +486,7 @@ Original A-variant hardpoints:
 | Warden | Two Medium ballistic side guns, two Large shoulder launchers | Rattler / AC/38 in guns; missiles / rockets in pods |
 | Maul | Two Large forearm launchers, two Small inboard guns | Missiles or rockets in the gauntlets, Rattlers in the inboard sockets |
 
-The Mech Bay shows each mount's location, family, and size limit. The Market
+The Rig Bay shows each mount's location, family, and size limit. The Market
 shows weapon size, family, and compatible chassis before purchase. Empty and
 nonexistent slots cannot fire. Each slot retains its matching controls. One
 pod occupies one hardpoint, regardless of its launch-tube count.
@@ -794,7 +794,7 @@ and effect pools, synthesized audio, haptics, and DOM rendering remain explicit
 presentation adapters consuming the authoritative runtime view and feedback.
 Rendering optimization remains separate work under issue #10.
 
-The title yard, portraits, Mech Bay and combat use the same playable models.
+The title yard, portraits, Rig Bay and combat use the same playable models.
 Each family shares a rigid gait and sockets for its variant weapons. Weapon and
 cooling effects follow their posed anchors. Hostile walkers and vehicles have
 their own models.
