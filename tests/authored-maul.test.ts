@@ -5,7 +5,7 @@ import { prepareAuthoredMaul, authoredMuzzleError } from '../src/authored-mech';
 import { createGait } from '../src/gait';
 import type { AuthoredPoseContext } from '../src/authored-pose';
 
-test('Maul keeps forward-bending knees, firing alignment and a vertical torso through locomotion', async function () {
+test('Maul keeps forward-bending knees and firing alignment while its upright torso sways through a run', async function () {
 	// This regression evaluates geometry and transforms; browser QA covers images.
 	const source = await new GLTFLoader().register(function () {
 		return { name: 'HEADLESS_MAUL', loadTexture: async function () { return new Texture(); } };
@@ -24,6 +24,7 @@ test('Maul keeps forward-bending knees, firing alignment and a vertical torso th
 	let context: AuthoredPoseContext | undefined;
 	let body = { x: 0, y: 0, angle: 0 };
 	let time = 0; let previousHullYaw = 0;
+	let runSwayLeft = Infinity; let runSwayRight = -Infinity;
 	const vertical = new Vector3(0, 1, 0);
 	const quaternion = new Quaternion();
 	const legs = ['left', 'right'].map(function (side) {
@@ -46,6 +47,10 @@ test('Maul keeps forward-bending knees, firing alignment and a vertical torso th
 			const up = new Vector3(0, 1, 0).applyQuaternion(torso.getWorldQuaternion(quaternion));
 			expect(up.distanceTo(new Vector3(0, 1, 0))).toBeLessThan(1e-10);
 			expect(authoredMuzzleError(model, factory.weaponRigs, gait, heading, undefined, context, 'maul')).toBeLessThan(1e-8);
+			if (speed === 82 && context.gait?.running) {
+				const lateral = hull.worldToLocal(torso.getWorldPosition(new Vector3())).z;
+				runSwayLeft = Math.min(runSwayLeft, lateral); runSwayRight = Math.max(runSwayRight, lateral);
+			}
 			const forward = new Vector3(1, 0, 0).transformDirection(hull.matrixWorld);
 			for (const [index, leg] of legs.entries()) {
 				const hip = leg.hip.getWorldPosition(new Vector3());
@@ -72,6 +77,8 @@ test('Maul keeps forward-bending knees, firing alignment and a vertical torso th
 			}
 			previousHullYaw = hull.rotation.y;
 		}
+		expect(runSwayLeft).toBeLessThan(-0.25);
+		expect(runSwayRight).toBeGreaterThan(0.25);
 	} finally {
 		model.dispose(); uninstall(); factory.dispose();
 		source.scene.traverse(function (node) {

@@ -81,7 +81,7 @@ const maulDescriptor: AuthoredDescriptor = {
 	tubeMapping: MAUL_LOGICAL_TUBE_MAPPING, launcherExitPrefix: '',
 	// The source has a short upper leg, broad shoes and heavy forearm pods.
 	// Keep strides and foot pitch conservative; measured IK uses its own pivots.
-	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, stableKneeBend: true, run: { cycleSeconds: 1.15, stanceFraction: 0.36, referenceSpeed: 65, enterSpeed: 42, exitSpeed: 34, swingLift: 8, bodyLift: 2.4, bodyRoll: 0, bodyPitch: 0, footPitch: 0.1, landingLead: 0.8 } },
+	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, stableKneeBend: true, run: { cycleSeconds: 1.15, stanceFraction: 0.36, referenceSpeed: 65, enterSpeed: 42, exitSpeed: 34, swingLift: 8, bodyLift: 2.4, bodyRoll: 0.025, bodyPitch: 0, footPitch: 0.1, landingLead: 0.8 } },
 };
 export const authoredMaulUrl = function (): string {
 	return previewMechUrl('maul');
@@ -184,7 +184,8 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		return { muzzle: named(probe.scene, spec.muzzle).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso), tubes: launcherExits(spec).map(function (name) { return named(probe.scene, name).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso); }) };
 	});
 	const nativeBasis = new Matrix4().compose(new Vector3(-origin.z * scale, -sourceBounds.min.y * scale, origin.x * scale), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2), new Vector3(scale, scale, scale));
-	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis);
+	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul';
+	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, keepTorsoLevel);
 	// The pixel Kestrel's reshaped shoes need a slightly shorter stance to clear
 	// the ground together for a full bound at light-load speed.
 	const profile = descriptor.locomotion;
@@ -193,21 +194,17 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 	const locomotion = prepareAuthoredLocomotion(named(probe.scene, 'rig_pelvis'), (['left', 'right'] as const).map(function (side, index) {
 		return { index: index === 0 ? 0 : 1, thigh: named(probe.scene, `rig_leg_${side}_thigh`), shin: named(probe.scene, `rig_leg_${side}_shin`), foot: named(probe.scene, `rig_leg_${side}_foot`) };
 	}), scale, gaitOptions);
-	const standingPelvisDrop = descriptor.chassis === 'warden'
-		? locomotion.pelvisDrop(locomotion.advance(undefined, { x: 0, y: 0, angle: 0 }, 0), sampler.pelvisMatrix(), 0)
-		: undefined;
 	const advancePose = function (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: FieldTerrain): AuthoredPoseContext {
 		const valid = previous && time >= previous.time ? previous : undefined;
 		const dt = valid ? Math.min(time - valid.time, 0.1) : 0;
 		if (valid?.gait && dt === 0 && valid.body.x === body.x && valid.body.y === body.y && valid.body.angle === (body.angle ?? 0)) return valid;
 		const advanced = locomotion.advance(valid?.gait, body, dt);
-		// Maul's weight transfer translates the body; its torso keeps a vertical
-		// up axis while independent aiming continues to rotate it around that axis.
-		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0, roll: 0 } } : advanced;
+		// Keep Maul's existing foot articulation while retaining lateral weight transfer.
+		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0 } } : advanced;
 		const context = { ...advanceAuthoredPose(motions, valid, body, time), gait };
 		// Measure guard clearance using the same displayed hip and foot positions as the leg solve.
 		const supportHeading = snapMechHeading(gait.body.angle);
-		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), supportHeading, terrain), ...(standingPelvisDrop === undefined ? {} : { standingPelvisDrop }) };
+		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), supportHeading, terrain) };
 	};
 	const muzzle = function (body: WeaponBody, heading: number, slot: number, tubeIndex: number | undefined, context: AuthoredPoseContext | undefined): SpatialPoint {
 		const exit = exits[slot]; if (!exit) throw new RangeError(`Missing authored muzzle ${slot}`);
