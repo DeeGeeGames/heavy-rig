@@ -90,7 +90,7 @@
 	.planet-popover { padding: 10px 14px; }
 	.workspace .planet-popover h3 { margin: 5px 0; font-size: 24px; }
 	.planet-popover p { margin: 6px 0; font-size: 10px; }
-	.planet-popover .planet-summary { display: none; }
+	.planet-popover .planet-summary:not(.planet-commerce) { display: none; }
 	.planet-transit { margin: 7px 0; padding-top: 6px; font-size: 8px; }
 	.workspace .planet-actions button { min-height: 28px; padding: 5px; font-size: 13px; }
 	.workspace .planet-full-intel { margin-top: 3px; min-height: 20px; padding: 3px; font-size: 8px; }

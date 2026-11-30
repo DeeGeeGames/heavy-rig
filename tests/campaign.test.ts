@@ -211,8 +211,15 @@ test('territorial pay follows the employer on an open board and freezes with an 
 	expect(front).toMatchObject({ employer: 'freeholds', reward: 1870, risk: { zone: 'frontline', hazardPay: 170 } });
 	expect(enemy).toMatchObject({ employer: 'freeholds', reward: 2125, risk: { zone: 'hostile', hazardPay: 425 } });
 	expect(posted(inside, 'defend')).toMatchObject({ employer: 'combine', reward: 1200, risk: { zone: 'friendly', hazardPay: 0 } });
-	const favored = { ...inside, boardReputation: { ...inside.boardReputation, freeholds: 20 } };
-	expect(posted(favored, 'raid')).toMatchObject({ reward: 2231, risk: { hazardPay: 446 } });
+	const trusted = { ...inside, reputation: { ...inside.reputation, freeholds: 20 }, boardReputation: { ...inside.boardReputation, freeholds: 20 } };
+	const trustedRaid = posted(trusted, 'raid');
+	expect(trustedRaid).toMatchObject({ reward: 2550, standingPayPercent: 120, risk: { hazardPay: 510 } });
+	const acceptedTrusted = acceptContract(trusted, trustedRaid.id);
+	const preBands = { ...trustedRaid, reward: 2231, risk: { zone: 'hostile', hazardPay: 446 } } satisfies Contract;
+	delete preBands.standingPayPercent;
+	const restoredPreBands = roundTrip({ ...acceptedTrusted, active: preBands });
+	expect(restoredPreBands.active).toEqual(preBands);
+	expect(settleContract(restoredPreBands, true).lastResult?.payout).toBe(2231);
 
 	const wait = 62;
 	expect(posted(advanceDays(near, wait), 'raid')).toMatchObject({ id: front.id, employer: front.employer, risk: { zone: 'hostile' } });
@@ -252,6 +259,7 @@ test('new contracts use current fields and previously accepted defense saves kee
 		const oldDefense = { ...extended };
 		delete oldDefense.fieldLayout;
 		delete oldDefense.strategy;
+		delete oldDefense.standingPayPercent;
 		const restored = roundTrip({ ...accepted, active: oldDefense });
 		expect(restored.active).toEqual(oldDefense);
 		expect(posted(restored)).toEqual(oldDefense);

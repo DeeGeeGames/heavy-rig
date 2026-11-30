@@ -15,6 +15,21 @@ const twoOpenings = function (campaign: Campaign) {
 	return [first, second] as const;
 };
 
+test('stocked offers honor extreme faction pay without re-pricing their terms after standing changes', function () {
+	const base = createCampaign(317, 'career');
+	for (const [standing, payPercent] of [[-100, 10], [100, 200]] as const) {
+		const reputation = { freeholds: standing, combine: standing, accord: standing };
+		const company = enableContractBoards({ ...base, reputation, boardReputation: reputation });
+		const [offer] = twoOpenings(company);
+		expect(offer.standingPayPercent).toBe(payPercent);
+		expect(meetsContractTerms(company, offer)).toBe(true);
+		const changed = reload({ ...company, reputation: base.reputation, boardReputation: base.reputation });
+		const agreed = acceptContract(changed, offer.id);
+		expect(reload(agreed).active).toEqual(offer);
+		expect(settleContract(agreed, true).lastResult?.payout).toBe(offer.reward);
+	}
+});
+
 test('stocked fronts offer a small eligible selection, with lower-tier work alongside harder work', function () {
 	const career = createCampaign(317, 'career');
 	const starter = enableContractBoards(career);

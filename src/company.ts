@@ -1,9 +1,10 @@
 import { isRigId, rigFrameId, type RigId } from './rigs';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 export { WEAPON_PRICES } from './equipment-prices';
-import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment } from './market';
+import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment, weaponOfferPrice } from './market';
+import { localCommerce, priceAtPercent } from './faction-standing';
 import { WEAPONS, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
-import { getContracts, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
+import { getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
@@ -182,8 +183,9 @@ export const selectFrame = function (campaign: Campaign, frameId: RigId): Campai
 	return { ...campaign, selectedFrame: frameId };
 };
 export const buyFrame = function (campaign: Campaign, frameId: FrameId): Campaign {
-	if (campaign.deployed || !getMarketFrames(campaign).some(function (frame) { return frame.id === frameId; })) return campaign;
-	const offer = getFrameOffer(campaign, frameId);
+	const { pricePercent } = localCommerce(campaign);
+	if (pricePercent === null || campaign.deployed || !getMarketFrames(campaign).some(function (frame) { return frame.id === frameId; })) return campaign;
+	const offer = getFrameOffer(campaign, frameId, pricePercent);
 	if (campaign.credits < offer.price) return campaign;
 	let serial = 1;
 	while (getOwnedMech(campaign, serial === 1 ? frameId : `${frameId}#${serial}`)) serial++;
@@ -213,8 +215,11 @@ export const applyRigCheat = function (campaign: Campaign): Campaign {
 	return unlockAllRigs({ ...campaign, credits: Math.min(MAX_CREDITS, campaign.credits + 1_000_000) });
 };
 export const buyWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
-	if (campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; }) || campaign.credits < WEAPON_PRICES[weapon] || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
-	return { ...campaign, credits: campaign.credits - WEAPON_PRICES[weapon], inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
+	const { pricePercent } = localCommerce(campaign);
+	if (pricePercent === null || campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; })) return campaign;
+	const price = weaponOfferPrice(weapon, pricePercent);
+	if (campaign.credits < price || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
+	return { ...campaign, credits: campaign.credits - price, inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
 };
 export const buyWeaponForMount = function (campaign: Campaign, rig: RigId, draft: RefitDraft, slot: number, weapon: WeaponId): { campaign: Campaign; draft: RefitDraft } | undefined {
 	if (!canEquipWeapon(rigFrameId(rig), slot, weapon) || availableMountWeapons(campaign, rig, draft.loadout, slot, weapon) > 0) return;
@@ -230,6 +235,8 @@ interface SaleQuote { price: number; issue?: string }
 interface RigSaleQuote extends SaleQuote { intactValue: number; repairCost: number }
 const saleQuote = function (campaign: Campaign, value: number): SaleQuote {
 	const price = Math.floor(Math.max(0, value) / 2);
+	const { faction, pricePercent } = localCommerce(campaign);
+	if (faction && pricePercent === null) return { price, issue: `${getFaction(faction).name} refuses trade.` };
 	if (campaign.deployed) return { price, issue: 'Finish the deployment before selling equipment.' };
 	if (campaign.events?.pending) return { price, issue: 'Resolve the shipboard decision first.' };
 	if (campaign.credits + price > MAX_CREDITS) return { price, issue: 'This sale would exceed the company credit limit.' };
@@ -293,11 +300,14 @@ const hasInstalledWeapons = function ({ loadout }: Pick<OwnedMech, 'loadout'>): 
 export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetIntegrity = 100): RepairQuote | undefined {
 	const mech = getOwnedMech(campaign, frameId);
 	if (!mech || !isInteger(targetIntegrity, 1, 100) || targetIntegrity <= mech.integrity || workOrderFor(campaign, frameId)) return undefined;
+	const { pricePercent } = localCommerce(campaign);
+	if (pricePercent === null) return undefined;
 	const days = repairDays(mech.integrity, targetIntegrity);
 	const readyDay = campaign.day + days;
 	const chassisPrice = getFrame(rigFrameId(mech.frameId)).price;
 	// Price the reduction in outstanding work so staged repairs sum to a full repair, including wreck recovery and rounding.
-	const cost = hullRepairCost(chassisPrice, mech.integrity) - hullRepairCost(chassisPrice, targetIntegrity);
+	const cost = priceAtPercent(hullRepairCost(chassisPrice, mech.integrity), pricePercent)
+		- priceAtPercent(hullRepairCost(chassisPrice, targetIntegrity), pricePercent);
 	const paid = Math.min(cost, spendableMaintenanceFunds(campaign, campaign.day), spendableMaintenanceFunds(campaign, readyDay));
 	const shortfall = cost - paid;
 	// A single recovery order can restore an armed rig when nothing else can

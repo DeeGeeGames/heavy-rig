@@ -8,9 +8,9 @@ import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
+import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
-import { getJumpRoute } from '../src/universe';
+import { getJumpRoute, getSystemIntel } from '../src/universe';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
 const accept = function (campaign: Campaign): Campaign {
@@ -19,6 +19,41 @@ const accept = function (campaign: Campaign): Campaign {
 	return acceptContract(campaign, contract.id);
 };
 const funded = function (): Campaign { return { ...createCampaign(23), credits: 30000 }; };
+
+test('the controlling faction prices purchases and repairs and refuses all trade at −80, even with a sole wreck', function () {
+	const start = withRigs(funded(), 'kestrel-b');
+	const company = withWeapons({ ...start, fleet: start.fleet.map(function (rig) {
+		return rig.frameId === 'kestrel' ? { ...rig, integrity: 60 } : rig;
+	}) }, 'laser');
+	const owner = getSystemIntel(company, company.planetId).owner;
+	const [weapon] = getMarketWeapons(company);
+	if (!owner || !weapon) throw new Error('Expected a controlled port with stock');
+	const atStanding = function (score: number): Campaign { return { ...company, reputation: { freeholds: -100, combine: -100, accord: -100, [owner]: score } }; };
+	const ally = atStanding(100);
+	const hostile = atStanding(-79);
+	const embargo = atStanding(-80);
+	const baseRig = getFrameOffer(company, 'warden');
+	const baseRepair = quoteRepair(company, 'kestrel');
+	if (!baseRepair) throw new Error('Expected a repair quote');
+	expect(ally.credits - buyWeapon(ally, weapon.id).credits).toBe(Math.round(WEAPON_PRICES[weapon.id] / 2));
+	expect(ally.credits - buyFrame(ally, 'warden').credits).toBe(Math.round(baseRig.price / 2));
+	const queued = queueRepair(ally, 'kestrel');
+	expect(ally.credits - queued.credits).toBe(Math.round(baseRepair.cost / 2));
+	expect(cancelWorkOrder(roundTrip({ ...queued, reputation: embargo.reputation, boardReputation: embargo.reputation }), 'kestrel').credits).toBe(ally.credits);
+	expect(hostile.credits - buyWeapon(hostile, weapon.id).credits).toBe(Math.round(WEAPON_PRICES[weapon.id] * 1.75));
+	expect(buyWeapon(embargo, weapon.id)).toBe(embargo);
+	expect(buyFrame(embargo, 'warden')).toBe(embargo);
+	expect(sellWeapon(embargo, 'laser')).toBe(embargo);
+	expect(sellRig(embargo, 'kestrel-b')).toBe(embargo);
+	expect(queueRepair(embargo, 'kestrel')).toBe(embargo);
+	const starter = getOwnedMech(start, 'kestrel');
+	if (!starter) throw new Error('Expected the starting rig');
+	const wreck = { ...atStanding(-100), credits: 0, fleet: [{ ...starter, integrity: 0 }] };
+	expect(queueRepair(wreck, 'kestrel')).toBe(wreck);
+	const unclaimed = PLANETS.find(function ({ id }) { return !getSystemIntel(embargo, id).owner; });
+	if (!unclaimed) throw new Error('Expected an unclaimed port');
+	expect(quoteRepair({ ...embargo, planetId: unclaimed.id }, 'kestrel')?.cost).toBe(baseRepair.cost);
+});
 
 test('squad departures reserve unique pilot and rig pairs and recover every rig exactly once', function () {
 	const shortOfFee = { ...createCampaign(23), credits: 499 };

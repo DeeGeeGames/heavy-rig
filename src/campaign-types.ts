@@ -4,6 +4,7 @@ import type { ContractRisk } from './contract-risk';
 import type { Point } from './simulation';
 import type { FieldTerrain } from './field-terrain';
 import type { BattlefieldIntel } from './battlefield-intel';
+import type { StandingPayPercent } from './faction-standing';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord';
 export type PlanetId = 'meridian' | 'cinder' | 'borealis' | 'brackwater' | 'elderholt' | 'galeward' | 'iolith' | `system-${number}`;
@@ -29,6 +30,7 @@ export interface Contract {
 	title: string;
 	briefing: string;
 	reward: number;
+	standingPayPercent?: StandingPayPercent;
 	favor: number;
 	hostility: number;
 	tier: MissionTier;
