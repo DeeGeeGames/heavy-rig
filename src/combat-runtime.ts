@@ -1,4 +1,5 @@
 import { definePlugin, defineSystemRef } from 'ecspresso';
+import { updateBattlefieldIntel } from './battlefield-intel';
 import { artilleryStep, coolingStep, createState, deathsStep, effectsStep, enemiesStep, movementStep, outcomeStep, projectilesStep, spawningStep, squadmatesStep, weaponsStep, type ArtilleryStrike, type CombatCollection, type CombatStateView, type CombatEvent, type CombatStats, type Controls, type Effect, type Point, type Shot, type Squadmate, type State, type Unit, type Warning, type Wreck } from './simulation';
 import { finishTraining, prepareTraining, type Training, type TrainingBefore } from './training';
 import type { ReactorState } from './combat-resources';
@@ -80,7 +81,7 @@ export const createCombatRuntime = function () {
 	let enemyId: ((id: number) => number | undefined) | undefined;
 	let controls = function (): Controls { return { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 450 }, fire: [false, false, false, false], coolant: false }; };
 	let hooks: CombatHooks = {};
-	const refs = { begin: defineSystemRef('combat:begin'), cooling: defineSystemRef('combat:cooling'), movement: defineSystemRef('combat:movement'), weapons: defineSystemRef('combat:weapons'), squadmates: defineSystemRef('combat:squadmates'), spawning: defineSystemRef('combat:spawning'), enemies: defineSystemRef('combat:enemies'), artillery: defineSystemRef('combat:artillery'), projectiles: defineSystemRef('combat:projectiles'), deaths: defineSystemRef('combat:deaths'), effects: defineSystemRef('combat:effects'), outcome: defineSystemRef('combat:outcome') };
+	const refs = { begin: defineSystemRef('combat:begin'), cooling: defineSystemRef('combat:cooling'), movement: defineSystemRef('combat:movement'), weapons: defineSystemRef('combat:weapons'), squadmates: defineSystemRef('combat:squadmates'), spawning: defineSystemRef('combat:spawning'), enemies: defineSystemRef('combat:enemies'), intel: defineSystemRef('combat:intel'), artillery: defineSystemRef('combat:artillery'), projectiles: defineSystemRef('combat:projectiles'), deaths: defineSystemRef('combat:deaths'), effects: defineSystemRef('combat:effects'), outcome: defineSystemRef('combat:outcome') };
 	const plugin = definePlugin('heavy-rig:combat')
 		.withComponentTypes<CombatComponents>()
 		.withResourceTypes<CombatResources>()
@@ -311,7 +312,9 @@ export const createCombatRuntime = function () {
 				.setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; spawningStep(state, dt); markAll('warning'); });
 			world.addSystem('combat:enemies').withRef(refs.enemies).inPhase('fixedUpdate').inGroup('combat').after(refs.spawning).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatFeedback', 'combatProgress'])
 				.addQuery('enemies', { with: ['enemy', 'position', 'heading', 'health', 'enemyWeapons', 'enemyReactor'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackSquadmateDamage(function () { enemiesStep(current, dt); }); markAll('enemy'); markAll('enemyWeapons'); markAll('enemyReactor'); });
-			world.addSystem('combat:artillery').withRef(refs.artillery).inPhase('fixedUpdate').inGroup('combat').after(refs.enemies).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
+			world.addSystem('combat:intel').withRef(refs.intel).inPhase('fixedUpdate').inGroup('combat').after(refs.enemies).withResources(['combatSession', 'combatMission'])
+				.setProcess(function ({ resources }) { if (resources.combatSession.active && state) updateBattlefieldIntel(state); });
+			world.addSystem('combat:artillery').withRef(refs.artillery).inPhase('fixedUpdate').inGroup('combat').after(refs.intel).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
 				.addQuery('strikes', { with: ['artillery'] }).setProcess(function ({ queries, resources, dt }) {
 					if (!resources.combatSession.active || !state) return;
 					const current = state;

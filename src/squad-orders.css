@@ -290,11 +290,12 @@
 	height: 3px;
 	background: var(--cyan);
 }
-.squad-mark.map-objective, .squad-mark.map-pickup {
+.squad-mark.map-objective, .squad-mark.map-pickup, .squad-mark.map-search {
 	color: #e6c38b;
 	text-shadow: 0 1px 3px #06110b;
 }
 .squad-mark.map-pickup { color: var(--cyan); }
+.squad-mark.map-search { color: #a6cfff; }
 .map-hostile i {
 	display: block;
 	width: 8px;
@@ -357,6 +358,7 @@
 .squad-map-caption .map-key-hostile { color: #ff9d89; transform: rotate(45deg); }
 .squad-map-caption .map-key-objective { color: #e6c38b; transform: rotate(45deg); }
 .squad-map-caption .map-key-pickup { color: var(--cyan); border-radius: 50%; }
+.squad-map-caption .map-key-search { color: #a6cfff; transform: rotate(45deg); }
 .squad-map-prompt { color: #f9cd8f; }
 .squad-contact-picker { display: flex; flex-wrap: nowrap; gap: 3px; margin-left: auto; }
 #squad-orders .squad-contact-picker button { min-height: 32px; padding: 4px 8px; }

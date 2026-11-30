@@ -27,7 +27,7 @@ import { getFrame } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
-import { artilleryAimStatus, combatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -35,7 +35,7 @@ import { AFTERBURN_CUT, AFTERBURN_DURATION } from './afterburn';
 import { LAUNCH_DURATION, launchSceneTime } from './launch-timing';
 import { advanceGaits, createGaits } from './gait';
 import { viewScale } from './projection-3d';
-import { targetElevation, type ScreenRect } from './overlay';
+import { missionNavigation, targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
 import { createSprintInput, SPRINT_SPEED_MULTIPLIER } from './sprint';
 import { createGamepadInput, type PadInput } from './gamepad';
@@ -607,6 +607,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen !== 'launch' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || document.hidden || !focused) return;
 		transition(navigation.setScreen('playing'));
 	};
+	const sortieAim = function () {
+		const mission = state.mission;
+		return { ...((mission?.contract.kind === 'assassination' ? missionNavigation(state)?.point : undefined) ?? mission?.map.objective ?? state.player) };
+	};
 	world.onScreenExit('launch', function () {
 		presentation.setLaunchTime(undefined);
 		audio.reset();
@@ -632,7 +636,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		presentation.resetZoom(); training = undefined;
 		state = combatRuntime.attach(initial);
 		gaits = createGaits(state); aimMode = defaultAimMode();
-		aim = { ...(initial.mission?.map.objective ?? state.player) };
+		aim = sortieAim();
 		pointer = undefined;
 		message = squadmates.length ? '' : `${rigName(mech.frameId)} ON SURFACE · ${MISSION_NAMES[next.active.kind].toUpperCase()}`;
 		messageUntil = message ? 5 : 0;
@@ -676,7 +680,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		situationSim.run = run;
 		training = undefined; escape = false;
 		presentation.resetZoom(); state = combatRuntime.attach(createSituationMission(situationSetup(), run.seed, run.difficulty));
-		gaits = createGaits(state); aim = { ...(state.mission?.map.objective ?? state.player) }; pointer = undefined;
+		gaits = createGaits(state); aim = sortieAim(); pointer = undefined;
 		aimMode = defaultAimMode();
 		message = ''; messageUntil = 0; terminalUntil = 0;
 		startLaunch();
@@ -740,7 +744,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			transition(navigation.resume(), function () {
 				syncScreen();
 				if (!companies.openForPlay || !campaign.deployed || training || escape) return;
-				const target = combatTargets(state).find(function (contact) { return contact.id === state.player.targetId; });
+				const target = playerCombatTargets(state).find(function (contact) { return contact.id === state.player.targetId; });
 				if (!target) return;
 				acquiredTargetId = target.id; touchTargeting.track(target.id);
 				aimMode = inputMode === 'touch' ? 'touch' : 'target'; pointer = undefined;
@@ -2234,7 +2238,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			else if (inputMode === 'touch') sprint.sample('toggle', false, touchSprintPressed, sprintBlocked);
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
-			const aimTargets = combatTargets(state).map(function ({ id, body }) { return { id, point: body }; });
+			const aimTargets = playerCombatTargets(state).map(function ({ id, body }) { return { id, point: body }; });
 			const mortar = mortarProfile(state.frame);
 			const stickAim = !rotateAim && Math.hypot(pad.aimX, pad.aimY) > 0.2;
 			const reticleAcquisition = Boolean(mortar) || state.frame === 'specter-c';

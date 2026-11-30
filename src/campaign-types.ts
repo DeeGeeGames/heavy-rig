@@ -3,6 +3,7 @@ import type { StrategicTerms } from './strategic-impact';
 import type { ContractRisk } from './contract-risk';
 import type { Point } from './simulation';
 import type { FieldTerrain } from './field-terrain';
+import type { BattlefieldIntel } from './battlefield-intel';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord';
 export type PlanetId = 'meridian' | 'cinder' | 'borealis' | 'brackwater' | 'elderholt' | 'galeward' | 'iolith' | `system-${number}`;
@@ -70,6 +71,7 @@ export interface MissionRuntime {
 	captureSites?: CaptureSite[];
 	acquisitionTime?: number;
 	defenseArrivalRadius?: number;
+	intel?: BattlefieldIntel;
 	targetId: number | undefined;
 	progress: number;
 	required: number;

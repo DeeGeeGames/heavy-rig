@@ -183,6 +183,7 @@ test('mission tiers increase pressure and replace marked vehicles with rigs at t
 		}
 		expect(isPriorityTarget(assassination, commander)).toBe(true);
 		expect(Boolean(commander.commander)).toBe(level.tier >= 7);
+		assassination.player.x = commander.x; assassination.player.y = commander.y;
 		expect(visibleTouchContacts(assassination, function () { return { x: 100, y: 100 }; }, 400, 400, []).find(function (contact) { return contact.id === commander.id; })?.label).toBe('PRIORITY TARGET');
 		expect(state.enemies.every(function (enemy) { return enemy.loadout?.every(function (mount) { return getWeapon(mount.weapon).tier === level.weaponTier; }); })).toBe(true);
 		const mobile = state.enemies.filter(function (enemy) { return !isFixedEmplacement(enemy.kind); });
