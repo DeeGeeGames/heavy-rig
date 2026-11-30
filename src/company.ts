@@ -148,7 +148,7 @@ export const deploymentIssue = function (campaign: CompanyState, frameId: RigId)
 	const order = workOrderFor(campaign, frameId);
 	if (order) return `In Engineering until day ${order.readyDay}.`;
 	if (mech.integrity <= 0) return 'Disabled. Schedule repairs in Engineering.';
-	if (!isFrameLoadout(rigFrameId(frameId), mech.loadout) || !isReserveLoadout(mech.loadout, mech.reserves) || !loadedMounts(mech.loadout, mech.reserves).some(usableMount)) return 'No usable weapons. Check the loadout in the Mech Bay.';
+	if (!isFrameLoadout(rigFrameId(frameId), mech.loadout) || !isReserveLoadout(mech.loadout, mech.reserves) || !loadedMounts(mech.loadout, mech.reserves).some(usableMount)) return 'No usable weapons. Check the loadout in the Rig Bay.';
 	return undefined;
 };
 

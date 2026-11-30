@@ -60,7 +60,7 @@ export interface CompanyActions {
 export const SHIP_SECTIONS: readonly { id: ShipScreen; label: string }[] = [
 	{ id: 'starmap', label: 'Starmap' },
 	{ id: 'bridge', label: 'Contracts' },
-	{ id: 'mechbay', label: 'Mech Bay' },
+	{ id: 'mechbay', label: 'Rig Bay' },
 	{ id: 'market', label: 'Market' },
 	{ id: 'engineering', label: 'Engineering' },
 	{ id: 'pilots', label: 'Pilots' },
@@ -362,7 +362,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	return [
 		{ id: 'catalogue', label: catalogueLabel, scrollable: true, items: [
 			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${quality.color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(WEAPON_PRICES[item.id])}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
-			...textItems(weaponMarket ? 'Stock changes after a jump or contract settlement. Purchases arrive in stores for a Mech Bay refit.' : 'Stock changes after a jump or contract settlement. Higher company ranks unlock pricier rigs. Purchase prices reflect hull damage.'),
+			...textItems(weaponMarket ? 'Stock changes after a jump or contract settlement. Purchases arrive in stores for a Rig Bay refit.' : 'Stock changes after a jump or contract settlement. Higher company ranks unlock pricier rigs. Purchase prices reflect hull damage.'),
 		] },
 		{ id: 'details', label: 'Item details', items: weaponMarket ? [
 			html`<span class="eyebrow">${weapon.type.toUpperCase()}</span><h2 style="color:${weapon.color}">${weapon.name}</h2>`,
@@ -407,7 +407,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 			...textItems('Each jump or operations day advances the calendar by one day. Waiting also progresses work orders and contract posting timers. Fronts can shift while you wait.'),
 			...(decision ? [html`<article class="workspace-copy" data-last-decision><span class="eyebrow">Ship log · Day ${decision.day}</span><h3>${decision.title}</h3><p><b>${decision.choice}</b> · ${decision.outcome}</p></article>`] : []),
 		], actions: html`<button id="advance-day" class="secondary" ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(1); }}>ADVANCE 1 DAY</button><button id="advance-work" class="primary" ?disabled=${!next || Boolean(campaign.deployed)} @click=${function () { if (next) actions.advanceDays(next.readyDay - campaign.day); }}>${next ? `WAIT ${daysLabel(next.readyDay - campaign.day)}` : 'NO WORK PENDING'}</button>` },
-		{ id: 'orders', label: 'Work orders', items: ordered.length === 0 ? [html`<div class="company-empty"><b>ALL BAYS CLEAR</b><p>Schedule repairs in Condition or plan a refit in the Mech Bay.</p></div>`] : ordered.flatMap(function (order) {
+		{ id: 'orders', label: 'Work orders', items: ordered.length === 0 ? [html`<div class="company-empty"><b>ALL BAYS CLEAR</b><p>Schedule repairs in Condition or plan a refit in the Rig Bay.</p></div>`] : ordered.flatMap(function (order) {
 			const frame = getFrame(rigFrameId(order.frameId)); const total = order.readyDay - order.startedDay;
 			return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<button class="secondary" data-cancel-work=${order.frameId} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${order.loadout.map(function (weapon, index) { const hardpoint = getHardpoints(frame.id)[index]; return `${index + 1}. ${hardpoint?.name ?? 'Mount'}${hardpoint ? ` (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)})` : ''}: ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(order.loadout, order.reserves)}`) : [])];
 		}).concat(textItems('Cancellation refunds repair payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')) },
@@ -424,7 +424,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
 				</div>`;
 			}), ...textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 25% of its chassis price. If no rig can deploy, Engineering can defer the balance on one recovery repair.'),
-		], actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>MECH BAY →</button>` },
+		], actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>` },
 	];
 };
 

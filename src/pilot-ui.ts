@@ -136,7 +136,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.openOperations}>DAY OPERATIONS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
 			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('pilots'); }}>PILOTS →</button>
-			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>MECH BAY →</button>
+			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>
 		`,
 	};
 };
