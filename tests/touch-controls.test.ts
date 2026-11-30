@@ -23,6 +23,7 @@ test('touch lock follows identity, clears on empty ground or contact loss, and n
 
 test('touch acquisition excludes dead, offscreen and HUD-obscured contacts, and picks aircraft at their visible elevation', function () {
 	const state = createMissionState({ id: 'touch-facility', seed: 123, planetId: 'meridian', kind: 'demolition', employer: 'freeholds', opponent: 'combine', title: 'Facility', briefing: '', reward: 100, favor: 1, hostility: 1, tier: 1, requiredReputation: 0 });
+	state.player.x = 350; state.player.y = 300;
 	state.enemies = [
 		{ id: 1, x: 100, y: 200, angle: 0, hp: 100, maxHp: 100, cooldown: 1, heavy: false, kind: 'helicopter' },
 		{ id: 2, x: 200, y: 200, angle: 0, hp: 0, maxHp: 100, cooldown: 1, heavy: false, kind: 'scout' },

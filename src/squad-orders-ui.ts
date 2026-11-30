@@ -1,4 +1,5 @@
 import { html, nothing, render } from 'lit-html';
+import { pendingSearchWaypoints } from './battlefield-intel';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
@@ -7,10 +8,10 @@ import type { MissionMap } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
 import { directionalControl, focusMenuControl, type MenuDirection } from './menu-focus';
 import { EXTRACTION_RADIUS, CAPTURE_RADIUS, FACILITY_RADIUS, isPriorityTarget } from './missions';
-import { ARENA, combatTargets, distance, squadMoveDestinations, type CombatStateView, type FireDiscipline, type Point, type Squadmate, type SquadOrder } from './simulation';
+import { ARENA, playerCombatTargets, distance, squadMoveDestinations, type CombatStateView, type FireDiscipline, type Point, type Squadmate, type SquadOrder } from './simulation';
 
 type OrderKind = SquadOrder['kind'];
-type Contact = ReturnType<typeof combatTargets>[number];
+type Contact = ReturnType<typeof playerCombatTargets>[number];
 type Bounds = Readonly<{ width: number; height: number }>;
 interface Projection {
 	origin: Point;
@@ -391,7 +392,8 @@ export const mountSquadOrders = function (
 					<div class="squad-map-caption">
 						${pick ? html`<span class="squad-map-prompt">${message || caption}</span>` : html`
 							<span><i class="map-key-friendly"></i> Squad</span><span><i class="map-key-hostile"></i> Hostile</span>
-							${mission ? html`<span><i class="map-key-objective"></i> Objective</span><span><i class="map-key-pickup"></i> Pickup</span>` : nothing}`}
+							${mission ? html`<span><i class="map-key-objective"></i> Objective</span><span><i class="map-key-pickup"></i> Pickup</span>` : nothing}
+							${mission?.intel && mission.stage === 'active' ? html`<span><i class="map-key-search"></i> Scout</span>` : nothing}`}
 						${pick === 'attack' && candidate ? html`<div class="squad-contact-picker">
 							<button type="button" aria-label="Previous contact" ?disabled=${contacts.length < 2} @click=${function () { stepContact(-1); }}><span data-menu-glyph="previousDepartment"></span></button>
 							<button type="button" @click=${function (event: MouseEvent) { markTarget(candidate.id, event.detail > 0); }}>${targetLabel(candidate, mission?.map)} <small>${contactIndex + 1}/${contacts.length}</small></button>
@@ -412,7 +414,8 @@ export const mountSquadOrders = function (
 
 	const mapMarkers = function (current: CombatStateView, candidate: Contact | undefined) {
 		const mission = current.mission;
-		const sites = mission?.captureSites ?? (mission ? [mission.map.objective] : []);
+		const showObjective = mission && mission.contract.kind !== 'assassination' && mission.contract.kind !== 'clearance';
+		const sites = mission?.captureSites ?? (showObjective ? [mission.map.objective] : []);
 		const player = project(projection, current.player);
 		const occupied = [player];
 		return html`
@@ -420,6 +423,9 @@ export const mountSquadOrders = function (
 				return html`<span class="squad-mark map-objective" style=${markerStyle(project(projection, site))} aria-hidden="true">◈</span>`;
 			})}
 			${mission ? html`<span class="squad-mark map-pickup" style=${markerStyle(project(projection, mission.map.extraction))} aria-hidden="true">△</span>` : nothing}
+			${pendingSearchWaypoints(current).map(function (waypoint) {
+				return html`<span class="squad-mark map-search" style=${markerStyle(project(projection, waypoint.point))} title=${`Scout ${waypoint.number}`}>◇</span>`;
+			})}
 			${contacts.map(function (contact) {
 				const targeted = pick === 'attack' && contact.id === candidate?.id;
 				const priority = contact.kind === 'structure' || isPriorityTarget(current, contact.body);
@@ -616,7 +622,7 @@ export const mountSquadOrders = function (
 		open: function (current: CombatStateView) {
 			state = current;
 			bounds = current.mission?.map ?? ARENA;
-			contacts = combatTargets(current);
+			contacts = playerCombatTargets(current);
 			living = current.squadmates.filter(function (mate) { return mate.hp > 0; });
 			selected.clear();
 			for (const mate of living) selected.add(mate.pilotId);

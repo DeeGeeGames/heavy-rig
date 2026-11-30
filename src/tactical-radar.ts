@@ -1,4 +1,5 @@
 import { isFieldContact } from './enemy-perimeter';
+import { enemySpotted, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
 import { FIELD_ROAD_MARKINGS } from './field-terrain-3d';
 import { isPriorityTarget, type missionStructures } from './missions';
 import { ARENA, ENEMY_STATS, type CombatStateView, type Point, type Unit } from './simulation';
@@ -8,17 +9,18 @@ import { terrainMapColors } from './terrain-map-colors';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
-	return state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds); });
+	return state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds) && enemySpotted(state, enemy); });
 };
 
 interface RadarScene {
 	enemies: readonly Unit[];
 	structures: ReturnType<typeof missionStructures>;
 	navigation: { point: Point; color: string } | undefined;
+	search: readonly SearchWaypoint[];
 	relay: Point | undefined;
 }
 
-export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state: CombatStateView, aim: Point, couchMode: boolean, { enemies, structures, navigation, relay }: RadarScene) {
+export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state: CombatStateView, aim: Point, couchMode: boolean, { enemies, structures, navigation, search, relay }: RadarScene) {
 	const { canvas } = ctx;
 	const width = canvas.clientWidth;
 	const height = canvas.clientHeight;
@@ -74,6 +76,13 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 		for (const site of mission.captureSites ?? []) dot(site, site.complete ? '#b9f5ca' : '#ffd199', 4, true);
 		dot(mission.map.drop, '#a5b6ac', 3, true);
 		if (navigation) dot(navigation.point, navigation.color, 6, true);
+	}
+	for (const waypoint of search) {
+		const at = point(waypoint.point);
+		ctx.save(); ctx.translate(at.x, at.y); ctx.rotate(Math.PI / 4);
+		ctx.fillStyle = '#0c1c22'; ctx.fillRect(-3, -3, 6, 6);
+		ctx.strokeStyle = SEARCH_COLOR; ctx.lineWidth = 1; ctx.strokeRect(-3, -3, 6, 6);
+		ctx.restore();
 	}
 	const p = point(state.player); const a = point(aim);
 	ctx.strokeStyle = '#c9d9c04d'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(a.x, a.y); ctx.stroke();

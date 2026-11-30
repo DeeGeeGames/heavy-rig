@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, getWeapon } from '../src/arsenal';
+import { createBattlefieldIntel, pendingSearchWaypoints } from '../src/battlefield-intel';
 import { createCombatRuntime } from '../src/combat-runtime';
 import type { Contract } from '../src/campaign-types';
 import { defaultReserves } from '../src/combat-resources';
 import { createStarterLoadout } from '../src/hardpoints';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS } from '../src/missions';
+import { missionNavigation } from '../src/overlay';
 import { RIG_DEFEAT_SECONDS } from '../src/rig-defeat-timing';
-import { combatTargets, createMissionState, createState, distance, step, type CombatStateView, type Controls, type SquadmateOptions } from '../src/simulation';
+import { combatTargets, createMissionState, createState, distance, playerCombatTargets, step, type CombatStateView, type Controls, type SquadmateOptions, type Unit } from '../src/simulation';
 import { fieldContacts } from '../src/tactical-radar';
 import { createTraining, stepTraining } from '../src/training';
 import { createSituationMission } from '../src/situation-sim';
@@ -29,6 +31,51 @@ const scenario = function () {
 	state.shots.push({ x: 900, y: 650, vx: 0, vy: -4000, life: 1, kind: 'ppc', target: undefined, damage: 38, hitIds: [] });
 	return state;
 };
+
+test('Clearance uses one waypoint per hidden group and retains living contacts after retreat', async function () {
+	const initial = createSituationMission({ kind: 'clearance', planetId: 'meridian', tier: 1, frame: 'warden', wing: [] }, 15, 'standard');
+	const mission = initial.mission;
+	if (!mission) throw new Error('Missing Clearance field');
+	delete mission.map.terrain;
+	const positions = [2000, 2200, 3600];
+	initial.enemies = positions.map(function (x, index): Unit {
+		return { id: index + 80, x, y: 1000, hp: 100, maxHp: 100, angle: 0, cooldown: 100, kind: 'scout', heavy: false, stationary: true, loadout: [] };
+	});
+	mission.intel = createBattlefieldIntel(initial.enemies);
+	mission.required = initial.enemies.length;
+	Object.assign(initial.player, { x: 1000, y: 1000 });
+	const { world, combat, state } = await harness(initial);
+	try {
+		const [near, wingman, remote] = state.enemies;
+		if (!near || !wingman || !remote) throw new Error('Missing Clearance contacts');
+		const [first, second] = pendingSearchWaypoints(state);
+		if (!first || !second) throw new Error('Missing search waypoints');
+		expect(pendingSearchWaypoints(state)).toHaveLength(2);
+		expect(missionNavigation(state)).toMatchObject({ point: first.point, search: true });
+		expect(playerCombatTargets(state)).toHaveLength(0);
+		expect(combatTargets(state)).toHaveLength(3);
+
+		state.player.x = 1200;
+		world.update(1 / 60);
+		expect(fieldContacts(state)).toEqual([near]);
+		expect(pendingSearchWaypoints(state)).toEqual([first, second]);
+		state.player.x = 1450;
+		world.update(1 / 60);
+		state.player.x = 1000;
+		expect(playerCombatTargets(state).map(function (target) { return target.id; })).toEqual([near.id, wingman.id]);
+		expect(pendingSearchWaypoints(state)).toEqual([second]);
+		expect(missionNavigation(state)?.point).toBe(near);
+
+		near.hp = 0; wingman.hp = 0;
+		world.update(1 / 60);
+		expect(missionNavigation(state)).toMatchObject({ point: second.point, search: true });
+		remote.hp = 0;
+		world.update(1 / 60);
+		expect(pendingSearchWaypoints(state)).toHaveLength(0);
+		expect(missionNavigation(state)?.point).toBe(mission.map.extraction);
+		expect(pendingSearchWaypoints(combat.attach(initial))).toEqual([first, second]);
+	} finally { await world.dispose(); }
+});
 
 test('a squadmate uncovers a silo and its exposed head can be destroyed before it fires', async function () {
 	const initial = createSituationMission({ kind: 'demolition', planetId: 'meridian', tier: 3, frame: 'warden', wing: [{ pilotId: 'kite', frame: 'kestrel' }] }, 123, 'standard');

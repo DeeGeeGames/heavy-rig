@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, SphereGeometry, Vector2, Vector3, type OrthographicCamera, type WebGLRenderer } from 'three';
 import { ARENA, getEnemyDefense, type ArtilleryStrike, type Effect, type Point, type Shot, type CombatStateView, type Wreck } from './simulation';
+import { enemySpotted } from './battlefield-intel';
 import { mechScale } from './gait';
 import { createEnvironment } from './environment-3d';
 import { createEnemyDropshipViews } from './enemy-dropship-view';
@@ -301,7 +302,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const muzzles = frameEffects?.muzzles ?? [];
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
 			beacon.scale.setScalar(4 + Math.sin(state.time * 2.4) * 0.6);
-			const siege = state.enemies.filter(function (enemy) { return !enemy.catalog && (enemy.kind === 'siege' || enemy.kind === 'tank'); });
+			const fieldEnemies = state.enemies.filter(function (enemy) { return enemySpotted(state, enemy); });
+			const siege = fieldEnemies.filter(function (enemy) { return !enemy.catalog && (enemy.kind === 'siege' || enemy.kind === 'tank'); });
 			sync(feedback, defenses, siege.length, createDefense, function (value, index) {
 				const enemy = siege[index]; if (!enemy) return;
 				const defense = getEnemyDefense(state, enemy); const radius = (enemy.commander ? 67 : 56) * mechScale(enemy.kind);
@@ -390,10 +392,10 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 					updateArtilleryShell(value, strike, remaining);
 				});
 			}
-			sync(feedback, shadows, state.enemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, shadow, 35); return { root: value }; }, function (value, index) {
-				const enemy = state.enemies[index - 1];
-				const mate = state.squadmates[index - state.enemies.length - 1];
-				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - state.enemies.length] : index === 0 ? state.player : mate);
+			sync(feedback, shadows, fieldEnemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, shadow, 35); return { root: value }; }, function (value, index) {
+				const enemy = fieldEnemies[index - 1];
+				const mate = state.squadmates[index - fieldEnemies.length - 1];
+				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - fieldEnemies.length] : index === 0 ? state.player : mate);
 				value.root.visible = unit !== undefined && enemy?.kind !== 'silo-turret' && (enemy !== undefined || (mate ?? state.player).hp > 0);
 				if (!unit) return;
 				const scale = enemy ? mechScale(enemy.kind) : mate ? getFrame(mate.frameId).size : 1;

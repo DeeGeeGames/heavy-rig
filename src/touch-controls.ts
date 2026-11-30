@@ -1,5 +1,5 @@
 import type { CombatStateView, Point } from './simulation';
-import { combatTargets, distance } from './simulation';
+import { playerCombatTargets, distance } from './simulation';
 import { missionFacilityName } from './mission-site-labels';
 import { isPriorityTarget } from './missions';
 import { getFrame } from './frames';
@@ -11,7 +11,7 @@ export const isContactVisible = function ({ x, y }: Point, width: number, height
 		&& !obstructions.some(function (rect) { return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom; });
 };
 export const visibleTouchContacts = function (state: CombatStateView, project: (point: Point, elevation: number) => Point, width: number, height: number, obstructions: readonly ScreenRect[]): TouchContact[] {
-	const contacts = combatTargets(state).map(function (target): TouchContact {
+	const contacts = playerCombatTargets(state).map(function (target): TouchContact {
 		if (target.kind === 'structure') {
 			const label = missionFacilityName(state.mission?.map, target.id)?.toUpperCase()
 				?? (state.mission?.contract.kind === 'raid' ? 'RAID SITE' : 'FACILITY');

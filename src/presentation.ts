@@ -1,4 +1,5 @@
 import { isVehicleKind } from './enemy-vehicles';
+import { enemySpotted } from './battlefield-intel';
 import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
 import { clampCombatZoom, DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM, zoomForController, zoomForWheel } from './shared/camera-zoom';
@@ -483,6 +484,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const enemyLabelHeights = new Map<number, number>();
 				const opponentFinish = missionMechFinish(state.mission?.contract);
 				for (const enemy of state.enemies) {
+					if (!enemySpotted(state, enemy)) continue;
 					const id = combat.entityForEnemy(enemy.id);
 					if (id === undefined) continue;
 					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', opponentFinish,

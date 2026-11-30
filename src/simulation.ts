@@ -1,4 +1,5 @@
 import { BASTION_PLATE_DAMAGE, HARROW_BRACE_SECONDS, HARROW_MAX_RANGE, HARROW_MIN_RANGE, SPECTER_JAM_RANGE, SPECTER_JAM_RATE, SPECTER_MARK_DAMAGE, SPECTER_MARK_RANGE, SPECTER_MARK_SECONDS, SPECTER_SURVEY_RANGE, hasBastionPlate, incomingArmor, mortarInRange, mortarProfile, mountInterval } from './frame-tactics';
+import { createBattlefieldIntel, enemySpotted, updateBattlefieldIntel } from './battlefield-intel';
 import { ARTILLERY_FLIGHT_SECONDS, ARTILLERY_TARGETING_SECONDS, EMPLACEMENT_BLAST_RADIUS, scatteredImpact, type ArtilleryAim, type EmplacementShot } from './artillery';
 import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
@@ -203,6 +204,8 @@ export const createMissionState = function (contract: Contract, options: Mission
 			if (spawn.commander) state.mission.targetId = enemy.id;
 		}
 		state.spawned = garrison.length;
+		state.mission.intel = createBattlefieldIntel(state.enemies);
+		updateBattlefieldIntel(state);
 	}
 	return state;
 };
@@ -232,6 +235,10 @@ export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	const bounds = state.mission?.map ?? ARENA;
 	const enemies: CombatTarget[] = state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds); }).map(function (enemy) { return { id: enemy.id, kind: 'enemy', body: enemy, radius: enemyRadius(enemy) }; });
 	return [...enemies, ...missionStructures(state.mission).filter(function (target) { return target.body.hp > 0; }).map(function ({ id, body }): CombatTarget { return { id, kind: 'structure', body, radius: FACILITY_RADIUS }; })];
+};
+const spottedTarget = function (state: CombatStateView, target: CombatTarget) { return target.kind === 'structure' || enemySpotted(state, target.body); };
+export const playerCombatTargets = function (state: CombatStateView): CombatTarget[] {
+	return combatTargets(state).filter(function (target) { return spottedTarget(state, target); });
 };
 export const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 export const angleDelta = function (from: number, to: number) { return Math.atan2(Math.sin(to - from), Math.cos(to - from)); };
@@ -433,11 +440,13 @@ const trackMissile = function (rig: RigBody, platform: WeaponPlatform, loadout: 
 	if (targets.some(function (other) { return other.id !== target.id && contactAlive(other) && hitVolumeFraction(origin, at, other.volume) !== undefined; })) return 'BLOCKED';
 	return 'TRACKING';
 };
-const rigMissileTracking = function (rig: RigBody, frame: FrameId, loadout: readonly WeaponMount[], targets: readonly CombatTarget[], id: number, terrain: FieldTerrain | undefined) {
+export const missileTracking = function (state: CombatStateView, id: number) {
+	const terrain = state.mission?.map.terrain;
+	const targets = combatTargets(state);
+	const known = targets.some(function (target) { return target.id === id && spottedTarget(state, target); });
 	const contacts = weaponContacts(targets, terrain);
-	return trackMissile(rig, frame, loadout, contacts, contacts.find(function (target) { return target.id === id; }), terrain);
+	return trackMissile(state.player, state.frame, state.loadout, contacts, known ? contacts.find(function (target) { return target.id === id; }) : undefined, terrain);
 };
-export const missileTracking = function (state: CombatStateView, id: number) { return rigMissileTracking(state.player, state.frame, state.loadout, combatTargets(state), id, state.mission?.map.terrain); };
 export const missileLockLabel = function (state: CombatStateView, id: number): string {
 	const status = missileTracking(state, id);
 	const value = state.player.missileLock?.targetId === id ? state.player.missileLock.progress : 0;
@@ -1077,6 +1086,8 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 };
 const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt: number, mate?: Squadmate) {
 	const targets = combatTargets(state);
+	const { targetId, ...unguided } = input;
+	const selection = mate || targetId === undefined || targets.some(function (target) { return target.id === targetId && spottedTarget(state, target); }) ? input : unguided;
 	const baseSpread = mate?.specialty === 'marksman' ? 0.5 : 1;
 	fireMountedRig(state, {
 		body: mate ?? state.player, platform: mate?.frameId ?? state.frame, loadout: mate?.loadout ?? state.loadout,
@@ -1084,7 +1095,7 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 		source: mate ? { squadmateId: mate.pilotId } : {},
 		shots: function () { return mate ? mate.shotsFired : state.stats.shotsFired; },
 		countShot: function () { return mate ? ++mate.shotsFired : ++state.stats.shotsFired; },
-	}, input, weaponContacts(targets, state.mission?.map.terrain), function (id, damage, origin, incoming) {
+	}, selection, weaponContacts(targets, state.mission?.map.terrain), function (id, damage, origin, incoming) {
 		const hit = targets.find(function (target) { return target.id === id; });
 		if (hit) hurtTarget(state, hit, damage, origin, !mate, incoming);
 	}, dt);
@@ -1964,6 +1975,7 @@ export const step = function (state: CombatStateView, input: Controls, dt: numbe
 	squadmatesStep(state, dt);
 	spawningStep(state, dt);
 	enemiesStep(state, dt);
+	updateBattlefieldIntel(state);
 	artilleryStep(state, dt, state.time);
 	projectilesStep(state, dt);
 	deathsStep(state);

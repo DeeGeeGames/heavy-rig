@@ -2,13 +2,38 @@ import { acquireMissileTarget } from './missile-fixture';
 import { expect, test } from 'bun:test';
 import { Mesh, Scene, type BufferGeometry, type Material } from 'three';
 import { createMount } from '../src/arsenal';
+import { pendingSearchWaypoints, updateBattlefieldIntel } from '../src/battlefield-intel';
 import type { Contract } from '../src/campaign-types';
 import { missionNavigation, targetSolution } from '../src/overlay';
 import { FACILITY_TARGET_ID } from '../src/missions';
 import { createMissionState, createState, step } from '../src/simulation';
 import { createWorldObjects } from '../src/world-3d';
+import { visibleTouchContacts } from '../src/touch-controls';
 
 const contract: Contract = { id: 'presentation-fixture', seed: 42, planetId: 'cinder', kind: 'demolition', employer: 'freeholds', opponent: 'combine', title: 'Test facility', briefing: 'Destroy the facility and extract.', reward: 100, favor: 8, hostility: 5, tier: 1, requiredReputation: -100 };
+
+test('Priority Target navigation follows a search area, not the unseen command vehicle', function () {
+	const state = createMissionState({ ...contract, kind: 'assassination', fieldLayout: 'spread-sites' });
+	const target = state.enemies.find(function (enemy) { return enemy.id === state.mission?.targetId; });
+	if (!target) throw new Error('Missing command vehicle');
+	const waypoint = pendingSearchWaypoints(state).find(function (entry) { return entry.enemyIds.includes(target.id); });
+	if (!waypoint) throw new Error('Missing search area');
+	const targetsOnScreen = function () { return visibleTouchContacts(state, function () { return { x: 100, y: 100 }; }, 400, 400, []); };
+	const { x, y } = target;
+	target.x += 1000;
+	expect(missionNavigation(state)).toMatchObject({ point: waypoint.point, search: true });
+	expect(targetsOnScreen().some(function (entry) { return entry.id === target.id; })).toBe(false);
+	Object.assign(state.player, waypoint.point);
+	updateBattlefieldIntel(state);
+	const corrected = missionNavigation(state);
+	expect(corrected?.search).toBe(true);
+	expect(corrected?.point).not.toEqual(waypoint.point);
+	state.player.x = target.x; state.player.y = target.y;
+	updateBattlefieldIntel(state);
+	target.x = x; target.y = y;
+	expect(missionNavigation(state)).toMatchObject({ point: target, label: 'PRIORITY' });
+	expect(targetsOnScreen().find(function (entry) { return entry.id === target.id; })?.label).toBe('PRIORITY TARGET');
+});
 
 test('mission rendering follows facility destruction and extraction, reuses a live map, and disposes replaced terrain once', function () {
 	const scene = new Scene(); const world = createWorldObjects(scene); const state = createMissionState(contract);
