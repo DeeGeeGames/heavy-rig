@@ -111,8 +111,8 @@ const renderSpec = function (glyph: PromptGlyph): TemplateResult {
 	return html`<kbd class="input-keycap" aria-label=${glyph.label} title=${glyph.label}>${glyph.text}</kbd>`;
 };
 
-export const renderGlyph = function (device: PromptDevice, action: PromptAction): TemplateResult {
-	const move = device !== 'keyboard' && device !== 'touch' && (action === 'move' || action === 'tabMove');
+export const renderGlyph = function (device: PromptDevice, action: PromptAction, stickDirections = true): TemplateResult {
+	const move = stickDirections && device !== 'keyboard' && device !== 'touch' && (action === 'move' || action === 'tabMove');
 	return html`<span class="input-glyphs" data-prompt-device=${device} data-prompt-action=${action}>${renderSpec(promptGlyph(device, action))}${move ? renderSpec(leftStick) : ''}</span>`;
 };
 

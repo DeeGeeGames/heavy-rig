@@ -13,6 +13,13 @@
 		repeating-linear-gradient(90deg, transparent 0 27px, #a4aed919 27px 28px),
 		radial-gradient(ellipse at 50% 47%, #31364e, #151921 76%); }
 .territory-viewport:active { cursor: grabbing; }
+.territory-viewport:focus { outline: none; }
+.chart-reticle { display: none; position: absolute; left: 50%; top: 50%; z-index: 4; width: 19px; height: 19px; border: 1px solid #d5f3f0; border-radius: 50%; box-shadow: 0 0 0 1px #101822, 0 0 8px #071117; pointer-events: none; }
+.using-gamepad .territory-viewport:focus .chart-reticle.is-placed { display: block; }
+.chart-reticle::after { content: ''; position: absolute; inset: 7px; border-radius: 50%; background: #d5f3f0; }
+.chart-reticle.has-target { border-color: var(--cyan); box-shadow: 0 0 0 1px #101822, 0 0 8px var(--cyan); }
+.chart-reticle-name { display: none; position: absolute; top: 8px; right: 8px; z-index: 3; max-width: calc(100% - 16px); padding: 4px 7px; border: 1px solid #6be3da65; background: #13252cf2; color: var(--paper); font: 12px/1.15 var(--mono); pointer-events: none; }
+.using-gamepad .territory-viewport:focus .chart-reticle.has-target + .chart-reticle-name { display: block; }
 /* Fit the chart's coordinate space uniformly, including its HTML markers. */
 .territory-stage { position: absolute; left: 50%; top: 50%; width: min(100cqw, calc(100cqh * 1000 / 660)); aspect-ratio: 1000 / 660; translate: -50% -50%; transform-origin: center; }
 .territory-field { position: absolute; width: 100%; height: 100%; inset: 0; }
@@ -35,10 +42,12 @@
 .workspace .system-marker.current-system>i { background: var(--amber); }
 .workspace .system-marker:focus { z-index: 3; border-radius: 50%; box-shadow: none; }
 .chart-tools { display: flex; gap: 5px; align-items: center; padding: 7px 10px; border-top: 1px solid #88b3bd25; }
-.using-gamepad .chart-tools span, #game:not(.using-gamepad) .chart-tools button { display: none; }
+.using-gamepad .chart-pointer-help, #game:not(.using-gamepad) .chart-tools :is(button, .chart-pad-help) { display: none; }
 .chart-tools button { padding: 4px 10px; min-height: 26px; font: 15px/1 var(--display); letter-spacing: .045em; background: var(--console-steel); }
 .chart-tools [data-chart-reset]:before { content: attr(data-zoom) '% · '; }
-.chart-tools span { margin-left: auto; color: var(--muted); font: 8px var(--mono); }
+.chart-pointer-help, .chart-pad-help { margin-left: auto; color: var(--muted); font: 9px var(--mono); }
+.chart-pad-help { display: flex; flex-wrap: wrap; justify-content: end; gap: 3px 14px; }
+.chart-pad-help>span { display: flex; align-items: center; gap: 4px; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 9px 15px; padding: 4px 12px 10px; font: 10px var(--mono); color: var(--muted); }
 .chart-legend span { display: flex; gap: 5px; align-items: center; }
 .chart-legend i { width: 12px; height: 3px; background: var(--legend-color); }
@@ -61,6 +70,7 @@
 	.chart-caption { position: absolute; inset: 0 0 auto; z-index: 4; padding: 5px 8px; border: 0; background: #181c24c9; pointer-events: none; font-size: 15px; }
 	.chart-tools { position: absolute; bottom: 4px; left: 4px; padding: 3px; background: #181c24e8; border: 0; }
 	.chart-tools button { min-height: 22px; padding: 3px 8px; }
+	.using-gamepad :is(.chart-caption, .chart-tools) { position: static; flex-shrink: 0; }
 	.chart-legend, .unclaimed-label { display: none; }
 	.territory-name { font-size: 11px; letter-spacing: 1px; }
 	.system-marker>span { font-size: 8px; }
