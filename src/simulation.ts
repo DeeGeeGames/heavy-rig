@@ -30,7 +30,8 @@ import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, type Perimet
 import { SQUAD_SIZE, type Pilot, type PilotExperienceBonus } from './pilots';
 import { pilotCombatMultiplier, type PilotCoordination } from './pilot-relationships';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
-import { isVehicleKind, vehicleLanding, type VehicleDefeat } from './vehicle-destruction';
+import { vehicleLanding, type VehicleDefeat } from './vehicle-destruction';
+import { isVehicleKind, VEHICLE_TARGET_ELEVATION } from './vehicle-dimensions';
 
 export interface Point { x: number; y: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
@@ -142,9 +143,9 @@ export const ENEMY_STATS: Readonly<Record<EnemyKind, EnemyStats>> = {
 	scout: { mass: 35, recommendedMass: 42, cooling: 10, hp: 600, speed: 66, range: 310, reload: 2, damage: 3.5, aggro: 650, elevation: 42, score: 200 },
 	striker: { mass: 70, recommendedMass: 112, cooling: 12, hp: 1600, speed: 44, range: 420, reload: 2.5, damage: 4, aggro: 440, elevation: 42, score: 300 },
 	siege: { mass: 105, recommendedMass: 158, cooling: 11, hp: 2600, speed: 28, range: 550, reload: 1.8, damage: 5, aggro: 650, elevation: 42, score: 500 },
-	helicopter: { mass: 18, recommendedMass: 22, cooling: 9, hp: 140, speed: 105, range: 310, reload: 0.75, damage: 2, aggro: 800, elevation: 112, score: 250 },
-	vtol: { mass: 30, recommendedMass: 62, cooling: 10, hp: 260, speed: 82, range: 440, reload: 2.8, damage: 4, aggro: 850, elevation: 147, score: 400 },
-	tank: { mass: 60, recommendedMass: 72, cooling: 11, hp: 480, speed: 32, range: 390, reload: 3.4, damage: 9, aggro: 600, elevation: 30, score: 450 },
+	helicopter: { mass: 18, recommendedMass: 22, cooling: 9, hp: 140, speed: 105, range: 310, reload: 0.75, damage: 2, aggro: 800, elevation: VEHICLE_TARGET_ELEVATION.helicopter, score: 250 },
+	vtol: { mass: 30, recommendedMass: 62, cooling: 10, hp: 260, speed: 82, range: 440, reload: 2.8, damage: 4, aggro: 850, elevation: VEHICLE_TARGET_ELEVATION.vtol, score: 400 },
+	tank: { mass: 60, recommendedMass: 72, cooling: 11, hp: 480, speed: 32, range: 390, reload: 3.4, damage: 9, aggro: 600, elevation: VEHICLE_TARGET_ELEVATION.tank, score: 450 },
 	artillery: { mass: 75, recommendedMass: 95, cooling: 11, hp: 420, speed: 0, range: Infinity, reload: 5.5, damage: 160, aggro: Infinity, elevation: 36, score: 450 },
 	'silo-turret': { mass: 50, recommendedMass: 75, cooling: 11, hp: 300, speed: 0, range: 0, reload: 0, damage: 0, aggro: SILO_TRIGGER_RADIUS, elevation: SILO_HEAD_HEIGHT / 2, score: 350 },
 };

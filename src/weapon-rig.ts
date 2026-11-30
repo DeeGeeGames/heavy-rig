@@ -6,6 +6,7 @@ import { getMechAssetBinding } from './mech-asset-registry';
 import type { PresetEnemyKind, Point } from './simulation';
 import { snapMechHeading } from './torso-arc';
 import { emplacementWeaponRig } from './artillery-emplacement-rig';
+import { VEHICLE_SCALE, vehicleElevation } from './vehicle-dimensions';
 
 export interface SpatialPoint extends Point { elevation: number }
 export type MountDirections = ReadonlyMap<number, Readonly<SpatialPoint>>;
@@ -84,8 +85,14 @@ export const getPlayerWeaponRig = function (frame: FrameId): readonly WeaponRig[
 };
 export const getEnemyWeaponRig = function (kind: PresetEnemyKind, commander = false): readonly WeaponRig[] {
 	if (kind === 'artillery') return [emplacementWeaponRig];
-	if (kind === 'helicopter') return [{ ...mount(44, 84, 0), pivot: { x: 15, y: 0, elevation: 84 }, hullMounted: true }];
-	if (kind === 'tank') return [mount(57, 36, 0)];
+	if (kind === 'helicopter') {
+		const scale = VEHICLE_SCALE[kind], elevation = vehicleElevation(kind, -16);
+		return [{ ...mount(44 * scale, elevation, 0), pivot: { x: 15 * scale, y: 0, elevation }, hullMounted: true }];
+	}
+	if (kind === 'tank') {
+		const scale = VEHICLE_SCALE[kind], elevation = vehicleElevation(kind, 36);
+		return [{ ...mount(57 * scale, elevation, 0), pivot: { x: 37 * scale, y: 0, elevation } }];
+	}
 	if (kind === 'vtol') {
 		const tubes = [-1, 1].flatMap(function (row) { return [-1, 1].map(function (column) { return { x: 0, y: column * 2.8, elevation: row * 2.8 }; }); });
 		return [-1, 1].map(function (side) { return { ...mount(18, 127, side * 19, tubes), pivot: { x: 3, y: side * 19, elevation: 127 }, hullMounted: true }; });

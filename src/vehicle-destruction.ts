@@ -1,12 +1,7 @@
 import { terrainPointClear, type FieldTerrain } from './field-terrain';
 import { groundHeight } from './terrain-elevation';
 import type { Point } from './simulation';
-
-export const VEHICLE_ALTITUDE = { helicopter: 100, vtol: 135, tank: 0 } as const;
-export type VehicleKind = keyof typeof VEHICLE_ALTITUDE;
-export const isVehicleKind = function (kind: string): kind is VehicleKind {
-	return kind === 'helicopter' || kind === 'vtol' || kind === 'tank';
-};
+import { VEHICLE_ALTITUDE, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 
 export interface VehicleDefeat {
 	kind: VehicleKind;
@@ -56,9 +51,9 @@ export const vehicleWreckPose = function (defeat: VehicleDefeat, landing: Point,
 	const ground = groundHeight(terrain, { x, y });
 	if (kind === 'tank') return { x, y, age, elevation: ground, heading: hullAngle, roll: 0, pitch: 0, damage: smooth(clamp(age / .35)), grounded: 1, settle, breakup };
 	const helicopter = kind === 'helicopter';
-	// Full-size aircraft settle onto their low skid or nacelle rather than
+	// Aircraft settle onto their low skid or nacelle rather than
 	// sinking the lower assembly into the ground when they come down banked.
-	const clearance = helicopter ? mix(30, 31, settle) : mix(52, 49, settle);
+	const clearance = (helicopter ? mix(30, 31, settle) : mix(52, 49, settle)) * VEHICLE_SCALE[kind];
 	const start = groundHeight(terrain, origin) + VEHICLE_ALTITUDE[kind] + Math.sin(defeat.defeatedAt * 2.4) * 2.8;
 	const elevation = Math.max(ground + clearance, mix(start, groundHeight(terrain, landing) + clearance, progress ** 1.6));
 	const heading = hullAngle + spin * ((helicopter ? 7.6 : .85) * progress ** 1.28 + .15 * settle);

@@ -4,6 +4,7 @@ import { groundHeight } from './terrain-elevation';
 import { SILO_HEAD_HEIGHT, siloLiftOffset } from './silo-turret-rig';
 import type { EnemyKind, Point, PresetEnemyKind, Unit } from './simulation';
 import type { SpatialPoint } from './weapon-rig';
+import { VEHICLE_SCALE, VEHICLE_TARGET_ELEVATION } from './vehicle-dimensions';
 
 export interface HitVolume extends SpatialPoint { radius: number; halfHeight: number }
 export const ENEMY_RADIUS = 25;
@@ -11,8 +12,8 @@ export const EMPLACEMENT_RADIUS = 47;
 export const RIG_RADIUS = 27;
 const ENEMY_VOLUMES: Readonly<Record<PresetEnemyKind, { elevation: number; halfHeight: number }>> = {
 	scout: { elevation: 36, halfHeight: 36 }, striker: { elevation: 45, halfHeight: 45 }, siege: { elevation: 65, halfHeight: 65 },
-	tank: { elevation: 30, halfHeight: 30 }, artillery: { elevation: 36, halfHeight: 36 },
-	helicopter: { elevation: 112, halfHeight: 20 }, vtol: { elevation: 147, halfHeight: 22 },
+	tank: { elevation: VEHICLE_TARGET_ELEVATION.tank, halfHeight: 30 * VEHICLE_SCALE.tank }, artillery: { elevation: 36, halfHeight: 36 },
+	helicopter: { elevation: VEHICLE_TARGET_ELEVATION.helicopter, halfHeight: 20 }, vtol: { elevation: VEHICLE_TARGET_ELEVATION.vtol, halfHeight: 22 },
 };
 export const isFixedEmplacement = function (kind: EnemyKind) {
 	return kind === 'artillery' || kind === 'silo-turret';
