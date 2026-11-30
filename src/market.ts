@@ -5,6 +5,7 @@ import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { getHardpoints, stockReserve } from './hardpoints';
 import { companyRank, unlockedMissionTier } from './reputation';
 import { mixSeed, randomSource } from './universe';
+import { localCommerce, priceAtPercent } from './faction-standing';
 
 // Group by undiscounted chassis price so condition and installed weapons never
 // move a rig into an earlier band. The most expensive band opens at rank 9 of 15.
@@ -49,6 +50,10 @@ export const getMarketWeapons = function (campaign: Campaign) {
 		.map(function (model) { return getWeapon(weaponIdForTier(model.modelId, grade)); });
 };
 
+export const weaponOfferPrice = function (weapon: WeaponId, pricePercent: number): number {
+	return priceAtPercent(WEAPON_PRICES[weapon], pricePercent);
+};
+
 export interface FrameOffer {
 	readonly frameId: FrameId;
 	readonly integrity: number;
@@ -81,12 +86,13 @@ export const getRigEquipment = function (campaign: Campaign, frameId: FrameId) {
 	});
 	return { loadout, reserves: loadout.map(function (weapon, slot) { return stockReserve(frameId, slot, weapon); }) };
 };
-export const getFrameOffer = function (campaign: Campaign, frameId: FrameId): FrameOffer {
+export const getFrameOffer = function (campaign: Campaign, frameId: FrameId, pricePercent = localCommerce(campaign).pricePercent ?? 100): FrameOffer {
 	const frame = getFrame(frameId);
 	const equipment = getRigEquipment(campaign, frameId);
 	const equipmentPrice = equipment.loadout.reduce(function (sum, id) { return sum + WEAPON_PRICES[id]; }, 0);
 	const integrity = 30 + Math.floor(marketRandom(campaign, `hull/${frameId}`)() * 66);
-	const restorationCost = hullRepairCost(frame.price, integrity);
-	const price = Math.max(frame.price, BARE_HULL_VALUES[frameId] + equipmentPrice) - restorationCost;
+	const baseRestoration = hullRepairCost(frame.price, integrity);
+	const restorationCost = priceAtPercent(baseRestoration, pricePercent);
+	const price = priceAtPercent(Math.max(frame.price, BARE_HULL_VALUES[frameId] + equipmentPrice) - baseRestoration, pricePercent);
 	return { frameId, integrity, restorationCost, ...equipment, price };
 };

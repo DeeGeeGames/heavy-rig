@@ -59,7 +59,7 @@ import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, WEAPON_PRICES, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
@@ -931,7 +931,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					presentShipDecision();
 				}, 'BUY & STAGE', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
 					<div><dt>Fitting target</dt><dd>${rigName(rig)} · Mount 0${slot + 1}</dd></div>
-					<div><dt>Cost</dt><dd class="mount-purchase-cost">${WEAPON_PRICES[id].toLocaleString()} CR</dd></div>
+					<div><dt>Cost</dt><dd class="mount-purchase-cost">${(shown.credits - purchase.campaign.credits).toLocaleString()} CR</dd></div>
 					<div><dt>Balance after purchase</dt><dd>${purchase.campaign.credits.toLocaleString()} CR</dd></div>
 				</dl><p id="confirm-copy">Add this weapon to the ${hardpoint.name.toLowerCase()} refit draft. No work order is queued.</p></div>`, `BUY ${weapon.name}?`);
 			},
@@ -952,10 +952,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { updateCompany(queueRefit(campaign, campaign.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance the calendar to finish installation.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${campaign.day + days}. ${loadSummary(rigFrameId(campaign.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
 			},
 			buyFrame: function (id) {
-				const offer = getFrameOffer(campaign, id);
-				confirm(function () { updateCompany(buyFrame(campaign, id), `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`); }, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
+				const shown = campaign;
+				const purchase = buyFrame(shown, id);
+				if (purchase === shown) return;
+				const offer = getFrameOffer(shown, id);
+				confirm(function () {
+					if (campaign === shown) updateCompany(purchase, `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`);
+				}, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
 			},
-			buyWeapon: function (id) { confirm(function () { updateCompany(buyWeapon(campaign, id), `${getWeapon(id).name} purchased. Fit it in the Rig Bay.`); }, 'BUY WEAPON', `${WEAPON_PRICES[id].toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`); },
+			buyWeapon: function (id) {
+				const shown = campaign;
+				const purchase = buyWeapon(shown, id);
+				if (purchase === shown) return;
+				confirm(function () {
+					if (campaign === shown) updateCompany(purchase, `${getWeapon(id).name} purchased. Fit it in the Rig Bay.`);
+				}, 'BUY WEAPON', `${(shown.credits - purchase.credits).toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`);
+			},
 			sellRig: function (id) {
 				const shown = campaign;
 				const rig = getOwnedMech(shown, id);

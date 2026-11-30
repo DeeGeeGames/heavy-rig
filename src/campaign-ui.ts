@@ -7,7 +7,8 @@ import { getJumpRoute, getSystemIntel, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from '
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
 import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
-import { boundedReputation, canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, meetsContractTerms, nextContractPostingDay, reputationLabel, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
+import { boundedReputation, canStageOperation, FACTIONS, forecastArrival, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, meetsContractTerms, nextContractPostingDay, reviewOperations, type Campaign, type FactionDefinition } from './campaign';
+import { factionStanding, localCommerce } from './faction-standing';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
 import { getAuthoredStep, isAuthoredContract } from './contract-chains';
 import { getOwnedMech, newUpkeepDue, workOrderFor } from './company';
@@ -40,7 +41,7 @@ const factionEmblem = function (faction: FactionDefinition) {
 	return html`<svg class="faction-emblem" viewBox="0 0 40 40" fill="currentColor" style="color:${faction.color}" aria-hidden="true"><use href=${`./brand/faction-emblems.svg#${faction.id}`}></use></svg>`;
 };
 
-const standingText = function (value: number) { return `${reputationLabel(value)} ${signed(value)}`; };
+const standingText = function (value: number) { return `${factionStanding(value).label} ${signed(value)}`; };
 
 const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition', current: number, change?: number) {
 	const faction = getFaction(id);
@@ -98,6 +99,9 @@ export const renderStarmap = function (root: HTMLElement, campaign: Campaign, de
 	const postingIntel = !local && forecast === campaign ? 'Arrival postings unavailable until transit can be forecast.'
 		: !intel.conflict ? 'No ordinary contracts posted.'
 		: `${count} eligible ${count === 1 ? 'contract' : 'contracts'} ${local ? 'here' : 'on arrival'}. ${count === 0 ? postingEta(forecast, destination) : ''}`.trim();
+	const { pricePercent } = localCommerce(forecast);
+	const commerceIntel = !local && forecast === campaign ? '' : pricePercent === null ? 'Local trade and repairs refused.'
+		: `Local purchases and repairs · ${pricePercent}% of standard prices.`;
 	const { distanceLy, fare } = getJumpRoute(campaign.planetId, destination);
 	const upkeep = forecast === campaign ? 0 : newUpkeepDue(campaign, 1);
 	const transit = local ? 'Current location' : `${distanceLy} LY · 1 DAY · ${fare.toLocaleString()} CR${upkeep ? ` + ${upkeep.toLocaleString()} CR UPKEEP` : ''}`;
@@ -118,6 +122,7 @@ export const renderStarmap = function (root: HTMLElement, campaign: Campaign, de
 		<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>
 		${intel.conflict ? html`<p class="planet-summary">${intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ')}</p>` : nothing}
 		<p class="planet-summary">${postingIntel}</p>
+		${commerceIntel ? html`<p class="planet-summary planet-commerce">${commerceIntel}</p>` : nothing}
 		<p class="planet-summary"><b>${BIOME_NAMES[planet.biome]}</b> · ${planet.description}</p>
 		<div class="planet-transit">${transit}</div>
 		<div class="planet-actions">${local && storyHere ? html`<button class="primary" @click=${function () { closePlanetDetails(root); openTransmission(); }}>OPEN SIGNAL →</button>` : html`<button class="primary" ?disabled=${local || Boolean(travelLock)} @click=${function () { actions.travel(); closePlanetDetails(root); }}>${local ? 'ORBIT ESTABLISHED' : travelLock || 'JUMP HERE →'}</button>`}<button @click=${function () { closePlanetDetails(root); actions.navigate('bridge', 'board'); }}>CONTRACTS →</button></div>
@@ -130,6 +135,7 @@ export const renderStarmap = function (root: HTMLElement, campaign: Campaign, de
 			html`<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>`,
 			...textItems(intel.conflict ? intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ') : ''),
 			...textItems(postingIntel),
+			...textItems(commerceIntel),
 			...textItems(`${BIOME_NAMES[planet.biome]} · ${planet.description}`),
 			html`<div class="planet-transit">${transit}</div>`,
 			...textItems(`Each full or partial ${JUMP_RANGE_LY}-light-year leg costs ${JUMP_FARE_PER_LEG} CR.`),
@@ -263,6 +269,7 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 				${briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
 				${campaign.operations?.some(function (operation) { return operation !== planned; }) ? html`<small class="briefing-standing-scope">This contract only · excludes other staged jobs</small>` : nothing}
 			</div>`,
+			...(selected.standingPayPercent === undefined ? [] : textItems(`Employer standing at posting · ${selected.standingPayPercent}% of standard base pay.`)),
 			...(storyStep ? [html`<span class="eyebrow">${storyStep.contact} · COMMANDER REQUIRED</span>`, ...textItems(storyStep.pitch)] : []),
 			...(selected.strategy ? [
 				html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.risk?.hazardPay
@@ -289,8 +296,12 @@ export const renderBridge = function (root: HTMLElement, campaign: Campaign, des
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),
 		...operationPanes(campaign, actions, review),
 		{ id: 'factions', label: 'Faction standing', secondary: true, items: [
-			...FACTIONS.map(function (faction) { const value = campaign.reputation[faction.id]; return html`<div class="faction-standing" style="--faction-color:${faction.color}"><div><b>${faction.name}</b><strong>${signed(value)}</strong></div><span>${reputationLabel(value)}</span><div class="reputation-track"><i style="left:${value < 0 ? 50 + value / 2 : 50}%;width:${Math.abs(value) / 2}%"></i></div></div>`; }),
-			...textItems('Faction standing affects which jobs each employer offers.'),
+			...FACTIONS.map(function (faction) {
+				const value = campaign.reputation[faction.id];
+				const { label, payPercent, pricePercent: localPrices } = factionStanding(value);
+				return html`<div class="faction-standing" style="--faction-color:${faction.color}"><div><b>${faction.name}</b><strong>${signed(value)}</strong></div><span>${label}</span><div class="reputation-track"><i style="left:${value < 0 ? 50 + value / 2 : 50}%;width:${Math.abs(value) / 2}%"></i></div><small>Base pay ${payPercent}% · ${localPrices === null ? 'Trade and repairs refused' : `Local prices ${localPrices}%`}</small></div>`;
+			}),
+			...textItems('Employer standing affects contract access and pay. The faction controlling each system sets its local purchase and repair prices.'),
 			html`<section class="company-standing"><span class="eyebrow">COMPANY REPUTATION</span><h3>Company rank ${companyRank(campaign)} / 15</h3><p class="workspace-copy">${reputationProgress(campaign)}</p></section>`,
 			...textItems('Successful extractions build company reputation. Higher rank opens tougher contracts and better weapons.'),
 			...(campaign.lastResult ? textItems(`${campaign.lastResult.aborted ? 'ABORTED' : campaign.lastResult.won ? 'COMPLETED' : 'FAILED'}: ${campaign.lastResult.contract.title} · ${campaign.lastResult.payout.toLocaleString()} CR · ${signed(campaign.lastResult.favor)} employer favor · +${campaign.lastResult.companyReputation} company reputation`) : []),

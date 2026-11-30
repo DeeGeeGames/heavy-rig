@@ -149,8 +149,8 @@ Weapons and their mount positions persist between sorties. Empty mounts do not
 shift another weapon's keyboard, mouse, touch, or controller binding.
 
 The Market’s **Sell** tab accepts spare copies of any model and tier for 50% of
-their catalogue price, rounded down to whole credits. A hull sells for 50% of its
-bare value after deducting the Engineering cost to restore its current condition,
+their standard catalogue price, rounded down to whole credits. A hull sells for 50% of its
+bare value after deducting the standard cost to restore its current condition,
 with a minimum payout of zero. All fitted weapons return to stores. For an intact
 Kestrel A with its starting fit, the hull brings in 3,500 CR and each of its two
 tier 0 Rattlers can then sell for 250 CR.
@@ -173,14 +173,15 @@ Damage also persists. In Engineering or the Rig Bay, choose **Repair Options**
 and set a target hull percentage. Each point restored is worth 0.5% of the listed
 chassis price. You pay the difference between the full-repair estimates at the
 current and target hull, so splitting a job costs the same in credits. Work takes **one day
-per 20 points restored, rounded up**. For example, a Kestrel at 65% can reach
+per 20 points restored, rounded up**. At standard prices, a Kestrel at 65% can reach
 75% for 400 CR in one day, or 100% for 1,400 CR in two days.
 Recovering a wreck adds a one-time charge of 25% of its chassis price, bringing
 a full rebuild to 75%. Engineering charges when the repair is queued and refunds
 that payment on cancellation. The hull reaches the selected target on the due day.
 
-When no rig can deploy or return to service from existing work, Engineering can
-finance the shortfall on one recovery order. The balance becomes due when
+When the local faction is willing to do business and no rig can deploy or return
+to service from existing work, Engineering can finance the shortfall on one
+recovery order. The balance becomes due when
 the work finishes, and up to 25% of each successful contract payout goes
 toward it. Where there are no local contracts, Engineering reserves an
 affordable jump fare to paying work when possible.
@@ -279,8 +280,31 @@ one another. The briefing shows both sides, payment, and reputation changes
 before deployment. Committing the day charges 6–16 opposition standing per contract.
 Successful extraction earns 8–18 employer favor and the posted payment. Failure
 or abort earns neither and retains the original opposition penalty. Faction
-standing is bounded to −100…100, modifies offered payment, and gates employer
-access. Local-tier contracts remain available even with hostile factions.
+standing is bounded to −100…100 and gates employer access. Local-tier contracts
+remain available even with hostile factions. Standing at the time of posting
+adjusts the employer's base contract pay before territorial hazard pay. Existing
+offers keep their quoted rewards, and campaign story contracts keep their authored terms.
+
+The faction controlling the current system sets weapon and rig purchase prices
+and Engineering repair rates. Unclaimed systems charge standard prices. At −80
+standing or worse, a faction stops buying and selling equipment and refuses new
+repairs, including recovery repairs. Already queued work continues. Buyback
+prices are unchanged where trade is allowed. Check **Standings** for each
+faction's terms and **Starmap → Intel** for the destination's rates on arrival.
+
+| Standing | Label | Base contract pay | Purchase and repair prices |
+| --- | --- | ---: | ---: |
+| +100 | Inner Circle | 200% | 50% |
+| +80 to +99 | Close Ally | 180% | 60% |
+| +60 to +79 | Allied | 160% | 70% |
+| +40 to +59 | Preferred | 140% | 80% |
+| +20 to +39 | Trusted | 120% | 90% |
+| −19 to +19 | Neutral | 100% | 100% |
+| −39 to −20 | Distrusted | 80% | 125% |
+| −59 to −40 | Shunned | 60% | 150% |
+| −79 to −60 | Hostile | 40% | 175% |
+| −99 to −80 | Despised | 20% | Refused |
+| −100 | Pariah | 10% | Refused |
 
 On success the employer also pays the field lead a fee equal to 25% of the
 posted reward. The Commander leads every live sortie, and their fee goes into

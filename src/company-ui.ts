@@ -1,5 +1,6 @@
 import { rigFrameId, rigName, type RigId } from './rigs';
-import { getFrameOffer, getMarketFrames, getMarketWeapons } from './market';
+import { getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } from './market';
+import { localCommerce } from './faction-standing';
 import { companyRank, reputationProgress } from './reputation';
 import { html, nothing, render } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
@@ -69,6 +70,13 @@ export const SHIP_SECTIONS: readonly { id: ShipScreen; label: string }[] = [
 const daysLabel = function (days: number) { return `${days} ${days === 1 ? 'DAY' : 'DAYS'}`; };
 const creditsLabel = function (credits: number) { return `${credits.toLocaleString()} CR`; };
 const integrityLabel = function (integrity: number) { return `${Math.ceil(integrity)}%`; };
+
+export const localCommerceText = function ({ faction, label, pricePercent }: ReturnType<typeof localCommerce>): string {
+	if (!faction) return 'Unclaimed port · standard prices.';
+	const name = getFaction(faction).name;
+	return pricePercent === null ? `${name} · ${label} · refuses trade and repairs.`
+		: `${name} · ${label} · ${pricePercent}% of standard purchase and repair prices.`;
+};
 
 export const prepareRepairEstimate = function (body: HTMLElement, submit: HTMLElement, campaign: Campaign, mech: OwnedMech, schedule: (target: number) => void) {
 	const quoteFor = function (target: number) { return quoteRepair(campaign, mech.frameId, target); };
@@ -192,7 +200,9 @@ const mountPickerItems = function (campaign: Campaign, mech: OwnedMech, editor: 
 		return copies > 0 ? [{ weapon, copies }] : [];
 	});
 	const available = inventory.reduce(function (total, { weapon, copies }) { return total + (weapon.id === staged ? 0 : copies); }, 0);
-	const compatibleStock = getMarketWeapons(campaign).filter(fits);
+	const terms = localCommerce(campaign);
+	const { pricePercent } = terms;
+	const compatibleStock = pricePercent === null ? [] : getMarketWeapons(campaign).filter(fits);
 	const offers = compatibleStock.filter(function (item) { return usable(item.id) <= 0; })
 		.sort(function (left, right) { return WEAPON_PRICES[left.id] - WEAPON_PRICES[right.id]; });
 	const [onlyModel] = hardpoint.weapons;
@@ -209,15 +219,15 @@ const mountPickerItems = function (campaign: Campaign, mech: OwnedMech, editor: 
 		}),
 		...(inventory.length === 0 ? textItems('No compatible spares available for this mount.') : []),
 		html`<div class="mount-section-heading"><h3>Market</h3><small>Local stock · ${offers.length} compatible</small></div>`,
-		...offers.map(function (weapon) {
-			const price = WEAPON_PRICES[weapon.id];
+		...(pricePercent === null ? [] : offers.map(function (weapon) {
+			const price = weaponOfferPrice(weapon.id, pricePercent);
 			const shortfall = price - campaign.credits;
 			return html`<div class="mount-weapon-option" data-mount-offer=${weapon.id}><div><b>${weapon.name}</b><small>${WEAPON_SIZE_LABELS[weapon.size]} · ${weapon.role}</small></div>
 				${shortfall > 0
 					? html`<span class="mount-offer-action mount-shortfall"><span>${creditsLabel(price)}</span><small>${creditsLabel(shortfall)} short</small></span>`
 					: html`<button class="mount-offer-action mount-buy" data-buy-for-mount=${weapon.id} ?disabled=${Boolean(campaign.deployed)} aria-label=${`Buy and stage ${weapon.name} for ${creditsLabel(price)}`} @click=${function () { actions.buyWeaponForMount(weapon.id); }}><small>${creditsLabel(price)}</small>BUY &amp; STAGE</button>`}</div>`;
-		}),
-		...(offers.length ? textItems('Purchases go into this mount’s draft. Queue the refit separately.')
+		})),
+		...(pricePercent === null ? textItems(localCommerceText(terms)) : offers.length ? textItems('Purchases go into this mount’s draft. Queue the refit separately.')
 			: textItems(compatibleStock.length ? 'No other compatible weapons in local stock.' : 'No compatible weapons in local stock.')),
 	];
 };
@@ -332,6 +342,12 @@ const salePanes = function (campaign: Campaign, view: CompanyView, actions: Comp
 };
 
 const marketPanes = function (root: HTMLElement, campaign: Campaign, view: CompanyView, actions: CompanyActions, refresh: () => void): WorkspacePane[] {
+	const terms = localCommerce(campaign);
+	const { pricePercent } = terms;
+	if (pricePercent === null) return [
+		{ id: 'catalogue', label: 'Local market', items: textItems(localCommerceText(terms)) },
+		{ id: 'details', label: 'Trade unavailable', items: [] },
+	];
 	const select = function (event: Event) { refresh(); inspectWorkspacePane(root, 'details', event.currentTarget); };
 	const returnToCatalogue = function () {
 		const back = workspaceBackTarget(root);
@@ -342,7 +358,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	};
 	if (view.kind === 'sell') return salePanes(campaign, view, actions, select, returnToCatalogue);
 	const weapons = getMarketWeapons(campaign);
-	const rigs = getMarketFrames(campaign).map(function (frame) { return { frame, offer: getFrameOffer(campaign, frame.id) }; });
+	const rigs = getMarketFrames(campaign).map(function (frame) { return { frame, offer: getFrameOffer(campaign, frame.id, pricePercent) }; });
 	const weapon = weapons.find(function (item) { return item.modelId === view.weapon; }) ?? weapons[0];
 	const rig = rigs.find(function (item) { return item.frame.id === view.frame; }) ?? rigs[0];
 	const weaponMarket = view.kind === 'weapons';
@@ -356,12 +372,13 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	view.frame = frame.id;
 	const quality = getWeaponTier(weapon.tier);
 	const stock = offer.loadout; const stockReserves = offer.reserves;
-	const price = weaponMarket ? WEAPON_PRICES[weapon.id] : offer.price;
+	const price = weaponMarket ? weaponOfferPrice(weapon.id, pricePercent) : offer.price;
 	const owned = campaign.fleet.filter(function (mech) { return rigFrameId(mech.frameId) === frame.id; }).length;
 	const affordable = campaign.credits >= price;
 	return [
 		{ id: 'catalogue', label: catalogueLabel, scrollable: true, items: [
-			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${quality.color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(WEAPON_PRICES[item.id])}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
+			...textItems(localCommerceText(terms)),
+			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${quality.color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(weaponOfferPrice(item.id, pricePercent))}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
 			...textItems(weaponMarket ? 'Stock changes after a jump or contract settlement. Purchases arrive in stores for a Rig Bay refit.' : 'Stock changes after a jump or contract settlement. Higher company ranks unlock pricier rigs. Purchase prices reflect hull damage.'),
 		] },
 		{ id: 'details', label: 'Item details', items: weaponMarket ? [
@@ -395,6 +412,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 	const ordered = [...campaign.workOrders].sort(function (a, b) { return a.readyDay - b.readyDay; });
 	const next = ordered[0];
 	const decision = campaign.events?.last;
+	const terms = localCommerce(campaign);
 	return [
 		{ id: 'calendar', label: 'Calendar', items: [
 			html`<span class="eyebrow">SHIP CALENDAR</span><h2>DAY ${String(campaign.day).padStart(2, '0')}</h2>`,
@@ -412,18 +430,20 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 			return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<button class="secondary" data-cancel-work=${order.frameId} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${order.loadout.map(function (weapon, index) { const hardpoint = getHardpoints(frame.id)[index]; return `${index + 1}. ${hardpoint?.name ?? 'Mount'}${hardpoint ? ` (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)})` : ''}: ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(order.loadout, order.reserves)}`) : [])];
 		}).concat(textItems('Cancellation refunds repair payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')) },
 		{ id: 'condition', label: 'Condition', scrollable: true, items: [
+			...textItems(localCommerceText(terms)),
 			...campaign.fleet.map(function (mech) {
 				const order = workOrderFor(campaign, mech.frameId);
 				const quote = quoteRepair(campaign, mech.frameId);
 				const deferred = order?.kind === 'repair' ? order.payment?.deferred : 0;
+				const refused = terms.pricePercent === null && mech.integrity < 100;
 				const status = order ? `${order.kind === 'repair' ? `Repair to ${order.targetIntegrity}%` : 'Refit'} · ready day ${order.readyDay}${deferred ? ` · ${creditsLabel(deferred)} deferred` : ''}`
-					: quote ? `Full repair · ${creditsLabel(quote.cost)} · ${daysLabel(quote.days)}` : 'Fully serviced.';
-				const label = order ? 'WORK IN PROGRESS' : quote ? 'REPAIR OPTIONS' : 'FRAME INTACT';
+					: quote ? `Full repair · ${creditsLabel(quote.cost)} · ${daysLabel(quote.days)}` : refused ? 'Local repairs refused.' : 'Fully serviced.';
+				const label = order ? 'WORK IN PROGRESS' : quote ? 'REPAIR OPTIONS' : refused ? 'REPAIR REFUSED' : 'FRAME INTACT';
 				return html`<div class="maintenance-entry">
 					<article class="maintenance-frame" data-maintenance-frame=${mech.frameId}><div><b>${rigName(mech.frameId)}</b></div>${renderHullIntegrity(mech.integrity)}<p>${status}</p></article>
 					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
 				</div>`;
-			}), ...textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 25% of its chassis price. If no rig can deploy, Engineering can defer the balance on one recovery repair.'),
+			}), ...(terms.pricePercent === null ? [] : textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 25% of its chassis price before the local price adjustment. If no rig can deploy, Engineering can defer the balance on one recovery repair.')),
 		], actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>` },
 	];
 };
@@ -457,13 +477,14 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const mech = getOwnedMech(campaign); const frame = mech ? getFrame(rigFrameId(mech.frameId)) : undefined;
 	const order = mech ? workOrderFor(campaign, mech.frameId) : undefined;
 	const repair = screen === 'mechbay' && mech ? quoteRepair(campaign, mech.frameId) : undefined;
+	const repairRefused = screen === 'mechbay' && mech && mech.integrity < 100 && localCommerce(campaign).pricePercent === null;
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`
 		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${assignedPilot(campaign, mech.frameId) ?? 'UNASSIGNED'}</span>`}</div>
 		<div class="hangar-model"><canvas data-hangar-frame=${frame.id} aria-label=${`${frame.name} frame preview`}></canvas><span class="hangar-fallback">${frame.name} / ${frame.role}</span><span class="mount-pin" aria-hidden="true" hidden></span></div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}
-			${order ? html`<button class="secondary hull-repair" ?disabled=${locked} @click=${function () { actions.navigate('engineering'); }}>VIEW ${order.kind === 'repair' ? 'REPAIRS' : 'REFIT'}<small>READY DAY ${order.readyDay}</small></button>` : repair ? html`<button class="secondary hull-repair" data-quick-repair=${mech.frameId} ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>REPAIR OPTIONS<small>FULL · ${creditsLabel(repair.cost)} · ${daysLabel(repair.days)}</small></button>` : html``}
+			${order ? html`<button class="secondary hull-repair" ?disabled=${locked} @click=${function () { actions.navigate('engineering'); }}>VIEW ${order.kind === 'repair' ? 'REPAIRS' : 'REFIT'}<small>READY DAY ${order.readyDay}</small></button>` : repair ? html`<button class="secondary hull-repair" data-quick-repair=${mech.frameId} ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>REPAIR OPTIONS<small>FULL · ${creditsLabel(repair.cost)} · ${daysLabel(repair.days)}</small></button>` : repairRefused ? html`<small>LOCAL REPAIRS REFUSED</small>` : nothing}
 		</div>
 		<div class="hangar-specs"><div><small>LOADED CRUISE</small><b>${installedWeight?.speed.toFixed(1)}<em>m/s</em></b></div><div><small>COOLING</small><b>${frame.cooling}<em>heat/s</em></b></div></div>
 	` : undefined;

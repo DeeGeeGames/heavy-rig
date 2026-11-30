@@ -159,6 +159,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .workspace .contract-bottom small { font-size: 9px; }
 .workspace .faction-standing { padding: 9px 4px 9px 12px; border: 0; border-bottom: 1px solid var(--border); border-inline-start: 2px solid var(--faction-color); }
 .workspace .faction-standing b { font-size: 16px; }
+.workspace .faction-standing>small { display: block; margin-top: 5px; color: var(--muted); }
 .workspace [data-pane='factions'] .page-item { max-width: 760px; }
 .workspace .company-standing { border-top: 1px solid var(--border); padding-top: 9px; }
 @media (max-height: 450px) and (orientation: landscape) {
@@ -166,6 +167,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 	.workspace .faction-standing>div:first-child { display: contents; }
 	.workspace .faction-standing strong { grid-area: 1 / 3; font-size: 14px; }
 	.workspace .faction-standing>span { margin: 0; }
+	.workspace .faction-standing>small { grid-column: 1 / -1; margin: 0; }
 	.workspace .reputation-track { grid-column: 1 / -1; height: 4px; }
 }
 .workspace .fleet-frame { padding: 14px; margin: 0; gap: 5px; }
