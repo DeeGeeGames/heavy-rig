@@ -16,7 +16,7 @@ export interface CombatComponents {
 	squadmate: Squadmate;
 	position: Point;
 	heading: { angle: number };
-	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking'>;
+	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting'>;
 	aim: { brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
 	health: { hp: number; maxHp: number };
 	reactor: Reactor;
@@ -195,8 +195,8 @@ export const createCombatRuntime = function () {
 				world.addResource('combatConfig', config); world.addResource('combatProgress', progress); world.addResource('combatFeedback', feedback); world.addResource('combatStats', snapshot.stats);
 				bindMission(snapshot.mission);
 				const position = { x: snapshot.player.x, y: snapshot.player.y }; const heading = { angle: snapshot.player.angle };
-				const { throttle, speed, motorSpeed, travelAngle, arcadeBacking } = snapshot.player;
-				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking }; const aim = { brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
+				const { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting } = snapshot.player;
+				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
 				const health = { hp: snapshot.player.hp, maxHp: 100 }; const reactor = { heat: snapshot.player.heat, overheated: snapshot.player.overheated, coolantCharges: snapshot.coolantCharges, coolantHeld: snapshot.coolantHeld };
 				const weaponBank = { mounts: snapshot.loadout };
 				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank });
@@ -209,6 +209,7 @@ export const createCombatRuntime = function () {
 					get speed() { return component(playerEntity.id, 'drive').speed; }, set speed(value) { writeField(playerEntity.id, 'drive', 'speed', value); },
 					get motorSpeed() { return component(playerEntity.id, 'drive').motorSpeed; }, set motorSpeed(value) { writeField(playerEntity.id, 'drive', 'motorSpeed', value); },
 					get travelAngle() { return component(playerEntity.id, 'drive').travelAngle; }, set travelAngle(value) { writeField(playerEntity.id, 'drive', 'travelAngle', value); },
+					get sprinting() { return component(playerEntity.id, 'drive').sprinting; }, set sprinting(value) { writeField(playerEntity.id, 'drive', 'sprinting', value); },
 					get arcadeBacking() { return component(playerEntity.id, 'drive').arcadeBacking; }, set arcadeBacking(value) { writeField(playerEntity.id, 'drive', 'arcadeBacking', value); },
 					get turret() { return component(playerEntity.id, 'aim').turret; }, set turret(value) { writeField(playerEntity.id, 'aim', 'turret', value); },
 					get brace() { return component(playerEntity.id, 'aim').brace; }, set brace(value) { writeField(playerEntity.id, 'aim', 'brace', value); },
@@ -295,7 +296,7 @@ export const createCombatRuntime = function () {
 				});
 			world.addSystem('combat:cooling').withRef(refs.cooling).inPhase('fixedUpdate').inGroup('combat').after(refs.begin).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatProgress', 'combatFeedback', 'combatStats'])
 				.addQuery('reactors', { with: ['player', 'reactor', 'weaponBank'] }).setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; coolingStep(state, resources.combatControls.current, dt); markAll('weaponBank'); });
-			world.addSystem('combat:movement').withRef(refs.movement).inPhase('fixedUpdate').inGroup('combat').after(refs.cooling).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatMission'])
+			world.addSystem('combat:movement').withRef(refs.movement).inPhase('fixedUpdate').inGroup('combat').after(refs.cooling).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatMission', 'combatFeedback', 'combatStats'])
 				.addQuery('pilots', { with: ['player', 'position', 'heading', 'drive', 'aim'] }).setProcess(function ({ resources, dt }) { if (resources.combatSession.active && state) movementStep(state, resources.combatControls.current, dt); });
 			world.addSystem('combat:weapons').withRef(refs.weapons).inPhase('fixedUpdate').inGroup('combat').after(refs.movement).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatFeedback', 'combatStats', 'combatMission', 'combatProgress'])
 				.addQuery('structures', { with: ['structure'] }).addQuery('targets', { with: ['enemy', 'health'] }).addQuery('weapons', { with: ['player', 'weaponBank', 'reactor'] }).setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackDamageTargets(function () { weaponsStep(current, resources.combatControls.current, dt); }); markAll('weaponBank'); });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { createGamepadCruise, createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
+import { createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
 import { addOperationRecord, defaultSettings, parseProfile } from '../src/profile';
+import { createSprintInput } from '../src/sprint';
 import { createControllerFeedback } from '../src/controller-feedback';
 import { defaultController, INDICATOR_INFO_BUTTON } from '../src/bindings';
 
@@ -23,24 +24,25 @@ class NativeGamepadSnapshot implements GamepadSnapshot {
 	get mapping() { return this.snapshot.mapping; }
 }
 describe('Heavy Rig player preferences and input boundaries', function () {
-	test('L3 holds Arcade movement through release, but toggle-off and Stop discard it', function () {
+	test('L3 supports Hold and Toggle without rearming from a press held through lockout', function () {
 		const input = claimedInput();
-		const cruise = createGamepadCruise();
-		const sample = function (snapshot: GamepadSnapshot, now: number) {
+		const sprint = createSprintInput();
+		const sample = function (snapshot: GamepadSnapshot, now: number, mode: 'hold' | 'toggle', blocked = false) {
 			const read = input.read([snapshot], now);
-			return cruise.sample(read, read.ready, read.stop);
+			sprint.sample(mode, read.sprintHeld, read.sprintPressed, blocked || read.stop);
+			return sprint.requested;
 		};
-		expect(sample(pad([10]), 16)).toMatchObject({ drive: 0, turn: 0 });
-		expect(sample(pad([10], [0, -1, 0, 0]), 32).drive).toBe(1);
-		expect(sample(pad(), 48).drive).toBe(1);
-		expect(sample(pad([], [-1, 0, 0, 0]), 64).turn).toBe(-1);
-		expect(sample(pad(), 80)).toMatchObject({ drive: 0, turn: -1 });
-		expect(sample(pad([10]), 96)).toMatchObject({ drive: 0, turn: 0 });
-		sample(pad(), 112);
-		sample(pad([10], [0, -1, 0, 0]), 128);
-		expect(sample(pad([0]), 144).drive).toBe(0);
-		expect(sample(pad(), 160).drive).toBe(0);
-		expect(sample(pad([10]), 176).drive).toBe(0);
+		expect(sample(pad([10]), 16, 'toggle')).toBe(true);
+		expect(sample(pad([10]), 32, 'toggle')).toBe(true);
+		expect(sample(pad(), 48, 'toggle')).toBe(true);
+		expect(sample(pad([10]), 64, 'toggle')).toBe(false);
+		expect(sample(pad(), 80, 'hold')).toBe(false);
+		expect(sample(pad([10]), 96, 'hold')).toBe(true);
+		expect(sample(pad([10]), 112, 'hold', true)).toBe(false);
+		expect(sample(pad([10]), 128, 'hold')).toBe(false);
+		expect(sample(pad(), 144, 'hold')).toBe(false);
+		expect(sample(pad([10]), 160, 'hold')).toBe(true);
+		expect(sample(pad([10, 0]), 176, 'hold')).toBe(false);
 	});
 
 	test('View toggles indicator info once per press unless assigned to combat', function () {

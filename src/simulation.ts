@@ -4,9 +4,10 @@ import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
 import { SILO_HEAD_HEIGHT, siloWeaponRig } from './silo-turret-rig';
 import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation';
+import { SPRINT_HEAT_PER_SECOND, SPRINT_SPEED_MULTIPLIER } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { consumeFire, coolReactor, frameWeight, loadedMounts, usableMount, weightMetrics, type ReactorState } from './combat-resources';
+import { consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, loadedMounts, usableMount, weightMetrics, type ReactorState } from './combat-resources';
 import { createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
@@ -59,7 +60,7 @@ export interface Wreck extends Point {
 	rig?: { defeatedAt: number; hullAngle: number; frame?: FrameId; commander: boolean; equippedSlots: readonly number[] };
 	vehicle?: VehicleDefeat;
 }
-export interface Controls { heading?: number; throttleTarget?: number; faceAim?: boolean; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
+export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
 	push(...items: T[]): number;
 }
@@ -109,7 +110,7 @@ export interface CombatStateView {
 	authoredPose?: AuthoredPoseContext | undefined;
 	mission?: MissionRuntime;
 	frame: FrameId; difficulty: Difficulty; phase: 'combat'; loadout: WeaponMount[]; seed: number; stats: CombatStats; strikes: CombatCollection<ArtilleryStrike>;
-	player: RigBody & { travelAngle?: number | undefined; arcadeBacking?: boolean | undefined };
+	player: RigBody & { travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined };
 	squadmates: readonly Squadmate[];
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
@@ -797,7 +798,7 @@ export const coolingStep = function (state: CombatStateView, input: Controls, dt
 		state.events.push('coolant'); burst(state, p, 80, '#93e9e1');
 	}
 	state.coolantHeld = input.coolant;
-	if (p.overheated && p.heat <= 35) p.overheated = false;
+	if (p.overheated && p.heat <= HEAT_RECOVERY) p.overheated = false;
 
 };
 
@@ -811,6 +812,10 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	const throttleChange = dt * 0.75;
 	const weight = frameWeight(state.frame, state.loadout);
 	const terrain = groundNavigation(state);
+	const boost = function (demand: number) {
+		p.sprinting = Boolean(input.sprint && !input.stop && !p.overheated && Math.abs(demand) > .001);
+		return p.sprinting ? SPRINT_SPEED_MULTIPLIER : 1;
+	};
 	if (input.throttleTarget === undefined) {
 		p.arcadeBacking = undefined;
 		if (p.travelAngle !== undefined) {
@@ -821,7 +826,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		}
 		p.angle += turn;
 		p.throttle = input.stop ? 0 : clamp(p.throttle + input.drive * throttleChange, -1, 1);
-		advanceDrive(p, p.throttle * (p.throttle < 0 ? frame.reverseSpeed : frame.speed) * weight.modifier, frame.acceleration, dt, bounds, terrain);
+		advanceDrive(p, p.throttle * (p.throttle < 0 ? frame.reverseSpeed : frame.speed) * weight.modifier * boost(p.throttle), frame.acceleration, dt, bounds, terrain);
 	} else {
 		const demand = clamp(input.throttleTarget, 0, 1);
 		// A neutral touch input during a Simulation reverse cruise lets the signed setting decay.
@@ -835,7 +840,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		else if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(heading, aimBearing)) > (p.arcadeBacking ? recoverArc : TORSO_LIMIT);
 		else if (Math.abs(p.speed) < 0.5) p.arcadeBacking = false;
 		const maxSpeed = p.arcadeBacking || p.throttle < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
-		advanceArcadeDrive(p, heading, Math.abs(p.throttle) * maxSpeed, frame.acceleration, dt, bounds, terrain);
+		advanceArcadeDrive(p, heading, Math.abs(p.throttle) * maxSpeed * boost(demand), frame.acceleration, dt, bounds, terrain);
 		p.motorSpeed = undefined;
 		if (aimBearing === undefined) p.angle += turn;
 		else {
@@ -846,6 +851,14 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 			// take a shortcut through the rear to reach the other side.
 			const legDelta = Math.abs(current) > TORSO_LIMIT ? clamp(current, -recoverArc, recoverArc) - current : destination - current;
 			p.angle += clamp(legDelta, -dt * frame.turnRate, dt * frame.turnRate);
+		}
+	}
+	if (p.sprinting) {
+		p.heat = Math.min(HEAT_LOCK, p.heat + SPRINT_HEAT_PER_SECOND * dt);
+		if (p.heat >= HEAT_LOCK) {
+			p.overheated = true;
+			state.stats.overheats++;
+			state.events.push('overheat');
 		}
 	}
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
@@ -1080,6 +1093,17 @@ export const weaponsStep = function (state: CombatStateView, input: Controls, dt
 	previousBeams.set(state, laserAimSources(state));
 	state.beams = [];
 	state.laserIgnitions = [];
+	if (state.player.sprinting) {
+		// A sprint also cuts bursts that can continue after the trigger is released.
+		for (const mount of state.loadout) {
+			delete mount.rocketVolley;
+			delete mount.laserElapsed;
+			mount.firing = false;
+		}
+		state.player.brace = undefined;
+		state.player.missileLock = undefined;
+		return;
+	}
 	fireRigWeapons(state, input, dt);
 };
 
