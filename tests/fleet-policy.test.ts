@@ -1,0 +1,30 @@
+import { expect, test } from 'bun:test';
+import { acceptContract, createCampaign, enableContractBoards, getContracts, parseSavedCompany, reviewOperations, stageOperation } from '../src/campaign';
+import { commissionCarrier } from '../src/carriers';
+import { commitFleetDay } from '../src/fleet-day';
+import { contractPolicyIssue, permitsFaction, setFactionRule } from '../src/fleet-policy';
+import { withPilots } from './company-fixture';
+
+test('faction rules persist by ship and role, apply at signing, and preserve signed contracts', function () {
+	const seed = withPilots({ ...createCampaign(318, 'career'), credits: 40_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } }, 'kite');
+	const fleet = enableContractBoards(commissionCarrier(seed, 'kite'));
+	const job = getContracts(fleet)[0];
+	if (!job) throw new Error('Expected a local posting');
+	const staged = stageOperation(fleet, job.id);
+	const protectedFront = setFactionRule(staged, 'company', 'opponent', job.opponent, false);
+	const issue = contractPolicyIssue(protectedFront, 'wayfarer', job);
+	if (!issue) throw new Error('Expected the opponent protection to block signing');
+	expect(reviewOperations(protectedFront).issues).toContain(issue);
+	expect(commitFleetDay(protectedFront)).toBe(protectedFront);
+	const shipRule = setFactionRule(protectedFront, 'carrier-1', 'opponent', job.opponent, true);
+	const employerBan = setFactionRule(shipRule, 'carrier-1', 'employer', job.employer, false);
+	const restored = parseSavedCompany(JSON.parse(JSON.stringify(employerBan)));
+	if (!restored) throw new Error('Policy should reload');
+	expect(permitsFaction(restored, 'carrier-1', 'opponent', job.opponent)).toBe(true);
+	expect(permitsFaction(restored, 'carrier-1', 'employer', job.employer)).toBe(false);
+	expect(permitsFaction(restored, 'wayfarer', 'opponent', job.opponent)).toBe(false);
+	expect(permitsFaction(setFactionRule(restored, 'carrier-1', 'opponent', job.opponent, undefined), 'carrier-1', 'opponent', job.opponent)).toBe(false);
+	const signed = acceptContract(fleet, job.id);
+	expect(parseSavedCompany(setFactionRule(signed, 'company', 'opponent', job.opponent, false))?.active).toEqual(job);
+	expect(parseSavedCompany({ ...fleet, factionPolicy: { 'carrier-999': {} } })).toBeUndefined();
+});

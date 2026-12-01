@@ -1,3 +1,4 @@
+import { closeFleetAccounts, newShipAccount, recordShipExpense, localShipFunds, postLocalExpense, postLocalRevenue, refundLegacyRepair } from './ship-finances';
 import { advanceFleetDays } from './fleet-day';
 import { progressFleetTravel } from './fleet-orders';
 import { isRigId, rigFrameId, type RigId } from './rigs';
@@ -25,7 +26,7 @@ export interface OwnedMech {
 export type RefitDraft = Pick<OwnedMech, 'loadout' | 'reserves'>;
 interface WorkOrderDates { frameId: RigId; startedDay: number; readyDay: number }
 interface RepairPayment { paid: number; deferred: number }
-export type WorkOrder = (WorkOrderDates & { kind: 'repair'; targetIntegrity: number; payment?: RepairPayment & { cost: number } }) | (WorkOrderDates & { kind: 'refit'; loadout: Loadout; reserves: readonly number[] });
+export type WorkOrder = (WorkOrderDates & { kind: 'repair'; targetIntegrity: number; payment?: RepairPayment & { cost: number; paidByShip?: true } }) | (WorkOrderDates & { kind: 'refit'; loadout: Loadout; reserves: readonly number[] });
 export interface DeployedRig { frameId: RigId; integrity: number; startingIntegrity: number }
 export interface DeployedPilot extends DeployedRig { pilotId: PilotId }
 export interface Deployment extends DeployedRig { coolantCharges: number; wing: readonly DeployedPilot[] }
@@ -220,7 +221,7 @@ export const buyFrame = function (campaign: Campaign, frameId: FrameId): Campaig
 	const inventory = includeLoadout(campaign.inventory, mech.loadout);
 	if (!inventory) return campaign;
 	return {
-		...campaign, credits: campaign.credits - offer.price,
+		...postLocalExpense(campaign, 'rigs', offer.price),
 		fleet: [...campaign.fleet, mech], inventory, selectedFrame: campaign.fleet.length ? campaign.selectedFrame : id,
 	};
 };
@@ -242,7 +243,7 @@ export const buyTransport = function (campaign: Campaign, kind: TransportKind): 
 	const ids = new Set([...campaign.transports, ...(campaign.carriers ?? []).flatMap(function (carrier) { return carrier.transports; })].map(function (hull) { return hull.id; }));
 	let serial = 1;
 	while (ids.has(`transport-${serial}`)) serial++;
-	return { ...campaign, credits: campaign.credits - price, transports: [...campaign.transports, { id: `transport-${serial}`, kind }] };
+	return { ...postLocalExpense(campaign, 'transports', price), transports: [...campaign.transports, { id: `transport-${serial}`, kind }] };
 };
 // Grant only missing chassis; existing equipment, damage and deployment stay intact.
 export const unlockAllRigs = function (campaign: Campaign): Campaign {
@@ -265,7 +266,7 @@ export const buyWeapon = function (campaign: Campaign, weapon: WeaponId): Campai
 	if (pricePercent === null || campaign.transit || campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; })) return campaign;
 	const price = weaponOfferPrice(weapon, pricePercent);
 	if (campaign.credits < price || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
-	return { ...campaign, credits: campaign.credits - price, inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
+	return { ...postLocalExpense(campaign, 'equipment', price), inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
 };
 export const buyWeaponForMount = function (campaign: Campaign, rig: RigId, draft: RefitDraft, slot: number, weapon: WeaponId): { campaign: Campaign; draft: RefitDraft } | undefined {
 	if (!canEquipWeapon(rigFrameId(rig), slot, weapon) || availableMountWeapons(campaign, rig, draft.loadout, slot, weapon) > 0) return;
@@ -297,7 +298,7 @@ export const quoteWeaponSale = function (campaign: Campaign, weapon: WeaponId): 
 export const sellWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
 	const quote = quoteWeaponSale(campaign, weapon);
 	if (quote.issue) return campaign;
-	return { ...campaign, credits: campaign.credits + quote.price, inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] - 1 } };
+	return { ...postLocalRevenue(campaign, quote.price), inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] - 1 } };
 };
 export const getRigSaleOffers = function (campaign: Campaign) {
 	const ready = campaign.fleet.filter(function (rig) { return !deploymentIssue(campaign, rig.frameId); });
@@ -330,7 +331,7 @@ export const sellRig = function (campaign: Campaign, id: RigId): Campaign {
 	};
 	// Inventory already includes fitted copies. Removing the hull releases its weapons to stores.
 	return {
-		...campaign, credits: campaign.credits + quote.price, fleet, selectedFrame, lineup: releaseRig(campaign.lineup),
+		...postLocalRevenue(campaign, quote.price), fleet, selectedFrame, lineup: releaseRig(campaign.lineup),
 		...(campaign.preferredLineup ? { preferredLineup: releaseRig(campaign.preferredLineup) } : {}),
 		...(campaign.operations ? { operations: campaign.operations.map(function (op) {
 			const lostLead = op.leaderId && op.lineup.some(function (seat) { return seat.pilotId === op.leaderId && seat.frameId === id; });
@@ -360,7 +361,7 @@ export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetI
 	const shortfall = cost - paid;
 	// A single recovery order can restore an armed rig when nothing else can
 	// deploy now or after scheduled work. Empty reserves can be refilled free.
-	const recovery = shortfall > 0 && hasInstalledWeapons(mech) && !campaign.fleet.some(function (rig) {
+	const recovery = shortfall > 0 && !localShipFunds(campaign) && hasInstalledWeapons(mech) && !campaign.fleet.some(function (rig) {
 		const order = workOrderFor(campaign, rig.frameId);
 		return order?.kind === 'repair' ? hasInstalledWeapons(rig) : rig.integrity > 0 && (
 			hasInstalledWeapons(rig) || order?.kind === 'refit' && hasInstalledWeapons(order)
@@ -374,8 +375,8 @@ export const queueRepair = function (campaign: Campaign, frameId: RigId, targetI
 	const quote = quoteRepair(campaign, frameId, targetIntegrity);
 	if (!quote?.available) return campaign;
 	return {
-		...campaign, credits: campaign.credits - quote.payment.paid,
-		workOrders: [...campaign.workOrders, { kind: 'repair', frameId, targetIntegrity, startedDay: campaign.day, readyDay: quote.readyDay, payment: { cost: quote.cost, ...quote.payment } }],
+		...postLocalExpense(campaign, 'repairs', quote.payment.paid),
+		workOrders: [...campaign.workOrders, { kind: 'repair', frameId, targetIntegrity, startedDay: campaign.day, readyDay: quote.readyDay, payment: { cost: quote.cost, ...quote.payment, ...(localShipFunds(campaign) ? { paidByShip: true as const } : {}) } }],
 	};
 };
 export const setAmmunition = function (campaign: Campaign, frameId: RigId, reserves: readonly number[]): Campaign {
@@ -396,7 +397,8 @@ export const cancelWorkOrder = function (campaign: Campaign, frameId: RigId): Ca
 	const order = workOrderFor(campaign, frameId);
 	if (campaign.deployed || !order) return campaign;
 	const refund = order.kind === 'repair' ? order.payment?.paid ?? 0 : 0;
-	return { ...campaign, credits: Math.min(MAX_CREDITS, campaign.credits + refund), workOrders: campaign.workOrders.filter(function (order) { return order.frameId !== frameId; }) };
+	const refunded = order.kind === 'repair' && !order.payment?.paidByShip ? refundLegacyRepair(campaign, refund) : postLocalExpense(campaign, 'repairs', -refund);
+	return { ...refunded, workOrders: campaign.workOrders.filter(function (order) { return order.frameId !== frameId; }) };
 };
 const completeShipWork = function (hold: Pick<CompanyState, 'fleet' | 'workOrders'>, day: number) {
 	const fleet = hold.fleet.map(function (mech) {
@@ -412,28 +414,42 @@ const completeShipWork = function (hold: Pick<CompanyState, 'fleet' | 'workOrder
 
 export const forecastCalendar = function (campaign: Campaign, days: number): Campaign {
 	if (campaign.events?.pending || campaign.deployed || !isInteger(days, 1, MAX_DAY) || campaign.day + days > MAX_DAY - Number(Boolean(campaign.active))) return campaign;
+	// Close and reopen each operating period at its real boundary in a multi-day quote.
+	if (days > 1 && campaign.carriers?.length) {
+		let result = campaign;
+		for (let i = 0; i < days; i++) result = forecastCalendar(result, 1);
+		return result;
+	}
 	const day = campaign.day + days;
+	const months = upkeepMonth(day) - upkeepMonth(campaign.day);
 	const home = completeShipWork(campaign, day);
 	let deferredRepairs = home.deferredRepairs;
 	const carriers = campaign.carriers?.map(function (ship) {
 		const work = completeShipWork(ship, day);
 		deferredRepairs += work.deferredRepairs;
-		return { ...ship, fleet: work.fleet, workOrders: work.workOrders };
+		let account = ship.account ?? newShipAccount(campaign.day);
+		if (months) {
+			const bill = monthlyUpkeepBreakdown(ship);
+			account = recordShipExpense(account, 'payroll', months * bill.payroll);
+			account = recordShipExpense(account, 'rigUpkeep', months * bill.rigs);
+			account = recordShipExpense(account, 'transportUpkeep', months * bill.transports);
+		}
+		return { ...ship, account, fleet: work.fleet, workOrders: work.workOrders };
 	});
-	const due = newUpkeepDue(campaign, days) + (campaign.upkeepOwed ?? 0);
+	const due = months * monthlyUpkeep(campaign) + (campaign.upkeepOwed ?? 0);
 	const paid = due ? Math.min(spendableMaintenanceFunds(campaign, day), due) : 0;
-	return refreshContractBoards({ ...campaign, day, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
+	return closeFleetAccounts(refreshContractBoards({ ...campaign, day, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
 		...(deferredRepairs ? { repairDebt: Math.min(MAX_CREDITS, (campaign.repairDebt ?? 0) + deferredRepairs) } : {}),
-		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) });
+		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) }));
 };
 const advanceCalendar = function (campaign: Campaign, days: number): Campaign {
 	const advanced = forecastCalendar(campaign, days);
 	if (advanced === campaign) return campaign;
-	// Refresh the departure market once on arrival, before rechecking a named
+	// Refresh market stock once on arrival, before rechecking a named
 	// posting. Contract settlement may already have refreshed the same day.
 	const arriving = advanced.day === campaign.day + 1 && (campaign.transit?.remainingDays === 1
 		|| campaign.carriers?.some(function (ship) { return ship.transit?.remainingDays === 1; }));
-	const arrival = arriving && advanced.universe.boardDay !== advanced.day ? {
+	const arrival = arriving && !advanced.active && advanced.universe.boardDay !== advanced.day ? {
 		...advanced, boardRevision: advanced.boardRevision + 1, boardReputation: { ...advanced.reputation },
 		universe: { ...advanced.universe, boardVersion: 2 as const, boardDay: advanced.day },
 	} : advanced;
@@ -441,7 +457,7 @@ const advanceCalendar = function (campaign: Campaign, days: number): Campaign {
 };
 export const advanceCalendarDay = function (campaign: Campaign): Campaign { return advanceCalendar(campaign, 1); };
 export const advanceDays = function (campaign: Campaign, days: number): Campaign {
-	if (!campaign.active && (campaign.fleetOrders || campaign.transit || campaign.carriers?.length)) return advanceFleetDays(campaign, days);
+	if (campaign.fleetOrders || campaign.transit || campaign.carriers?.length) return advanceFleetDays(campaign, days);
 	return advanceCalendar(campaign, days);
 };
 export const beginDeployment = function (campaign: Campaign): Campaign {
@@ -514,7 +530,8 @@ const parseWorkOrder = function (value: unknown): WorkOrder | undefined {
 	if (payment === undefined && targetIntegrity === 100) return order;
 	if (!isObject(payment) || !isInteger(payment['cost'], targetIntegrity === 100 ? 1 : 0, MAX_CREDITS) || !isInteger(payment['paid'], 0, payment['cost'])
 		|| !isInteger(payment['deferred'], 0, payment['cost']) || payment['paid'] + payment['deferred'] !== payment['cost']) return undefined;
-	return { ...order, payment: { cost: payment['cost'], paid: payment['paid'], deferred: payment['deferred'] } };
+	if (payment['paidByShip'] !== undefined && (payment['paidByShip'] !== true || payment['deferred'] !== 0)) return undefined;
+	return { ...order, payment: { cost: payment['cost'], paid: payment['paid'], deferred: payment['deferred'], ...(payment['paidByShip'] ? { paidByShip: true } : {}) } };
 };
 const isDeployedRig = function (value: Record<string, unknown>): boolean {
 	return isRigId(value['frameId']) && isIntegrity(value['integrity']) && isIntegrity(value['startingIntegrity']) && value['startingIntegrity'] > 0 && value['startingIntegrity'] >= value['integrity'];

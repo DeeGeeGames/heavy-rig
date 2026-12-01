@@ -288,3 +288,23 @@
 	.operations-total { padding-top: 3px; }
 	.pane-actions .operations-note { display: none; }
 }
+
+.fleet-order-actions, .fleet-cash-form, .fleet-faction-rule {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: 8px 14px;
+}
+.fleet-cash-form label, .fleet-faction-rule > span { display: grid; gap: 4px; }
+.fleet-cash-form input {
+	width: 12ch;
+	padding: 7px 9px;
+	border: 1px solid var(--border);
+	background: var(--console-steel);
+	color: var(--paper);
+	font: 15px var(--mono);
+}
+.fleet-rule-group, .fleet-ledger { max-width: 48rem; }
+.fleet-faction-rule { align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.fleet-faction-rule small { color: var(--muted); }
+.operation-card[data-projected='true']:disabled { opacity: 1; cursor: default; }

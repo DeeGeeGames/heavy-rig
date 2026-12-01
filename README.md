@@ -198,7 +198,7 @@ usable weapon with ammunition, or an energy weapon. A destroyed, unarmed, or com
 loadout edits to be applied, queued, or discarded before launch.
 
 Engineering can advance one day or wait until the next scheduled completion.
-Travel and settling the day's operations each advance work by one day. Waiting
+Each shared campaign day advances work aboard every carrier, including ships in transit. Waiting
 does not reroll the board, but monthly upkeep can come due. Calendar time does not advance
 while the browser is idle. A staged contract can remain open
 while the crew finishes work; company changes and calendar advancement are
@@ -265,13 +265,14 @@ influence supply employers and opponents; briefings describe their settlement,
 industrial, or relay interests. Quiet interiors and unclaimed systems away from
 a contested front have no military work. Accepted contracts keep their factions,
 objective, and payment even as time moves the border. Unaccepted listings can
-change if the front breaks up or its participants change. A jump takes one day and costs **250 CR per 25 light-years or
-part thereof**, payable in full at departure. Meridian to Cinder is 21 light-years
-and costs 250 CR. The Starmap shows the fare and the eligible job count on arrival.
-Remote listings preview the arrival-day board even when the company cannot afford
-passage. If a local board is depleted, it shows when the next posting is expected.
-Resolve or remove staged
-contracts before traveling. A confirmed jump follows the Wayfarer from its
+change if the front breaks up or its participants change. Carriers travel **3.2 light-years per day**, rounding up to a whole day.
+The fare is **250 CR per 25 light-years or part thereof**, payable at departure.
+Meridian to Cinder is 21 light-years and takes seven days for 250 CR.
+The Starmap shows the fare, duration and current eligible postings.
+Remote listings show today’s offers even when the carrier cannot afford passage. If a local board is depleted, it shows when the next posting is expected.
+Resolve or remove a carrier's staged contracts before ordering that ship to travel.
+A named posting stays available to other ships during the trip. If it disappears,
+the arriving ship reports the missed order and holds. A confirmed jump follows the Wayfarer from its
 four-drive afterburn over the departure world to orbit at the destination.
 **Skip Jump** goes straight to the arrival Starmap or the plotted story signal.
 
@@ -309,10 +310,37 @@ faction's terms and **Starmap → Intel** for the destination's rates on arrival
 On success the employer also pays the field lead a fee equal to 25% of the
 posted reward. The Commander leads every live sortie, and their fee goes into
 company funds. For crew-only sorties, choose an assigned hire in Deploy. The
-hire keeps their fee, and the company keeps the full posted reward. The crew
+hire keeps their fee. The Wayfarer credits the posted reward to the company,
+and a commissioned carrier credits its own operating account. The crew
 lead's Leadership adds up to 12 percentage points to the extraction check
 without changing the objective check. Deploy shows the change before commitment,
 and the debrief reports the fee alongside the contract outcome.
+
+### Fleet command
+
+In **Bridge → Fleet**, a hired pilot with three successful sorties as field lead
+can command a new carrier for 25,000 CR. Carriers berth up to 12 rigs and 12
+transport seats. Buy one-, two- or four-seat transports locally and assign enough
+lift to each squad. Every participating hull stays reserved for that sortie.
+Dock ships at the same planet to transfer available rigs with their fitted gear
+and ammunition, spare weapons, pilots or transports.
+
+Grant operating funds from the company treasury or withdraw them across planets.
+Each ship pays its own payroll, rig maintenance and 150 CR per transport per
+month. Its commander can choose local work, repair or purchase equipment, hire
+pilots and plot a route. Review the commander's proposed day in Operations. An
+explicit order takes precedence. Hold keeps the ship in orbit while maintenance
+and payroll continue. Company and ship faction rules separately control whom
+a crew may work for and fight against. A ship override takes precedence.
+
+Choose a payout policy in **Ship finances**. A daily cash limit of 5,000 CR
+returns 1,200 CR when the ship ends the day with 6,200 CR. Under monthly profit
+sharing, 10,000 CR earned less 6,000 CR in expenses yields 4,000 CR profit and
+an 800 CR payout at 20%. A player grant increases available funds and is excluded
+from earnings. Rigs, gear and transports are expensed when purchased. Month-end
+settlement includes the closing payroll and upkeep, then remits whole credits up
+to available cash. A loss produces zero payout. Each month starts a new profit
+calculation. Unpaid bills remain due and future receipts pay them first.
 
 Company reputation is separate, permanent progression earned only by successful
 extraction. New companies start at rank 1 with mission tier 1 and weapon tier 0.

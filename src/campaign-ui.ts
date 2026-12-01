@@ -1,9 +1,11 @@
 import { rigName } from './rigs';
 import { getPilot } from './pilots';
 import { fleetOrderIssue, getFleetOrder } from './fleet-orders';
+import { financePane, policyPane } from './fleet-command-ui';
+import { contractPolicyIssue } from './fleet-policy';
 import { reviewFleetDay } from './fleet-day';
 import { carrierCommander, carrierCompany, carrierName } from './carriers';
-import { carrierOrderSummary, fleetPane, type FleetActions } from './fleet-ui';
+import { carrierOrderSummary, commanderLogPane, fleetPane, type FleetActions } from './fleet-ui';
 import { companyRank, getContractTier, reputationProgress } from './reputation';
 import { commandTargetName, missionOpposition } from './missions';
 import { acquisitionSeconds } from './mission-layout-policy';
@@ -99,7 +101,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const planet = getPlanet(destination);
 	const intel = getSystemIntel(company, destination);
 	const local = destination === campaign.planetId && !campaign.transit;
-	const count = eligiblePostings(company, destination).length;
+	const count = eligiblePostings(company, destination).filter(function (posting) { return !contractPolicyIssue(company, actions.shipId, posting); }).length;
 	const postingIntel = count ? `${count} eligible ${count === 1 ? 'posting' : 'postings'} on today’s board.`
 		: `No eligible postings. ${postingEta(company, destination)}`.trim();
 	const { pricePercent } = localCommerce({ ...company, planetId: destination });
@@ -200,7 +202,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	const planet = getPlanet(destination);
 	const local = destination === campaign.planetId && !campaign.transit;
 	const review = reviewFleetDay(company);
-	const currentPlans = new Map(review.entries.filter(function (entry) { return local && entry.postingAvailable && entry.operation.contract.planetId === destination; }).map(function ({ operation }) {
+	const currentPlans = new Map(review.entries.filter(function (entry) { return company.operations?.some(function (plan) { return plan.contract.id === entry.operation.contract.id; }) && local && entry.postingAvailable && entry.operation.contract.planetId === destination; }).map(function ({ operation }) {
 		return [operation.contract.id, operation];
 	}));
 	const active = actions.shipId === 'wayfarer' ? campaign.active : undefined;
@@ -231,6 +233,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		if (survey instanceof MissionSurvey) survey.contract = contract;
 	};
 	const planned = selected && currentPlans.get(selected.id);
+	const policyIssue = selected && contractPolicyIssue(company, actions.shipId, selected);
 	const postingOrder = selected && { kind: 'travel', destination, postingId: selected.id } as const;
 	const ordered = getFleetOrder(company, actions.shipId);
 	const postingOrdered = ordered?.kind === 'travel' && ordered.postingId === selected?.id;
@@ -250,6 +253,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	const emptyCopy = localSignal ? `No ordinary postings at ${planet.name}. ${eta ? eta + ' ' : ''}${signalCopy}`
 		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or wait in Engineering.' : 'Check other systems on the Starmap.'}`
 		: `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and check its current postings.`;
+	const finances = financePane(root, company, actions);
 	const panes: WorkspacePane[] = [
 		...(transmission ? [transmissionPane(root, campaign, transmission, actions)] : []),
 		{ id: 'board', label: 'Contracts', items: [
@@ -303,13 +307,14 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...textItems('Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
 		] : [], actions: selected ? html`${active ? html`<button id="bridge-deploy" class="primary" @click=${actions.deploy}>PREPARE SQUAD ↘</button><button class="text-button" @click=${actions.abandon}>ABORT</button>`
 			: planned ? html`<button class="primary" @click=${function () { actions.editOperation(selected.id); }}>EDIT LINEUP ↗</button>`
-				: local ? html`<button id="bridge-accept" class="primary" ?disabled=${!canStageOperation(company, selected, actions.shipId)} @click=${function () { actions.stage(selected); }}>STAGE CONTRACT →</button>`
+				: local ? html`<button id="bridge-accept" class="primary" ?disabled=${!canStageOperation(company, selected, actions.shipId)} @click=${function () { actions.stage(selected); }}>${policyIssue ?? 'STAGE CONTRACT →'}</button>`
 				: html`<button id="order-posting" class="primary" ?disabled=${Boolean(postingLock) || postingOrdered} @click=${function () { actions.orderShip(actions.shipId, postingOrder); }}>${postingOrdered ? 'POSTING ORDERED' : postingLock ?? 'TRAVEL TO THIS POSTING →'}</button>
 					<button @click=${function () { actions.navigate('starmap', 'system'); }}>ROUTE DETAILS →</button>` }
 			<button class="text-button" @click=${backFromBriefing}>← BACK TO ${briefingParent === 'transmission' ? 'SIGNAL' : 'BOARD'}</button>` : html`` },
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),
 		...operationPanes(company, actions, review, actions.shipId),
 		fleetPane(root, company, actions, function () { renderBridge(root, company, destination, selection, saved, actions, briefingOrigin); }),
+		commanderLogPane(root, company), policyPane(root, company, actions, true), policyPane(root, company, actions, false), ...(finances ? [finances] : []),
 		{ id: 'factions', label: 'Faction standing', secondary: true, items: [
 			...FACTIONS.map(function (faction) {
 				const value = campaign.reputation[faction.id];
@@ -330,6 +335,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		...(selected ? [{ id: 'briefing', label: 'Briefing', parentTab: briefingParent, panes: ['briefing', 'survey'] }] : []),
 		{ id: 'operations', label: 'Operations', panes: ['operations-heading', 'operations', 'day-orders'] },
 		{ id: 'fleet', label: 'Fleet', panes: ['fleet'] },
+		...['fleet-log', 'company-rules', 'ship-rules', ...(finances ? ['ship-finance'] : [])].map(function (id) { return { id, label: id, parentTab: 'fleet', panes: [id] }; }),
 		{ id: 'factions', label: 'Standings', panes: ['factions'] },
 	]);
 };

@@ -1,4 +1,6 @@
-import { advanceFleetDays, canAdvanceFleet, canCommitFleetDay, commitFleetDay, reviewFleetDay, waitForEngineering } from './fleet-day';
+import { advanceFleetDays, canAdvanceFleet, canCommitFleetDay, commitFleetDay, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
+import { setFactionRule } from './fleet-policy';
+import { transferShipFunds, setShipPayoutPolicy } from './ship-finances';
 import { setFleetOrder } from './fleet-orders';
 import { carrierCompany, carrierIds, carrierName, commissionCarrier, mergeCarrier, transferAsset, type CarrierId } from './carriers';
 import { PICKUP_DURATION, PICKUP_LAND_AT, PICKUP_LIFT_AT } from './launch-surface';
@@ -79,7 +81,7 @@ type DebriefMode = 'settlement' | 'review';
 
 const upkeepNotice = function (campaign: Campaign, days: number): string {
 	const due = newUpkeepDue(campaign, days);
-	return due ? ` ${due.toLocaleString()} CR in monthly upkeep comes due.` : '';
+	return due ? ` ${due.toLocaleString()} CR in monthly upkeep comes due${campaign.carriers?.length ? ' across the fleet, charged to each ship' : ''}.` : '';
 };
 
 const element = function (id: string): HTMLElement {
@@ -436,8 +438,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const onCompany = companyOpen();
 		const pick = root === squadOrdersRoot ? root.querySelector<HTMLElement>('.squad-map')?.dataset['pick'] : undefined;
 		const pickingOrder = pick === 'move' || pick === 'attack';
-		const slider = target instanceof HTMLInputElement && target.type === 'range';
-		const directionLabel = slider ? '↑↓ Move · ←→ Adjust' : pickingOrder && target?.matches('.squad-map-confirm')
+		const adjustable = target instanceof HTMLInputElement && (target.type === 'range' || target.type === 'number');
+		const directionLabel = adjustable ? '↑↓ Move · ←→ Adjust' : pickingOrder && target?.matches('.squad-map-confirm')
 			? pick === 'move' ? 'Move cursor' : 'Choose target' : 'Navigate';
 		const toggling = target?.matches('input[type="checkbox"], input[type="radio"]');
 		const canSelect = !chartAiming && target && (target.matches('button, a') || toggling);
@@ -1089,7 +1091,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 	};
 	const pauseForFleetRefit = function (): boolean {
-		const affected = hasRefitDraft() && campaign.operations?.some(function (op) {
+		const affected = hasRefitDraft() && reviewFleetDay(campaign).entries.some(function ({ operation: op }) {
 			return op.shipId === shipId && op.lineup.some(function (seat) { return seat.frameId === aboard().selectedFrame; });
 		});
 		if (affected) confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING');
@@ -1134,6 +1136,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { if (campaign === before && replaceCampaign(next)) refreshCampaign(); }, 'COMMISSION SHIP',
 					`Promote ${getPilot(pilot).callsign} and purchase a command ship for ${(before.credits - next.credits).toLocaleString()} CR.`, 'COMMISSION CARRIER?');
 			},
+			transferFunds: function (id, direction, amount) {
+				const next = transferShipFunds(campaign, id, direction, amount);
+				if (next !== campaign && replaceCampaign(next)) refreshCampaign();
+			},
+			setPayoutPolicy: function (id, policy) {
+				const next = setShipPayoutPolicy(campaign, id, policy);
+				if (next !== campaign && replaceCampaign(next)) refreshCampaign();
+			},
+			setFactionRule: function (scope, axis, faction, value) {
+				const next = setFactionRule(campaign, scope, axis, faction, value);
+				if (next !== campaign && replaceCampaign(next)) refreshCampaign();
+			},
 			transferAsset: function (from, to, asset) {
 				const next = transferAsset(campaign, from, to, asset);
 				if (next === campaign) return;
@@ -1157,16 +1171,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			commitDay: function () {
 				if (contextLost || navigation.screen !== 'bridge' || navigation.auxiliary) return;
-				const { entries } = reviewFleetDay(campaign);
+				const { entries, projected } = reviewFleetDay(campaign);
 				if (!canCommitFleetDay(campaign)) return;
 				if (pauseForFleetRefit()) return;
 				const live = entries.find(function (entry) { return entry.live; })?.operation.contract;
 				const stakes = entries.map(function ({ operation: { contract } }) { return `${getFaction(contract.opponent).name} −${contract.hostility}`; }).join(' · ');
 				const orders = live ? `Play ${live.title}. Crew and travel orders settle on your return.`
-					: entries.length ? 'Crew contracts and travel orders resolve together.' : 'Carriers execute their travel or hold orders.';
+					: entries.length ? 'Crew contracts and travel orders resolve together.' : 'Commanders carry out their orders.';
 				const before = campaign;
 				const fares = carrierIds(campaign).reduce(function (total, id) {
-					const order = campaign.fleetOrders?.[id], ship = carrierCompany(campaign, id);
+					const order = projected.fleetOrders?.[id], ship = carrierCompany(projected, id);
 					return total + (ship && !ship.transit && order?.kind === 'travel' ? getJumpRoute(ship.planetId, order.destination).fare : 0);
 				}, 0);
 				confirm(function () { if (!contextLost) finishFleetAction(before, commitFleetDay(before)); }, live ? 'COMMIT & PLAY' : 'COMMIT & ADVANCE',
@@ -1206,7 +1220,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (!canAdvanceFleet(campaign) || pauseForFleetRefit()) return;
 				const before = campaign;
 				confirm(function () { finishFleetAction(before, advanceFleetDays(before)); }, 'ADVANCE FLEET',
-					`Execute fleet orders one day at a time. ${reviewFleetDay(before).entries.some(function (entry) { return entry.live; }) ? 'Launch the staged player sortie. ' : ''}Stop at an arrival, a due shipboard decision, or a squad needing orders.`, 'ADVANCE UNTIL ORDERS ARE NEEDED?');
+					`Execute fleet orders one day at a time. ${reviewFleetDay(before).entries.some(function (entry) { return entry.live; }) ? 'Launch the staged player sortie. ' : ''}Advance up to ${fleetAdvanceLimit(before)} days. Pause for arrivals, contract reports, funding requests or shipboard decisions.`, 'ADVANCE UNTIL ORDERS ARE NEEDED?');
 			},
 			stage: function (contract) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId) return;
@@ -1696,7 +1710,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-difficulty').textContent = '';
 		element('result-score').textContent = `${payment.toLocaleString()} CR`;
 		element('result-rank').textContent = `${won}/${results.length}`;
-		const heading = element('result-score').previousElementSibling; if (heading) heading.textContent = 'TOTAL COMPANY PAY';
+		const heading = element('result-score').previousElementSibling; if (heading) heading.textContent = results.some(function (mission) { return mission.shipId && mission.shipId !== 'wayfarer'; }) ? 'TOTAL FLEET PAY' : 'TOTAL COMPANY PAY';
 		element('result-stats').hidden = true;
 		element('result-stats').replaceChildren();
 		reportContent(html`${results.map(function (mission) {
@@ -1705,7 +1719,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			return html`<article class="day-report-line" data-operation-result=${contract.id} data-outcome=${mission.won ? 'won' : 'lost'}>
 				<div><span class="eyebrow">${carrierName(mission.shipId ?? 'wayfarer')} · ${crew ? 'Crew only' : 'Player-led'} · ${getPlanet(contract.planetId).name}</span><h3>${contract.title}</h3></div>
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>
-				<small>${mission.payout.toLocaleString()} CR · +${mission.favor} favor with ${getFaction(contract.employer).shortName} · +${mission.companyReputation} company reputation</small>
+				<small>${mission.payout.toLocaleString()} CR · +${mission.favor} favor with ${getFaction(contract.employer).shortName} · ${getFaction(contract.opponent).shortName} standing cost at signing: ${contract.hostility} · +${mission.companyReputation} company reputation</small>
 			</article>
 			${territoryReport(mission)}
 			${frontReport(mission)}
@@ -1717,6 +1731,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			${squad?.map(function (member) { return rigReport(member, mission.won); })}`;
 		})}${campaign.lastFleetActivity?.filter(function (activity) { return activity.day === first.day; }).map(function (activity) {
 			return html`<p class="day-report-checks" data-dialog-text>${carrierName(activity.shipId)} · ${activity.message}</p>`;
+		})}${campaign.commandDecisions?.filter(function (entry) { return entry.day === first.day; }).map(function (entry) {
+			return html`<p class="day-report-checks" data-dialog-text>${carrierName(entry.shipId)} · ${entry.message}</p>`;
 		})}`);
 		element('result-upgrades').textContent = `+${reputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15`;
 		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'OPERATIONS →';
@@ -1806,8 +1822,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const directMenu = function (root: HTMLElement, direction: MenuDirection) {
 		if (root === squadOrdersRoot && squadOrders.moveCursor(direction)) return;
 		const current = document.activeElement;
-		if ((direction === 'left' || direction === 'right') && current instanceof HTMLInputElement && current.type === 'range' && root.contains(current)) {
-			const steps = inputMode === 'gamepad' && root.id === 'settings' ? 5 : 1;
+		if ((direction === 'left' || direction === 'right') && current instanceof HTMLInputElement && (current.type === 'range' || current.type === 'number') && root.contains(current)) {
+			const cash = current.matches('[data-transfer-cash], [data-payout-amount="limit"]');
+			const steps = inputMode === 'gamepad' && cash ? 100 : inputMode === 'gamepad' && root.id === 'settings' ? 5 : 1;
 			if (direction === 'right') current.stepUp(steps); else current.stepDown(steps);
 			current.dispatchEvent(new Event('input', { bubbles: true }));
 		} else if (root.classList.contains('workspace')) moveWorkspaceFocus(root, direction);

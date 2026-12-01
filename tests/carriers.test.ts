@@ -1,3 +1,4 @@
+import { transferShipFunds } from '../src/ship-finances';
 import { expect, test } from 'bun:test';
 import { createCampaign, parseSavedCompany, type Campaign } from '../src/campaign';
 import { commissionCarrier, transferAsset, updateCarrier } from '../src/carriers';
@@ -53,7 +54,7 @@ test('asset transfers conserve fitted and unreserved inventory, experience and h
 });
 
 test('separate manifests allocate globally unique copies and reject transfer while traveling, distant or over capacity', function () {
-	const start = commission();
+	const start = transferShipFunds(commission(), 'carrier-1', 'grant', 35_000);
 	const equipped = updateCarrier(start, 'carrier-1', function (local) { return buyTransport(buyFrame(local, 'kestrel'), 'dropship'); });
 	const remote = equipped.carriers?.[0];
 	if (!remote) throw new Error('Expected purchased hulls');
