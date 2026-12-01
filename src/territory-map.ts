@@ -174,7 +174,7 @@ export const focusTerritoryMap = function (root: HTMLElement, planetId: PlanetId
 	updateTransform(root);
 	root.querySelector<HTMLButtonElement>(`[data-system="${planetId}"]:not(:disabled)`)?.focus({ preventScroll: true });
 };
-export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, select: (id: PlanetId) => void, details: TemplateResult, storyPlanets: readonly PlanetId[]) {
+export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, select: (id: PlanetId) => void, details: TemplateResult, storyPlanets: readonly PlanetId[], shipName = 'HRV Wayfarer') {
 	const paths = territoryPaths(campaign); const selected = getPlanet(destination); const current = getPlanet(campaign.planetId);
 	const view = viewFor(root);
 	let observer: ResizeObserver | undefined;
@@ -285,7 +285,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					const intel = getSystemIntel(campaign, world.id); const faction = intel.owner ? getFaction(intel.owner) : undefined;
 					const story = storyPlanets.includes(world.id);
 					const label = story || world.id === destination || world.id === campaign.planetId || !world.id.startsWith('system-');
-					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${world.id === campaign.planetId ? 'current-system' : ''} ${story ? 'story-system' : ''}" style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}" data-system=${world.id} aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}" aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)} title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}" @click=${function (event: MouseEvent) { inspect(world.id, event); }}><i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}${story ? html`<small>◆ SIGNAL</small>` : world.id === campaign.planetId ? html`<small>WAYFARER</small>` : ''}</span></button>`;
+					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${world.id === campaign.planetId ? 'current-system' : ''} ${story ? 'story-system' : ''}" style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}" data-system=${world.id} aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}" aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)} title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}" @click=${function (event: MouseEvent) { inspect(world.id, event); }}><i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}${story ? html`<small>◆ SIGNAL</small>` : world.id === campaign.planetId ? html`<small>${shipName}</small>` : ''}</span></button>`;
 				})}
 			</div>
 			<span class="chart-reticle"></span>

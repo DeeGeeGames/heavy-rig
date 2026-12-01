@@ -1,3 +1,4 @@
+import { carrierCompany, carrierIds, carrierName, commissionCarrier, mergeCarrier, transferAsset, type CarrierId } from './carriers';
 import { PICKUP_DURATION, PICKUP_LAND_AT, PICKUP_LIFT_AT } from './launch-surface';
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile, mountInterval } from './frame-tactics';
 import { rigFrameId, rigName } from './rigs';
@@ -146,6 +147,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let selectedContract: string | undefined;
 	let briefingOrigin: BriefingOrigin = 'board';
 	let editedOperation: string | undefined;
+	let shipId: CarrierId = 'wayfarer';
+	const aboard = function (source = campaign) { return carrierCompany(source, shipId) ?? source; };
 	let guidedCourse: PlanetId | undefined;
 	let jumpArrival: { view: ReturnType<typeof presentation.createJump>; transmission: boolean; arriving: boolean; drive: number } | undefined;
 	const releaseJump = function () { jumpArrival?.view.dispose(); jumpArrival = undefined; };
@@ -233,7 +236,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		cinematicStartedAt = undefined;
 	};
 	let trainingOrigin: 'title' | 'bridge' | 'starmap' = 'title';
-	let editor: CompanyEditor = { loadout: [...(getOwnedMech(campaign)?.loadout ?? [])], reserves: [...(getOwnedMech(campaign)?.reserves ?? [])], slot: null, notice: '' };
+	let editor: CompanyEditor = { loadout: [...(getOwnedMech(aboard())?.loadout ?? [])], reserves: [...(getOwnedMech(aboard())?.reserves ?? [])], slot: null, notice: '' };
 	const mouseButtons = new Set<number>();
 	const consumedMouseButtons = new Set<number>();
 	let state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); let gaits = createGaits(state); let muted = false;
@@ -304,7 +307,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const clearRigPreviews = function () { for (const view of rigPreviews.values()) view.dispose(); rigPreviews.clear(); };
 	onCleanup(clearRigPreviews);
 	const promptDevice = function (): PromptDevice { return inputMode === 'gamepad' ? controllerFamily : inputMode; };
-	const hasRefitDraft = function () { const mech = getOwnedMech(campaign); return Boolean(mech && (editor.loadout.some(function (weapon, index) { return weapon !== mech.loadout[index]; }) || editor.reserves.some(function (rounds, index) { return rounds !== mech.reserves[index]; }))); };
+	const hasRefitDraft = function () { const mech = getOwnedMech(aboard()); return Boolean(mech && (editor.loadout.some(function (weapon, index) { return weapon !== mech.loadout[index]; }) || editor.reserves.some(function (rounds, index) { return rounds !== mech.reserves[index]; }))); };
 	const companyOpen = function () { return isShipScreen(navigation.screen) && !navigation.auxiliary; };
 	const companyNavigationReady = function () { return companyOpen() && !choicePicker.root && !navigation.transitioning && !workspaceNavigationLocked(element(navigation.screen)) && !campaignConflict && !contextLost; };
 	let lastSoundState = '';
@@ -816,13 +819,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}));
 	};
 	const resetEditor = function (notice = '') {
-		editor = { loadout: [...(getOwnedMech(campaign)?.loadout ?? [])], reserves: [...(getOwnedMech(campaign)?.reserves ?? [])], slot: null, notice };
+		const mech = getOwnedMech(aboard());
+		editor = { loadout: [...(mech?.loadout ?? [])], reserves: [...(mech?.reserves ?? [])], slot: null, notice };
 	};
 	const replaceCampaign = function (updated: Campaign): boolean {
 		if (!companies.openForPlay || situationSim || replayingEscape || campaignConflict) return false;
 		const next = enableContractBoards(updated);
 		if (!companies.write(next)) { stopForConflict(); return false; }
-		const current = getOwnedMech(campaign); const upcoming = getOwnedMech(next);
+		const current = getOwnedMech(aboard()); const upcoming = getOwnedMech(aboard(next));
 		const installedChanged = current?.frameId !== upcoming?.frameId || current?.loadout.some(function (weapon, index) { return weapon !== upcoming?.loadout[index]; }) || current?.reserves.some(function (rounds, index) { return rounds !== upcoming?.reserves[index]; });
 		campaign = next;
 		if (installedChanged) resetEditor();
@@ -871,7 +875,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
 	const openOperations = function (focusCommit = false) {
-		destination = campaign.planetId;
+		destination = aboard().planetId;
 		navigateShip('bridge', 'operations', false, focusCommit ? '#operations-commit:enabled' : undefined);
 	};
 	const removeStagedOperation = function (id: string) {
@@ -888,15 +892,20 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!isShipScreen(navigation.screen) || navigation.screen === 'bridge' || navigation.screen === 'starmap') return;
 		const root = element(navigation.screen); const previousFocus = document.activeElement;
 		const focusIndex = menuControls(root).findIndex(function (item) { return item === previousFocus; });
-		const operation = getPlannedOperation(campaign, editedOperation) ?? campaign.operations?.[0];
-		const lineup = operation?.lineup ?? campaign.preferredLineup ?? campaign.lineup;
-		renderCompany(root, campaign, navigation.screen, editor, campaignSaved, {
-			picker: choicePicker,
+		const operation = campaign.operations?.find(function (op) { return op.shipId === shipId && op.contract.id === editedOperation; }) ?? campaign.operations?.find(function (op) { return op.shipId === shipId; });
+		const local = aboard();
+		const companyAtRender = campaign;
+		const updateLocal = function (next: Campaign, notice: string, screen?: ShipScreen, discard = false) {
+			if (companyAtRender === campaign && next !== local) updateCompany(mergeCarrier(campaign, shipId, next), notice, screen, discard);
+		};
+		const lineup = operation?.lineup ?? local.preferredLineup ?? local.lineup;
+		renderCompany(root, local, navigation.screen, editor, campaignSaved, {
+			picker: choicePicker, fleetCampaign: campaign, shipId,
 			skin: profile.settings.mechSkin,
 			operation, openOperations: function () { openOperations(true); },
 			removeOperation: function () { if (operation) removeStagedOperation(operation.contract.id); },
 			selectSkin: function (skin, focusFaction) {
-				if (campaign.deployed) return;
+				if (local.deployed) return;
 				profile.settings.mechSkin = skin;
 				presentation.setSkin(skin);
 				save();
@@ -904,9 +913,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				focusCompany(focusFaction ? `[data-livery-faction="${focusFaction}"]` : `[data-mech-skin="${skin}"]`);
 			},
 			navigate: navigateShip,
-			selectFrame: function (id) { const select = function () { updateCompany(selectFrame(campaign, id), 'Rig selected.'); }; if (hasRefitDraft() && id !== campaign.selectedFrame) confirm(select, 'DISCARD & SELECT RIG', 'Changing rigs discards this unqueued refit. Installed equipment is unchanged.', 'DISCARD REFIT DRAFT?'); else select(); },
+			selectFrame: function (id) { const select = function () { updateLocal(selectFrame(local, id), 'Rig selected.'); }; if (hasRefitDraft() && id !== local.selectedFrame) confirm(select, 'DISCARD & SELECT RIG', 'Changing rigs discards this unqueued refit. Installed equipment is unchanged.', 'DISCARD REFIT DRAFT?'); else select(); },
 			editSlot: function (slot) {
-				if (campaign.deployed || workOrderFor(campaign, campaign.selectedFrame) || !getHardpoints(rigFrameId(campaign.selectedFrame))[slot]) return;
+				if (local.deployed || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[slot]) return;
 				editor = { ...editor, slot };
 				refreshCompany();
 				const choices = root.querySelector<HTMLElement>('[data-pane="loadout"] .paged-content');
@@ -915,10 +924,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				else focusCompany('[data-equip-weapon]:enabled:not([data-equip-weapon="empty"]), [data-buy-for-mount]:enabled', '[data-close-mount-picker]');
 			},
 			setWeapon: function (weapon) {
-				if (editor.slot === null || campaign.deployed || workOrderFor(campaign, campaign.selectedFrame) || !getHardpoints(rigFrameId(campaign.selectedFrame))[editor.slot]) return;
+				if (editor.slot === null || local.deployed || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[editor.slot]) return;
 				const slot = editor.slot;
-				if (weapon !== null && (!canEquipWeapon(rigFrameId(campaign.selectedFrame), slot, weapon) || availableMountWeapons(campaign, campaign.selectedFrame, editor.loadout, slot, weapon) <= 0)) return;
-				const installed = getOwnedMech(campaign);
+				if (weapon !== null && (!canEquipWeapon(rigFrameId(local.selectedFrame), slot, weapon) || availableMountWeapons(local, local.selectedFrame, editor.loadout, slot, weapon) <= 0)) return;
+				const installed = getOwnedMech(local);
 				const staged = stageMountWeapon(editor, slot, weapon);
 				const reserves = installed?.loadout[slot] === weapon && editor.loadout[slot] !== weapon
 					? staged.reserves.map(function (rounds, index) { return index === slot ? installed.reserves[index] ?? rounds : rounds; })
@@ -926,7 +935,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				finishMountSelection({ ...staged, reserves }, slot, 'Loadout updated. Queue any remaining changes to apply them.');
 			},
 			buyWeaponForMount: function (id) {
-				const shown = campaign; const draft = editor; const slot = draft.slot; const rig = shown.selectedFrame;
+				const shown = local; const draft = editor; const slot = draft.slot; const rig = shown.selectedFrame;
 				const hardpoint = slot === null ? undefined : getHardpoints(rigFrameId(rig))[slot];
 				if (slot === null || !hardpoint) return;
 				const purchase = buyWeaponForMount(shown, rig, draft, slot, id);
@@ -937,7 +946,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}
 				const weapon = getWeapon(id);
 				confirm(function () {
-					if (campaign !== shown || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(purchase.campaign)) return;
+					if (companyAtRender !== campaign || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(mergeCarrier(campaign, shipId, purchase.campaign))) return;
 					finishMountSelection(purchase.draft, slot, `${weapon.name} purchased. Added to refit draft.`);
 					presentShipDecision();
 				}, 'BUY & STAGE', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
@@ -950,7 +959,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			discardRefit: discardDraft,
 			setReserve: function (slot, rounds) {
 				const weapon = editor.loadout[slot];
-				if (!weapon || !isReserve(weapon, rounds) || campaign.deployed) return;
+				if (!weapon || !isReserve(weapon, rounds) || local.deployed) return;
 				const focused = document.activeElement;
 				const choice = focused instanceof HTMLElement ? focused.dataset['ammoChoice'] : undefined;
 				editor = { ...editor, reserves: editor.reserves.map(function (current, index) { return index === slot ? rounds : current; }), notice: 'Ammunition staged. Apply the draft before deployment.' };
@@ -958,38 +967,38 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				focusCompany(`[data-ammo-choice="${choice ?? ''}"]:not(:disabled)`, `[data-ammunition-slot="${slot}"] button:not(:disabled)`);
 			},
 			queueRefit: function () {
-				const days = refitDays(getOwnedMech(campaign)?.loadout ?? [], editor.loadout);
-				if (days === 0) { updateCompany(queueRefit(campaign, campaign.selectedFrame, editor.loadout, editor.reserves), 'Ammunition load saved. 0 CR · no calendar time.', undefined, true); return; }
-				confirm(function () { updateCompany(queueRefit(campaign, campaign.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance the calendar to finish installation.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${campaign.day + days}. ${loadSummary(rigFrameId(campaign.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
+				const days = refitDays(getOwnedMech(local)?.loadout ?? [], editor.loadout);
+				if (days === 0) { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Ammunition load saved. 0 CR · no calendar time.', undefined, true); return; }
+				confirm(function () { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance the calendar to finish installation.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${local.day + days}. ${loadSummary(rigFrameId(local.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
 			},
 			buyFrame: function (id) {
-				const shown = campaign;
+				const shown = local;
 				const purchase = buyFrame(shown, id);
 				if (purchase === shown) return;
 				const offer = getFrameOffer(shown, id);
 				confirm(function () {
-					if (campaign === shown) updateCompany(purchase, `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`);
+					if (companyAtRender === campaign) updateLocal(purchase, `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`);
 				}, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
 			},
 			buyTransport: function (kind) {
-				const shown = campaign;
+				const shown = local;
 				const purchase = buyTransport(shown, kind);
 				if (purchase === shown) return;
 				const craft = TRANSPORTS[kind];
 				confirm(function () {
-					if (campaign === shown) updateCompany(purchase, `${craft.name} embarked. Assign it to a staged contract in Deploy.`);
+					if (companyAtRender === campaign) updateLocal(purchase, `${craft.name} embarked. Assign it to a staged contract in Deploy.`);
 				}, 'BUY TRANSPORT', `${(shown.credits - purchase.credits).toLocaleString()} CR for ${craft.seats} rig ${craft.seats === 1 ? 'seat' : 'seats'}. Adds ${TRANSPORT_MONTHLY_UPKEEP} CR to the monthly bill.`, `BUY ${craft.name.toUpperCase()}?`);
 			},
 			buyWeapon: function (id) {
-				const shown = campaign;
+				const shown = local;
 				const purchase = buyWeapon(shown, id);
 				if (purchase === shown) return;
 				confirm(function () {
-					if (campaign === shown) updateCompany(purchase, `${getWeapon(id).name} purchased. Fit it in the Rig Bay.`);
+					if (companyAtRender === campaign) updateLocal(purchase, `${getWeapon(id).name} purchased. Fit it in the Rig Bay.`);
 				}, 'BUY WEAPON', `${(shown.credits - purchase.credits).toLocaleString()} CR. Delivered to stores. Installation requires a separate refit.`, `BUY ${getWeapon(id).name}?`);
 			},
 			sellRig: function (id) {
-				const shown = campaign;
+				const shown = local;
 				const rig = getOwnedMech(shown, id);
 				const quote = quoteRigSale(shown, id);
 				if (!rig || !quote || quote.issue) return;
@@ -998,11 +1007,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const draft = id === shown.selectedFrame && hasRefitDraft() ? ' Selling this rig also discards its unqueued refit.' : '';
 				const price = `${quote.price.toLocaleString()} CR`;
 				confirm(function () {
-					if (campaign === shown) updateCompany(sellRig(shown, id), `${rigName(id)} hull sold for ${price}.`);
+					if (companyAtRender === campaign) updateLocal(sellRig(shown, id), `${rigName(id)} hull sold for ${price}.`);
 				}, 'SELL HULL', `${price} for the hull at ${Math.ceil(rig.integrity)}% integrity. ${stores} Any pilots assigned to this rig will need another rig.${draft}`, `SELL ${rigName(id)} HULL?`);
 			},
 			sellWeapon: function (id) {
-				const shown = campaign;
+				const shown = local;
 				const quote = quoteWeaponSale(shown, id);
 				if (quote.issue) return;
 				const name = getWeapon(id).name;
@@ -1011,41 +1020,41 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const clearDraft = hasRefitDraft() && drafted >= availableWeapons(shown, id, shown.selectedFrame);
 				const draft = clearDraft ? ' Your unqueued refit needs this copy. Selling it discards that draft.' : '';
 				confirm(function () {
-					if (campaign === shown) updateCompany(sellWeapon(shown, id), `${name} sold for ${price}.`, undefined, clearDraft);
+					if (companyAtRender === campaign) updateLocal(sellWeapon(shown, id), `${name} sold for ${price}.`, undefined, clearDraft);
 				}, 'SELL ONE', `Sell one spare copy for ${price}.${draft}`, `SELL ${name}?`);
 			},
 			repair: function (id) {
-				const shown = campaign;
+				const shown = local;
 				const mech = getOwnedMech(shown, id);
 				if (!mech) return;
 				const schedule = prepareRepairEstimate(element('confirm-details'), element('confirm-action'), shown, mech, function (target) {
-					if (campaign === shown) updateCompany(queueRepair(shown, id, target), `${rigName(id)} queued for repair to ${target}% hull.`, 'engineering');
+					if (companyAtRender === campaign) updateLocal(queueRepair(shown, id, target), `${rigName(id)} queued for repair to ${target}% hull.`, 'engineering');
 				});
 				const action = mech.integrity === 0 ? 'REBUILD' : 'REPAIR';
 				if (schedule) openConfirmation(schedule, `SCHEDULE ${action}`, `${action} ${rigName(id)}?`);
 			},
 			cancelWork: function (id) {
-				const order = workOrderFor(campaign, id);
+				const order = workOrderFor(local, id);
 				const refund = order?.kind === 'repair' && order.payment?.paid ? ` ${order.payment.paid.toLocaleString()} CR refunded.` : '';
-				confirm(function () { updateCompany(cancelWorkOrder(campaign, id), 'Work order cancelled. Original equipment and condition retained.'); },
+				confirm(function () { updateLocal(cancelWorkOrder(local, id), 'Work order cancelled. Original equipment and condition retained.'); },
 					'CANCEL WORK ORDER', `Installed weapons and current integrity are retained. Reserved equipment returns to stores. Elapsed calendar time remains spent.${refund}`, `CANCEL ${rigName(id)} WORK?`);
 			},
 			advanceDays: function (days) { confirm(function () { updateCompany(advanceDays(campaign, days), `${days} calendar ${days === 1 ? 'day' : 'days'} elapsed. Due work orders are complete.`); }, `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`, `Move from day ${campaign.day} to day ${campaign.day + days}. Work orders progress. Local offers can change as the front moves.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?'); },
 			hire: function (id) {
 				const pilot = getPilot(id);
-				confirm(function () { updateCompany(hirePilot(campaign, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Deploy screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
+				confirm(function () { updateLocal(hirePilot(local, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Deploy screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
 			},
 			dismiss: function (id) {
 				const pilot = getPilot(id);
-				confirm(function () { updateCompany(dismissPilot(campaign, id), `${pilot.callsign} left the roster.`); }, 'DISMISS PILOT', `${pilot.callsign} leaves the company and frees their rig assignment.${pilot.home ? ` They can sign on again at ${getPlanet(pilot.home).name}.` : ''} The hiring fee is spent.`, `DISMISS ${pilot.callsign.toUpperCase()}?`);
+				confirm(function () { updateLocal(dismissPilot(local, id), `${pilot.callsign} left the roster.`); }, 'DISMISS PILOT', `${pilot.callsign} leaves the company and frees their rig assignment.${pilot.home ? ` They can sign on again at ${getPlanet(pilot.home).name}.` : ''} The hiring fee is spent.`, `DISMISS ${pilot.callsign.toUpperCase()}?`);
 			},
 			assignPilot: function (slot, id) {
 				const assignment = { pilotId: id, frameId: id ? lineup[slot]?.frameId ?? null : null };
-				const next = campaign.active ? assignPilot(campaign, slot, id) : assignOperationSlot(campaign, operation?.contract.id, slot, assignment);
+				const next = campaign.active ? assignPilot(campaign, slot, id) : assignOperationSlot(campaign, operation?.contract.id, slot, assignment, shipId);
 				updateCompany(next, id ? `${getPilot(id).callsign} assigned.` : 'Squad slot cleared.');
 			},
 			assignRig: function (slot, id) {
-				const next = campaign.active ? assignRig(campaign, slot, id) : assignOperationSlot(campaign, operation?.contract.id, slot, { pilotId: lineup[slot]?.pilotId ?? null, frameId: id });
+				const next = campaign.active ? assignRig(campaign, slot, id) : assignOperationSlot(campaign, operation?.contract.id, slot, { pilotId: lineup[slot]?.pilotId ?? null, frameId: id }, shipId);
 				updateCompany(next, id ? `${rigName(id)} assigned.` : 'Rig assignment cleared.');
 			},
 			assignTransports: function (ids) {
@@ -1072,15 +1081,49 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const refreshCampaign = function () {
 		const actions: BridgeActions = {
+			shipId,
+			selectCarrier: function (id) {
+				const local = carrierCompany(campaign, id);
+				if (campaign.active || !local || shipId === id) return;
+				const select = function () {
+					shipId = id; destination = local.planetId; selectedContract = undefined; editedOperation = undefined;
+					resetEditor(); refreshCampaign();
+				};
+				if (hasRefitDraft()) confirm(select, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else select();
+			},
+			commissionCarrier: function (pilot) {
+				const before = campaign;
+				const next = commissionCarrier(before, pilot);
+				if (next === before) return;
+				confirm(function () { if (campaign === before && replaceCampaign(next)) refreshCampaign(); }, 'COMMISSION SHIP',
+					`Promote ${getPilot(pilot).callsign} and purchase a command ship for ${(before.credits - next.credits).toLocaleString()} CR.`, 'COMMISSION CARRIER?');
+			},
+			transferAsset: function (from, to, asset) {
+				const next = transferAsset(campaign, from, to, asset);
+				if (next === campaign) return;
+				const previous = campaign;
+				const transfer = function () { if (campaign === previous && replaceCampaign(next)) refreshCampaign(); };
+				const consumesDraft = shipId === from && hasRefitDraft() && (asset.kind === 'rig' && asset.id === aboard().selectedFrame
+					|| asset.kind === 'weapon' && editor.loadout.filter(function (weapon) { return weapon === asset.id; }).length > availableWeapons(aboard(next), asset.id, aboard().selectedFrame));
+				if (consumesDraft) confirm(function () { transfer(); resetEditor(); }, 'TRANSFER & DISCARD', 'This transfer discards the unqueued refit.', 'TRANSFER ASSET?'); else transfer();
+			},
 			picker: choicePicker,
 			navigate: navigateShip,
-			openBoard: function () { destination = campaign.planetId; navigateShip('bridge', 'board'); },
-			editOperation: function (id) { editedOperation = id; navigateShip('deploy', 'squad'); },
+			openBoard: function () { destination = aboard().planetId; navigateShip('bridge', 'board'); },
+			editOperation: function (id) {
+				const op = getPlannedOperation(campaign, id);
+				if (!op) return;
+				const edit = function () {
+					if (shipId !== op.shipId) { shipId = op.shipId; resetEditor(); }
+					editedOperation = id; navigateShip('deploy', 'squad');
+				};
+				if (shipId !== op.shipId && hasRefitDraft()) confirm(edit, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else edit();
+			},
 			commitDay: function () {
 				if (contextLost || navigation.screen !== 'bridge' || navigation.auxiliary) return;
 				const { entries, issues } = reviewOperations(campaign);
 				if (!entries.length || issues.length) return;
-				if (hasRefitDraft() && entries.some(function (entry) { return entry.operation.lineup.some(function (seat) { return seat.frameId === campaign.selectedFrame; }); })) {
+				if (hasRefitDraft() && entries.some(function (entry) { return entry.operation.shipId === shipId && entry.operation.lineup.some(function (seat) { return seat.frameId === aboard().selectedFrame; }); })) {
 					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
 				}
 				const live = entries.find(function (entry) { return entry.live; })?.operation.contract;
@@ -1121,7 +1164,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				navigateShip('starmap', 'route', true);
 			},
 			travel: function () {
-				if (navigation.screen !== 'starmap' || navigation.auxiliary || contextLost) return;
+				if (shipId !== 'wayfarer' || navigation.screen !== 'starmap' || navigation.auxiliary || contextLost) return;
 				const target = destination;
 				const departure = campaign;
 				const next = travelTo(departure, target);
@@ -1141,8 +1184,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}, 'CONFIRM JUMP', `Pay ${fare.toLocaleString()} CR to jump to ${getPlanet(target).name}.${upkeepNotice(departure, 1)} Arrive on day ${next.day} with ${next.credits.toLocaleString()} CR. Work orders and posting timers advance one day.`, 'CONFIRM TRANSIT?');
 			},
 			stage: function (contract) {
-				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== campaign.planetId) return;
-				const next = stageOperation(campaign, contract.id);
+				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId) return;
+				const next = stageOperation(campaign, contract.id, shipId);
 				if (next === campaign || !replaceCampaign(next)) return;
 				editedOperation = contract.id;
 				navigateShip('deploy', 'squad');
@@ -1264,7 +1307,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('title-picker-back', back);
 	const useCompany = function (company: Campaign) {
 		if (company === campaign) return;
-		campaign = company;
+		campaign = company; shipId = 'wayfarer';
 		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; guidedCourse = undefined;
 		resetEditor();
 	};
@@ -1542,10 +1585,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const rigReport = function (member: DeployedPilot, earnedWin: boolean) {
 		const condition = member.integrity <= 0 ? 'disabled' : member.integrity < 100 ? 'damaged' : 'intact';
 		const integrity = `${Math.ceil(member.startingIntegrity)}% → ${Math.ceil(member.integrity)}%`;
-		const repair = condition !== 'intact' && (getOwnedMech(campaign, member.frameId)?.integrity ?? 100) < 100 && !workOrderFor(campaign, member.frameId);
+		const owner = carrierIds(campaign).find(function (id) {
+			const ship = carrierCompany(campaign, id);
+			return ship && (getOwnedMech(ship, member.frameId)?.integrity ?? 100) < 100 && !workOrderFor(ship, member.frameId);
+		});
+		const repair = condition !== 'intact' && owner;
 		return html`<article class="sortie-rig" data-condition=${condition}>
 			<div><strong>${getPilot(member.pilotId).callsign}</strong><small>${rigName(member.frameId)} · ${condition === 'disabled' ? 'DISABLED / RECOVERED' : 'RETURNED'}</small>${earnedWin && member.pilotId !== 'player' ? html`<small>+1 successful sortie</small>` : ''}</div>
-			<output>${integrity}</output>${repair ? html`<button class="secondary" @click=${function () { navigateShip('engineering', 'condition', false, `[data-repair-frame="${member.frameId}"]`); }}>REPAIR →</button>` : ''}
+			<output>${integrity}</output>${repair ? html`<button class="secondary" @click=${function () { shipId = repair; resetEditor(); navigateShip('engineering', 'condition', false, `[data-repair-frame="${member.frameId}"]`); }}>REPAIR →</button>` : ''}
 		</article>`;
 	};
 	const reportContent = function (content: ReturnType<typeof html> | null) {
@@ -1553,7 +1600,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (anchor.parentElement) render(content, anchor.parentElement, { renderBefore: anchor });
 	};
 	const transportReport = function ({ transportIds }: CampaignResult) {
-		const craft = getTransportsById(campaign.transports, transportIds ?? []);
+		const craft = getTransportsById([...campaign.transports, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.transports; })], transportIds ?? []);
 		return craft.length ? html`<p class="day-report-checks" data-transport-report data-dialog-text>Insertion &amp; pickup · ${craft.map(transportName).join(' + ')}</p>` : '';
 	};
 	const fieldLeadReport = function ({ fieldLead, won }: CampaignResult) {
@@ -1634,7 +1681,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const { contract, crew, squad } = mission;
 			const rollText = function (check: NonNullable<CampaignResult['crew']>['objective']) { return `${check.passed ? 'passed' : 'failed'} · rolled ${check.roll} / needed ${check.chance} or less`; };
 			return html`<article class="day-report-line" data-operation-result=${contract.id} data-outcome=${mission.won ? 'won' : 'lost'}>
-				<div><span class="eyebrow">${crew ? 'Crew only' : 'Player-led'} · ${getPlanet(contract.planetId).name}</span><h3>${contract.title}</h3></div>
+				<div><span class="eyebrow">${carrierName(mission.shipId ?? 'wayfarer')} · ${crew ? 'Crew only' : 'Player-led'} · ${getPlanet(contract.planetId).name}</span><h3>${contract.title}</h3></div>
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>
 				<small>${mission.payout.toLocaleString()} CR · +${mission.favor} favor with ${getFaction(contract.employer).shortName} · +${mission.companyReputation} company reputation</small>
 			</article>
@@ -2475,7 +2522,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const view = hangar.forCanvas(modelCanvas);
 				const bay = element('mechbay');
 				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? 0);
-				view?.setFrame(rigFrameId(campaign.selectedFrame), editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
+				view?.setFrame(rigFrameId(aboard().selectedFrame), editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
 				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null);
 			}
 		}

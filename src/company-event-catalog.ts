@@ -1,3 +1,4 @@
+import { carrierName } from './carriers';
 import { MAX_CREDITS, type Campaign } from './campaign';
 import { spendableMaintenanceFunds, type OwnedMech } from './company';
 import type { Biome } from './campaign-types';
@@ -45,7 +46,7 @@ export const isEventEligible = function (campaign: Campaign, spec: CompanyEventS
 	case 'shared-quarters': return romance === 'dating';
 	case 'separate-bunks': return romance === 'dating' || romance === 'committed';
 	case 'old-channel': return romance === 'exes' && affinity < 1;
-	case 'last-watch': return romance === 'committed';
+	case 'last-watch': return romance === 'committed' && !campaign.carriers?.some(function (ship) { return ship.commanderId === a || ship.commanderId === b; });
 	}
 };
 
@@ -127,13 +128,14 @@ const surveys: Readonly<Record<Biome, string>> = {
 
 const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): EventScript {
 	const planet = getPlanet(campaign.planetId);
+	const vessel = carrierName(campaign.events?.shipId ?? 'wayfarer');
 	if (!spec.pair) {
 		const rig = hullRig(campaign, spec.kind);
 		const name = rig ? rigName(rig.frameId) : 'the rig';
 		switch (spec.kind) {
 		case 'star-clock': return {
 			category: 'Ship', title: 'Eight bells slow',
-			body: 'A load of scrap instruments comes aboard the Wayfarer, with a brass star clock still ticking inside the crate. The chandlery will pay by weight today. A collector offers more if the clock can hold time through a full watch.',
+			body: `A load of scrap instruments comes aboard the ${vessel}, with a brass star clock still ticking inside the crate. The chandlery will pay by weight today. A collector offers more if the clock can hold time through a full watch.`,
 			choices: [
 				option('sell', 'Take the chandlery offer', { credits: 90, story: 'The chandler counts out the brass weight. Someone winds the clock once more before it goes.' }),
 				option('test', 'Put the clock on test', { credits: 220, story: 'Eight bells, right on time. The collector takes the clock with its worn brass face intact.' },
@@ -142,7 +144,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 		};
 		case 'weather-window': return {
 			category: 'Environment', title: 'One clear pass',
-			body: `Survey traffic from ${planet.name} comes through on the weather band. ${surveys[planet.biome]} The Wayfarer can sell a quick scan or rent a recorder for 60 CR and try for a full trace before the window closes.`,
+			body: `Survey traffic from ${planet.name} comes through on the weather band. ${surveys[planet.biome]} The ${vessel} can sell a quick scan or rent a recorder for 60 CR and try for a full trace before the window closes.`,
 			choices: [
 				option('scan', 'Relay the quick scan', { credits: 70, story: 'The ground crew confirms the reading and releases the survey fee.' }),
 				option('record', 'Rent the recorder', { credits: 185, story: 'The last line clears the recorder just before the horizon. The full survey payment covers the rental and leaves a profit.' },
@@ -151,7 +153,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 		};
 		case 'solar-surge': return {
 			category: 'Environment', title: 'Running on batteries',
-			body: `A solar surge over ${planet.name} blows a lighting inverter. The Wayfarer’s corridors go red on battery power. A parts tender can put a replacement through the lock today. The counter price is 80 CR, or the supplier will carry 125 CR on the ship’s maintenance account.`,
+			body: `A solar surge over ${planet.name} blows a lighting inverter. The ${vessel}’s corridors go red on battery power. A parts tender can put a replacement through the lock today. The counter price is 80 CR, or the supplier will carry 125 CR on the ship’s maintenance account.`,
 			choices: [
 				option('pay', 'Pay at the lock', { credits: -80, story: 'Engineering signs for the inverter. White lights flicker on from the engine room to the bridge.' }),
 				option('invoice', 'Put it on account', { invoice: 125, story: 'The lights come back on. The purser files the invoice with unpaid upkeep for collection as funds allow.' }),
@@ -159,7 +161,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 		};
 		case 'slipped-cradle': return {
 			category: 'Ship', title: 'A tooth off the ratchet',
-			body: `A freight cradle hangs crooked over ${name} in the Wayfarer’s bay. One tooth has already sheared off the winch. A dock rigger can catch the load. Engineering can also lower it onto the rig’s shoulder, at the cost of an armor plate.`,
+			body: `A freight cradle hangs crooked over ${name} in the ${vessel}’s bay. One tooth has already sheared off the winch. A dock rigger can catch the load. Engineering can also lower it onto the rig’s shoulder, at the cost of an armor plate.`,
 			choices: [
 				option('jack', 'Hire the dock rigger', { credits: -95, story: 'The rigger takes the weight on a portable jack. The cradle comes down square.' }),
 				option('brace', 'Brace it with the rig', { hull: -5, story: `The crew lowers the cradle onto ${name}. A shoulder plate buckles under the load.` }),
@@ -167,7 +169,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 		};
 		case 'salvage-plates': return {
 			category: 'Environment', title: 'A match in the drift',
-			body: `A pallet of ceramic armor tiles drifts past the Wayfarer above ${planet.name}. The salvage desk offers cash for it. Engineering has already marked the tiles that fit the damaged hull of ${name}.`,
+			body: `A pallet of ceramic armor tiles drifts past the ${vessel} above ${planet.name}. The salvage desk offers cash for it. Engineering has already marked the tiles that fit the damaged hull of ${name}.`,
 			choices: [
 				option('sell', 'Sell the recovered tiles', { credits: 145, story: 'The salvage launch takes the pallet alongside and transfers the fee.' }),
 				option('patch', 'Send the tiles to Engineering', { hull: 7, story: `The weld crew seals a fresh section of armor on ${name}.` }),
@@ -234,7 +236,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 		body: `${a} and ${b} hand you their resignations. They’ve booked the civil registry on ${planet.name} and found a home to start a family. They leave today. Their rigs stay aboard and their seats open up.`,
 		choices: [
 			option('bell', 'Ring the departure bell', { retire: true, story: `The watch lines the passage and rings the bell twice. ${a} and ${b} head for the registry in their dress jackets.` }),
-			option('grant', 'Give them a wedding grant', { retire: true, credits: -150, story: `The quartermaster adds a household grant to their passage papers. ${a} and ${b} step off the Wayfarer to start their family.` }),
+			option('grant', 'Give them a wedding grant', { retire: true, credits: -150, story: `The quartermaster adds a household grant to their passage papers. ${a} and ${b} step off the ${vessel} to start their family.` }),
 		],
 	};
 	}

@@ -11,12 +11,12 @@ import { factionStanding, isStandingPayPercent, priceAtPercent } from './faction
 export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
 
 import { advanceDays, beginDeployment, createCompany, deploymentIssue, forecastCalendar, isAssignment, isDeployedSquad, isSortieSquad, MAX_DAY, parseCompany, type CompanyState, type DeployedPilot } from './company';
-import { isCompanyEventState, scheduleCompanyEvent, type CompanyEventState } from './company-events';
-import { isEventEligible } from './company-event-catalog';
+import { isCompanyEventState, isPendingCompanyEventValid, scheduleCompanyEvent, type CompanyEventState } from './company-events';
 import { isPilotRelationships, retiredPilots, type PilotRelationship } from './pilot-relationships';
 import { isLegacyRecruitSlots, snapshotLegacyRecruitSlots, type LegacyRecruitSlots } from './local-pilots';
 import { forecastCrew, resolveCrew, type CrewCheck, type CrewForecast, type CrewResolution } from './crew-resolution';
 import { getPilot, isCompanyPilotId, isPilotId, MAX_PILOT_WINS, recordPilotWins, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
+import { carrierCompany, carrierInTransit, isCarrierId, isCarrierTransit, parseCarriers, updateCarrier, type Carrier, type CarrierId, type CarrierTransit } from './carriers';
 import { isTransportId, minimumTransportComplement, transportSeats, type OwnedTransport, type TransportId } from './transports';
 import { rigName, type RigId } from './rigs';
 
@@ -43,6 +43,7 @@ interface FieldLeadPayment {
 }
 
 export interface CampaignResult {
+	shipId?: CarrierId;
 	transportIds?: readonly TransportId[];
 	contract: Contract;
 	won: boolean;
@@ -60,7 +61,7 @@ export interface CampaignResult {
 }
 
 export interface PlannedOperation {
-	shipId: 'wayfarer';
+	shipId: CarrierId;
 	transportIds: readonly TransportId[];
 	manualTransportSelection?: true;
 	contract: Contract;
@@ -69,6 +70,7 @@ export interface PlannedOperation {
 }
 
 interface CrewSortie {
+	shipId?: CarrierId;
 	transportIds: readonly TransportId[];
 	contract: Contract;
 	resolution: CrewResolution;
@@ -90,6 +92,9 @@ interface SystemContractBoard {
 }
 
 export interface Campaign extends CompanyState {
+	carriers?: readonly Carrier[];
+	transit?: CarrierTransit;
+	leadWins?: Partial<Record<PilotId, number>>;
 	version: 8;
 	introComplete: boolean;
 	mode?: 'campaign' | 'career';
@@ -295,7 +300,7 @@ export const meetsContractTerms = function (campaign: Campaign, contract: Contra
 };
 const refreshSystemBoard = function (campaign: Campaign, planetId: PlanetId, previous: SystemContractBoard | undefined): SystemContractBoard | undefined {
 	// Keeping an accepted posting's board snapshot also keeps its settlement and reload atomic.
-	if (previous && campaign.active && campaign.planetId === planetId) return previous;
+	if (previous && campaign.active && (campaign.active.planetId === planetId || campaign.committedCrew?.some(function (sortie) { return sortie.contract.planetId === planetId; }))) return previous;
 	const intel = getSystemIntel(campaign, planetId);
 	if (!intel.conflict && !previous) return undefined;
 	const capacity = previous?.slots.length ?? boardCapacity(campaign.seed, planetId);
@@ -335,7 +340,7 @@ const systemBoard = function (campaign: Campaign, planetId: PlanetId): SystemCon
 };
 export const refreshContractBoards = function (campaign: Campaign): Campaign {
 	if (!campaign.contractBoards) return campaign;
-	const systems = new Set([campaign.planetId, ...campaign.contractBoards.map(function (board) { return board.planetId; })]);
+	const systems = new Set([campaign.planetId, ...(campaign.carriers ?? []).map(function (ship) { return ship.planetId; }), ...campaign.contractBoards.map(function (board) { return board.planetId; })]);
 	const contractBoards = [...systems].flatMap(function (planetId) {
 		const board = systemBoard(campaign, planetId);
 		return board ? [board] : [];
@@ -356,7 +361,7 @@ const consumeContractSlots = function (campaign: Campaign, spent: readonly Contr
 	if (!campaign.contractBoards || !spent.length) return campaign;
 	const ids = new Set(spent.map(function (contract) { return contract.id; }));
 	const contractBoards = campaign.contractBoards.map(function (board) {
-		if (board.planetId !== campaign.planetId) return board;
+		if (!spent.some(function (contract) { return contract.planetId === board.planetId; })) return board;
 		const occupied = new Set(board.slots.flatMap(function (slot) { return 'readyDay' in slot ? [slot.readyDay] : []; }));
 		return { ...board, slots: board.slots.map(function (slot, index): ContractSlot {
 			if ('readyDay' in slot || !ids.has(slot.id)) return slot;
@@ -384,16 +389,16 @@ export const getTransmission = function (campaign: Campaign) {
 	return getChainStatus(campaign.mode === 'campaign' && campaign.introComplete ? campaign.story : undefined);
 };
 
-const findPosting = function (campaign: Campaign, id: string, legacy = false): Contract | undefined {
+const findPosting = function (campaign: Campaign, id: string, legacy = false, planetId = campaign.planetId): Contract | undefined {
 	const story = getTransmission(campaign)?.offers.find(function (step) {
-		return step.contract.id === id && step.contract.planetId === campaign.planetId;
+		return step.contract.id === id && step.contract.planetId === planetId;
 	});
-	return story ? { ...story.contract } : (legacy && !campaign.contractBoards ? getBoardContracts(campaign, campaign.planetId, true) : getContracts(campaign))
+	return story ? { ...story.contract } : (legacy && !campaign.contractBoards ? getBoardContracts(campaign, planetId, true) : getContracts(campaign, planetId))
 		.find(function (posted) { return posted.id === id; });
 };
 
 export const canAcceptContract = function (campaign: Campaign, contract: Contract): boolean {
-	return !campaign.events?.pending && !campaign.active && !campaign.deployed && campaign.boardRevision < MAX_COUNT && campaign.day < MAX_DAY
+	return !campaign.transit && !campaign.events?.pending && !campaign.active && !campaign.deployed && campaign.boardRevision < MAX_COUNT && campaign.day < MAX_DAY
 		&& meetsContractTerms(campaign, contract) && contract.planetId === campaign.planetId
 		&& Boolean(findPosting(campaign, contract.id));
 };
@@ -416,7 +421,7 @@ export const acceptContract = function (campaign: Campaign, contractId: string):
 };
 
 export const forecastArrival = function (campaign: Campaign, planetId: PlanetId): Campaign {
-	if (campaign.events?.pending || campaign.active || campaign.deployed || campaign.planetId === planetId || campaign.boardRevision >= MAX_COUNT || campaign.day >= MAX_DAY || !isPlanetId(planetId)) return campaign;
+	if (campaign.transit || campaign.events?.pending || campaign.active || campaign.deployed || campaign.planetId === planetId || campaign.boardRevision >= MAX_COUNT || campaign.day >= MAX_DAY || !isPlanetId(planetId)) return campaign;
 	return forecastCalendar({
 		...campaign, planetId, operations: undefined, universe: { ...campaign.universe, boardDay: campaign.day + 1, boardVersion: 2 }, boardRevision: campaign.boardRevision + 1, boardReputation: { ...campaign.reputation },
 	}, 1);
@@ -439,20 +444,23 @@ export const getPlannedOperation = function (campaign: Campaign, id: string | un
 	return id === undefined ? undefined : campaign.operations?.find(function (operation) { return postingKey(operation.contract.id) === postingKey(id); });
 };
 
-export const canStageOperation = function (campaign: Campaign, contract: Contract): boolean {
-	return (campaign.operations?.length ?? 0) < MAX_OPERATIONS
+export const canStageOperation = function (campaign: Campaign, contract: Contract, shipId: CarrierId = 'wayfarer'): boolean {
+	const local = carrierCompany(campaign, shipId);
+	return local !== undefined && !carrierInTransit(campaign, shipId) && (!isAuthoredContract(contract) || shipId === 'wayfarer')
+		&& (campaign.operations ?? []).every(function (op) { return op.contract.planetId === local.planetId; })
+		&& (campaign.operations?.length ?? 0) < MAX_OPERATIONS
 		&& !getPlannedOperation(campaign, contract.id)
 		&& (!isAuthoredContract(contract) || !campaign.operations?.some(function (operation) { return isAuthoredContract(operation.contract); }))
-		&& canAcceptContract(campaign, contract);
+		&& canAcceptContract(local, contract);
 };
 
 const rigCount = function (lineup: readonly PilotAssignment[]): number {
 	return lineup.filter(function (slot) { return slot.frameId !== null; }).length;
 };
 
-const availableTransports = function (campaign: Campaign, except?: PlannedOperation): readonly OwnedTransport[] {
+const availableTransports = function (campaign: Campaign, shipId: CarrierId, except?: PlannedOperation): readonly OwnedTransport[] {
 	const reserved = new Set(campaign.operations?.flatMap(function (op) { return op === except ? [] : op.transportIds; }));
-	return campaign.transports.filter(function (craft) { return !reserved.has(craft.id); });
+	return carrierCompany(campaign, shipId)?.transports.filter(function (craft) { return !reserved.has(craft.id); }) ?? [];
 };
 
 const suggestTransports = function (craft: readonly OwnedTransport[], lineup: readonly PilotAssignment[]): readonly TransportId[] {
@@ -470,21 +478,26 @@ const isTransportSelection = function (ids: unknown): ids is readonly TransportI
 export const assignOperationTransports = function (campaign: Campaign, id: string, transportIds: readonly TransportId[]): Campaign {
 	const operation = getPlannedOperation(campaign, id);
 	if (!operation || campaign.active || campaign.deployed || !isTransportSelection(transportIds)) return campaign;
-	const available = availableTransports(campaign, operation);
+	const available = availableTransports(campaign, operation.shipId, operation);
 	if (transportIds.some(function (id) { return !available.some(function (craft) { return craft.id === id; }); })) return campaign;
 	return { ...campaign, operations: campaign.operations?.map(function (entry) {
 		return entry === operation ? { ...entry, transportIds: [...transportIds], manualTransportSelection: true } : entry;
 	}) };
 };
 
-export const stageOperation = function (campaign: Campaign, id: string): Campaign {
-	const contract = findPosting(campaign, id);
-	if (!contract || !canStageOperation(campaign, contract)) return campaign;
+export const stageOperation = function (campaign: Campaign, id: string, shipId: CarrierId = 'wayfarer'): Campaign {
+	const local = carrierCompany(campaign, shipId);
+	if (!local) return campaign;
+	const contract = findPosting(campaign, id, false, local.planetId);
+	if (!contract || !canStageOperation(campaign, contract, shipId)) return campaign;
 	const operations = campaign.operations ?? [];
-	const lineup = operations.length ? emptyLineup() : (campaign.preferredLineup ?? campaign.lineup).map(function (slot) {
-		return slot.pilotId && !campaign.pilots.includes(slot.pilotId) ? { pilotId: null, frameId: null } : slot;
+	const lineup = operations.some(function (op) { return op.shipId === shipId; }) ? emptyLineup() : (local.preferredLineup ?? local.lineup).map(function (slot) {
+		return slot.pilotId && !local.pilots.includes(slot.pilotId) ? { pilotId: null, frameId: null } : slot;
 	});
-	return { ...campaign, operations: [...operations, { shipId: 'wayfarer', contract, lineup, transportIds: suggestTransports(availableTransports(campaign), lineup) }] };
+	const localBoard = campaign.contractBoards && !campaign.contractBoards.some(function (board) { return board.planetId === local.planetId; })
+		? systemBoard(campaign, local.planetId) : undefined;
+	return { ...campaign, ...(localBoard ? { contractBoards: [...campaign.contractBoards ?? [], localBoard] } : {}),
+		operations: [...operations, { shipId, contract, lineup, transportIds: suggestTransports(availableTransports(campaign, shipId), lineup) }] };
 };
 
 export const removeOperation = function (campaign: Campaign, id: string): Campaign {
@@ -494,20 +507,22 @@ export const removeOperation = function (campaign: Campaign, id: string): Campai
 	};
 };
 
-export const assignOperationSlot = function (campaign: Campaign, id: string | undefined, index: number, assignment: PilotAssignment): Campaign {
+export const assignOperationSlot = function (campaign: Campaign, id: string | undefined, index: number, assignment: PilotAssignment, shipId: CarrierId = 'wayfarer'): Campaign {
 	const operation = getPlannedOperation(campaign, id);
-	const lineup = operation?.lineup ?? (id === undefined && !campaign.active ? campaign.preferredLineup ?? campaign.lineup : undefined);
+	const local = carrierCompany(campaign, operation?.shipId ?? shipId);
+	if (!local) return campaign;
+	const lineup = operation?.lineup ?? (id === undefined && !campaign.active ? local.preferredLineup ?? local.lineup : undefined);
 	const slot = lineup?.[index];
 	if (campaign.deployed || !lineup || !slot || slot.pilotId === assignment.pilotId && slot.frameId === assignment.frameId
-		|| assignment.pilotId && !campaign.pilots.includes(assignment.pilotId)
-		|| assignment.frameId && (!assignment.pilotId || !campaign.fleet.some(function (rig) { return rig.frameId === assignment.frameId; }))
+		|| assignment.pilotId && !local.pilots.includes(assignment.pilotId)
+		|| assignment.frameId && (!assignment.pilotId || !local.fleet.some(function (rig) { return rig.frameId === assignment.frameId; }))
 		|| lineup.some(function (other, seat) { return seat !== index && Boolean(assignment.pilotId && assignment.pilotId === other.pilotId || assignment.frameId && assignment.frameId === other.frameId); })) return campaign;
 	const updated = lineup.map(function (seat, i) { return i === index ? { ...assignment } : seat; });
-	if (!operation) return { ...campaign, preferredLineup: updated };
+	if (!operation) return updateCarrier(campaign, shipId, function (company) { return { ...company, preferredLineup: updated }; });
 	const leaderId = updated.some(function (seat) { return seat.pilotId === operation.leaderId && seat.frameId !== null; }) ? operation.leaderId : undefined;
 	return { ...campaign, operations: campaign.operations?.map(function (entry) {
 		return entry === operation ? { ...entry, lineup: updated, leaderId,
-			transportIds: entry.manualTransportSelection ? entry.transportIds : suggestTransports(availableTransports(campaign, entry), updated),
+			transportIds: entry.manualTransportSelection ? entry.transportIds : suggestTransports(availableTransports(campaign, entry.shipId, entry), updated),
 		} : entry;
 	}) };
 };
@@ -522,37 +537,39 @@ export const assignOperationLead = function (campaign: Campaign, contractId: str
 
 export const reviewOperations = function (campaign: Campaign): { entries: readonly OperationReview[]; issues: readonly string[] } {
 	const operations = campaign.operations ?? [];
-	const board = operations.length ? getContracts(campaign) : [];
-	if (!campaign.contractBoards && operations.some(function ({ contract }) { return usesLegacyMissionTiers(contract); })) board.push(...getBoardContracts(campaign, campaign.planetId, true));
+	const planetId = operations[0]?.contract.planetId ?? campaign.planetId;
+	const board = operations.length ? getContracts(campaign, planetId) : [];
+	if (!campaign.contractBoards && operations.some(function ({ contract }) { return usesLegacyMissionTiers(contract); })) board.push(...getBoardContracts(campaign, planetId, true));
 	const postings = new Map(board.map(function (contract) { return [contract.id, contract]; }));
 	const storyOffers = getTransmission(campaign)?.offers ?? [];
 	const entries = operations.map(function (operation): OperationReview {
 		const { contract, lineup } = operation;
+		const local = carrierCompany(campaign, operation.shipId);
 		const live = lineup.some(function (seat) { return seat.pilotId === 'player'; });
 		const issues: string[] = [];
 		const seats = lineup.filter(function (seat) { return seat.pilotId !== null; });
 		const leaderId = live ? 'player' : operation.leaderId ?? seats.find(function (seat) { return seat.frameId !== null; })?.pilotId ?? undefined;
 		const current = isAuthoredContract(contract) ? storyOffers.find(function (offer) { return offer.contract.id === contract.id; })?.contract : postings.get(contract.id);
-		const postingAvailable = Boolean(current && contract.planetId === campaign.planetId && sameContract(contract, current)
+		const postingAvailable = Boolean(current && local && contract.planetId === local.planetId && !carrierInTransit(campaign, operation.shipId) && sameContract(contract, current)
 			&& campaign.reputation[contract.employer] >= contract.requiredReputation && companyRank(campaign) >= getContractTier(contract).rank);
 		if (!postingAvailable) issues.push('This posting changed. Remove it and review the board.');
 		if (isAuthoredContract(contract) && !live) issues.push('Commander required.');
 		if (!seats.length) issues.push('Assign at least one pilot and rig.');
-		const craft = availableTransports(campaign, operation).filter(function (transport) { return operation.transportIds.includes(transport.id); });
+		const craft = availableTransports(campaign, operation.shipId, operation).filter(function (transport) { return operation.transportIds.includes(transport.id); });
 		if (craft.length !== operation.transportIds.length) issues.push('A transport is unavailable.');
 		if (transportSeats(craft) < rigCount(lineup)) issues.push('Assign enough transport seats for this squad.');
 		if (craft.length > rigCount(lineup)) issues.push('Assign at least one rig per participating transport.');
 		for (const { pilotId, frameId } of seats) {
 			if (!pilotId) continue;
 			const callsign = getPilot(pilotId).callsign;
-			if (!campaign.pilots.includes(pilotId)) issues.push(`${callsign} is no longer on the roster.`);
+			if (!local?.pilots.includes(pilotId)) issues.push(`${callsign} is no longer on the roster.`);
 			if (operations.some(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.pilotId === pilotId; }); })) issues.push(`${callsign} is assigned to another sortie.`);
 			if (!frameId) { issues.push(`${callsign} needs a rig.`); continue; }
 			if (operations.some(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.frameId === frameId; }); })) issues.push(`${rigName(frameId)} is assigned to another sortie.`);
-			const problem = deploymentIssue(campaign, frameId);
+			const problem = local ? deploymentIssue(local, frameId) : 'Carrier unavailable.';
 			if (problem) issues.push(`${rigName(frameId)}: ${problem}`);
 		}
-		return { operation, postingAvailable, live, leaderId, issues, ...(!live && !issues.length && leaderId ? { forecast: forecastCrew(campaign, contract, lineup, leaderId) } : {}) };
+		return { operation, postingAvailable, live, leaderId, issues, ...(!live && !issues.length && leaderId && local ? { forecast: forecastCrew(local, contract, lineup, leaderId) } : {}) };
 	});
 	const issues = [...new Set(entries.flatMap(function (entry) { return entry.issues; }))];
 	if (campaign.events?.pending) issues.push('Resolve the shipboard decision first.');
@@ -571,7 +588,7 @@ const deployedSquad = function (deployed: CompanyState['deployed']): readonly De
 	return deployed ? [{ pilotId: 'player', frameId: deployed.frameId, integrity: deployed.integrity, startingIntegrity: deployed.startingIntegrity }, ...deployed.wing] : undefined;
 };
 
-const recordContract = function (campaign: Campaign, contract: Contract, won: boolean, aborted: boolean, resolution?: CrewResolution, transportIds = campaign.liveTransportIds): Campaign & { lastResult: CampaignResult } {
+const recordContract = function (campaign: Campaign, contract: Contract, won: boolean, aborted: boolean, resolution?: CrewResolution, transportIds = campaign.liveTransportIds, shipId: CarrierId = 'wayfarer'): Campaign & { lastResult: CampaignResult } {
 	const squad = resolution?.squad ?? deployedSquad(campaign.deployed);
 	const crew = resolution ? { objective: resolution.objective, extraction: resolution.extraction } : undefined;
 	const leaderId = resolution ? resolution.leaderId : campaign.deployed ? 'player' : undefined;
@@ -593,8 +610,9 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 		...campaign, universe: disrupt ? { ...universe, disruptedReserves: [...reserves, { planetId: contract.planetId, factionId: contract.opponent }] } : universe, reputation,
 		credits: campaign.credits + payout - repairRepayment, companyReputation: campaign.companyReputation + companyReputation, completed: campaign.completed + Number(won), failed: campaign.failed + Number(!won),
 		...(repairRepayment ? { repairDebt: (campaign.repairDebt ?? 0) - repairRepayment } : {}),
-		lastResult: { contract, won, aborted, payout, favor, companyReputation, day, territory, ...(transportIds ? { transportIds } : {}), ...(repairRepayment ? { repairRepayment } : {}), ...(fieldLead ? { fieldLead } : {}), ...(squad ? { squad } : {}), ...(crew ? { crew } : {}) },
+		lastResult: { shipId, contract, won, aborted, payout, favor, companyReputation, day, territory, ...(transportIds ? { transportIds } : {}), ...(repairRepayment ? { repairRepayment } : {}), ...(fieldLead ? { fieldLead } : {}), ...(squad ? { squad } : {}), ...(crew ? { crew } : {}) },
 		...(won && squad?.some(function (member) { return member.pilotId !== 'player'; }) ? { pilotWins: recordPilotWins(campaign, squad.map(function (member) { return member.pilotId; })) } : {}),
+		...(won && resolution?.leaderId && resolution.leaderId !== 'player' ? { leadWins: { ...campaign.leadWins, [resolution.leaderId]: Math.min(MAX_PILOT_WINS, (campaign.leadWins?.[resolution.leaderId] ?? 0) + 1) } } : {}),
 		...(won && story?.committed === contract.id ? { story: { id: story.id, completed: [...story.completed, contract.id] } } : {}),
 	};
 };
@@ -608,7 +626,7 @@ const endDay = function (departure: Campaign, campaign: Campaign, reports?: read
 	// All committed sorties share this local front and return on the same day.
 	// Compare the two maps the commander actually sees, after the entire batch has settled.
 	const primary = reports?.[0] ?? campaign.lastResult;
-	const front = dayFrontChange(departure, returned, campaign.planetId);
+	const front = dayFrontChange(departure, returned, primary?.contract.planetId ?? campaign.planetId);
 	const lastResult = primary && front ? { ...primary, front } : primary;
 	return { ...returned, lastResult, lastOperationDay: reports && lastResult ? [lastResult, ...reports.slice(1)] : undefined };
 };
@@ -625,15 +643,19 @@ const finishOperations = function (campaign: Campaign, won: boolean, aborted: bo
 		reports.push(recorded.lastResult);
 		next = recorded;
 	}
-	for (const { contract, resolution, transportIds } of crew) {
+	for (const { contract, resolution, transportIds, shipId } of crew) {
 		const { objective, extraction, squad } = resolution;
 		for (const { frameId, integrity } of squad) damage.set(frameId, integrity);
-		const recorded = recordContract(next, contract, objective.passed && extraction.passed, false, resolution, transportIds);
+		const recorded = recordContract(next, contract, objective.passed && extraction.passed, false, resolution, transportIds, shipId);
 		reports.push(recorded.lastResult);
 		next = recorded;
 	}
+	const applyDamage = function (fleet: CompanyState['fleet']) {
+		return fleet.map(function (rig) { const integrity = damage.get(rig.frameId); return integrity === undefined ? rig : { ...rig, integrity }; });
+	};
 	return endDay(campaign, { ...next,
-		fleet: next.fleet.map(function (rig) { const integrity = damage.get(rig.frameId); return integrity === undefined ? rig : { ...rig, integrity }; }),
+		fleet: applyDamage(next.fleet),
+		...(next.carriers ? { carriers: next.carriers.map(function (carrier) { return { ...carrier, fleet: applyDamage(carrier.fleet) }; }) } : {}),
 	}, reports);
 };
 
@@ -642,17 +664,24 @@ export const commitOperations = function (campaign: Campaign): Campaign {
 	const first = review.entries[0];
 	if (!first || review.issues.length) return campaign;
 	const live = review.entries.find(function (entry) { return entry.live; })?.operation;
-	let next: Campaign = { ...campaign, operations: undefined, preferredLineup: first.operation.lineup };
+	let next: Campaign = { ...campaign, operations: undefined };
+	const ships = new Set<CarrierId>();
+	for (const { operation } of review.entries) {
+		if (ships.has(operation.shipId)) continue;
+		ships.add(operation.shipId);
+		next = updateCarrier(next, operation.shipId, function (company) { return { ...company, preferredLineup: operation.lineup }; });
+	}
 	if (live) {
 		const lineup = [...live.lineup].sort(function (left, right) { return Number(right.pilotId === 'player') - Number(left.pilotId === 'player'); });
 		next = beginDeployment({ ...next, active: live.contract, lineup, liveTransportIds: live.transportIds });
 		if (!next.deployed) return campaign;
 	}
 	const crew: CrewSortie[] = [];
-	for (const { live, leaderId, operation: { contract, lineup, transportIds } } of review.entries) {
+	for (const { live, leaderId, operation: { contract, lineup, transportIds, shipId } } of review.entries) {
 		if (live) continue;
-		if (!leaderId) return campaign;
-		crew.push({ contract, transportIds, resolution: resolveCrew(campaign, contract, lineup, leaderId) });
+		const local = carrierCompany(campaign, shipId);
+		if (!leaderId || !local) return campaign;
+		crew.push({ shipId, contract, transportIds, resolution: resolveCrew(local, contract, lineup, leaderId) });
 	}
 	crew.sort(function (left, right) { return left.contract.id.localeCompare(right.contract.id); });
 	next = { ...next, committedCrew: crew, reputation: chargeHostility(campaign.reputation, review.entries.map(function (entry) { return entry.operation.contract; })),
@@ -708,7 +737,7 @@ const isResultLead = function (value: unknown, squad: unknown, fee: number): val
 };
 
 const isResult = function (value: unknown): value is CampaignResult {
-	if (!object(value) || !isContract(value['contract'])) return false;
+	if (!object(value) || !isContract(value['contract']) || value['shipId'] !== undefined && !isCarrierId(value['shipId'])) return false;
 	const contract = value['contract'];
 	if (value['transportIds'] !== undefined && !isTransportSelection(value['transportIds'])) return false;
 	const crew = value['crew'];
@@ -744,7 +773,7 @@ const isCrewSquad = function (squad: unknown, extracted: boolean): squad is read
 };
 
 const isCrewSortie = function (value: unknown): value is CrewSortie {
-	if (!object(value) || !isContract(value['contract']) || isAuthoredContract(value['contract']) || !isTransportSelection(value['transportIds'])) return false;
+	if (!object(value) || value['shipId'] !== undefined && !isCarrierId(value['shipId']) || !isContract(value['contract']) || isAuthoredContract(value['contract']) || !isTransportSelection(value['transportIds'])) return false;
 	const resolution = value['resolution'];
 	if (!object(resolution)) return false;
 	const squad = resolution['squad'];
@@ -761,7 +790,7 @@ const isLineup = function (value: unknown): value is readonly PilotAssignment[] 
 };
 
 const isPlannedOperation = function (value: unknown): value is PlannedOperation {
-	if (!object(value) || value['shipId'] !== 'wayfarer' || !isContract(value['contract']) || !isLineup(value['lineup'])
+	if (!object(value) || !isCarrierId(value['shipId']) || !isContract(value['contract']) || !isLineup(value['lineup'])
 		|| !isTransportSelection(value['transportIds']) || value['manualTransportSelection'] !== undefined && value['manualTransportSelection'] !== true) return false;
 	const leaderId = value['leaderId'];
 	return leaderId === undefined || leaderId !== 'player' && value['lineup'].some(function (seat) { return seat.pilotId === leaderId && seat.frameId !== null; });
@@ -776,11 +805,16 @@ const isPilotWins = function (value: unknown): value is Partial<Record<PilotId, 
 const validCompanyPilots = function (campaign: Campaign): boolean {
 	const belongs = function (id: unknown) { return isCompanyPilotId(id, campaign); };
 	const lineup = function (seats: readonly PilotAssignment[]) { return seats.every(function ({ pilotId }) { return pilotId === null || belongs(pilotId); }); };
-	const report = function (result: CampaignResult) { return result.squad?.every(function (member) { return belongs(member.pilotId); }) ?? true; };
+	const report = function (result: CampaignResult) {
+		return (!result.shipId || result.shipId === 'wayfarer' || (campaign.carriers ?? []).some(function (ship) { return ship.id === result.shipId; }))
+			&& (result.squad?.every(function (member) { return belongs(member.pilotId); }) ?? true);
+	};
 	const retired = retiredPilots(campaign);
-	return campaign.pilots.every(function (id) { return belongs(id) && !retired.has(id); })
+	return [...campaign.pilots, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.pilots; })]
+		.every(function (id) { return belongs(id) && !retired.has(id); })
 		&& (campaign.relationships ?? []).every(function ({ a, b }) { return belongs(a) && belongs(b); })
 		&& Object.keys(campaign.pilotWins ?? {}).every(belongs)
+		&& Object.entries(campaign.leadWins ?? {}).every(function ([id, wins]) { return belongs(id) && wins !== undefined && wins <= (campaign.pilotWins?.[id] ?? 0); })
 		&& lineup(campaign.preferredLineup ?? []) && (campaign.operations ?? []).every(function (op) { return lineup(op.lineup); })
 		&& (!campaign.lastResult || report(campaign.lastResult)) && (campaign.lastOperationDay ?? []).every(report);
 };
@@ -848,6 +882,7 @@ const parseContractBoards = function (value: unknown, seed: number, day: number)
 // each occupied seat on those agreements a pod, preserving contracts and rolls.
 const migrateTransportAgreements = function (value: Record<string, unknown>): Record<string, unknown> | undefined {
 	if (value['transports'] !== undefined) return value;
+	if (value['carriers'] !== undefined || value['transit'] !== undefined || value['leadWins'] !== undefined) return undefined;
 	const transports: OwnedTransport[] = [];
 	const allocate = function (count: number): readonly TransportId[] {
 		return Array.from({ length: count }, function (): TransportId {
@@ -879,8 +914,10 @@ const migrateTransportAgreements = function (value: Record<string, unknown>): Re
 
 const validTransportAgreements = function (campaign: Campaign): boolean {
 	const reserved = new Set<TransportId>();
-	const reserve = function (ids: readonly TransportId[], required?: number): boolean {
-		const craft = campaign.transports.filter(function (hull) { return ids.includes(hull.id); });
+	const reserve = function (shipId: CarrierId, ids: readonly TransportId[], required?: number): boolean {
+		const local = carrierCompany(campaign, shipId);
+		if (!local) return false;
+		const craft = local.transports.filter(function (hull) { return ids.includes(hull.id); });
 		if (craft.length !== ids.length || required !== undefined && (ids.length > required || transportSeats(craft) < required)) return false;
 		for (const id of ids) {
 			if (reserved.has(id)) return false;
@@ -888,10 +925,10 @@ const validTransportAgreements = function (campaign: Campaign): boolean {
 		}
 		return true;
 	};
-	if (campaign.deployed ? !campaign.liveTransportIds || !reserve(campaign.liveTransportIds, 1 + campaign.deployed.wing.length)
+	if (campaign.deployed ? !campaign.liveTransportIds || !reserve('wayfarer', campaign.liveTransportIds, 1 + campaign.deployed.wing.length)
 		: campaign.liveTransportIds !== undefined) return false;
-	return (campaign.committedCrew ?? []).every(function (sortie) { return reserve(sortie.transportIds, sortie.resolution.squad.length); })
-		&& (campaign.operations ?? []).every(function (op) { return reserve(op.transportIds); });
+	return (campaign.committedCrew ?? []).every(function (sortie) { return reserve(sortie.shipId ?? 'wayfarer', sortie.transportIds, sortie.resolution.squad.length); })
+		&& (campaign.operations ?? []).every(function (op) { return reserve(op.shipId, op.transportIds); });
 };
 
 // Validate the saved transaction, including the already-paid acceptance penalty.
@@ -913,10 +950,13 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		if (value['contractBoards'] !== undefined && !contractBoards) return undefined;
 		const company = parseCompany(value, value['day'], value['active'] !== undefined);
 		if (!company) return undefined;
+		const transit = value['transit'];
+		if (transit !== undefined && (!isCarrierTransit(transit) || transit.destination === value['planetId'] || value['active'])) return undefined;
 		const operations = value['operations']; const committedCrew = value['committedCrew']; const lastOperationDay = value['lastOperationDay'];
 		const liveTransportIds = value['liveTransportIds'];
 		if (liveTransportIds !== undefined && !isTransportSelection(liveTransportIds)) return undefined;
-		const preferredLineup = value['preferredLineup']; const pilotWins = value['pilotWins'];
+		const preferredLineup = value['preferredLineup']; const pilotWins = value['pilotWins']; const leadWins = value['leadWins'];
+		if (leadWins !== undefined && !isPilotWins(leadWins)) return undefined;
 		const legacyRecruitSlots = value['legacyRecruitSlots'];
 		if (legacyRecruitSlots !== undefined && !isLegacyRecruitSlots(legacyRecruitSlots)) return undefined;
 		const events = value['events']; const relationships = value['relationships'];
@@ -924,7 +964,7 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		if (preferredLineup !== undefined && !isLineup(preferredLineup) || pilotWins !== undefined && !isPilotWins(pilotWins)) return undefined;
 		if (operations !== undefined && (!Array.isArray(operations) || operations.length > MAX_OPERATIONS || !operations.every(isPlannedOperation)
 			|| new Set(operations.map(function (entry) { return postingKey(entry.contract.id); })).size !== operations.length
-			|| operations.some(function (entry) { return entry.contract.planetId !== value['planetId']; })
+			|| operations.some(function (entry) { return entry.contract.planetId !== operations[0]?.contract.planetId; })
 			|| operations.filter(function (entry) { return isAuthoredContract(entry.contract); }).length > 1
 			|| operations.length > 0 && value['active'] !== undefined)) return undefined;
 		if (committedCrew !== undefined && (!Array.isArray(committedCrew) || committedCrew.length >= MAX_OPERATIONS || !committedCrew.every(isCrewSortie)
@@ -946,14 +986,23 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 			...(value['upkeepOwed'] === undefined ? {} : { upkeepOwed: value['upkeepOwed'] }),
 			...(value['repairDebt'] === undefined ? {} : { repairDebt: value['repairDebt'] }),
 			boardReputation: { ...value['boardReputation'] }, active: value['active'], lastResult: value['lastResult'],
-			...(contractBoards ? { contractBoards } : {}), ...(liveTransportIds ? { liveTransportIds } : {}),
+			...(contractBoards ? { contractBoards } : {}), ...(transit ? { transit } : {}), ...(liveTransportIds ? { liveTransportIds } : {}),
 			...(operations ? { operations } : {}), ...(committedCrew ? { committedCrew } : {}), ...(lastOperationDay ? { lastOperationDay } : {}),
-			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), legacyRecruitSlots: legacyRecruitSlots ?? {},
+			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}), legacyRecruitSlots: legacyRecruitSlots ?? {},
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
 			...(mode ? { mode } : {}), ...(story ? { story } : {}),
 		};
+		const carriers = parseCarriers(value['carriers'], campaign);
+		if (!carriers) return undefined;
+		if (value['carriers'] !== undefined) campaign.carriers = carriers;
+		if ((campaign.operations ?? []).some(function (op) {
+			const local = carrierCompany(campaign, op.shipId);
+			return !local || carrierInTransit(campaign, op.shipId) || local.planetId !== op.contract.planetId
+				|| op.lineup.some(function (seat) { return seat.pilotId !== null && !local.pilots.includes(seat.pilotId)
+					|| seat.frameId !== null && !local.fleet.some(function (rig) { return rig.frameId === seat.frameId; }); });
+		})) return undefined;
 		if (legacyRecruitSlots === undefined) campaign.legacyRecruitSlots = snapshotLegacyRecruitSlots(campaign.seed, retiredPilots(campaign));
-		if (campaign.events?.pending && (!campaign.introComplete || !isEventEligible(campaign, campaign.events.pending))) return undefined;
+		if (campaign.events?.pending && (!campaign.introComplete || !isPendingCompanyEventValid(campaign))) return undefined;
 		if (!validCompanyPilots(campaign) || !validTransportAgreements(campaign)) return undefined;
 		const result = campaign.lastResult;
 		if (result && result.day > campaign.day) return undefined;
@@ -978,12 +1027,13 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 			const squad = [...(deployedSquad(company.deployed) ?? []), ...committedCrew.flatMap(function (sortie) { return sortie.resolution.squad; })];
 			if (new Set(contracts.map(function (contract) { return contract.id; })).size !== contracts.length
 				|| new Set(squad.map(function (member) { return member.pilotId; })).size !== squad.length || new Set(squad.map(function (member) { return member.frameId; })).size !== squad.length
-				|| committedCrew.some(function ({ contract, resolution }) {
-					const posting = findPosting(campaign, contract.id, usesLegacyMissionTiers(contract));
-					return !posting || !sameContract(contract, posting) || companyRank(campaign) < getContractTier(contract).rank || campaign.boardReputation[contract.employer] < contract.requiredReputation
+				|| committedCrew.some(function ({ contract, resolution, shipId = 'wayfarer' }) {
+					const local = carrierCompany(campaign, shipId);
+					const posting = findPosting(campaign, contract.id, usesLegacyMissionTiers(contract), contract.planetId);
+					return !local || local.planetId !== contract.planetId || carrierInTransit(campaign, shipId) || !posting || !sameContract(contract, posting) || companyRank(campaign) < getContractTier(contract).rank || campaign.boardReputation[contract.employer] < contract.requiredReputation
 						|| resolution.squad.some(function (member) {
-							return !campaign.pilots.includes(member.pilotId) || deploymentIssue(campaign, member.frameId) !== undefined
-								|| campaign.fleet.find(function (rig) { return rig.frameId === member.frameId; })?.integrity !== member.startingIntegrity;
+							return !local.pilots.includes(member.pilotId) || deploymentIssue(local, member.frameId) !== undefined
+								|| local.fleet.find(function (rig) { return rig.frameId === member.frameId; })?.integrity !== member.startingIntegrity;
 						});
 				})) return undefined;
 		}

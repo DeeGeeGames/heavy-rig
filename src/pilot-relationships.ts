@@ -76,7 +76,7 @@ export const changeRelationship = function (campaign: Campaign, a: PilotId, b: P
 export const retireCouple = function (campaign: Campaign, a: PilotId, b: PilotId): Campaign {
 	if (a === b || campaign.deployed || campaign.committedCrew || campaign.active || !campaign.pilots.includes(a) || !campaign.pilots.includes(b)) return campaign;
 	const relationship = getRelationship(campaign, a, b);
-	if (relationship.romance !== 'committed') return campaign;
+	if (relationship.romance !== 'committed' || campaign.carriers?.some(function (ship) { return ship.commanderId === a || ship.commanderId === b; })) return campaign;
 	return recordRelationship(dismissPilot(dismissPilot(campaign, a), b), { ...relationship, romance: 'retired' });
 };
 

@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, assignOperationTransports, commitOperations, createCampaign, forecastArrival, getContracts, parseCampaign, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, checkpointDeployment, getOwnedMech, queueRepair } from '../src/company';
 import { dismissPilot, getPilotStats } from '../src/pilots';
+import { COMMAND_LEAD_WINS, carrierCompany, commissionCarrier, transferAsset } from '../src/carriers';
 import { isArmoredReserveRaid } from '../src/strategic-impact';
 import { getSystemIntel } from '../src/universe';
 
@@ -218,4 +219,41 @@ test('a pod can carry only one staged squad and committed transport reservations
 	const returned = abandonContract(launched);
 	expect(returned.liveTransportIds).toBeUndefined();
 	expect(returned.lastOperationDay?.map(function (report) { return report.transportIds; })).toEqual([['transport-1'], ['transport-2']]);
+});
+
+test('a reloaded mixed-carrier day settles remote rig damage and lead service on the owning ship exactly once', function () {
+	const company = withPilots(withRigs(withPods({ ...createCampaign(318, 'career'), day: 30, credits: 60_000 }, 3), 'kestrel-b', 'warden'), 'flint', 'kite');
+	const commissioned = commissionCarrier({ ...company, leadWins: { kite: COMMAND_LEAD_WINS }, pilotWins: { kite: COMMAND_LEAD_WINS } }, 'kite');
+	const id = commissioned.carriers?.[0]?.id;
+	if (!id) throw new Error('Carrier not commissioned');
+	let fleet = commissioned;
+	for (const asset of [{ kind: 'rig', id: 'kestrel-b' }, { kind: 'rig', id: 'warden' }, { kind: 'pilot', id: 'flint' },
+		{ kind: 'transport', id: 'transport-2' }, { kind: 'transport', id: 'transport-3' }] as const) {
+		fleet = transferAsset(fleet, 'wayfarer', id, asset);
+	}
+	const [live, crew] = getContracts(fleet);
+	if (!live || !crew) throw new Error('Missing jobs');
+	const staged = stageOperation(stageOperation(fleet, live.id), crew.id, id);
+	expect(stageOperation(staged, crew.id)).toBe(staged);
+	const lead = assignOperationSlot(staged, crew.id, 0, { pilotId: 'kite', frameId: 'warden' });
+	const assigned = assignOperationSlot(lead, crew.id, 1, { pilotId: 'flint', frameId: 'kestrel-b' });
+	expect(assignOperationSlot(assigned, crew.id, 1, { pilotId: 'player', frameId: 'kestrel' })).toBe(assigned);
+	expect(reviewOperations(assigned).issues).toEqual([]);
+	const committed = commitOperations(assigned);
+	const restored = parseSavedCompany(JSON.parse(JSON.stringify(committed)));
+	if (!restored || !restored.committedCrew?.[0]) throw new Error('Remote committed sortie did not reload');
+	expect(restored.committedCrew[0].shipId).toBe(id);
+	expect(parseSavedCompany({ ...restored, committedCrew: [{ ...restored.committedCrew[0], shipId: 'wayfarer' }] })).toBeUndefined();
+	const returned = abandonContract(restored);
+	const remote = carrierCompany(returned, id);
+	expect(returned.lastOperationDay?.map(function (report) { return [report.shipId, report.won]; })).toEqual([['wayfarer', false], [id, true]]);
+	for (const member of restored.committedCrew[0].resolution.squad) {
+		expect(remote?.fleet.find(function (rig) { return rig.frameId === member.frameId; })?.integrity).toBe(member.integrity);
+		expect(returned.fleet.some(function (rig) { return rig.frameId === member.frameId; })).toBe(false);
+	}
+	expect(returned.leadWins).toEqual({ kite: COMMAND_LEAD_WINS + 1 });
+	expect(returned.pilotWins).toEqual({ kite: COMMAND_LEAD_WINS + 1, flint: 1 });
+	const reloaded = roundTrip(returned);
+	expect(reloaded.lastOperationDay).toEqual(returned.lastOperationDay);
+	expect(abandonContract(reloaded)).toBe(reloaded);
 });
