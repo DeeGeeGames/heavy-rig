@@ -81,10 +81,10 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 		if (group) group.push(entry);
 		else groups.set(key, [entry]);
 	}
-	const card = function (entry: OperationEntry) {
-		const manual = campaign.operations?.some(function (op) { return op.contract.id === entry.operation.contract.id; }) ?? false;
-		return operationCard(projected, entry, actions, manual);
+	const isManual = function (entry: OperationEntry) {
+		return campaign.operations?.some(function (op) { return op.contract.id === entry.operation.contract.id; }) ?? false;
 	};
+	const card = function (entry: OperationEntry) { return operationCard(projected, entry, actions, isManual(entry)); };
 	const count = entries.length;
 	const live = entries.find(function (entry) { return entry.live; });
 	const crewCount = entries.filter(function (entry) { return !entry.live; }).length;
@@ -118,8 +118,11 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 			${ordersLeg('Shared debrief', `Day ${campaign.day + 1}`, `${count} contract ${count === 1 ? 'result' : 'results'}`)}
 			</ol>`] : [
 				...issues.filter(function (issue) { return !blocked.some(function (entry) { return entry.issues.includes(issue); }); }).map(function (issue) { return html`<p class="operations-note operation-blocker">${issue}</p>`; }),
-				...blocked.map(function ({ operation: { contract }, issues: blockers }) {
-					return html`<button class="operation-issue" type="button" @click=${function () { actions.editOperation(contract.id); }}><b>${contract.title} ↗</b><span>${blockers.join(' ')}</span></button>`;
+				...blocked.map(function (entry) {
+					const { contract } = entry.operation;
+					return isManual(entry)
+						? html`<button class="operation-issue" type="button" @click=${function () { actions.editOperation(contract.id); }}><b>${contract.title} ↗</b><span>${entry.issues.join(' ')}</span></button>`
+						: html`<p class="operations-note operation-blocker"><b>${contract.title}</b> · ${entry.issues.join(' ')}</p>`;
 				}),
 			]),
 		],
