@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
-import { createCampaign, MAX_CREDITS, parseSavedCompany, travelTo, type Campaign } from '../src/campaign';
+import { createCampaign, MAX_CREDITS, parseSavedCompany, type Campaign } from '../src/campaign';
 import { advanceDays, queueRepair } from '../src/company';
 import { applyEventChoice, describeEvent, eventCandidates, type CompanyEventSpec } from '../src/company-event-catalog';
 import { getRelationship } from '../src/pilot-relationships';
-import { withRigs } from './company-fixture';
+import { historicalPort, withRigs } from './company-fixture';
 
 test('a risky survey protects the return fare even on a winning roll and charges only the quoted loss', function () {
-	const quiet = { ...travelTo(createCampaign(317, 'career'), 'system-0'), credits: 500 };
+	const quiet = { ...historicalPort('system-0'), credits: 500 };
 	const survey = { kind: 'weather-window' } as const;
 	const choices = describeEvent(quiet, survey).choices;
 	expect(choices.find(function (option) { return option.id === 'record'; })?.enabled).toBe(false);
@@ -22,7 +22,7 @@ test('a risky survey protects the return fare even on a winning roll and charges
 });
 
 test('a shipboard invoice enters unpaid upkeep and is collected only from spendable funds', function () {
-	const quiet = { ...travelTo(createCampaign(317, 'career'), 'system-0'), credits: 500 };
+	const quiet = { ...historicalPort('system-0'), credits: 500 };
 	const surge = { kind: 'solar-surge' } as const;
 	expect(applyEventChoice(quiet, surge, 'pay', 1)).toBeUndefined();
 	const charged = applyEventChoice(quiet, surge, 'invoice', 1)?.campaign;

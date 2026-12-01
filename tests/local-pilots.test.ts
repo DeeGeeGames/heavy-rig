@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { createCampaign, parseSavedCompany, travelTo } from '../src/campaign';
 import { changeRelationship, retireCouple } from '../src/pilot-relationships';
 import { dismissPilot, getPilot, getRecruitOffers, hirePilot } from '../src/pilots';
+import { answerDecision } from './company-fixture';
 import { PLANETS } from '../src/universe';
 
 test('ports keep distinct applicants, and a dismissed hire can be rehired only at home after reloading', function () {
@@ -22,7 +23,7 @@ test('ports keep distinct applicants, and a dismissed hire can be rehired only a
 	expect(hirePilot(released, pilot.id)).toBe(released);
 	const loaded = parseSavedCompany(JSON.parse(JSON.stringify(released)));
 	if (!loaded) throw new Error('Dismissal corrupted the company save');
-	const returned = travelTo(loaded, 'meridian');
+	const returned = travelTo(answerDecision(loaded), 'meridian');
 	expect(getRecruitOffers(returned)).toEqual(home);
 	expect(getPilot(pilot.id)).toEqual(pilot);
 	expect(hirePilot(returned, pilot.id).pilots).toContain(pilot.id);
@@ -47,7 +48,7 @@ test('a retiring couple permanently frees one local recruiting place on each hom
 	expect(getRecruitOffers(saved)).toHaveLength(nextBoard.length);
 	expect(getRecruitOffers(saved)).toEqual(expect.arrayContaining(nextBoard.filter(function (pilot) { return pilot.id !== second.id; })));
 	expect(hirePilot(saved, second.id)).toBe(saved);
-	const home = travelTo(saved, 'meridian');
+	const home = travelTo(answerDecision(saved), 'meridian');
 	expect(getRecruitOffers(home)).toHaveLength(homeBoard.length);
 	expect(getRecruitOffers(home)).toEqual(expect.arrayContaining(homeBoard.filter(function (pilot) { return pilot.id !== first.id; })));
 	expect(hirePilot(home, first.id)).toBe(home);
@@ -100,7 +101,7 @@ test('a dismissed pilot from a legacy save can rejoin their partner at home, inc
 	expect(hirePilot(released, 'flint')).toBe(released);
 	const loaded = parseSavedCompany(JSON.parse(JSON.stringify(released)));
 	if (!loaded) throw new Error('Dismissed veteran could not reload');
-	const home = travelTo(loaded, 'meridian');
+	const home = travelTo(answerDecision(loaded), 'meridian');
 	expect(getRecruitOffers(home).some(function (pilot) { return pilot.id === 'flint'; })).toBe(true);
 	const reunited = hirePilot(home, 'flint');
 	const committed = changeRelationship(reunited, 'flint', 'kite', 1, 'committed');

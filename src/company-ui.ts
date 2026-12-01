@@ -87,7 +87,7 @@ export const localCommerceText = function ({ faction, label, pricePercent }: Ret
 export const prepareRepairEstimate = function (body: HTMLElement, submit: HTMLElement, campaign: Campaign, mech: OwnedMech, schedule: (target: number) => void) {
 	const quoteFor = function (target: number) { return quoteRepair(campaign, mech.frameId, target); };
 	const full = quoteFor(100);
-	if (!full || campaign.deployed) return;
+	if (!full || campaign.deployed || campaign.transit) return;
 	const minimum = Math.floor(mech.integrity) + 1;
 	const currentHull = mech.integrity > 0 && mech.integrity < .01 ? '<0.01%' : `${Math.floor(mech.integrity * 100) / 100}%`;
 	// Prefer the most hull payable in cash. A stranded company can still choose a financed rebuild.
@@ -152,7 +152,7 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 					})}
 				</div>
 			</nav>
-			<div class="career-stats"><div><small>IN ORBIT</small><b>${getPlanet(campaign.planetId).name}</b></div><div><small>COMPANY FUNDS</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div><div><small>SHIP CALENDAR</small><b>DAY ${String(campaign.day).padStart(2, '0')}</b></div></div>
+			<div class="career-stats"><div><small>${campaign.transit ? 'IN TRANSIT' : 'IN ORBIT'}</small><b>${campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd' : getPlanet(campaign.planetId).name}</b></div><div><small>COMPANY FUNDS</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div><div><small>SHIP CALENDAR</small><b>DAY ${String(campaign.day).padStart(2, '0')}</b></div></div>
 		</header>
 	`;
 };
@@ -208,7 +208,7 @@ const mountPickerItems = function (campaign: Campaign, mech: OwnedMech, editor: 
 	const available = inventory.reduce(function (total, { weapon, copies }) { return total + (weapon.id === staged ? 0 : copies); }, 0);
 	const terms = localCommerce(campaign);
 	const { pricePercent } = terms;
-	const compatibleStock = pricePercent === null ? [] : getMarketWeapons(campaign).filter(fits);
+	const compatibleStock = pricePercent === null || campaign.transit ? [] : getMarketWeapons(campaign).filter(fits);
 	const offers = compatibleStock.filter(function (item) { return usable(item.id) <= 0; })
 		.sort(function (left, right) { return WEAPON_PRICES[left.id] - WEAPON_PRICES[right.id]; });
 	const [onlyModel] = hardpoint.weapons;
@@ -378,6 +378,11 @@ const transportMarketPanes = function (campaign: Campaign, view: CompanyView, ac
 };
 
 const marketPanes = function (root: HTMLElement, campaign: Campaign, view: CompanyView, actions: CompanyActions, refresh: () => void): WorkspacePane[] {
+	if (campaign.transit) return [
+		{ id: 'catalogue', label: 'Local market', items: textItems(`In transit to ${getPlanet(campaign.transit.destination).name}. Trade resumes on arrival.`) },
+		{ id: 'details', label: 'Transit', items: [] },
+	];
+
 	const terms = localCommerce(campaign);
 	const { pricePercent } = terms;
 	if (pricePercent === null) return [
@@ -466,7 +471,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 			...textItems('Each frame has its own crew. Repairs and refits progress in parallel, completing on the ship calendar.'),
 			...((campaign.upkeepOwed ?? 0) > 0 ? textItems(`${creditsLabel(campaign.upkeepOwed ?? 0)} unpaid. Carried forward until funds allow.`) : []),
 			...((campaign.repairDebt ?? 0) > 0 ? textItems(`${creditsLabel(campaign.repairDebt ?? 0)} in recovery repair debt. Repaid from up to 25% of each successful contract payout.`) : []),
-			...textItems('Each jump or operations day advances the calendar by one day. Waiting also progresses work orders and contract posting timers. Fronts can shift while you wait.'),
+			...textItems('The fleet shares one calendar. Each day progresses travel, work orders and posting timers. Fronts can shift while you wait.'),
 			...(decision ? [html`<article class="workspace-copy" data-last-decision><span class="eyebrow">Ship log · Day ${decision.day}</span><h3>${decision.title}</h3><p><b>${decision.choice}</b> · ${decision.outcome}</p></article>`] : []),
 		], actions: html`<button id="advance-day" class="secondary" ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(1); }}>ADVANCE 1 DAY</button><button id="advance-work" class="primary" ?disabled=${!next || Boolean(campaign.deployed)} @click=${function () { if (next) actions.advanceDays(next.readyDay - campaign.day); }}>${next ? `WAIT ${daysLabel(next.readyDay - campaign.day)}` : 'NO WORK PENDING'}</button>` },
 		{ id: 'orders', label: 'Work orders', items: ordered.length === 0 ? [html`<div class="company-empty"><b>ALL BAYS CLEAR</b><p>Schedule repairs in Condition or plan a refit in the Rig Bay.</p></div>`] : ordered.flatMap(function (order) {
@@ -477,12 +482,12 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 			...textItems(localCommerceText(terms)),
 			...campaign.fleet.map(function (mech) {
 				const order = workOrderFor(campaign, mech.frameId);
-				const quote = quoteRepair(campaign, mech.frameId);
+				const quote = campaign.transit ? undefined : quoteRepair(campaign, mech.frameId);
 				const deferred = order?.kind === 'repair' ? order.payment?.deferred : 0;
 				const refused = terms.pricePercent === null && mech.integrity < 100;
 				const status = order ? `${order.kind === 'repair' ? `Repair to ${order.targetIntegrity}%` : 'Refit'} · ready day ${order.readyDay}${deferred ? ` · ${creditsLabel(deferred)} deferred` : ''}`
-					: quote ? `Full repair · ${creditsLabel(quote.cost)} · ${daysLabel(quote.days)}` : refused ? 'Local repairs refused.' : 'Fully serviced.';
-				const label = order ? 'WORK IN PROGRESS' : quote ? 'REPAIR OPTIONS' : refused ? 'REPAIR REFUSED' : 'FRAME INTACT';
+					: campaign.transit && mech.integrity < 100 ? 'Repair services resume on arrival.' : quote ? `Full repair · ${creditsLabel(quote.cost)} · ${daysLabel(quote.days)}` : refused ? 'Local repairs refused.' : 'Fully serviced.';
+				const label = order ? 'WORK IN PROGRESS' : quote ? 'REPAIR OPTIONS' : campaign.transit && mech.integrity < 100 ? 'IN TRANSIT' : refused ? 'REPAIR REFUSED' : 'FRAME INTACT';
 				return html`<div class="maintenance-entry">
 					<article class="maintenance-frame" data-maintenance-frame=${mech.frameId}><div><b>${rigName(mech.frameId)}</b></div>${renderHullIntegrity(mech.integrity)}<p>${status}</p></article>
 					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
@@ -520,7 +525,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const footer = html`<footer class="bridge-footer"><div><button ?disabled=${locked} @click=${actions.handbook}>HANDBOOK</button><button ?disabled=${locked} @click=${actions.settings}>SETTINGS</button><button data-touch-menu-action ?disabled=${locked} @click=${actions.title}>RETURN TO TITLE</button></div><span class="company-notice" role="status">${editor.notice}</span><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'}>${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span></footer>`;
 	const mech = getOwnedMech(campaign); const frame = mech ? getFrame(rigFrameId(mech.frameId)) : undefined;
 	const order = mech ? workOrderFor(campaign, mech.frameId) : undefined;
-	const repair = screen === 'mechbay' && mech ? quoteRepair(campaign, mech.frameId) : undefined;
+	const repair = screen === 'mechbay' && mech && !campaign.transit ? quoteRepair(campaign, mech.frameId) : undefined;
 	const repairRefused = screen === 'mechbay' && mech && mech.integrity < 100 && localCommerce(campaign).pricePercent === null;
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`

@@ -72,7 +72,7 @@ const relationshipPanes = function (campaign: Campaign, fleet: Campaign): Worksp
 
 export const pilotPanes = function (campaign: Campaign, actions: CompanyActions): WorkspacePane[] {
 	const locked = Boolean(campaign.deployed);
-	const offers = getRecruitOffers(campaign);
+	const offers = campaign.transit ? [] : getRecruitOffers(campaign);
 	const commander = carrierCommander(actions.fleetCampaign, actions.shipId);
 	const port = getPlanet(campaign.planetId).name;
 	return [
@@ -97,7 +97,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, false)}</div>
 				<button class="secondary" data-hire-pilot=${pilot.id} ?disabled=${locked || !affordable} @click=${function () { actions.hire(pilot.id); }}>${affordable ? 'HIRE' : 'NEEDS'} · ${pilot.price.toLocaleString()} CR</button>
 			</article>`;
-		}) : textItems(`All available pilots on ${port} have signed on. Visit another planet to meet its pilots.`), actions: html`
+		}) : textItems(campaign.transit ? 'Recruitment resumes on arrival.' : `All available pilots on ${port} have signed on. Visit another planet to meet its pilots.`), actions: html`
 			${!offers.length ? html`<button class="secondary" @click=${function () { actions.navigate('starmap'); }}>STARMAP →</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('market'); }}>RIG MARKET →</button>` },
 		...relationshipPanes(campaign, actions.fleetCampaign),

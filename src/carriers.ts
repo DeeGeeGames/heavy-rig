@@ -5,7 +5,7 @@ import { availableWeapons, getOwnedMech, MAX_INVENTORY, parseHoldings, validShip
 import { isCompanyPilotId, isPilotId, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
 import { isRigId, type RigId } from './rigs';
 import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, TRANSPORTS, transportSeats, type TransportId } from './transports';
-import { isPlanetId } from './universe';
+import { getJumpRoute, isPlanetId, tripDays } from './universe';
 
 export type CarrierId = 'wayfarer' | `carrier-${number}`;
 export interface CarrierTransit { readonly destination: PlanetId; readonly remainingDays: number; readonly fare: number }
@@ -27,6 +27,10 @@ const object = function (value: unknown): value is Record<string, unknown> { ret
 const integer = function (value: unknown, min: number): value is number { return typeof value === 'number' && Number.isSafeInteger(value) && value >= min; };
 export const isCarrierTransit = function (value: unknown): value is CarrierTransit {
 	return object(value) && isPlanetId(value['destination']) && integer(value['remainingDays'], 1) && integer(value['fare'], 0);
+};
+export const isValidTransitRoute = function (origin: PlanetId, transit: CarrierTransit): boolean {
+	return origin !== transit.destination && getJumpRoute(origin, transit.destination).fare === transit.fare
+		&& transit.remainingDays <= tripDays(origin, transit.destination);
 };
 const homeManifest = function (campaign: Campaign): Carrier {
 	const { fleet, pilots, transports, inventory, workOrders, selectedFrame, planetId, transit, preferredLineup } = campaign;
@@ -209,7 +213,7 @@ export const parseCarriers = function (raw: unknown, campaign: Campaign): readon
 		const id = ship['id'], commanderId = ship['commanderId'], planetId = ship['planetId'], transit = ship['transit'];
 		const selectedFrame = ship['selectedFrame'], preferredLineup = ship['preferredLineup'];
 		if (!isCarrierId(id) || knownIds.has(id) || !isPilotId(commanderId) || !isPlanetId(planetId)
-			|| transit !== undefined && (!isCarrierTransit(transit) || transit.destination === planetId)) return;
+			|| transit !== undefined && (!isCarrierTransit(transit) || !isValidTransitRoute(planetId, transit))) return;
 		const holdings = parseHoldings(ship, campaign.day);
 		if (!holdings || !holdings.pilots.includes(commanderId) || (campaign.leadWins?.[commanderId] ?? 0) < COMMAND_LEAD_WINS
 			|| holdings.fleet.length > CARRIER_RIG_BERTHS || transportSeats(holdings.transports) > CARRIER_TRANSPORT_SEATS

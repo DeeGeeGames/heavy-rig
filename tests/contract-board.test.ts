@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, forecastArrival, getContracts, getTransmission, meetsContractTerms, nextContractPostingDay, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, spendableMaintenanceFunds } from '../src/company';
 import { getSystemIntel, PLANETS } from '../src/universe';
-import { withPilots, withPods, withRigs } from './company-fixture';
+import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (campaign: Campaign): Campaign {
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(campaign)));
@@ -48,7 +48,7 @@ test('stocked fronts offer a small eligible selection, with lower-tier work alon
 	expect(easier.tier).toBeLessThan(tougher.tier);
 });
 
-test('used slots stay empty through reload and short round trips, then refill one at a time', function () {
+test('used slots persist through reload and refill one at a time while the ship is away', function () {
 	const company = enableContractBoards(createCampaign(317, 'career'));
 	const [first, second] = twoOpenings(company);
 	expect(getContracts(reload(removeOperation(stageOperation(company, first.id), first.id)))).toEqual([first, second]);
@@ -66,9 +66,11 @@ test('used slots stay empty through reload and short round trips, then refill on
 	const arrival = travelTo(depleted, 'brackwater');
 	expect(getContracts(forecast)).not.toBeEmpty();
 	expect(getContracts(arrival)).toEqual(getContracts(forecast));
-	const returned = reload(travelTo(arrival, 'meridian'));
-	expect(getContracts(returned)).toBeEmpty();
-	const next = nextContractPostingDay(returned);
+	const returned = reload(travelTo(answerDecision(arrival), 'meridian'));
+	expect(returned.planetId).toBe('meridian');
+	expect(getContracts(returned)).not.toBeEmpty();
+	expect(getContracts(returned).some(function (offer) { return offer.id === first.id || offer.id === second.id; })).toBe(false);
+	const next = nextContractPostingDay(depleted);
 	if (!next) throw new Error('Missing refill date');
 	expect(next).toBeGreaterThanOrEqual(afterAbort.day + 4);
 	expect(next).toBeLessThanOrEqual(afterAbort.day + 6);
@@ -113,7 +115,7 @@ test('legacy staged and active agreements survive migration, and authored signal
 	const story = enableContractBoards({ ...createCampaign(317, 'campaign'), introComplete: true });
 	const [signal] = getTransmission(story)?.offers ?? [];
 	if (!signal) throw new Error('Missing authored contract');
-	const local = signal.contract.planetId === story.planetId ? story : travelTo(story, signal.contract.planetId);
+	const local = signal.contract.planetId === story.planetId ? story : answerDecision(travelTo(story, signal.contract.planetId));
 	const ordinary = local.contractBoards?.find(function (board) { return board.planetId === local.planetId; });
 	const returned = reload(abandonContract(reload(acceptContract(local, signal.contract.id))));
 	expect(returned.lastResult?.contract.id).toBe(signal.contract.id);

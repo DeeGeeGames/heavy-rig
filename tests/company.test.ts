@@ -10,7 +10,7 @@ import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, monthlyUpkeepBreakdown, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
-import { getJumpRoute, getSystemIntel } from '../src/universe';
+import { getJumpRoute, getSystemIntel, tripDays } from '../src/universe';
 import { transportSeats } from '../src/transports';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
@@ -214,7 +214,7 @@ describe('Company ownership and workshop transactions', function () {
 		expect(getContracts(waited)).toEqual(getContracts(company));
 		expect(roundTrip(waited)).toEqual(waited);
 		const travelled = travelTo(queued, 'cinder');
-		expect(travelled.day).toBe(2);
+		expect(travelled.day).toBe(queued.day + tripDays(queued.planetId, 'cinder'));
 		expect(travelled.workOrders).toEqual([]);
 		expect(getOwnedMech(travelled, 'warden')?.loadout[0]).toBe('machine-gun');
 		const deployed = beginDeployment(accept(queued));
@@ -236,7 +236,7 @@ describe('Company ownership and workshop transactions', function () {
 		const short = { ...queued, credits: fare - 1 };
 		const before = structuredClone(short);
 		const forecast = forecastArrival(short, destination);
-		expect(forecast.day).toBe(2);
+		expect(forecast.day).toBe(queued.day + tripDays(queued.planetId, destination));
 		expect(forecast.planetId).toBe(destination);
 		expect(travelTo(short, destination)).toBe(short);
 		expect(short).toEqual(before);
@@ -399,7 +399,7 @@ describe('Company ownership and workshop transactions', function () {
 
 	test('repair spending cannot strand the company in a quiet system with only a jump to more quiet systems', function () {
 		const starter = createCampaign(317, 'career');
-		const arrived = travelTo(starter, 'system-0');
+		const arrived = answerDecision(travelTo(starter, 'system-0'));
 		expect(arrived.planetId).toBe('system-0');
 		expect(getContracts(arrived)).toHaveLength(0);
 		const company = { ...arrived, credits: 2250, fleet: arrived.fleet.map(function (rig) { return { ...rig, integrity: 50 }; }) };

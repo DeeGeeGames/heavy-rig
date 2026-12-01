@@ -84,6 +84,10 @@ export const getJumpRoute = function (origin: PlanetId, destination: PlanetId) {
 	const legs = Math.ceil(distanceLy / JUMP_RANGE_LY);
 	return { distanceLy, fare: legs * JUMP_FARE_PER_LEG };
 };
+export const FLEET_LY_PER_DAY = 3.2;
+export const tripDays = function (origin: PlanetId, destination: PlanetId): number {
+	return Math.ceil(getJumpRoute(origin, destination).distanceLy / FLEET_LY_PER_DAY);
+};
 export const createUniverse = function (): UniverseState { return { influence: [], boardDay: 1, boardVersion: 2 }; };
 
 export const territoryScores = function (context: TerritoryContext, x: number, y: number): Readonly<Record<FactionId, number>> {

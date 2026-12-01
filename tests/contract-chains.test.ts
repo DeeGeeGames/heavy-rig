@@ -6,7 +6,7 @@ import { advanceDays, beginDeployment, checkpointDeployment, getOwnedMech, queue
 import { getRecruitOffers, hirePilot } from '../src/pilots';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
-const opening = function () { return { ...createCampaign(317, 'campaign'), introComplete: true }; };
+const opening = function () { return { ...createCampaign(317, 'campaign'), introComplete: true, events: { nextDay: 13 } }; };
 const offer = function (campaign: Campaign, kind: MissionKind) {
 	const step = getTransmission(campaign)?.offers.find(function (entry) { return entry.contract.kind === kind; });
 	if (!step) throw new Error(`Missing story offer: ${kind}`);
@@ -53,9 +53,9 @@ test('the opening offer survives ordinary contracts, front changes, transit and 
 	expect(detour.credits).toBe(starter.credits + ordinary.reward);
 	expect(detour.story).toEqual(starter.story);
 	expect(getContracts(detour).some(function (contract) { return contract.id === ordinary.id; })).toBe(false);
-	const waited = advanceDays(travelTo(detour, 'borealis'), 91);
+	const waited = advanceDays(answerDecision(travelTo(detour, 'borealis')), 91);
 	expect(waited.upkeepOwed).toBe(800);
-	const arrived = roundTrip(travelTo(answerDecision(waited), recovery.planetId));
+	const arrived = roundTrip(answerDecision(travelTo(answerDecision(waited), recovery.planetId)));
 	expect(offer(arrived, 'recovery').contract).toEqual(recovery);
 	expect(canAcceptContract(arrived, recovery)).toBe(true);
 	const accepted = roundTrip(advanceDays(acceptContract(arrived, recovery.id), 4));
@@ -88,7 +88,7 @@ test('choosing a branch commits on acceptance and pays out its distinct ending o
 		const job = getContracts(departed)[0];
 		if (!job) throw new Error('Missing ordinary contract');
 		const detour = settleContract(acceptContract(departed, job.id), true);
-		const returned = roundTrip(travelTo(detour, chosen.contract.planetId));
+		const returned = roundTrip(answerDecision(travelTo(detour, chosen.contract.planetId)));
 		expect(getTransmission(returned)?.offers).toEqual([chosen]);
 		const completed = roundTrip(settleContract(acceptContract(returned, chosen.contract.id), true));
 		expect(completed.credits).toBe(returned.credits + chosen.contract.reward);

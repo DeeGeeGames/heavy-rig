@@ -1,7 +1,8 @@
 import { describeEvent } from '../src/company-event-catalog';
 import { resolveCompanyEvent } from '../src/company-events';
 import type { WeaponId } from '../src/arsenal';
-import type { Campaign } from '../src/campaign';
+import { createCampaign, type Campaign } from '../src/campaign';
+import type { PlanetId } from '../src/campaign-types';
 import type { OwnedTransport } from '../src/transports';
 import type { FrameId } from '../src/frames';
 import { stockPackage } from '../src/hardpoints';
@@ -39,4 +40,10 @@ export const withPods = function (campaign: Campaign, count: number): Campaign {
 	return { ...campaign, transports: Array.from({ length: count }, function (_, i): OwnedTransport {
 		return { id: `transport-${i + 1}`, kind: 'pod' };
 	}) };
+};
+
+// Early v6 saves could already be docked at these ports on day two.
+export const historicalPort = function (planetId: PlanetId): Campaign {
+	const campaign = createCampaign(317, 'career');
+	return { ...campaign, planetId, day: 2, boardRevision: 1, universe: { ...campaign.universe, boardDay: 2 } };
 };
