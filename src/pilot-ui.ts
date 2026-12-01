@@ -1,4 +1,5 @@
 import { rigName } from './rigs';
+import { carrierCommander, carrierCompany, carrierIds, carrierName, COMMAND_LEAD_WINS } from './carriers';
 import { html } from 'lit-html';
 import { getWeapon } from './arsenal';
 import { fieldLeadFee, reviewOperations, type Campaign } from './campaign';
@@ -31,7 +32,7 @@ const skillText = function (campaign: Campaign, pilot: Pilot, roster: boolean) {
 	if (pilot.id === 'player') return '';
 	const { gunnery, maneuver, leadership, wins, bonus, nextMilestone } = getPilotStats(campaign, pilot.id);
 	const trackingGain = Math.round((pilotExperienceMultiplier(bonus) - 1) * 100);
-	const experience = roster ? html`<br>${wins} successful ${wins === 1 ? 'sortie' : 'sorties'}${bonus ? ` · ${trackingGain}% faster target tracking · Tighter shot grouping · Better dispatch odds` : ''}${nextMilestone ? ` · Next bonus at ${nextMilestone} wins` : ''}` : '';
+	const experience = roster ? html`<br>${wins} successful ${wins === 1 ? 'sortie' : 'sorties'} · ${campaign.leadWins?.[pilot.id] ?? 0} successful as field lead (${COMMAND_LEAD_WINS} to qualify for command)${bonus ? ` · ${trackingGain}% faster target tracking · Tighter shot grouping · Better dispatch odds` : ''}${nextMilestone ? ` · Next bonus at ${nextMilestone} wins` : ''}` : '';
 	return html`<p class="pilot-dispatch-stats">Gunnery ${gunnery}/5 · Maneuver ${maneuver}/5 · Leadership ${leadership}/5${experience}</p>`;
 };
 
@@ -40,9 +41,12 @@ const romanceLabels: Readonly<Record<PilotRelationship['romance'], string>> = {
 };
 const coordinationText = function (percent: PilotCoordination): string { return `${percent > 0 ? '+' : ''}${percent}%`; };
 
-const relationshipPanes = function (campaign: Campaign): WorkspacePane[] {
+const relationshipPanes = function (campaign: Campaign, fleet: Campaign): WorkspacePane[] {
 	if (!campaign.relationships?.length) return [];
 	const roster = new Set(campaign.pilots);
+	const owners = new Map(carrierIds(fleet).flatMap(function (ship) {
+		return carrierCompany(fleet, ship)?.pilots.map(function (pilot) { return [pilot, ship] as const; }) ?? [];
+	}));
 	return [{ id: 'relationships', label: 'Relationships', scrollable: true, items: [
 		...textItems('When pilots fly together, trust changes hired pilots’ tracking and shot grouping in live combat, and their effectiveness on crew-only sorties.'),
 		...textItems('Each step of trust adds or subtracts 4%, up to 8% per pilot across the squad.'),
@@ -52,7 +56,11 @@ const relationshipPanes = function (campaign: Campaign): WorkspacePane[] {
 			const adjustment = trustCoordination(affinity);
 			const away = [first, second].filter(function (pilot) { return !roster.has(pilot.id); });
 			const status = romance === 'retired' ? 'Left the company together to start a family.'
-				: away.length ? `Off roster · ${away.map(function (pilot) { return pilot.home ? `${pilot.callsign} on ${getPlanet(pilot.home).name}` : pilot.callsign; }).join(' and ')}` : 'Both aboard';
+				: away.length ? away.map(function (pilot) {
+					const ship = owners.get(pilot.id);
+					if (ship) return `${pilot.callsign} aboard ${carrierName(ship)}`;
+					return `${pilot.callsign} off roster${pilot.home ? ` · ${getPlanet(pilot.home).name}` : ''}`;
+				}).join(' and ') : 'Both aboard';
 			return html`<article class="pilot-record" data-pilot-pair=${`${a}/${b}`}>
 				<div><span class="eyebrow">${trustLabel(affinity)}</span><h3>${first.callsign} &amp; ${second.callsign}</h3><p>${first.name} · ${second.name}</p></div>
 				<div>${romance !== 'none' ? html`<strong>${romanceLabels[romance]}</strong>` : ''}<p>${status}</p>
@@ -65,6 +73,7 @@ const relationshipPanes = function (campaign: Campaign): WorkspacePane[] {
 export const pilotPanes = function (campaign: Campaign, actions: CompanyActions): WorkspacePane[] {
 	const locked = Boolean(campaign.deployed);
 	const offers = getRecruitOffers(campaign);
+	const commander = carrierCommander(actions.fleetCampaign, actions.shipId);
 	const port = getPlanet(campaign.planetId).name;
 	return [
 		{ id: 'roster', label: 'Roster', items: campaign.pilots.map(function (id) {
@@ -76,9 +85,9 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 			const frame = assignment?.frameId ? rigName(assignment.frameId) : undefined;
 			const coordination = pilotCoordination(campaign, id, lineup);
 			return html`<article class="pilot-record" data-roster-pilot=${id}>
-				<div><span class="eyebrow">${pilotRole(pilot)}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
+				<div><span class="eyebrow">${id === commander ? 'Ship commander' : pilotRole(pilot)}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, true)}<small>${frame ? `ASSIGNED · ${frame}` : assignment ? 'AWAITING RIG' : 'ON THE BENCH'}${coordination ? ` · ${coordinationText(coordination)} coordination in this squad` : ''}</small></div>
-				${id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
+				${id === commander || id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
 			</article>`;
 		}), actions: html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
 		{ id: 'recruitment', label: 'Recruitment', items: offers.length ? offers.map(function (pilot) {
@@ -91,7 +100,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 		}) : textItems(`All available pilots on ${port} have signed on. Visit another planet to meet its pilots.`), actions: html`
 			${!offers.length ? html`<button class="secondary" @click=${function () { actions.navigate('starmap'); }}>STARMAP →</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('market'); }}>RIG MARKET →</button>` },
-		...relationshipPanes(campaign),
+		...relationshipPanes(campaign, actions.fleetCampaign),
 	];
 };
 
@@ -111,7 +120,7 @@ const transportAssignments = function (campaign: Campaign, actions: CompanyActio
 	}
 	const selected = operation.transportIds;
 	const seats = transportSeats(getTransportsById(campaign.transports, selected));
-	const otherOperations = campaign.operations?.filter(function (entry) { return entry !== operation; }) ?? [];
+	const otherOperations = actions.fleetCampaign.operations?.filter(function (entry) { return entry !== operation; }) ?? [];
 	return [
 		html`<div class="sortie-context" data-transport-status><strong>Insertion &amp; pickup</strong><span>${seats} ${seats === 1 ? 'seat' : 'seats'} for ${rigCount} ${rigCount === 1 ? 'rig' : 'rigs'}</span></div>`,
 		...campaign.transports.map(function (hull) {
@@ -132,7 +141,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 	const operation = actions.operation;
 	const planned = !campaign.active;
 	const lineup = operation?.lineup ?? (planned ? campaign.preferredLineup : undefined) ?? campaign.lineup;
-	const review = operation && reviewOperations(campaign).entries.find(function (entry) { return entry.operation === operation; });
+	const review = operation && reviewOperations(actions.fleetCampaign).entries.find(function (entry) { return entry.operation === operation; });
 	const contract = operation?.contract ?? campaign.active;
 	const leadId = review?.leaderId ?? (campaign.active ? 'player' : undefined);
 	const lead = leadId ? getPilot(leadId) : undefined;
@@ -185,7 +194,7 @@ export const deploymentPanes = function (campaign: Campaign, actions: CompanyAct
 	const selected = assignments[slot];
 	if (!selected) return [lineup];
 	const selectPilot = picker.kind === 'pilot';
-	const otherOperations = campaign.operations?.filter(function (entry) { return entry !== operation; }) ?? [];
+	const otherOperations = actions.fleetCampaign.operations?.filter(function (entry) { return entry !== operation; }) ?? [];
 	const choices = selectPilot ? campaign.pilots.filter(function (pilot) { return planned || pilot !== 'player'; }).map(function (id) {
 		const pilot = getPilot(id);
 		const other = assignments.findIndex(function (entry, index) { return index !== slot && entry.pilotId === id; });

@@ -1,3 +1,4 @@
+import { carrierName, type CarrierId } from './carriers';
 import { rigFrameId, rigName, type RigId } from './rigs';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } from './market';
 import { localCommerce } from './faction-standing';
@@ -9,7 +10,7 @@ import { canEquipWeapon, getHardpoints, type Hardpoint } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
+import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, fleetUpkeepBreakdown, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
@@ -26,6 +27,8 @@ export interface CompanyEditor extends RefitDraft {
 	notice: string;
 }
 export interface CompanyActions {
+	shipId: CarrierId;
+	fleetCampaign: Campaign;
 	picker: ChoicePicker;
 	skin: LiveryPresetId;
 	operation?: PlannedOperation | undefined;
@@ -129,17 +132,17 @@ export const adjacentShipScreen = function (screen: ShipScreen, delta: number): 
 	const index = SHIP_SECTIONS.findIndex(function (section) { return section.id === screen; });
 	return SHIP_SECTIONS[(index + delta + SHIP_SECTIONS.length) % SHIP_SECTIONS.length]?.id ?? screen;
 };
-export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker'>, locked = false) {
+export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId'>, locked = false) {
 	const departments = SHIP_SECTIONS.map(function ({ id, label }) {
 		return { value: id, label, ...(id === 'engineering' && campaign.workOrders.length ? { detail: `${campaign.workOrders.length} active work orders` } : {}) };
 	});
 	return html`
 		<header class="bridge-header">
-			<div class="bridge-brand"><span class="insignia" aria-hidden="true">HR</span><div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>HRV WAYFARER<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
+			<div class="bridge-brand"><span class="insignia" aria-hidden="true">HR</span><div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>${carrierName(actions.shipId).toUpperCase()}<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
 			<nav class="ship-navigation" aria-label="Company departments">
 				<div class="ship-department-picker">
 					<button class="nav-step" ?disabled=${locked} aria-label="Previous department" @click=${function () { actions.navigate(adjacentShipScreen(screen, -1)); }}><span data-menu-glyph="previousDepartment"></span></button>
-					${actions.picker.field(`department-${screen}`, 'Department', screen, departments, actions.navigate, 'Wayfarer departments', locked)}
+					${actions.picker.field(`department-${screen}`, 'Department', screen, departments, actions.navigate, `${carrierName(actions.shipId)} departments`, locked)}
 					<button class="nav-step" ?disabled=${locked} aria-label="Next department" @click=${function () { actions.navigate(adjacentShipScreen(screen, 1)); }}><span data-menu-glyph="nextDepartment"></span></button>
 				</div>
 				<div class="ship-department-tabs" data-menu-row>
@@ -447,6 +450,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 	const ordered = [...campaign.workOrders].sort(function (a, b) { return a.readyDay - b.readyDay; });
 	const next = ordered[0];
 	const upkeep = monthlyUpkeepBreakdown(campaign);
+	const fleetBill = fleetUpkeepBreakdown(actions.fleetCampaign).total;
 	const decision = campaign.events?.last;
 	const terms = localCommerce(campaign);
 	return [
@@ -456,7 +460,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 				<dl class="frame-specifications"><dt>Rig maintenance</dt><dd>${creditsLabel(upkeep.rigs)}</dd>
 				<dt>Hired-pilot payroll</dt><dd>${creditsLabel(upkeep.payroll)}</dd>
 				<dt>${campaign.transports.length} transport ${campaign.transports.length === 1 ? 'hull' : 'hulls'} × ${creditsLabel(TRANSPORT_MONTHLY_UPKEEP)}</dt><dd>${creditsLabel(upkeep.transports)}</dd></dl>
-				<p class="workspace-copy">Charged every ${UPKEEP_MONTH_DAYS} days, including idle months.</p></div>`,
+				<p class="workspace-copy">${actions.fleetCampaign.carriers?.length ? `Fleet total · ${creditsLabel(fleetBill)}. ` : ''}Charged every ${UPKEEP_MONTH_DAYS} days, including idle months.</p></div>`,
 			...textItems(next ? `Next completion: ${rigName(next.frameId)} on day ${next.readyDay}. ${ordered.length} active work orders.` : 'No scheduled work. Your crews are standing by.'),
 			...textItems('Ammunition reserve changes take no workshop time. Selected loads replenish free at deployment; no ammunition is bought or stocked.'),
 			...textItems('Each frame has its own crew. Repairs and refits progress in parallel, completing on the ship calendar.'),

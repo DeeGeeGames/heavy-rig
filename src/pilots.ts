@@ -91,12 +91,13 @@ export const recordPilotWins = function (campaign: Campaign, pilotIds: readonly 
 };
 
 export const getRecruitOffers = function (campaign: Campaign): readonly Pilot[] {
+	if (campaign.transit) return [];
 	const retired = retiredPilots(campaign);
 	const veterans = RECRUIT_IDS.filter(function (id) {
 		return campaign.pilotWins?.[id] !== undefined && pilots[id].home === campaign.planetId && !retired.has(id);
 	});
 	return [...veterans, ...localApplicants(campaign.seed, campaign.planetId, retired, campaign.legacyRecruitSlots)]
-		.filter(function (id) { return !campaign.pilots.includes(id); }).map(getPilot);
+		.filter(function (id) { return !campaign.pilots.includes(id) && !campaign.carriers?.some(function (ship) { return ship.pilots.includes(id); }); }).map(getPilot);
 };
 
 export const hirePilot = function (campaign: Campaign, id: PilotId): Campaign {
@@ -106,7 +107,7 @@ export const hirePilot = function (campaign: Campaign, id: PilotId): Campaign {
 };
 
 export const dismissPilot = function (campaign: Campaign, id: PilotId): Campaign {
-	if (campaign.deployed || id === 'player' || !campaign.pilots.includes(id)) return campaign;
+	if (campaign.deployed || id === 'player' || campaign.carriers?.some(function (ship) { return ship.commanderId === id; }) || !campaign.pilots.includes(id)) return campaign;
 	const release = function (lineup: readonly PilotAssignment[]) {
 		return lineup.map(function (slot) { return slot.pilotId === id ? { pilotId: null, frameId: null } : slot; });
 	};

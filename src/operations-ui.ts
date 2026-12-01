@@ -6,6 +6,7 @@ import { TERRITORIAL_RISK } from './contract-risk';
 import { territorialReinforcements } from './missions';
 import { getPilot, SQUAD_SIZE } from './pilots';
 import { rigName } from './rigs';
+import { carrierCompany, carrierName, type CarrierId } from './carriers';
 import { getTransportsById, transportName } from './transports';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
 import type { WorkspacePane } from './workspace';
@@ -18,7 +19,6 @@ export interface OperationsActions {
 
 type OperationEntry = ReturnType<typeof reviewOperations>['entries'][number];
 const companyPay = function ({ operation: { contract }, live }: OperationEntry): number { return contract.reward + (live ? fieldLeadFee(contract) : 0); };
-const SHIP_NAMES = { wayfarer: 'HRV Wayfarer' } as const;
 const MISSION_MARKS: Readonly<Record<MissionKind, string>> = {
 	defend: '◉', demolition: '▧', assassination: '⊕', clearance: '⌖', raid: '▥', recovery: '▣', acquisition: '◈',
 };
@@ -39,7 +39,7 @@ const shipLabel = function (ship: string, location: string) {
 const operationCard = function (campaign: Campaign, entry: OperationEntry, actions: OperationsActions) {
 	const { operation: { contract, lineup }, live, leaderId, issues, forecast } = entry;
 	const assigned = lineup.filter(function (slot) { return slot.pilotId !== null; });
-	const craft = getTransportsById(campaign.transports, entry.operation.transportIds);
+	const craft = getTransportsById(carrierCompany(campaign, entry.operation.shipId)?.transports ?? [], entry.operation.transportIds);
 	const readyRigs = assigned.filter(function (slot) { return slot.frameId !== null; }).length;
 	const story = isAuthoredContract(contract);
 	const mode = live ? 'Player-led' : story ? 'Commander required' : assigned.length ? 'Crew-only' : '';
@@ -68,8 +68,8 @@ const ordersLeg = function (label: string, value: string, detail?: string, live 
 	return html`<li data-live=${String(live)}><span class="operation-kind">${label}</span><strong>${value}</strong>${detail ? html`<span>${detail}</span>` : ''}</li>`;
 };
 
-export const operationPanes = function (campaign: Campaign, actions: OperationsActions, { entries, issues }: ReturnType<typeof reviewOperations>): WorkspacePane[] {
-	const planet = getPlanet(campaign.planetId);
+export const operationPanes = function (campaign: Campaign, actions: OperationsActions, { entries, issues }: ReturnType<typeof reviewOperations>, selectedShip: CarrierId): WorkspacePane[] {
+	const planet = getPlanet(carrierCompany(campaign, selectedShip)?.planetId ?? campaign.planetId);
 	const groups = new Map<string, OperationEntry[]>();
 	for (const entry of entries) {
 		const key = `${entry.operation.shipId}/${entry.operation.contract.planetId}`;
@@ -91,9 +91,9 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 			html`<header class="operations-pane-heading"><h3>Staged contracts</h3>${count ? html`<span class="operation-count">${count}</span><button class="operation-open-board" type="button" @click=${actions.openBoard}>Contract board ↗</button>` : ''}</header>`,
 			...[...groups.values()].flatMap(function ([first, ...rest]) {
 				if (!first) return [];
-				return [shipLabel(SHIP_NAMES[first.operation.shipId], getPlanet(first.operation.contract.planetId).name), operationCard(campaign, first, actions), ...rest.map(function (entry) { return operationCard(campaign, entry, actions); })];
+				return [shipLabel(carrierName(first.operation.shipId), getPlanet(first.operation.contract.planetId).name), operationCard(campaign, first, actions), ...rest.map(function (entry) { return operationCard(campaign, entry, actions); })];
 			}),
-			...(!count ? [shipLabel(SHIP_NAMES.wayfarer, planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>Choose a local contract and assign its squad and transports in Deploy.</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
+			...(!count ? [shipLabel(carrierName(selectedShip), planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>Choose a local contract and assign its squad and transports in Deploy.</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
 		],
 	};
 	const orders: WorkspacePane = {

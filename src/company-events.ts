@@ -1,5 +1,6 @@
 import type { Campaign } from './campaign';
-import { applyEventChoice, describeEvent, eventCandidates, isCompanyEventSpec, isEventKind, type CompanyEventSpec } from './company-event-catalog';
+import { carrierCompany, carrierIds, carrierInTransit, isCarrierId, mergeCarrier, type CarrierId } from './carriers';
+import { applyEventChoice, isEventEligible, describeEvent, eventCandidates, isCompanyEventSpec, isEventKind, type CompanyEventSpec } from './company-event-catalog';
 import { mixSeed, randomSource } from './universe';
 
 interface DecisionRecord {
@@ -12,6 +13,7 @@ interface DecisionRecord {
 
 export interface CompanyEventState {
 	readonly nextDay: number;
+	readonly shipId?: CarrierId;
 	readonly pending?: CompanyEventSpec;
 	readonly last?: DecisionRecord;
 }
@@ -31,29 +33,45 @@ export const scheduleCompanyEvent = function (previousDay: number, campaign: Cam
 		return campaign.events ? campaign : { ...campaign, events };
 	}
 	const seed = eventSeed(campaign.seed, campaign.day);
-	const candidates = eventCandidates(campaign, seed).filter(function (event) {
+	const docked = carrierIds(campaign).filter(function (id) { return !carrierInTransit(campaign, id); });
+	const shipId = docked[Math.floor(randomSource(mixSeed(seed, 4))() * docked.length)];
+	const ship = shipId && carrierCompany(campaign, shipId);
+	if (!ship) return { ...campaign, events };
+	const candidates = eventCandidates(ship, seed).filter(function (event) {
 		return events.last ? event.kind !== events.last.kind : !event.pair;
 	});
 	const selected = candidates[Math.floor(randomSource(mixSeed(seed, 2))() * candidates.length)];
-	return selected ? { ...campaign, events: { ...events, pending: selected } } : { ...campaign, events };
+	return selected ? { ...campaign, events: { ...events, pending: selected, shipId: shipId ?? 'wayfarer' } } : { ...campaign, events };
+};
+
+export const eventCompany = function (campaign: Campaign) { return carrierCompany(campaign, campaign.events?.shipId ?? 'wayfarer'); };
+
+export const isPendingCompanyEventValid = function (campaign: Campaign): boolean {
+	const pending = campaign.events?.pending;
+	const ship = eventCompany(campaign);
+	return Boolean(pending && ship && !carrierInTransit(campaign, campaign.events?.shipId ?? 'wayfarer') && isEventEligible(ship, pending));
 };
 
 export const resolveCompanyEvent = function (campaign: Campaign, day: number, choiceId: string): Campaign {
 	const pending = campaign.events?.pending;
 	if (!pending || day !== campaign.day) return campaign;
-	const { title, choices } = describeEvent(campaign, pending);
+	const ship = eventCompany(campaign);
+	if (!ship) return campaign;
+	const { title, choices } = describeEvent(ship, pending);
 	const choice = choices.find(function (entry) { return entry.id === choiceId && entry.enabled; });
 	if (!choice) return campaign;
-	const result = applyEventChoice(campaign, pending, choice.id, mixSeed(eventSeed(campaign.seed, day), 3));
+	const result = applyEventChoice(ship, pending, choice.id, mixSeed(eventSeed(campaign.seed, day), 3));
 	if (!result) return campaign;
 	const last = { day, kind: pending.kind, title, choice: choice.label, outcome: result.outcome };
-	return { ...result.campaign, events: { nextDay: nextEventDay(campaign.seed, day, false), last } };
+	const id = campaign.events?.shipId ?? 'wayfarer';
+	return { ...mergeCarrier(campaign, id, result.campaign), ...(result.campaign.upkeepOwed === undefined ? {} : { upkeepOwed: result.campaign.upkeepOwed }), events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
 };
 
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 const label = function (value: unknown, limit: number) { return typeof value === 'string' && value.length > 0 && value.length <= limit; };
 export const isCompanyEventState = function (value: unknown, day: number): value is CompanyEventState {
 	if (!object(value)) return false;
+	if (value['shipId'] !== undefined && !isCarrierId(value['shipId'])) return false;
 	const next = value['nextDay'];
 	if (typeof next !== 'number' || !Number.isInteger(next) || next < 2 || next > day + 12) return false;
 	const pending = value['pending'];
