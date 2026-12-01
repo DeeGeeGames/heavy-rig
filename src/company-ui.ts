@@ -9,12 +9,13 @@ import { canEquipWeapon, getHardpoints, type Hardpoint } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeep, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
+import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
 import { factionLiveryPreset, getLiveryPreset, liveryPresetsForFaction, SKIN_PALETTES, supportsMechSkin, type LiveryPresetId } from './mech-skin';
 import { getPilot, type PilotId } from './pilots';
+import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, TRANSPORTS, TRANSPORT_MONTHLY_UPKEEP, transportSeats, type TransportId, type TransportKind } from './transports';
 import type { ChoicePicker } from './choice-picker';
 import { deploymentPanes, pilotPanes, type AssignmentPicker } from './pilot-ui';
 
@@ -31,7 +32,7 @@ export interface CompanyActions {
 	openOperations: () => void;
 	removeOperation: () => void;
 	selectSkin: (skin: LiveryPresetId, focusFaction?: FactionId) => void;
-	navigate: (screen: ShipScreen, marketTab?: 'weapons' | 'rigs') => void;
+	navigate: (screen: ShipScreen, marketTab?: 'weapons' | 'rigs' | 'transports') => void;
 	selectFrame: (frameId: RigId) => void;
 	editSlot: (slot: number) => void;
 	setWeapon: (weapon: WeaponId | null) => void;
@@ -41,6 +42,8 @@ export interface CompanyActions {
 	closePicker: () => void;
 	queueRefit: () => void;
 	buyFrame: (frameId: FrameId) => void;
+	buyTransport: (kind: TransportKind) => void;
+	assignTransports: (ids: readonly TransportId[]) => void;
 	buyWeapon: (weapon: WeaponId) => void;
 	sellRig: (id: RigId) => void;
 	sellWeapon: (id: WeaponId) => void;
@@ -151,7 +154,7 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 	`;
 };
 
-interface CompanyView { kind: 'weapons' | 'rigs' | 'sell'; weapon: WeaponModelId; frame: FrameId; sale?: WeaponId | RigId; slot: number | null; assignment?: AssignmentPicker }
+interface CompanyView { kind: 'weapons' | 'rigs' | 'transports' | 'sell'; transport: TransportKind; weapon: WeaponModelId; frame: FrameId; sale?: WeaponId | RigId; slot: number | null; assignment?: AssignmentPicker }
 const views = new WeakMap<HTMLElement, CompanyView>();
 const assignedPilot = function (campaign: Campaign, frame: RigId) {
 	const lineup = campaign.operations?.length ? campaign.operations.flatMap(function (operation) { return operation.lineup; }) : campaign.preferredLineup ?? campaign.lineup;
@@ -341,6 +344,36 @@ const salePanes = function (campaign: Campaign, view: CompanyView, actions: Comp
 			${selected.kind === 'weapon' ? 'SELL ONE' : 'SELL HULL'} · ${creditsLabel(selected.quote.price)}</button>` }];
 };
 
+const transportMarketPanes = function (campaign: Campaign, view: CompanyView, actions: CompanyActions, inspect: (event: Event) => void, back: () => void): WorkspacePane[] {
+	const offers = (['pod', 'shuttle', 'dropship'] as const).map(function (kind) {
+		return { kind, ...TRANSPORTS[kind], quote: quoteTransportPurchase(campaign, kind) };
+	});
+	const craft = TRANSPORTS[view.transport];
+	const { issue, price } = quoteTransportPurchase(campaign, view.transport);
+	const used = transportSeats(campaign.transports);
+	return [
+		{ id: 'catalogue', label: 'Transport catalogue', scrollable: true, items: [
+			...textItems(localCommerceText(localCommerce(campaign))),
+			...offers.map(function (offer) {
+				const owned = campaign.transports.filter(function (item) { return item.kind === offer.kind; }).length;
+				return html`<button class="catalogue-item" data-market-transport=${offer.kind} aria-pressed=${view.transport === offer.kind}
+					@click=${function (event: Event) { view.transport = offer.kind; inspect(event); }}>
+					<span><b>${offer.name}</b><small>${offer.seats} rig ${offer.seats === 1 ? 'seat' : 'seats'} · ${owned} owned</small></span><span>${creditsLabel(offer.quote.price)}</span></button>`;
+			}),
+		] },
+		{ id: 'details', label: 'Transport details', items: [
+			html`<h2>${craft.name}</h2>`,
+			...textItems(`Delivers up to ${craft.seats} ${craft.seats === 1 ? 'rig' : 'rigs'} to one contract and returns for pickup. Each squad can take up to four rigs.`),
+			html`<dl class="frame-specifications"><dt>MONTHLY HULL UPKEEP</dt><dd>${creditsLabel(TRANSPORT_MONTHLY_UPKEEP)}</dd>
+				<dt>EMBARKED TRANSPORT SEATS</dt><dd>${used} / ${CARRIER_TRANSPORT_SEATS}</dd>
+				<dt>RIG BERTHS OCCUPIED</dt><dd>${campaign.fleet.length} / ${CARRIER_RIG_BERTHS}</dd></dl>`,
+			...textItems('Empty seats count toward carrier capacity. Every transport hull incurs upkeep, even when idle.'),
+		], actions: html`${issue ? html`<small class="market-shortfall">${issue}</small>` : nothing}
+			<button class="secondary" @click=${back}>← CATALOGUE</button><button class="primary purchase-button" data-buy-transport=${view.transport}
+				?disabled=${Boolean(issue)} @click=${function () { actions.buyTransport(view.transport); }}>BUY · ${creditsLabel(price)}</button>` },
+	];
+};
+
 const marketPanes = function (root: HTMLElement, campaign: Campaign, view: CompanyView, actions: CompanyActions, refresh: () => void): WorkspacePane[] {
 	const terms = localCommerce(campaign);
 	const { pricePercent } = terms;
@@ -356,6 +389,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 		const selected = root.querySelector<HTMLElement>('.catalogue-item[aria-pressed="true"]');
 		if (selected) { revealWorkspaceElement(selected); selected.focus({ preventScroll: true }); }
 	};
+	if (view.kind === 'transports') return transportMarketPanes(campaign, view, actions, select, returnToCatalogue);
 	if (view.kind === 'sell') return salePanes(campaign, view, actions, select, returnToCatalogue);
 	const weapons = getMarketWeapons(campaign);
 	const rigs = getMarketFrames(campaign).map(function (frame) { return { frame, offer: getFrameOffer(campaign, frame.id, pricePercent) }; });
@@ -375,6 +409,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	const price = weaponMarket ? weaponOfferPrice(weapon.id, pricePercent) : offer.price;
 	const owned = campaign.fleet.filter(function (mech) { return rigFrameId(mech.frameId) === frame.id; }).length;
 	const affordable = campaign.credits >= price;
+	const berthsFull = !weaponMarket && campaign.fleet.length >= CARRIER_RIG_BERTHS;
 	return [
 		{ id: 'catalogue', label: catalogueLabel, scrollable: true, items: [
 			...textItems(localCommerceText(terms)),
@@ -404,22 +439,27 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 				return html`<dt>${hardpoint.name}</dt><dd>${item?.name ?? 'Empty'}${item?.ammunition ? ` · ${stockReserves[index] ?? 0} rounds` : item ? ' · energy' : ''}</dd>`;
 			})}</dl></div>`,
 			...textItems(`STOCK: ${loadSummary(frame.id, stock, stockReserves)}`),
-		], actions: html`${!affordable ? html`<small class="market-shortfall">Need ${creditsLabel(price - campaign.credits)} more</small>` : ''}<button class="secondary" @click=${returnToCatalogue}>← CATALOGUE</button><button class="primary purchase-button" data-buy-weapon=${weaponMarket ? weapon.id : ''} data-buy-frame=${weaponMarket ? '' : frame.id} ?disabled=${!affordable || Boolean(campaign.deployed)} @click=${function () { if (weaponMarket) actions.buyWeapon(weapon.id); else actions.buyFrame(frame.id); }}>BUY · ${creditsLabel(price)}</button>` },
+		], actions: html`${berthsFull ? html`<small class="market-shortfall">Rig berths full · ${campaign.fleet.length} / ${CARRIER_RIG_BERTHS}</small>` : !affordable ? html`<small class="market-shortfall">Need ${creditsLabel(price - campaign.credits)} more</small>` : ''}<button class="secondary" @click=${returnToCatalogue}>← CATALOGUE</button><button class="primary purchase-button" data-buy-weapon=${weaponMarket ? weapon.id : ''} data-buy-frame=${weaponMarket ? '' : frame.id} ?disabled=${berthsFull || !affordable || Boolean(campaign.deployed)} @click=${function () { if (weaponMarket) actions.buyWeapon(weapon.id); else actions.buyFrame(frame.id); }}>BUY · ${creditsLabel(price)}</button>` },
 	];
 };
 
 const engineeringPanes = function (campaign: Campaign, actions: CompanyActions): WorkspacePane[] {
 	const ordered = [...campaign.workOrders].sort(function (a, b) { return a.readyDay - b.readyDay; });
 	const next = ordered[0];
+	const upkeep = monthlyUpkeepBreakdown(campaign);
 	const decision = campaign.events?.last;
 	const terms = localCommerce(campaign);
 	return [
 		{ id: 'calendar', label: 'Calendar', items: [
 			html`<span class="eyebrow">SHIP CALENDAR</span><h2>DAY ${String(campaign.day).padStart(2, '0')}</h2>`,
+			html`<div data-monthly-upkeep><p class="workspace-copy"><b>Monthly upkeep · ${creditsLabel(upkeep.total)} due day ${nextUpkeepDay(campaign.day)}</b></p>
+				<dl class="frame-specifications"><dt>Rig maintenance</dt><dd>${creditsLabel(upkeep.rigs)}</dd>
+				<dt>Hired-pilot payroll</dt><dd>${creditsLabel(upkeep.payroll)}</dd>
+				<dt>${campaign.transports.length} transport ${campaign.transports.length === 1 ? 'hull' : 'hulls'} × ${creditsLabel(TRANSPORT_MONTHLY_UPKEEP)}</dt><dd>${creditsLabel(upkeep.transports)}</dd></dl>
+				<p class="workspace-copy">Charged every ${UPKEEP_MONTH_DAYS} days, including idle months.</p></div>`,
 			...textItems(next ? `Next completion: ${rigName(next.frameId)} on day ${next.readyDay}. ${ordered.length} active work orders.` : 'No scheduled work. Your crews are standing by.'),
 			...textItems('Ammunition reserve changes take no workshop time. Selected loads replenish free at deployment; no ammunition is bought or stocked.'),
 			...textItems('Each frame has its own crew. Repairs and refits progress in parallel, completing on the ship calendar.'),
-			html`<p class="workspace-copy"><b>Monthly upkeep · ${creditsLabel(monthlyUpkeep(campaign))} due day ${nextUpkeepDay(campaign.day)}</b><br>Every ${UPKEEP_MONTH_DAYS} days. Includes all owned rigs and hired pilots, even when idle.</p>`,
 			...((campaign.upkeepOwed ?? 0) > 0 ? textItems(`${creditsLabel(campaign.upkeepOwed ?? 0)} unpaid. Carried forward until funds allow.`) : []),
 			...((campaign.repairDebt ?? 0) > 0 ? textItems(`${creditsLabel(campaign.repairDebt ?? 0)} in recovery repair debt. Repaid from up to 25% of each successful contract payout.`) : []),
 			...textItems('Each jump or operations day advances the calendar by one day. Waiting also progresses work orders and contract posting timers. Fronts can shift while you wait.'),
@@ -451,7 +491,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 export const renderCompany = function (root: HTMLElement, campaign: Campaign, screen: CompanyScreen, editor: CompanyEditor, saved: boolean, actions: CompanyActions) {
 	const compact = window.matchMedia('(max-width: 760px), (max-width: 950px) and (max-height: 520px)').matches;
 	let view = views.get(root);
-	if (!view) { view = { kind: 'weapons', weapon: 'autocannon', frame: 'warden', slot: null }; views.set(root, view); }
+	if (!view) { view = { kind: 'weapons', transport: 'pod', weapon: 'autocannon', frame: 'warden', slot: null }; views.set(root, view); }
 	const previousSlot = view.slot;
 	const previousSale = view.sale;
 	view.slot = editor.slot;
@@ -497,6 +537,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const departmentViews = screen === 'market' ? [
 		{ id: 'weapons', label: 'Weapons', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('weapons'); } },
 		{ id: 'rigs', label: 'Rigs', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('rigs'); } },
+		{ id: 'transports', label: 'Transports', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('transports'); } },
 		{ id: 'sell', label: 'Sell', panes: compact ? ['catalogue'] : ['catalogue', 'details'], select: function () { selectMarketTab('sell'); } },
 		...(compact ? [{ id: 'details', label: 'Details', parentTab: view.kind, panes: ['details'] }] : []),
 	] : screen === 'mechbay' ? [

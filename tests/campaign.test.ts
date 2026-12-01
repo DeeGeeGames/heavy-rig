@@ -14,7 +14,7 @@ const posted = function (campaign: Campaign, kind: MissionKind = 'defend'): Cont
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
 
 describe('Heavy Rig campaign transactions and recovery', function () {
-	test('monthly upkeep bills owned rigs and retained pilots only at crossed month boundaries', function () {
+	test('monthly upkeep bills owned rigs, hired pilots and transport hulls only at crossed month boundaries', function () {
 		const bought = withRigs({ ...createCampaign(7), credits: 60_000 }, 'longbow-b');
 		const staffed = withPilots(bought, 'flint', 'kite');
 		const roster = dismissPilot(staffed, 'kite');
@@ -25,8 +25,8 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 		expect(beforeMonthEnd.credits).toBe(roster.credits);
 		const afterTwoBills = roundTrip(advanceDays(beforeMonthEnd, 31));
 		expect(afterTwoBills.day).toBe(61);
-		// 40T Kestrel + 65T Longbow, excluding the variant's extra mount, plus one pilot.
-		expect(afterTwoBills.credits).toBe(roster.credits - 2 * 2325);
+		// 40T Kestrel + 65T Longbow, excluding the variant's extra mount, plus one pilot and one pod.
+		expect(afterTwoBills.credits).toBe(roster.credits - 2 * 2475);
 		expect(advanceDays(afterTwoBills, 1).credits).toBe(afterTwoBills.credits);
 	});
 
@@ -39,11 +39,11 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 		expect(arrival.planetId).toBe('cinder');
 		expect(arrival.day).toBe(31);
 		expect(arrival.credits).toBe(0);
-		expect(arrival.upkeepOwed).toBe(600);
+		expect(arrival.upkeepOwed).toBe(750);
 		const contract = posted(arrival);
 		const settled = settleContract(acceptContract(arrival, contract.id), true);
 		expect(settled.lastResult?.payout).toBe(contract.reward);
-		expect(settled.credits).toBe(contract.reward - 600);
+		expect(settled.credits).toBe(contract.reward - 750);
 		expect(settled.upkeepOwed).toBe(0);
 	});
 
@@ -55,7 +55,7 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 		const arrival = roundTrip(travelTo(departure, destination));
 		expect(getContracts(arrival)).toHaveLength(0);
 		expect(arrival.credits).toBe(fare);
-		expect(arrival.upkeepOwed).toBe(600);
+		expect(arrival.upkeepOwed).toBe(750);
 		const home = travelTo(arrival, origin);
 		expect(home.planetId).toBe(origin);
 		expect(home.credits).toBe(0);

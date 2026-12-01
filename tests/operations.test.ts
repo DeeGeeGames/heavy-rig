@@ -1,6 +1,6 @@
-import { withPilots, withRigs } from './company-fixture';
+import { withPilots, withPods, withRigs } from './company-fixture';
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, commitOperations, createCampaign, forecastArrival, getContracts, parseCampaign, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, assignOperationTransports, commitOperations, createCampaign, forecastArrival, getContracts, parseCampaign, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, checkpointDeployment, getOwnedMech, queueRepair } from '../src/company';
 import { dismissPilot, getPilotStats } from '../src/pilots';
 import { isArmoredReserveRaid } from '../src/strategic-impact';
@@ -36,7 +36,7 @@ test('an expired staged defense remains in Operations when the local board goes 
 
 test('a crew sortie that reopens the front suppresses an intermediate closure in the day debrief', function () {
 	const start = { ...createCampaign(0, 'career'), credits: 25_000, planetId: 'system-6' as const };
-	const company = withPilots(withRigs(start, 'kestrel-b'), 'flint');
+	const company = withPilots(withRigs(withPods(start, 2), 'kestrel-b'), 'flint');
 	const board = getContracts(company);
 	const defense = board.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
 	const strike = board.find(function (job) { return job.kind === 'assassination' && job.tier === 1; });
@@ -93,7 +93,7 @@ test('a successful crew raid disrupts the same local opponent for one later play
 });
 
 test('agreed defense and raid layouts survive staging and a mixed-day commitment from an older save', function () {
-	const company = withPilots(withRigs({ ...createCampaign(317, 'career'), credits: 25_000 }, 'kestrel-b'), 'kite');
+	const company = withPilots(withRigs(withPods({ ...createCampaign(317, 'career'), credits: 25_000 }, 2), 'kestrel-b'), 'kite');
 	const offers = getContracts(company);
 	const crew = offers.find(function (job) { return job.kind === 'raid' && job.tier === 1; });
 	const live = offers.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
@@ -119,7 +119,7 @@ test('agreed defense and raid layouts survive staging and a mixed-day commitment
 });
 
 test('a saved mixed day settles the same crew sortie after extraction or explicit abort and advances work and upkeep once', function () {
-	const rigs = withRigs({ ...createCampaign(318, 'career'), day: 30, credits: 60_000 }, 'kestrel-b', 'kestrel-c', 'warden');
+	const rigs = withRigs(withPods({ ...createCampaign(318, 'career'), day: 30, credits: 60_000 }, 3), 'kestrel-b', 'kestrel-c', 'warden');
 	const company = withPilots(rigs, 'flint', 'kite');
 	const ready = queueRepair({ ...company, fleet: company.fleet.map(function (rig) { return rig.frameId === 'kestrel-c' ? { ...rig, integrity: 82 } : rig; }) }, 'kestrel-c');
 	const [live, crew] = getContracts(ready);
@@ -168,12 +168,12 @@ test('a saved mixed day settles the same crew sortie after extraction or explici
 		expect(result.workOrders).toHaveLength(0);
 		const saved = roundTrip(result);
 		expect(saved.lastOperationDay).toEqual(result.lastOperationDay);
-		// Three Kestrels, a Warden, and two hired pilots share one 4,500 CR bill.
-		expect(saved.credits).toBe(ready.credits + (result.lastOperationDay?.reduce(function (total, report) { return total + report.payout; }, 0) ?? 0) - 4500);
+		// Three Kestrels, a Warden, two hired pilots and three pods share one bill.
+		expect(saved.credits).toBe(ready.credits + (result.lastOperationDay?.reduce(function (total, report) { return total + report.payout; }, 0) ?? 0) - 4950);
 		expect(abandonContract(saved)).toBe(saved);
 	}
-	const legacy = roundTrip({ ...restarted, committedCrew: restarted.committedCrew?.map(function ({ contract, resolution: { objective, extraction, squad } }) {
-		return { contract, resolution: { objective, extraction, squad } };
+	const legacy = roundTrip({ ...restarted, committedCrew: restarted.committedCrew?.map(function ({ contract, transportIds, resolution: { objective, extraction, squad } }) {
+		return { contract, transportIds, resolution: { objective, extraction, squad } };
 	}) });
 	const legacyReport = settleContract(legacy, true).lastOperationDay?.[1];
 	expect(legacyReport?.crew).toEqual(crewReport.crew);
@@ -182,7 +182,7 @@ test('a saved mixed day settles the same crew sortie after extraction or explici
 });
 
 test('a crew-only day saves every result and keeps the commander benched for the next plan', function () {
-	const company = withPilots(withRigs({ ...createCampaign(317, 'career'), credits: 25_000 }, 'kestrel-b'), 'flint', 'kite');
+	const company = withPilots(withRigs(withPods({ ...createCampaign(317, 'career'), credits: 25_000 }, 2), 'kestrel-b'), 'flint', 'kite');
 	const [first, second] = getContracts(company);
 	if (!first || !second) throw new Error('Missing local contracts');
 	const lineup = assignOperationSlot(company, undefined, 0, { pilotId: 'flint', frameId: 'kestrel' });
@@ -198,4 +198,24 @@ test('a crew-only day saves every result and keeps the commander benched for the
 	expect(saved.lastOperationDay?.every(function (report) { return report.fieldLead?.fee === (report.won ? Math.round(report.contract.reward / 4) : 0); })).toBe(true);
 	expect(getPilotStats(saved, 'flint').wins).toBe(Number(saved.lastOperationDay?.find(function (report) { return report.contract.id === first.id; })?.won));
 	expect(saved.preferredLineup?.[0]).toEqual({ pilotId: 'flint', frameId: 'kestrel' });
+});
+
+test('a pod can carry only one staged squad and committed transport reservations survive reload', function () {
+	const company = withPilots(withRigs({ ...createCampaign(317, 'career'), credits: 25_000 }, 'kestrel-b'), 'kite');
+	const [first, second] = getContracts(company);
+	if (!first || !second) throw new Error('Expected two local contracts');
+	const lineup = assignOperationSlot(stageOperation(stageOperation(company, first.id), second.id), second.id, 0, { pilotId: 'kite', frameId: 'kestrel-b' });
+	expect(assignOperationTransports(lineup, second.id, ['transport-1'])).toBe(lineup);
+	expect(commitOperations(lineup)).toBe(lineup);
+	const released = assignOperationTransports(removeOperation(lineup, first.id), second.id, ['transport-1']);
+	expect(reviewOperations(released).issues).toEqual([]);
+	const paired = withPods(lineup, 2);
+	const assigned = assignOperationTransports(paired, second.id, ['transport-2']);
+	const launched = roundTrip(commitOperations(assigned));
+	expect(launched.liveTransportIds).toEqual(['transport-1']);
+	expect(launched.committedCrew?.[0]?.transportIds).toEqual(['transport-2']);
+	expect(parseSavedCompany({ ...launched, liveTransportIds: ['transport-2'] })).toBeUndefined();
+	const returned = abandonContract(launched);
+	expect(returned.liveTransportIds).toBeUndefined();
+	expect(returned.lastOperationDay?.map(function (report) { return report.transportIds; })).toEqual([['transport-1'], ['transport-2']]);
 });

@@ -130,7 +130,7 @@ const touchdownVariation = function (terrain: FieldTerrain | undefined, site: La
 };
 
 export const landingSites = function* (map: MissionMap, terrain: ObstacleField, formation: readonly Point[], facing: number,
-	clearance: (origin: Point, heading: number) => FlightClearance, ground?: FieldTerrain, pickup = false): Generator<LandingSite> {
+	clearance: (origin: Point, heading: number) => FlightClearance, ground?: FieldTerrain, pickup = false, occupiedPads: readonly Point[] = []): Generator<LandingSite> {
 	// Keep the ramp facing the camera. Where terrain permits, point it toward
 	// the trailing formation so early arrivals can walk straight to their stations.
 	const away = facing + Math.PI;
@@ -147,9 +147,14 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 		const aftAt = function (p: Point) { return (p.x - map.drop.x) * dx + (p.y - map.drop.y) * dz - offset; };
 		return { heading, at, aftAt, flight: clearance(at(0, 0), heading) };
 	};
-	let fallback = placement(0, 0, 106), best = Infinity;
+	let fallback: LandingSite | undefined, best = Infinity;
+	const clearsOtherCraft = function (site: LandingSite) {
+		const center = site.at(0, 0);
+		return occupiedPads.every(function (other) { return Math.hypot(other.x - center.x, other.y - center.y) >= DROPSHIP_WIDTH * 1.42; });
+	};
+	const extraOffsets = occupiedPads.length ? [-850, 850, -1200, 1200, -1550, 1550, -1900, 1900] : [];
 	const inField = function (p: Point) { return p.x >= 0 && p.x <= map.width && p.y >= 0 && p.y <= map.height; };
-	const offsets = [0, -120, 120, -240, 240, -350, 350, -490, 490, -630, 630];
+	const offsets = [0, -120, 120, -240, 240, -350, 350, -490, 490, -630, 630, ...extraOffsets];
 	const score = function (site: ReturnType<typeof placement>) {
 		const fits = [-1, 1].every(function (side) {
 			return inField(site.at(side * DROPSHIP_WIDTH / 2, -233)) && inField(site.at(side * DROPSHIP_WIDTH / 2, DROPSHIP_DECK.hinge))
@@ -182,8 +187,9 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 				return Math.cos(b - Math.PI / 4) - Math.cos(a - Math.PI / 4);
 			});
 		const choices: { site: LandingSite; cost: number }[] = [];
-		for (const runout of [36, 128, 240, 380]) for (const shift of [0, -120, 120, -260, 260, -450, 450, -650, 650]) for (const heading of headings) {
+		for (const runout of [36, 128, 240, 380]) for (const shift of [0, -120, 120, -260, 260, -450, 450, -650, 650, ...extraOffsets]) for (const heading of headings) {
 			const site = placement(heading, shift, runout);
+			if (!clearsOtherCraft(site)) continue;
 			const merit = score(site);
 			const cost = merit + Math.hypot(runout, shift) / 140;
 			choices.push({ site, cost });
@@ -195,13 +201,15 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 	for (const shifts of [offsets.slice(0, 3), offsets.slice(3)]) {
 		for (const headings of views) {
 			for (const runout of [106, 180, 250]) for (const shift of shifts) for (const heading of headings) {
-				const site = placement(heading, shift, runout), cost = score(site);
+				const site = placement(heading, shift, runout);
+				if (!clearsOtherCraft(site)) continue;
+				const cost = score(site);
 				if (cost === 0) yield site;
 				if (cost < best) { fallback = site; best = cost; }
 			}
 		}
 	}
-	if (best > 0) yield fallback;
+	if (best > 0 && fallback) yield fallback;
 };
 
 interface LandingPad extends Point { c: number; s: number; halfLength: number; halfWidth: number }

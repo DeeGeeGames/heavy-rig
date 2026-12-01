@@ -8,9 +8,10 @@ import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
+import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, monthlyUpkeepBreakdown, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
 import { getJumpRoute, getSystemIntel } from '../src/universe';
+import { transportSeats } from '../src/transports';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
 const accept = function (campaign: Campaign): Campaign {
@@ -19,6 +20,21 @@ const accept = function (campaign: Campaign): Campaign {
 	return acceptContract(campaign, contract.id);
 };
 const funded = function (): Campaign { return { ...createCampaign(23), credits: 30000 }; };
+
+test('transport purchases reserve bay capacity immediately and bill one monthly rate per hull', function () {
+	const company = funded();
+	let mixed = company;
+	for (const kind of ['pod', 'shuttle', 'dropship', 'dropship'] as const) mixed = buyTransport(mixed, kind);
+	expect(transportSeats(mixed.transports)).toBe(12);
+	expect(mixed.credits).toBe(company.credits - 11_000);
+	expect(buyTransport(mixed, 'pod')).toBe(mixed);
+	expect(monthlyUpkeepBreakdown(mixed)).toEqual({ rigs: 600, payroll: 0, transports: 750, total: 1350 });
+	expect(roundTrip(mixed)).toEqual(mixed);
+	const billed = roundTrip(advanceDays(mixed, 30));
+	expect(billed.credits).toBe(mixed.credits - 1350);
+	expect(advanceDays(billed, 1).credits).toBe(billed.credits);
+	expect(parseSavedCompany({ ...mixed, transports: [...mixed.transports, ...company.transports] })).toBeUndefined();
+});
 
 test('the controlling faction prices purchases and repairs and refuses all trade at −80, even with a sole wreck', function () {
 	const start = withRigs(funded(), 'kestrel-b');
@@ -70,9 +86,10 @@ test('squad departures reserve unique pilot and rig pairs and recover every rig 
 	expect(assignPilot(incomplete, 2, wing.id)).toBe(incomplete);
 	expect(canDeploySquad(incomplete)).toBe(false);
 	const assigned = assignRig(incomplete, 1, 'kestrel-b');
+	expect(beginDeployment(assigned)).toBe(assigned);
 	const docked = queueRefit(assigned, 'kestrel-b', [null, 'laser']);
 	expect(canDeploySquad(docked)).toBe(false);
-	const selected = selectFrame(assigned, 'kestrel-c');
+	const selected = selectFrame(buyTransport(assigned, 'pod'), 'kestrel-c');
 	const launched = beginDeployment(roundTrip(selected));
 	expect(launched.deployed?.frameId).toBe('kestrel');
 	expect(dismissPilot(launched, wing.id)).toBe(launched);
@@ -651,7 +668,7 @@ test('same-type rigs retain separate equipment, squad damage and workshop jobs t
 	expect(purchased.fleet.map(function (mech) { return mech.frameId; })).toEqual(['kestrel', 'kestrel#2', 'kestrel#3']);
 	expect(purchased.credits).toBe(original.credits - offer.price * 2);
 	expect(roundTrip(purchased)).toEqual(purchased);
-	const hired = withPilots(purchased, 'flint');
+	const hired = withPilots(buyTransport(purchased, 'pod'), 'flint');
 	const assigned = assignRig(assignPilot(accept(hired), 1, 'flint'), 1, 'kestrel#2');
 	expect(assignRig(assigned, 1, 'kestrel')).toBe(assigned);
 	const launched = beginDeployment(roundTrip(selectFrame(assigned, 'kestrel#3')));
@@ -676,9 +693,18 @@ test('same-type rigs retain separate equipment, squad damage and workshop jobs t
 
 test('rig save validation accepts fleets beyond the catalogue and rejects forged copy keys', function () {
 	const full = unlockAllRigs({ ...createCampaign(0), credits: 30_000 });
-	const expanded = buyFrame(full, 'kestrel');
-	expect(expanded.fleet.length).toBe(PLAYABLE_FRAMES.length + 1);
-	expect(roundTrip(expanded)).toEqual(expanded);
+	const duplicate = { ...createCampaign(0), credits: full.credits };
+	const purchased = buyFrame(duplicate, 'kestrel');
+	const copy = getOwnedMech(purchased, 'kestrel#2');
+	if (!copy) throw new Error('Missing duplicate rig');
+	const expanded = { ...withWeapons(full, ...copy.loadout.filter(function (weapon) { return weapon !== null; })), fleet: [...full.fleet, copy], transports: undefined };
+	const saved = parseCampaign(JSON.stringify(expanded));
+	expect(saved.fleet).toEqual(expanded.fleet);
+	expect(saved.inventory).toEqual(expanded.inventory);
+	expect(saved.transports).toEqual(createCampaign(0).transports);
+	expect(buyFrame(saved, 'kestrel')).toBe(saved);
+	expect(beginDeployment(accept(saved)).deployed?.frameId).toBe('kestrel');
+	expect(roundTrip(saved)).toEqual(saved);
 	for (const id of ['kestrel#0', 'kestrel#1', 'kestrel#02', 'kestrel#NaN', 'unknown#2', 'kestrel#9007199254740992']) {
 		const forged = { ...expanded, fleet: expanded.fleet.map(function (mech) { return mech.frameId === 'kestrel#2' ? { ...mech, frameId: id } : mech; }) };
 		expect(parseCampaign(JSON.stringify(forged)).credits).toBe(STARTING_CREDITS);

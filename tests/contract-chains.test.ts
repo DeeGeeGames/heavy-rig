@@ -54,7 +54,7 @@ test('the opening offer survives ordinary contracts, front changes, transit and 
 	expect(detour.story).toEqual(starter.story);
 	expect(getContracts(detour).some(function (contract) { return contract.id === ordinary.id; })).toBe(false);
 	const waited = advanceDays(travelTo(detour, 'borealis'), 91);
-	expect(waited.upkeepOwed).toBe(350);
+	expect(waited.upkeepOwed).toBe(800);
 	const arrived = roundTrip(travelTo(answerDecision(waited), recovery.planetId));
 	expect(offer(arrived, 'recovery').contract).toEqual(recovery);
 	expect(canAcceptContract(arrived, recovery)).toBe(true);

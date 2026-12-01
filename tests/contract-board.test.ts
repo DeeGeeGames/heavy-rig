@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, forecastArrival, getContracts, getTransmission, meetsContractTerms, nextContractPostingDay, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, spendableMaintenanceFunds } from '../src/company';
 import { getSystemIntel, PLANETS } from '../src/universe';
-import { withPilots, withRigs } from './company-fixture';
+import { withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (campaign: Campaign): Campaign {
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(campaign)));
@@ -80,7 +80,7 @@ test('used slots stay empty through reload and short round trips, then refill on
 });
 
 test('a saved mixed sortie consumes both slots, with distinct refill dates', function () {
-	const company = withPilots(withRigs(enableContractBoards(createCampaign(317, 'career')), 'kestrel-b'), 'flint');
+	const company = withPilots(withRigs(withPods(enableContractBoards(createCampaign(317, 'career')), 2), 'kestrel-b'), 'flint');
 	const [live, crew] = twoOpenings(company);
 	const staged = stageOperation(stageOperation(company, live.id), crew.id);
 	const assigned = assignOperationSlot(staged, crew.id, 0, { pilotId: 'flint', frameId: 'kestrel-b' });

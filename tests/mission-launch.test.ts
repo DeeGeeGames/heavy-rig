@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { Box3, Matrix4, Scene, Vector3 } from 'three';
 import { createBiomeScenery } from '../src/biome-scenery';
 import { terrainPathClear } from '../src/field-terrain';
-import { createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
+import { createFleetLanding, planInsertion, createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
 import { cloudEntry, cloudExit, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchSceneTime } from '../src/launch-timing';
 import { DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-ships';
 import { combatTargets, type Point } from '../src/simulation';
@@ -291,4 +291,55 @@ test('the pickup lands clear of the Meridian city, boards only the ready rigs, a
 	} finally { pickup.dispose(); }
 	expect(state).toEqual(original);
 	expect(scene.children).toHaveLength(0);
+});
+
+test('two pods use distinct pads for insertion and return for their original passengers', function () {
+	const state = createSituationMission({
+		planetId: 'meridian', kind: 'defend', tier: 1, frame: 'warden', wing: [{ pilotId: 'flint', frame: 'maul' }],
+	}, 17, 'story');
+	const map = state.mission?.map, mate = state.squadmates[0];
+	if (!map || !mate) throw new Error('Missing mission or wingmate');
+	const pods = [{ id: 'transport-1', kind: 'pod' }, { id: 'transport-2', kind: 'pod' }] as const;
+	const manifest = planInsertion(state, map, pods);
+	expect(manifest.map(function (hull) { return hull.roster.map(function (seat) { return seat.index; }); })).toEqual([[0], [1]]);
+	const scene = new Scene();
+	const landing = createFleetLanding(scene, state, map, manifest);
+	try {
+		const shot = landing.update(10, 1280, 720);
+		expect(shot.poses.filter(Boolean)).toHaveLength(2);
+		const [first, second] = scene.getObjectsByProperty('name', 'company-pod-vehicle');
+		if (!first || !second) throw new Error('Missing insertion pod');
+		expect(first.position.distanceTo(second.position)).toBeGreaterThan(DROPSHIP_WIDTH * .7);
+	} finally { landing.dispose(); }
+	Object.assign(state.player, map.extraction);
+	Object.assign(mate, { x: map.extraction.x + 28, y: map.extraction.y + 35 });
+	const pickup = createSurfacePickup(scene, state, map, pods);
+	try {
+		const boarded = pickup.update(PICKUP_LIFT_AT, 1280, 720);
+		const ships = scene.getObjectsByProperty('name', 'company-pod-vehicle');
+		expect(ships).toHaveLength(2);
+		for (const [i, ship] of ships.entries()) {
+			const rig = boarded.poses[i];
+			if (!rig) throw new Error('Passenger missing at pickup');
+			const local = ship.worldToLocal(new Vector3(rig.position.x, ship.position.y + DROPSHIP_DECK.height, rig.position.y));
+			expect(Math.abs(local.x)).toBeLessThan(DROPSHIP_DECK.halfWidth);
+			expect(local.z).toBeLessThan(DROPSHIP_DECK.hinge);
+		}
+	} finally { pickup.dispose(); }
+	expect(scene.children).toHaveLength(0);
+});
+
+test('a four-pod lift keeps every pad clear and hands off at gameplay zoom', function () {
+	const state = createSituationMission({ planetId: 'meridian', kind: 'defend', tier: 1, frame: 'warden',
+		wing: [{ pilotId: 'flint', frame: 'maul' }, { pilotId: 'kite', frame: 'kestrel' }, { pilotId: 'glass', frame: 'bastion' }] }, 17, 'story');
+	const map = state.mission?.map;
+	if (!map) throw new Error('Missing mission');
+	const pods = ['transport-1', 'transport-2', 'transport-3', 'transport-4'] as const;
+	const manifest = planInsertion(state, map, pods.map(function (id) { return { id, kind: 'pod' }; }));
+	const centers = manifest.map(function (craft) { return craft.plan.site.at(0, 0); });
+	for (const [i, center] of centers.entries()) {
+		for (const other of centers.slice(i + 1)) expect(Math.hypot(center.x - other.x, center.y - other.y)).toBeGreaterThan(DROPSHIP_WIDTH);
+	}
+	const landing = createFleetLanding(new Scene(), state, map, manifest);
+	try { expect(landing.update(16, 1280, 720).zoom).toBe(1); } finally { landing.dispose(); }
 });

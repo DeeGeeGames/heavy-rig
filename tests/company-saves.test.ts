@@ -1,4 +1,4 @@
-import { withPilots, withRigs } from './company-fixture';
+import { withPilots, withPods, withRigs } from './company-fixture';
 import { expect, test } from 'bun:test';
 import { assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, getContracts, parseCampaign, readCampaign, saveCampaign, stageOperation, STARTING_CREDITS } from '../src/campaign';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, lastCompanySlot, readCompanySlot, rememberCompanySlot, slotChanged, writeCompanySlot } from '../src/company-saves';
@@ -67,7 +67,7 @@ test('keeps unmarked v8 companies playable without inventing a story and purges 
 test('old in-flight saves restart with launch condition, keep committed crews and export without field state', function () {
 	withStorage(function (storage) {
 		const fresh = createCampaign(318, 'career');
-		const ready = withPilots(withRigs({ ...fresh, credits: 60_000 }, 'kestrel-b', 'warden'), 'flint', 'kite');
+		const ready = withPilots(withRigs(withPods({ ...fresh, credits: 60_000 }, 3), 'kestrel-b', 'warden'), 'flint', 'kite');
 		const [field, crew] = getContracts(ready);
 		if (!field || !crew) throw new Error('Missing paired contracts');
 		const company = { ...ready, fleet: ready.fleet.map(function (rig) {
@@ -82,6 +82,23 @@ test('old in-flight saves restart with launch condition, keep committed crews an
 		const interrupted = checkpointDeployment(launched, 0, 0, [{ frameId: 'kestrel-b', hp: 35 }]);
 		const key = companySlotKey('career');
 		const oldSave = JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: interrupted, checkpoint: { time: 51, outcome: 'lost' } });
+
+		// The old format carried the already-resolved crew roll and live squad,
+		// but no transport ownership or reservations. Both agreements must survive.
+		const beforeTransports = function (key: string, value: unknown) {
+			return ['transports', 'transportIds', 'liveTransportIds'].includes(key) ? undefined : value;
+		};
+		const legacy = importCompanyBackup(JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: interrupted }, beforeTransports))?.company;
+		if (!legacy) throw new Error('Legacy mixed deployment could not be imported');
+		expect(legacy.transports).toHaveLength(3);
+		expect(legacy.liveTransportIds).toHaveLength(2);
+		expect(legacy.committedCrew?.[0]?.resolution).toEqual(launched.committedCrew?.[0]?.resolution);
+		const ids = [...(legacy.liveTransportIds ?? []), ...(legacy.committedCrew?.[0]?.transportIds ?? [])];
+		expect(new Set(ids).size).toBe(3);
+		expect(legacy.deployed).toEqual(launched.deployed);
+		const stagedBackup = importCompanyBackup(JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: assigned }, beforeTransports))?.company;
+		if (!stagedBackup) throw new Error('Legacy staged manifest could not be imported');
+		expect(commitOperations(stagedBackup).committedCrew?.[0]?.resolution).toEqual(launched.committedCrew?.[0]?.resolution);
 
 		storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(interrupted));
 		expect(readCompanySlot('career').company).toEqual(parseCampaign(JSON.stringify(launched)));

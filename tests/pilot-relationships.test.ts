@@ -3,7 +3,7 @@ import { assignOperationLead, assignOperationSlot, commitOperations, createCampa
 import { assignPilot, assignRig } from '../src/company';
 import { forecastCrew, resolveCrew } from '../src/crew-resolution';
 import { canStartRomance, changeRelationship, getRelationship, isPilotRelationships, pilotCoordination, retireCouple, retiredPilots } from '../src/pilot-relationships';
-import { withRigs } from './company-fixture';
+import { withPods, withRigs } from './company-fixture';
 
 const roster = function () {
 	return withRigs({ ...createCampaign(23, 'career'), pilots: ['player', 'flint', 'kite', 'glass'], pilotWins: { flint: 5, kite: 2 } }, 'warden', 'kestrel-b');
@@ -38,7 +38,7 @@ test('trust changes dispatch odds only when the pair flies together and preserve
 });
 
 test('a committed couple can retire together between sorties and leave their rigs, assignments and service records consistent', function () {
-	const company = roster();
+	const company = withPods(roster(), 3);
 	expect(canStartRomance(company, 'flint', 'kite')).toBe(true);
 	expect(canStartRomance(company, 'glass', 'flint')).toBe(false);
 	expect(canStartRomance(company, 'player', 'kite')).toBe(false);
