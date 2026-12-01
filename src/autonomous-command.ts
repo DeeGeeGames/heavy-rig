@@ -57,8 +57,11 @@ const fitWeapon = function (local: Campaign, rig: OwnedMech, reserve: number): C
 		cheapest = Math.min(cheapest, price);
 		if (local.credits < price + reserve) continue;
 		const purchase = buyWeaponForMount(local, rig.frameId, rig, slot, weapon.id);
-		if (purchase) return { campaign: queueRefit(purchase.campaign, rig.frameId, purchase.draft.loadout, purchase.draft.reserves),
-			message: `Bought ${weapon.name} for ${credits(price)} and ordered its installation on ${rigName(rig.frameId)}.` };
+		if (purchase) {
+			const fitted = queueRefit(purchase.campaign, rig.frameId, purchase.draft.loadout, purchase.draft.reserves);
+			if (fitted !== purchase.campaign) return { campaign: fitted,
+				message: `Bought ${weapon.name} for ${credits(price)} and ordered its installation on ${rigName(rig.frameId)}.` };
+		}
 	}
 	if (deploymentIssue(local, rig.frameId) && Number.isFinite(cheapest) && cheapest > local.credits) {
 		return { campaign: local, needsFunds: true, message: `Arming ${rigName(rig.frameId)} needs ${credits(cheapest)}, balance ${credits(local.credits)}.` };
@@ -108,7 +111,8 @@ const provision = function (local: Campaign, skill: number): Choice | undefined 
 			const purchaseReserve = rigs ? reserve + quoteTransportPurchase(local, 'pod').price + 500 : 0;
 			if (local.credits >= frame.price + purchaseReserve) {
 				const bought = buyFrame(local, frame.frameId);
-				if (bought !== local) return { campaign: bought, message: `Purchased ${rigName(frame.frameId)} for ${credits(frame.price)} to build the local squad.` };
+				const acquired = bought.fleet[rigs];
+				if (acquired) return { campaign: bought, message: `Purchased ${rigName(acquired.frameId)} for ${credits(frame.price)} to build the local squad.` };
 			}
 			if (!rigs) return { campaign: local, needsFunds: true, message: `No rig aboard. Cheapest local rig costs ${credits(frame.price)}, balance ${credits(local.credits)}.` };
 		}
