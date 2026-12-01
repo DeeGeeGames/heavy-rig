@@ -1,0 +1,171 @@
+import { ensureContractBoard, getContracts, getTransmission, stageOperation, type Campaign } from './campaign';
+import { carrierCompany, carrierIds, isCarrierId, type CarrierId, type CarrierTransit } from './carriers';
+import type { PlanetId } from './campaign-types';
+import { MAX_DAY } from './company';
+import { getJumpRoute, getPlanet, isPlanetId, tripDays } from './universe';
+
+export type FleetOrder = { readonly kind: 'hold' } | { readonly kind: 'travel'; readonly destination: PlanetId; readonly postingId?: string; readonly postingTitle?: string };
+export interface FleetActivity {
+	readonly shipId: CarrierId;
+	readonly day: number;
+	readonly kind: 'hold' | 'transit' | 'arrival' | 'missed' | 'staged';
+	readonly message: string;
+}
+type FleetOrders = Partial<Record<CarrierId, FleetOrder>>;
+export const getFleetOrder = function (campaign: Campaign, shipId: CarrierId): FleetOrder | undefined {
+	return campaign.fleetOrders?.[shipId];
+};
+
+const namedPosting = function (campaign: Campaign, id: CarrierId, destination: PlanetId, postingId: string) {
+	return getContracts(campaign, destination).find(function (posting) { return posting.id === postingId; })
+		?? (id === 'wayfarer' ? getTransmission(campaign)?.offers.find(function (offer) { return offer.contract.id === postingId && offer.contract.planetId === destination; })?.contract : undefined);
+};
+export const fleetOrderIssue = function (campaign: Campaign, id: CarrierId, order: FleetOrder | undefined): string | undefined {
+	const ship = carrierCompany(campaign, id);
+	if (!ship) return 'Carrier unavailable.';
+	if (campaign.active || campaign.deployed || campaign.events?.pending) return 'Finish the active contract or shipboard decision first.';
+	if (ship.transit) return 'This carrier is already in transit.';
+	if (!order) return undefined;
+	if (!isOrder(order)) return 'Invalid fleet order.';
+	if (campaign.operations?.some(function (op) { return op.shipId === id; })) return 'Remove this carrier’s staged contracts first.';
+	if (order.kind === 'hold') return undefined;
+	if (order.destination === ship.planetId) return 'The carrier is already at this planet.';
+	if (campaign.day + tripDays(ship.planetId, order.destination) > MAX_DAY) return 'This trip exceeds the campaign calendar.';
+	if (order.postingId && !namedPosting(campaign, id, order.destination, order.postingId)) return 'The named posting is unavailable.';
+	if (campaign.credits < getJumpRoute(ship.planetId, order.destination).fare) return 'Insufficient funds for the route fare.';
+	return undefined;
+};
+
+const writeOrder = function (campaign: Campaign, id: CarrierId, order: FleetOrder | undefined): Campaign {
+	const orders = { ...campaign.fleetOrders };
+	if (order) orders[id] = order;
+	else delete orders[id];
+	if (Object.keys(orders).length) return { ...campaign, fleetOrders: orders };
+	const { fleetOrders: _removed, ...remaining } = campaign;
+	return remaining;
+};
+export const setFleetOrder = function (campaign: Campaign, id: CarrierId, order: FleetOrder | undefined): Campaign {
+	if (fleetOrderIssue(campaign, id, order)) return campaign;
+	const previous = getFleetOrder(campaign, id);
+	if (previous === order || previous?.kind === 'hold' && order?.kind === 'hold' || previous?.kind === 'travel' && order?.kind === 'travel'
+		&& previous.destination === order.destination && previous.postingId === order.postingId) return campaign;
+	// Preserve what the player saw without taking the posting off its home board.
+	if (order?.kind === 'travel' && order.postingId) {
+		const posting = namedPosting(campaign, id, order.destination, order.postingId);
+		if (!posting) return campaign;
+		return writeOrder(ensureContractBoard(campaign, order.destination), id, { ...order, postingTitle: posting.title });
+	}
+	return writeOrder(campaign, id, order);
+};
+
+const departures = function (campaign: Campaign) {
+	return carrierIds(campaign).flatMap(function (id) {
+		const order = getFleetOrder(campaign, id), ship = carrierCompany(campaign, id);
+		if (!ship || ship.transit || order?.kind !== 'travel') return [];
+		const { destination } = order, { fare } = getJumpRoute(ship.planetId, destination);
+		return [{ id, transit: { destination, fare, remainingDays: tripDays(ship.planetId, destination) } }];
+	});
+};
+export const fleetDepartureIssue = function (campaign: Campaign): string | undefined {
+	const due = departures(campaign);
+	if (due.some(function (flight) { return flight.transit.remainingDays < 1 || campaign.day + flight.transit.remainingDays > MAX_DAY; })) return 'A route is outside the campaign calendar.';
+	const fare = due.reduce(function (sum, flight) { return sum + flight.transit.fare; }, 0);
+	return fare > campaign.credits ? `Fleet departures require ${fare.toLocaleString()} CR. Company balance: ${campaign.credits.toLocaleString()} CR.` : undefined;
+};
+const move = function (campaign: Campaign, id: CarrierId, planetId: PlanetId, transit?: CarrierTransit): Campaign {
+	if (id === 'wayfarer') {
+		const { transit: _old, ...other } = campaign;
+		return { ...other, planetId, ...(transit ? { transit } : {}) };
+	}
+	if (!campaign.carriers) return campaign;
+	return { ...campaign, carriers: campaign.carriers.map(function (ship) {
+		if (ship.id !== id) return ship;
+		const { transit: _old, ...other } = ship;
+		return { ...other, planetId, ...(transit ? { transit } : {}) };
+	}) };
+};
+// Every new fare is debited before starting the day. A committed live day
+// serializes its paid transit legs, so relaunching cannot charge them again.
+export const prepareFleetDepartures = function (campaign: Campaign): Campaign {
+	if (campaign.active || campaign.deployed || campaign.events?.pending || fleetDepartureIssue(campaign)) return campaign;
+	return departures(campaign).reduce(function (next, flight) {
+		const local = carrierCompany(next, flight.id);
+		if (!local) return next;
+		return move({ ...next, credits: next.credits - flight.transit.fare }, flight.id, local.planetId, flight.transit);
+	}, campaign);
+};
+
+export const progressFleetTravel = function (before: Campaign, advanced: Campaign): Campaign {
+	if (advanced.day !== before.day + 1 || advanced.lastFleetActivity?.some(function (activity) { return activity.day === advanced.day; })) return advanced;
+	let next = advanced;
+	const reports: FleetActivity[] = [];
+	const report = function (shipId: CarrierId, kind: FleetActivity['kind'], message: string) { reports.push({ shipId, day: advanced.day, kind, message }); };
+	for (const id of carrierIds(advanced)) {
+		const ship = carrierCompany(next, id);
+		if (!ship) continue;
+		const order = getFleetOrder(next, id), leg = ship.transit;
+		if (!leg) {
+			if (order?.kind === 'hold') report(id, 'hold', `Holding at ${getPlanet(ship.planetId).name}.`);
+			continue;
+		}
+		const planet = getPlanet(leg.destination).name;
+		if (leg.remainingDays > 1) {
+			const remainingDays = leg.remainingDays - 1;
+			next = move(next, id, ship.planetId, { ...leg, remainingDays });
+			report(id, 'transit', `En route to ${planet} · ${remainingDays} ${remainingDays === 1 ? 'day' : 'days'} remaining.`);
+			continue;
+		}
+		next = move(next, id, leg.destination);
+		next = writeOrder(next, id, undefined);
+		const postingId = order?.kind === 'travel' ? order.postingId : undefined;
+		if (!postingId) { report(id, 'arrival', `Arrived at ${planet}. Awaiting orders.`); continue; }
+		const contract = namedPosting(next, id, leg.destination, postingId);
+		if (contract) {
+			const staged = stageOperation(next, postingId, id);
+			if (staged !== next) {
+				next = staged;
+				report(id, 'staged', `Arrived at ${planet}. Staged “${contract.title}”.`);
+				continue;
+			}
+		}
+		next = writeOrder(next, id, { kind: 'hold' });
+		const target = order?.kind === 'travel' && order.postingTitle ? `“${order.postingTitle}”` : 'The ordered posting';
+		report(id, 'missed', `Arrived at ${planet}. ${target} is unavailable. Holding for instructions.`);
+	}
+	if (reports.length) return { ...next, lastFleetActivity: reports };
+	if (!next.lastFleetActivity) return next;
+	const { lastFleetActivity: _old, ...withoutReport } = next;
+	return withoutReport;
+};
+
+const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
+const isOrder = function (order: unknown): order is FleetOrder {
+	return object(order) && (order['kind'] === 'hold' || order['kind'] === 'travel' && isPlanetId(order['destination'])
+		&& (order['postingId'] === undefined || typeof order['postingId'] === 'string' && order['postingId'].length > 0 && order['postingId'].length <= 256)
+		&& (order['postingTitle'] === undefined || order['postingId'] !== undefined && typeof order['postingTitle'] === 'string' && order['postingTitle'].length > 0 && order['postingTitle'].length <= 256));
+};
+export const parseFleetOrders = function (raw: unknown, campaign: Campaign): FleetOrders | undefined {
+	if (raw === undefined) return {};
+	if (!object(raw)) return;
+	const orders: FleetOrders = {};
+	for (const [id, order] of Object.entries(raw)) {
+		if (!isCarrierId(id) || !isOrder(order)) return;
+		const local = carrierCompany(campaign, id);
+		if (!local || local.transit && (order.kind !== 'travel' || local.transit.destination !== order.destination)
+			|| order.kind === 'travel' && order.destination === local.planetId) return;
+		orders[id] = order;
+	}
+	return orders;
+};
+const isActivity = function (value: unknown): value is FleetActivity {
+	return object(value) && isCarrierId(value['shipId']) && typeof value['message'] === 'string' && value['message'].length > 0 && value['message'].length <= 1000
+		&& typeof value['day'] === 'number' && Number.isSafeInteger(value['day']) && value['day'] >= 1
+		&& ['hold', 'transit', 'arrival', 'missed', 'staged'].some(function (kind) { return kind === value['kind']; });
+};
+export const parseFleetActivity = function (raw: unknown, campaign: Campaign): readonly FleetActivity[] | undefined {
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw) || !raw.every(isActivity)) return;
+	const ids = new Set(carrierIds(campaign));
+	if (new Set(raw.map(function (a) { return a.shipId; })).size !== raw.length || raw.some(function (a) { return !ids.has(a.shipId) || a.day > campaign.day || a.day !== raw[0]?.day; })) return;
+	return raw;
+};

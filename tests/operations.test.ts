@@ -1,4 +1,4 @@
-import { withPilots, withPods, withRigs } from './company-fixture';
+import { historicalPort, withPilots, withPods, withRigs } from './company-fixture';
 import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, assignOperationTransports, commitOperations, createCampaign, forecastArrival, getContracts, parseCampaign, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, checkpointDeployment, getOwnedMech, queueRepair } from '../src/company';
@@ -24,7 +24,7 @@ test('a local plan locks travel while the remote board still forecasts the actua
 });
 
 test('an expired staged defense remains in Operations when the local board goes quiet', function () {
-	const company = advanceDays(travelTo(createCampaign(317, 'career'), 'system-28'), 2);
+	const company = advanceDays(historicalPort('system-28'), 2);
 	const defense = getContracts(company).find(function (job) { return job.kind === 'defend' && job.tier === 1; });
 	if (!defense) throw new Error('Missing defense at Redoubt Crossing');
 	const staged = stageOperation(company, defense.id);

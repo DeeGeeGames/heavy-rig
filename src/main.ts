@@ -1,3 +1,5 @@
+import { advanceFleetDays, canAdvanceFleet, canCommitFleetDay, commitFleetDay, reviewFleetDay, waitForEngineering } from './fleet-day';
+import { setFleetOrder } from './fleet-orders';
 import { carrierCompany, carrierIds, carrierName, commissionCarrier, mergeCarrier, transferAsset, type CarrierId } from './carriers';
 import { PICKUP_DURATION, PICKUP_LAND_AT, PICKUP_LIFT_AT } from './launch-surface';
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile, mountInterval } from './frame-tactics';
@@ -48,20 +50,20 @@ import { mountTrainingSetup } from './training-ui';
 import { createSituationMission } from './situation-sim';
 import { mountSituationSetup } from './situation-sim-ui';
 import { isDifficulty, readProfile, saveProfile, type Settings } from './profile';
-import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign, type CampaignResult } from './campaign';
+import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, settleContract, stageOperation, type Campaign, type CampaignResult } from './campaign';
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
 import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
 import { renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
-import { getJumpRoute } from './universe';
+import { getJumpRoute, tripDays } from './universe';
 import { getAuthoredStep } from './contract-chains';
 import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
@@ -149,7 +151,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let editedOperation: string | undefined;
 	let shipId: CarrierId = 'wayfarer';
 	const aboard = function (source = campaign) { return carrierCompany(source, shipId) ?? source; };
-	let guidedCourse: PlanetId | undefined;
 	let jumpArrival: { view: ReturnType<typeof presentation.createJump>; transmission: boolean; arriving: boolean; drive: number } | undefined;
 	const releaseJump = function () { jumpArrival?.view.dispose(); jumpArrival = undefined; };
 	onCleanup(releaseJump);
@@ -896,7 +897,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const local = aboard();
 		const companyAtRender = campaign;
 		const updateLocal = function (next: Campaign, notice: string, screen?: ShipScreen, discard = false) {
-			if (companyAtRender === campaign && next !== local) updateCompany(mergeCarrier(campaign, shipId, next), notice, screen, discard);
+			if (companyAtRender === campaign && !local.transit && next !== local) updateCompany(mergeCarrier(campaign, shipId, next), notice, screen, discard);
 		};
 		const lineup = operation?.lineup ?? local.preferredLineup ?? local.lineup;
 		renderCompany(root, local, navigation.screen, editor, campaignSaved, {
@@ -946,7 +947,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}
 				const weapon = getWeapon(id);
 				confirm(function () {
-					if (companyAtRender !== campaign || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(mergeCarrier(campaign, shipId, purchase.campaign))) return;
+					if (companyAtRender !== campaign || local.transit || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(mergeCarrier(campaign, shipId, purchase.campaign))) return;
 					finishMountSelection(purchase.draft, slot, `${weapon.name} purchased. Added to refit draft.`);
 					presentShipDecision();
 				}, 'BUY & STAGE', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
@@ -1039,7 +1040,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { updateLocal(cancelWorkOrder(local, id), 'Work order cancelled. Original equipment and condition retained.'); },
 					'CANCEL WORK ORDER', `Installed weapons and current integrity are retained. Reserved equipment returns to stores. Elapsed calendar time remains spent.${refund}`, `CANCEL ${rigName(id)} WORK?`);
 			},
-			advanceDays: function (days) { confirm(function () { updateCompany(advanceDays(campaign, days), `${days} calendar ${days === 1 ? 'day' : 'days'} elapsed. Due work orders are complete.`); }, `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`, `Move from day ${campaign.day} to day ${campaign.day + days}. Work orders progress. Local offers can change as the front moves.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?'); },
+			advanceDays: function (days) {
+				const before = campaign;
+				const { entries, issues } = reviewFleetDay(before);
+				const waiting = !before.active && issues.length > 0;
+				if (!waiting && pauseForFleetRefit()) return;
+				const live = entries.find(function (entry) { return entry.live; });
+				confirm(function () { finishFleetAction(before, waiting ? waitForEngineering(before, days) : advanceFleetDays(before, days)); }, live && !waiting ? 'COMMIT & PLAY' : `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`,
+					`${waiting ? `${issues.join(' ')} Wait for Engineering with new orders held.` : live ? `Launch ${live.operation.contract.title} and settle the fleet day on your return.` : 'Execute fleet orders and Engineering.'} Advance up to ${days} ${days === 1 ? 'day' : 'days'}. A due decision, returning squad or arriving carrier pauses the advance.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?');
+			},
 			hire: function (id) {
 				const pilot = getPilot(id);
 				confirm(function () { updateLocal(hirePilot(local, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Deploy screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
@@ -1077,6 +1086,33 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 		if (focusIndex >= 0 && (!(previousFocus instanceof HTMLElement) || !previousFocus.isConnected || previousFocus.matches(':disabled'))) {
 			const items = menuControls(root); items[Math.min(focusIndex, items.length - 1)]?.focus({ preventScroll: true });
+		}
+	};
+	const pauseForFleetRefit = function (): boolean {
+		const affected = hasRefitDraft() && campaign.operations?.some(function (op) {
+			return op.shipId === shipId && op.lineup.some(function (seat) { return seat.frameId === aboard().selectedFrame; });
+		});
+		if (affected) confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING');
+		return Boolean(affected);
+	};
+	const finishFleetAction = function (before: Campaign, next: Campaign) {
+		if (campaign !== before || next === before) return;
+		editedOperation = undefined;
+		if (next.deployed) { launchLive(next); return; }
+		if (!replaceCampaign(next)) return;
+		if (next.lastOperationDay?.[0]?.day === next.day && next.lastOperationDay !== before.lastOperationDay) {
+			showDayDebrief(next.lastOperationDay, performance.now(), 'settlement');
+		} else if (next.planetId !== before.planetId) {
+			const origin = getPlanet(before.planetId), target = getPlanet(next.planetId);
+			cinematicElapsed = 0;
+			jumpArrival = { view: presentation.createJump(origin, target), transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })), arriving: false, drive: 0 };
+			element('jump-location').textContent = origin.name;
+			element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${next.day - tripDays(origin.id, target.id)}`;
+			transition(navigation.setScreen('jump'));
+		} else if (navigation.screen === 'engineering') {
+			refreshCompany(); presentShipDecision();
+		} else {
+			openOperations(); presentShipDecision();
 		}
 	};
 	const refreshCampaign = function () {
@@ -1121,22 +1157,20 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			commitDay: function () {
 				if (contextLost || navigation.screen !== 'bridge' || navigation.auxiliary) return;
-				const { entries, issues } = reviewOperations(campaign);
-				if (!entries.length || issues.length) return;
-				if (hasRefitDraft() && entries.some(function (entry) { return entry.operation.shipId === shipId && entry.operation.lineup.some(function (seat) { return seat.frameId === aboard().selectedFrame; }); })) {
-					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
-				}
+				const { entries } = reviewFleetDay(campaign);
+				if (!canCommitFleetDay(campaign)) return;
+				if (pauseForFleetRefit()) return;
 				const live = entries.find(function (entry) { return entry.live; })?.operation.contract;
 				const stakes = entries.map(function ({ operation: { contract } }) { return `${getFaction(contract.opponent).name} −${contract.hostility}`; }).join(' · ');
-				const orders = live ? `Play ${live.title}. The shared debrief follows after the sortie.` : 'The commander stays aboard. Crew results appear in the shared debrief.';
-				confirm(function () {
-					if (contextLost) return;
-					const next = commitOperations(campaign);
-					if (next === campaign) return;
-					editedOperation = undefined;
-					if (next.deployed) launchLive(next);
-					else if (replaceCampaign(next) && next.lastOperationDay) showDayDebrief(next.lastOperationDay, performance.now(), 'settlement');
-				}, live ? 'COMMIT & PLAY' : 'COMMIT & ADVANCE', `${orders} Advance to day ${campaign.day + 1}.${upkeepNotice(campaign, 1)} Opposition standing on commitment. ${stakes}.`, `COMMIT DAY ${campaign.day}?`);
+				const orders = live ? `Play ${live.title}. Crew and travel orders settle on your return.`
+					: entries.length ? 'Crew contracts and travel orders resolve together.' : 'Carriers execute their travel or hold orders.';
+				const before = campaign;
+				const fares = carrierIds(campaign).reduce(function (total, id) {
+					const order = campaign.fleetOrders?.[id], ship = carrierCompany(campaign, id);
+					return total + (ship && !ship.transit && order?.kind === 'travel' ? getJumpRoute(ship.planetId, order.destination).fare : 0);
+				}, 0);
+				confirm(function () { if (!contextLost) finishFleetAction(before, commitFleetDay(before)); }, live ? 'COMMIT & PLAY' : 'COMMIT & ADVANCE',
+					`${orders} Advance to day ${campaign.day + 1}.${fares ? ` Route fares: ${fares.toLocaleString()} CR.` : ''}${upkeepNotice(campaign, 1)}${stakes ? ` Opposition standing on commitment: ${stakes}.` : ''}`, `COMMIT DAY ${campaign.day}?`);
 			},
 			openLastReport: function () {
 				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now(), 'review');
@@ -1144,7 +1178,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			selectPlanet: function (id) {
 				if (campaign.active) return;
-				if (id !== destination) guidedCourse = undefined;
 				destination = id; selectedContract = undefined;
 				refreshCampaign();
 			},
@@ -1159,29 +1192,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			plotStoryCourse: function (planet) {
 				if (campaign.active) return;
-				guidedCourse = planet;
 				destination = planet; selectedContract = undefined;
 				navigateShip('starmap', 'route', true);
 			},
-			travel: function () {
-				if (shipId !== 'wayfarer' || navigation.screen !== 'starmap' || navigation.auxiliary || contextLost) return;
-				const target = destination;
-				const departure = campaign;
-				const next = travelTo(departure, target);
-				if (next === departure) return;
-				const { fare } = getJumpRoute(departure.planetId, target);
-				const transmission = guidedCourse === target;
-				// The plotted course is consumed by this confirmation, even if cancelled.
-				guidedCourse = undefined;
-				confirm(function () {
-					if (campaign !== departure || !replaceCampaign(next)) return;
-					const origin = getPlanet(departure.planetId);
-					cinematicElapsed = 0;
-					jumpArrival = { view: presentation.createJump(origin, getPlanet(target)), transmission, arriving: false, drive: 0 };
-					element('jump-location').textContent = origin.name;
-					element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${campaign.day - 1}`;
-					transition(navigation.setScreen('jump'));
-				}, 'CONFIRM JUMP', `Pay ${fare.toLocaleString()} CR to jump to ${getPlanet(target).name}.${upkeepNotice(departure, 1)} Arrive on day ${next.day} with ${next.credits.toLocaleString()} CR. Work orders and posting timers advance one day.`, 'CONFIRM TRANSIT?');
+			orderShip: function (id, order) {
+				const next = setFleetOrder(campaign, id, order);
+				if (next === campaign || !replaceCampaign(next)) return;
+				if (order?.kind === 'travel') {
+					destination = order.destination; navigateShip('bridge', 'operations');
+				} else refreshCampaign();
+			},
+			advanceFleet: function () {
+				if (!canAdvanceFleet(campaign) || pauseForFleetRefit()) return;
+				const before = campaign;
+				confirm(function () { finishFleetAction(before, advanceFleetDays(before)); }, 'ADVANCE FLEET',
+					`Execute fleet orders one day at a time. ${reviewFleetDay(before).entries.some(function (entry) { return entry.live; }) ? 'Launch the staged player sortie. ' : ''}Stop at an arrival, a due shipboard decision, or a squad needing orders.`, 'ADVANCE UNTIL ORDERS ARE NEEDED?');
 			},
 			stage: function (contract) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId) return;
@@ -1202,7 +1227,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const navigateShip = function (target: ShipScreen, view?: ShipView, focusRoute = false, reveal?: string) {
 		if (campaignConflict || navigation.auxiliary || navigation.transitioning || editor.slot !== null) return;
-		if (target !== 'starmap') guidedCourse = undefined;
 		if (isShipScreen(navigation.screen)) rememberWorkspaceFocus(element(navigation.screen));
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state);
 		editor = { ...editor, slot: null };
@@ -1226,7 +1250,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			presentShipDecision();
 		});
 	};
-	const toShip = function () { guidedCourse = undefined; destination = campaign.planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
+	const toShip = function () { destination = aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
 	const toTransmission = function () { destination = campaign.planetId; selectedContract = undefined; navigateShip('bridge', 'transmission'); };
 	const finishJump = function () {
 		if (!jumpArrival || navigation.screen !== 'jump' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !focused || document.hidden) return;
@@ -1235,7 +1259,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-situation' | 'title-intro') {
 		companies.close();
-		guidedCourse = undefined;
 		sortieEnding = undefined;
 		replayingEscape = false;
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state); resetAudioForMenuEntry();
@@ -1308,8 +1331,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const useCompany = function (company: Campaign) {
 		if (company === campaign) return;
 		campaign = company; shipId = 'wayfarer';
-		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; guidedCourse = undefined;
-		resetEditor();
+		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; resetEditor();
 	};
 	const refreshSlot = function (slot: CompanySlot) {
 		companies.refresh(slot);
@@ -1677,7 +1699,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const heading = element('result-score').previousElementSibling; if (heading) heading.textContent = 'TOTAL COMPANY PAY';
 		element('result-stats').hidden = true;
 		element('result-stats').replaceChildren();
-		reportContent(html`${frontReport(first)}${results.map(function (mission) {
+		reportContent(html`${results.map(function (mission) {
 			const { contract, crew, squad } = mission;
 			const rollText = function (check: NonNullable<CampaignResult['crew']>['objective']) { return `${check.passed ? 'passed' : 'failed'} · rolled ${check.roll} / needed ${check.chance} or less`; };
 			return html`<article class="day-report-line" data-operation-result=${contract.id} data-outcome=${mission.won ? 'won' : 'lost'}>
@@ -1686,12 +1708,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				<small>${mission.payout.toLocaleString()} CR · +${mission.favor} favor with ${getFaction(contract.employer).shortName} · +${mission.companyReputation} company reputation</small>
 			</article>
 			${territoryReport(mission)}
+			${frontReport(mission)}
 			${fieldLeadReport(mission)}
 			${transportReport(mission)}
 			${repairRepaymentReport(mission)}
 			${crew ? html`<p class="day-report-checks" data-dialog-text>Objective ${rollText(crew.objective)}. Extraction ${rollText(crew.extraction)}.</p>`
 				: fieldReport ? html`<p class="day-report-checks" data-dialog-text>${fieldReport.kills} eliminated · ${formatTime(fieldReport.time)} field time</p>` : ''}
 			${squad?.map(function (member) { return rigReport(member, mission.won); })}`;
+		})}${campaign.lastFleetActivity?.filter(function (activity) { return activity.day === first.day; }).map(function (activity) {
+			return html`<p class="day-report-checks" data-dialog-text>${carrierName(activity.shipId)} · ${activity.message}</p>`;
 		})}`);
 		element('result-upgrades').textContent = `+${reputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15`;
 		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'OPERATIONS →';

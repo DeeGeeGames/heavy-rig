@@ -2,7 +2,7 @@ import { withPilots, withRigs } from './company-fixture';
 import { describe, expect, test } from 'bun:test';
 import { abandonContract, acceptContract, canAcceptContract, createCampaign, getContracts, parseCampaign, reviewOperations, settleContract, stageOperation, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
 import type { Contract, MissionKind } from '../src/campaign-types';
-import { getJumpRoute } from '../src/universe';
+import { getJumpRoute, tripDays } from '../src/universe';
 import { advanceDays } from '../src/company';
 import { dismissPilot } from '../src/pilots';
 
@@ -37,7 +37,7 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 		expect(travelTo(failedJump, 'cinder')).toBe(failedJump);
 		const arrival = roundTrip(travelTo(departure, 'cinder'));
 		expect(arrival.planetId).toBe('cinder');
-		expect(arrival.day).toBe(31);
+		expect(arrival.day).toBe(departure.day + tripDays(departure.planetId, 'cinder'));
 		expect(arrival.credits).toBe(0);
 		expect(arrival.upkeepOwed).toBe(750);
 		const contract = posted(arrival);
@@ -72,7 +72,7 @@ describe('Heavy Rig campaign transactions and recovery', function () {
 		expect(travelTo(campaign, 'meridian')).toBe(campaign);
 		const returned = travelTo(travelTo(campaign, 'borealis'), 'meridian');
 		expect(returned.credits).toBe(campaign.credits - 2 * getJumpRoute('meridian', 'borealis').fare);
-		expect(returned.day).toBe(3);
+		expect(returned.day).toBe(campaign.day + 2 * tripDays(campaign.planetId, 'borealis'));
 		expect(getContracts(returned).map(function (entry) { return entry.seed; })).not.toEqual(contracts.map(function (entry) { return entry.seed; }));
 		expect(acceptContract(returned, posted(campaign).id)).toBe(returned);
 		expect(roundTrip(returned)).toEqual(returned);

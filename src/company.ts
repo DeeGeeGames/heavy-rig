@@ -1,3 +1,5 @@
+import { advanceFleetDays } from './fleet-day';
+import { progressFleetTravel } from './fleet-orders';
 import { isRigId, rigFrameId, type RigId } from './rigs';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 export { WEAPON_PRICES } from './equipment-prices';
@@ -9,7 +11,7 @@ import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './fram
 import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
 import { isPilotId, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
-import { getJumpRoute, getSystemIntel, PLANETS } from './universe';
+import { getJumpRoute, tripDays, getSystemIntel, PLANETS } from './universe';
 import { scheduleCompanyEvent } from './company-events';
 import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, getTransportsById, isOwnedTransport, minimumTransportComplement, starterTransports, transportSeats, TRANSPORT_MONTHLY_UPKEEP, TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
 
@@ -65,23 +67,25 @@ export const newUpkeepDue = function (company: Campaign, days: number): number {
 };
 
 export const spendableMaintenanceFunds = function (campaign: Campaign, day: number): number {
-	const { credits, planetId } = campaign;
+	const { credits } = campaign;
+	const planetId = campaign.transit?.destination ?? campaign.planetId;
+	const portDay = Math.max(day, campaign.day + (campaign.transit?.remainingDays ?? 0));
 	const offers = getTransmission(campaign)?.offers ?? [];
 	const hasWork = function (system: Campaign, id: Campaign['planetId']) {
 		return system.contractBoards ? getContracts(system, id).some(function (contract) { return meetsContractTerms(system, contract); })
 			: getSystemIntel(system, id).conflict;
 	};
-	if (campaign.universe.boardVersion === 1 || hasWork({ ...campaign, day }, planetId)
+	if (campaign.universe.boardVersion === 1 || hasWork({ ...campaign, day: portDay }, planetId)
 		|| offers.some(function ({ contract }) { return contract.planetId === planetId; })) return credits;
 	// A cheap jump to another quiet system is not a route back to paying work.
-	const arrival = { ...campaign, day: day + 1 };
+
 	let cheapestExit = Infinity;
 	let cheapestWork = Infinity;
 	for (const { id } of PLANETS) {
 		if (id === planetId) continue;
 		const fare = getJumpRoute(planetId, id).fare;
 		cheapestExit = Math.min(cheapestExit, fare);
-		if (fare < cheapestWork && (hasWork(arrival, id) || offers.some(function ({ contract }) { return contract.planetId === id; }))) cheapestWork = fare;
+		if (fare < cheapestWork && (hasWork({ ...campaign, day: portDay + tripDays(planetId, id) }, id) || offers.some(function ({ contract }) { return contract.planetId === id; }))) cheapestWork = fare;
 	}
 	const reserve = credits >= cheapestWork ? cheapestWork : credits >= cheapestExit ? cheapestExit : 0;
 	return credits - reserve;
@@ -341,6 +345,7 @@ const hasInstalledWeapons = function ({ loadout }: Pick<OwnedMech, 'loadout'>): 
 	return loadout.some(function (weapon) { return weapon !== null; });
 };
 export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetIntegrity = 100): RepairQuote | undefined {
+	if (campaign.transit) return undefined;
 	const mech = getOwnedMech(campaign, frameId);
 	if (!mech || !isInteger(targetIntegrity, 1, 100) || targetIntegrity <= mech.integrity || workOrderFor(campaign, frameId)) return undefined;
 	const { pricePercent } = localCommerce(campaign);
@@ -421,8 +426,23 @@ export const forecastCalendar = function (campaign: Campaign, days: number): Cam
 		...(deferredRepairs ? { repairDebt: Math.min(MAX_CREDITS, (campaign.repairDebt ?? 0) + deferredRepairs) } : {}),
 		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) });
 };
+const advanceCalendar = function (campaign: Campaign, days: number): Campaign {
+	const advanced = forecastCalendar(campaign, days);
+	if (advanced === campaign) return campaign;
+	// Refresh the departure market once on arrival, before rechecking a named
+	// posting. Contract settlement may already have refreshed the same day.
+	const arriving = advanced.day === campaign.day + 1 && (campaign.transit?.remainingDays === 1
+		|| campaign.carriers?.some(function (ship) { return ship.transit?.remainingDays === 1; }));
+	const arrival = arriving && advanced.universe.boardDay !== advanced.day ? {
+		...advanced, boardRevision: advanced.boardRevision + 1, boardReputation: { ...advanced.reputation },
+		universe: { ...advanced.universe, boardVersion: 2 as const, boardDay: advanced.day },
+	} : advanced;
+	return scheduleCompanyEvent(campaign.day, progressFleetTravel(campaign, arrival));
+};
+export const advanceCalendarDay = function (campaign: Campaign): Campaign { return advanceCalendar(campaign, 1); };
 export const advanceDays = function (campaign: Campaign, days: number): Campaign {
-	return scheduleCompanyEvent(campaign.day, forecastCalendar(campaign, days));
+	if (!campaign.active && (campaign.fleetOrders || campaign.transit || campaign.carriers?.length)) return advanceFleetDays(campaign, days);
+	return advanceCalendar(campaign, days);
 };
 export const beginDeployment = function (campaign: Campaign): Campaign {
 	const frameId = campaign.lineup[0]?.frameId;
