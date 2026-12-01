@@ -1,5 +1,6 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Vector3 } from 'three';
 import { createShipParts } from './launch-ship-parts';
+import type { TransportKind } from './transports';
 import { cabinBeam, DROPSHIP_DECK, podCenter, rampFrameHalfWidth } from './launch-berths';
 export { DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-berths';
 
@@ -137,6 +138,16 @@ export const createDropship = function (livery?: { steel: string; accent: string
 	};
 	setRamp(0, 0); setThrust(0);
 	return { root: craft, setRamp, setThrust, dispose: function () { craft.clear(); lamps.dispose(); exhaust.dispose(); parts.dispose(); } };
+};
+
+export const createCompanyTransport = function (kind: TransportKind | undefined) {
+	const paint = kind === 'pod' ? { steel: '#909c97', accent: '#edbc60' }
+		: kind === 'shuttle' ? { steel: '#899eaa', accent: '#86c5ce' } : undefined;
+	const ship = createDropship(paint);
+	ship.root.name = `company-${kind ?? 'dropship'}-vehicle`;
+	const hull = ship.root.getObjectByName('pressure-hull');
+	if (kind === 'pod' && hull) hull.scale.x *= .77;
+	return ship;
 };
 
 // X follows the orbital tender's keel. Its working bay is built between the

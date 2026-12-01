@@ -31,7 +31,8 @@ import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
 import { createLaunchFlight } from './launch-flight';
 import { createLaunchClouds } from './launch-clouds';
-import { createSurfaceLanding, createSurfacePickup, planLaunchLanding } from './launch-surface';
+import type { OwnedTransport } from './transports';
+import { createFleetLanding, createSurfacePickup, planInsertion } from './launch-surface';
 import { LAUNCH_TIMING } from './launch-timing';
 import type { FieldTerrain } from './field-terrain';
 import type { FallenRigPose } from './rig-collapse';
@@ -166,10 +167,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let launchTime: number | undefined;
 		let launchDockHeight = 0;
 		let launchOwner: CombatStateView | undefined;
-		let launchPlan: ReturnType<typeof planLaunchLanding> | undefined;
+		const complements = new WeakMap<CombatStateView, readonly OwnedTransport[]>();
+		let launchPlan: ReturnType<typeof planInsertion> | undefined;
 		let flight: ReturnType<typeof createLaunchFlight> | undefined;
 		let clouds: ReturnType<typeof createLaunchClouds> | undefined;
-		let surface: ReturnType<typeof createSurfaceLanding> | undefined;
+		let surface: ReturnType<typeof createFleetLanding> | undefined;
 		const releaseLaunch = function () {
 			flight?.dispose(); flight = undefined;
 			clouds = undefined;
@@ -367,6 +369,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const shot = createAfterburn(origin, destination);
 				return { render: function (seconds: number) { return shot.render(ink, seconds, width, height); }, dispose: shot.dispose };
 			},
+			setSortieTransports: function (state: CombatStateView, transports: readonly OwnedTransport[]) { complements.set(state, transports); },
 			setLaunchTime: function (seconds: number | undefined, dockHeight = 0) {
 				if (launchTime !== undefined && (seconds === undefined || seconds < launchTime)) releaseLaunch();
 				launchTime = seconds;
@@ -388,17 +391,19 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				if (pickup && (pickup.owner !== state || pickupElapsed === undefined)) releasePickup();
 				if (launchTime !== undefined && state.mission) {
 					launchOwner = state;
-					launchPlan ??= planLaunchLanding(state, state.mission.map);
+					launchPlan ??= planInsertion(state, state.mission.map, complements.get(state) ?? []);
 					clouds ??= createLaunchClouds(state.mission.map);
 					if (launchTime < LAUNCH_TIMING.approach) {
-						flight ??= createLaunchFlight(launchPlan.berths);
+						const lead = launchPlan[0];
+						if (!lead) throw new Error('Missing launch transport');
+						flight ??= createLaunchFlight(lead.plan.berths, launchPlan.map(function (craft) { return craft.kind; }));
 						overlay = undefined;
 						return;
 					}
 					if (flight) { flight.dispose(); flight = undefined; }
-					surface ??= createSurfaceLanding(scene, state, state.mission.map, launchPlan);
+					surface ??= createFleetLanding(scene, state, state.mission.map, launchPlan);
 				}
-				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map) };
+				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, complements.get(state)) };
 				const extraction = pickupElapsed === undefined ? undefined : pickup?.view.update(pickupElapsed, width, height);
 				const landing = extraction ?? (launchTime !== undefined ? surface?.update(launchTime, width, height) : undefined);
 				if (comparison && comparison.state !== state) comparison = undefined;

@@ -2,6 +2,7 @@ import { describeEvent } from '../src/company-event-catalog';
 import { resolveCompanyEvent } from '../src/company-events';
 import type { WeaponId } from '../src/arsenal';
 import type { Campaign } from '../src/campaign';
+import type { OwnedTransport } from '../src/transports';
 import type { FrameId } from '../src/frames';
 import { stockPackage } from '../src/hardpoints';
 import { getPilot, type RECRUIT_IDS } from '../src/pilots';
@@ -31,4 +32,11 @@ export const answerDecision = function (campaign: Campaign) {
 	const choice = describeEvent(campaign, pending).choices.find(function (entry) { return entry.enabled; });
 	if (!choice) throw new Error('No available response');
 	return resolveCompanyEvent(campaign, campaign.day, choice.id);
+};
+
+// Dispatch scenarios provision a known complement independently of dealer prices.
+export const withPods = function (campaign: Campaign, count: number): Campaign {
+	return { ...campaign, transports: Array.from({ length: count }, function (_, i): OwnedTransport {
+		return { id: `transport-${i + 1}`, kind: 'pod' };
+	}) };
 };

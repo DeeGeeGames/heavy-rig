@@ -13,7 +13,8 @@ import { getMechAssetBinding } from './mech-asset-registry';
 import { SURFACE_PALETTES } from './mission-environment';
 import { boardingLayouts, type LaunchBerth } from './launch-berths';
 import { footprintOverlap, launchFootprint, posedFootprint } from './launch-footprint';
-import { createDropship, DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-ships';
+import { TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
+import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-ships';
 import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
 import { viewScale } from './projection-3d';
 import { EXTRACTION_RADIUS } from './missions';
@@ -96,10 +97,11 @@ interface LandingRoute {
 
 // Formation headings vary by mission. Plan the whole squad together: a path
 // that is individually clear may cross a wingmate or park in front of it.
-const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: readonly (Body & { shape: ReturnType<typeof launchFootprint> })[], berths: readonly LaunchBerth[], cache: Map<string, LandingRoute>) {
+const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: readonly (Body & { shape: ReturnType<typeof launchFootprint> })[], berths: readonly LaunchBerth[], cache: Map<string, LandingRoute>, earlier: readonly GroundPath[]) {
 	const times = Array.from({ length: 42 }, function (_, i) { return touchdown + 1.75 + i / 8; });
 	// Two walkers following one another need room for a planted rear foot and
 	// the next rig's forward stride. Opposite lanes can unload more closely.
+	const otherPassengers = earlier.map(function (path) { return times.map(path); });
 	const byLane = new Map<number, number>();
 	const release: number[] = [];
 	const firstExit = touchdown + (actors.length === 1 ? 3 : 2.45);
@@ -130,8 +132,14 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 			angle = advanceGaitHeading(angle, p.angle, 1 / 8);
 			return posedFootprint({ ...p, angle }, actor.shape);
 		});
+		const crossing = otherPassengers.reduce(function (sum, passenger) {
+			return sum + passenger.reduce(function (cost, other, i) {
+				const point = points[i];
+				return point ? cost + Math.max(0, 96 - Math.hypot(point.x - other.x, point.y - other.y)) ** 2 : cost;
+			}, 0);
+		}, 0);
 		const result = { route, footprints, parked: posedFootprint(actor, actor.shape), conflicts: new Map<LandingRoute, number>(),
-			cost: 2 * Math.abs(bend) + Math.abs(pace - 1) * 14 + blocked * 32000 };
+			cost: crossing + 2 * Math.abs(bend) + Math.abs(pace - 1) * 14 + blocked * 32000 };
 		cache.set(id, result);
 		return result;
 	};
@@ -177,7 +185,7 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 	return { direct, detour };
 };
 
-const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', reserves: ObstacleField['obstacles'] = []) {
+const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', reserves: ObstacleField['obstacles'] = [], occupiedPads: readonly Point[] = [], earlier: readonly GroundPath[] = []) {
 	const terrain = landingField(map, state, reserves);
 	const pickup = mode === 'pickup';
 	const goal = function (body: Body, frame: FrameId, loadout: readonly WeaponMount[]) {
@@ -208,7 +216,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 				}, 0);
 			}, 0);
 			if (distance + waiting >= limit) return [];
-			const routes = rigPaths(site, terrain, actors, berths, cache);
+			const routes = rigPaths(site, terrain, actors, berths, cache, earlier);
 			return [{ berths, routes, distance: distance + waiting, cost: routes.direct.cost + distance + waiting }];
 		});
 		if (layouts.length === 0) return undefined;
@@ -233,7 +241,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 		return { ...best, site, backtrack, score: best.cost + 2 * backtrack };
 	};
 	const sites = landingSites(map, terrain, actors, state.player.angle,
-		flightClearanceFor(map.biome, map.terrain?.obstacles ?? []), map.terrain, pickup);
+		flightClearanceFor(map.biome, map.terrain?.obstacles ?? []), map.terrain, pickup, occupiedPads);
 	const first = sites.next();
 	if (first.done) throw new Error('Missing landing site');
 	let best = chooseLayout(first.value, Infinity);
@@ -306,8 +314,8 @@ const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPa
 	};
 };
 
-const createSurfaceShip = function (scene: Scene, map: MissionMap, site: LandingSite, name: string) {
-	const ship = createDropship();
+const createSurfaceShip = function (scene: Scene, map: MissionMap, site: LandingSite, name: string, kind?: TransportKind) {
+	const ship = createCompanyTransport(kind);
 	const root = new Group(); root.name = name; scene.add(root); root.add(ship.root);
 	ship.root.rotation.y = Math.PI / 2 - site.heading;
 	const shadow = createDropshipShadow(ship.root.rotation.y); root.add(shadow.root);
@@ -353,10 +361,10 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 	} };
 };
 
-export const createSurfaceLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, { site, paths, closeAt } = planLaunchLanding(state, map)) {
-	const ship = createSurfaceShip(scene, map, site, 'mission-landing');
+export const createSurfaceLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, { site, paths, closeAt } = planLaunchLanding(state, map), roster = [playerActor(state), ...state.squadmates.map(wingActor)], kind?: TransportKind) {
+	const ship = createSurfaceShip(scene, map, site, 'mission-landing', kind);
 	const { padHeight } = ship;
-	const tracks = [state.frame, ...state.squadmates.map(function (mate) { return mate.frameId; })].map(function (frame, index) {
+	const tracks = roster.map(function ({ frame }, index) {
 		const path = paths[index];
 		if (!path) throw new Error('Missing deployment berth');
 		return rigTrack(site, frame, path, map.terrain, padHeight);
@@ -402,22 +410,9 @@ export const PICKUP_BOARD_AT = touchdown + 1.125 - LAUNCH_TIMING.approach;
 export const PICKUP_LIFT_AT = 7.25;
 export const PICKUP_DURATION = PICKUP_LIFT_AT + handoff - lift;
 
-export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap) {
-	const mates = state.squadmates.flatMap(function (mate, index) {
-		return mate.hp > 0 && Math.hypot(mate.x - map.extraction.x, mate.y - map.extraction.y) <= EXTRACTION_RADIUS
-			? [{ actor: wingActor(mate), index: index + 1 }] : [];
-	});
-	const roster = [{ actor: playerActor(state), index: 0 }, ...mates];
-	const reserves = [
-		...state.squadmates.flatMap(function (mate, index) {
-			return mates.some(function (boarding) { return boarding.index === index + 1; }) ? [] : [landingFootprint(mate, 38)];
-		}),
-		...state.wrecks.filter(function (wreck) {
-			return Math.hypot(wreck.x - map.extraction.x, wreck.y - map.extraction.y) < 1450;
-		}).map(function (wreck) { return landingFootprint(wreck, wreck.rig ? 48 : 30); }),
-	];
-	const { site, paths } = planSurfaceLanding(state, { ...map, drop: map.extraction }, roster.map(function ({ actor }) { return actor; }), 'pickup', reserves);
-	const ship = createSurfaceShip(scene, map, site, 'mission-pickup');
+const createPickupCraft = function (scene: Scene, state: CombatStateView, map: MissionMap, roster: readonly { actor: SurfaceActor; index: number }[], plan: ReturnType<typeof planSurfaceLanding>, kind?: TransportKind) {
+	const { site, paths } = plan;
+	const ship = createSurfaceShip(scene, map, site, 'mission-pickup', kind);
 	const origin = site.at(0, 0), ramp = site.at(0, DROPSHIP_DECK.toe);
 	const close = PICKUP_LIFT_AT - .125;
 	const boarded = close - .5;
@@ -466,4 +461,91 @@ export const createSurfacePickup = function (scene: Scene, state: CombatStateVie
 		},
 		dispose: ship.dispose,
 	};
+};
+
+interface EmbarkedCraft {
+	kind?: TransportKind;
+	indexes: number[];
+}
+
+const embarkRoster = function (craft: readonly OwnedTransport[], count: number): EmbarkedCraft[] {
+	const indexes = Array.from({ length: count }, function (_, i) { return i; });
+	if (!craft.length) return [{ indexes }];
+	return craft.map(function (hull, i) {
+		// Fill in manifest order, leaving a passenger for each remaining hull when possible.
+		const seats = Math.min(TRANSPORTS[hull.kind].seats, Math.max(1, indexes.length - (craft.length - i - 1)));
+		return { kind: hull.kind, indexes: indexes.splice(0, seats) };
+	});
+};
+
+const planComplement = function (state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[], mode: 'insertion' | 'pickup') {
+	const actors = [playerActor(state), ...state.squadmates.map(wingActor)];
+	const onBoard = function (index: number) {
+		if (mode === 'insertion' || index === 0) return true;
+		const mate = state.squadmates[index - 1];
+		return mate && mate.hp > 0 && Math.hypot(mate.x - map.extraction.x, mate.y - map.extraction.y) <= EXTRACTION_RADIUS;
+	};
+	const obstacles = mode === 'pickup' ? [
+		...state.squadmates.flatMap(function (mate, i) { return onBoard(i + 1) ? [] : [landingFootprint(mate, 38)]; }),
+		...state.wrecks.filter(function (wreck) { return Math.hypot(wreck.x - map.extraction.x, wreck.y - map.extraction.y) < 1450; })
+			.map(function (wreck) { return landingFootprint(wreck, wreck.rig ? 48 : 30); }),
+	] : [];
+	const occupiedPads: Point[] = [];
+	const earlier: GroundPath[] = [];
+	const field = mode === 'pickup' ? { ...map, drop: map.extraction } : map;
+	return embarkRoster(craft, actors.length).map(function (hull) {
+		const roster = hull.indexes.flatMap(function (index) {
+			const actor = actors[index];
+			return actor && onBoard(index) ? [{ actor, index }] : [];
+		});
+		const passengers = roster.map(function (member) { return member.actor; });
+		const plan = planSurfaceLanding(state, field, passengers.length ? passengers : [playerActor(state)], mode, obstacles, occupiedPads, earlier);
+		if (roster.length) earlier.push(...plan.paths);
+		occupiedPads.push(plan.site.at(0, 0));
+		obstacles.push(landingFootprint(plan.site.at(0, 0), DROPSHIP_WIDTH * .65));
+		return { kind: hull.kind, roster, plan };
+	});
+};
+
+export const planInsertion = function (state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[]) {
+	return planComplement(state, map, craft, 'insertion');
+};
+
+const combineFlights = function (flights: readonly ReturnType<typeof createPickupCraft>[], centers: readonly Point[]) {
+	return {
+		update: function (time: number, w: number, h: number) {
+			const frames = flights.map(function (flight) { return flight.update(time, w, h); });
+			const lead = frames[0];
+			if (!lead) throw new Error('Missing lead transport');
+			if (frames.length === 1) return lead;
+			const center = frames.reduce(function (sum, frame) {
+				return { x: sum.x + frame.focus.x / frames.length, y: sum.y + frame.focus.y / frames.length };
+			}, { x: 0, y: 0 });
+			const poses: (LandingRig | undefined)[] = [];
+			for (const frame of frames) frame.poses.forEach(function (pose, i) { if (pose) poses[i] = pose; });
+			const spread = Math.max(...centers.map(function (a) { return Math.max(...centers.map(function (b) { return Math.hypot(a.x - b.x, a.y - b.y); })); }));
+			const zoom = Math.min(lead.zoom, Math.min(w, h) / (viewScale(w, h) * (DROPSHIP_WIDTH + spread)));
+			return { ...lead, focus: { ...lead.focus, ...center }, poses, zoom: mix(zoom, lead.zoom, lead.dockBlend) };
+		},
+		dispose: function () { for (const flight of flights) flight.dispose(); },
+	};
+};
+
+export const createFleetLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, manifest: ReturnType<typeof planInsertion>) {
+	const flights = manifest.map(function ({ kind, plan, roster }) {
+		const flight = createSurfaceLanding(scene, state, map, plan, roster.map(function (member) { return member.actor; }), kind);
+		return { ...flight, update: function (time: number, w: number, h: number) {
+			const frame = flight.update(time, w, h);
+			const poses: (LandingRig | undefined)[] = [];
+			roster.forEach(function (member, i) { poses[member.index] = frame.poses[i]; });
+			return { ...frame, poses };
+		} };
+	});
+	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
+};
+
+export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[] = []) {
+	const manifest = planComplement(state, map, craft, 'pickup');
+	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, kind); });
+	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
 };

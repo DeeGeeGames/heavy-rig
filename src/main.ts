@@ -2,6 +2,7 @@ import { PICKUP_DURATION, PICKUP_LAND_AT, PICKUP_LIFT_AT } from './launch-surfac
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile, mountInterval } from './frame-tactics';
 import { rigFrameId, rigName } from './rigs';
 import { getFrameOffer } from './market';
+import { TRANSPORTS, TRANSPORT_MONTHLY_UPKEEP, getTransportsById, transportName } from './transports';
 import { companyRank } from './reputation';
 import ECSpresso from 'ecspresso';
 import { mountRigTest, rigTestEnabled } from './rig-test';
@@ -46,7 +47,7 @@ import { mountTrainingSetup } from './training-ui';
 import { createSituationMission } from './situation-sim';
 import { mountSituationSetup } from './situation-sim-ui';
 import { isDifficulty, readProfile, saveProfile, type Settings } from './profile';
-import { abandonContract, assignOperationLead, assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign, type CampaignResult } from './campaign';
+import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign, type CampaignResult } from './campaign';
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
@@ -59,7 +60,7 @@ import { combatTask } from './combat-task';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
+import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, advanceDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
@@ -639,6 +640,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!restarting && !replaceCampaign(next)) return;
 		presentation.resetZoom(); training = undefined;
 		state = combatRuntime.attach(initial);
+		presentation.setSortieTransports(state, getTransportsById(next.transports, next.liveTransportIds ?? []));
 		gaits = createGaits(state); aimMode = defaultAimMode();
 		aim = sortieAim();
 		pointer = undefined;
@@ -880,7 +882,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (next === campaign || !replaceCampaign(next)) return;
 			editedOperation = undefined;
 			openOperations();
-		}, 'REMOVE FROM DAY', `${operation.contract.title} returns to the board and its pilots and rigs become available.`, 'REMOVE STAGED CONTRACT?');
+		}, 'REMOVE FROM DAY', `${operation.contract.title} returns to the board and its pilots, rigs, and transports become available.`, 'REMOVE STAGED CONTRACT?');
 	};
 	const refreshCompany = function () {
 		if (!isShipScreen(navigation.screen) || navigation.screen === 'bridge' || navigation.screen === 'starmap') return;
@@ -969,6 +971,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					if (campaign === shown) updateCompany(purchase, `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`);
 				}, 'BUY RIG', `${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
 			},
+			buyTransport: function (kind) {
+				const shown = campaign;
+				const purchase = buyTransport(shown, kind);
+				if (purchase === shown) return;
+				const craft = TRANSPORTS[kind];
+				confirm(function () {
+					if (campaign === shown) updateCompany(purchase, `${craft.name} embarked. Assign it to a staged contract in Deploy.`);
+				}, 'BUY TRANSPORT', `${(shown.credits - purchase.credits).toLocaleString()} CR for ${craft.seats} rig ${craft.seats === 1 ? 'seat' : 'seats'}. Adds ${TRANSPORT_MONTHLY_UPKEEP} CR to the monthly bill.`, `BUY ${craft.name.toUpperCase()}?`);
+			},
 			buyWeapon: function (id) {
 				const shown = campaign;
 				const purchase = buyWeapon(shown, id);
@@ -1036,6 +1047,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			assignRig: function (slot, id) {
 				const next = campaign.active ? assignRig(campaign, slot, id) : assignOperationSlot(campaign, operation?.contract.id, slot, { pilotId: lineup[slot]?.pilotId ?? null, frameId: id });
 				updateCompany(next, id ? `${rigName(id)} assigned.` : 'Rig assignment cleared.');
+			},
+			assignTransports: function (ids) {
+				if (operation) updateCompany(assignOperationTransports(campaign, operation.contract.id, ids), 'Transport assignment updated.');
 			},
 			assignLead: function (id) {
 				if (operation) updateCompany(assignOperationLead(campaign, operation.contract.id, id), `${getPilot(id).callsign} will lead this sortie.`);
@@ -1538,6 +1552,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const anchor = element('result-operations');
 		if (anchor.parentElement) render(content, anchor.parentElement, { renderBefore: anchor });
 	};
+	const transportReport = function ({ transportIds }: CampaignResult) {
+		const craft = getTransportsById(campaign.transports, transportIds ?? []);
+		return craft.length ? html`<p class="day-report-checks" data-transport-report data-dialog-text>Insertion &amp; pickup · ${craft.map(transportName).join(' + ')}</p>` : '';
+	};
 	const fieldLeadReport = function ({ fieldLead, won }: CampaignResult) {
 		if (!fieldLead) return '';
 		const name = getPilot(fieldLead.pilotId).callsign;
@@ -1622,6 +1640,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			</article>
 			${territoryReport(mission)}
 			${fieldLeadReport(mission)}
+			${transportReport(mission)}
 			${repairRepaymentReport(mission)}
 			${crew ? html`<p class="day-report-checks" data-dialog-text>Objective ${rollText(crew.objective)}. Extraction ${rollText(crew.extraction)}.</p>`
 				: fieldReport ? html`<p class="day-report-checks" data-dialog-text>${fieldReport.kills} eliminated · ${formatTime(fieldReport.time)} field time</p>` : ''}
@@ -1655,7 +1674,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').hidden = false;
 		element('result-stats').replaceChildren(...stats.map(function ([value, label]) { const node = document.createElement('div'); const strong = document.createElement('b'); const small = document.createElement('small'); strong.textContent = value ?? ''; small.textContent = label ?? ''; node.append(strong, small); return node; }));
 		const upgrades = element('result-upgrades');
-		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${repairRepaymentReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
+		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${transportReport(result)}${repairRepaymentReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
 		const funds = step ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
 		upgrades.textContent = `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
 		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'RETURN TO SHIP →';

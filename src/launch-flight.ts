@@ -7,7 +7,8 @@ import { FRAME_RIGS } from './frame-rig';
 import { getFrame } from './frames';
 import { createGait } from './gait';
 import type { LaunchBerth } from './launch-berths';
-import { DROPSHIP_DECK, createDropship, createWayfarer } from './launch-ships';
+import type { TransportKind } from './transports';
+import { DROPSHIP_DECK, createCompanyTransport, createWayfarer } from './launch-ships';
 import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
@@ -22,7 +23,7 @@ const flightAt = function (time: number) { return clamp((time - LAUNCH_TIMING.re
 const descentAt = function (time: number) { return clamp((time - LAUNCH_TIMING.descent) / (LAUNCH_TIMING.approach - LAUNCH_TIMING.descent)); };
 const bankAt = function (flight: number) { return ease((flight - .60) / .40); };
 
-export const createLaunchFlight = function (berths: readonly LaunchBerth[]) {
+export const createLaunchFlight = function (berths: readonly LaunchBerth[], kinds: readonly (TransportKind | undefined)[] = []) {
 	const commander = berths[0];
 	if (!commander) throw new Error('Missing commander berth');
 	const scene = new Scene(); scene.background = new Color('#111925');
@@ -37,7 +38,10 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[]) {
 	const fill = new DirectionalLight('#89b6cb', 1.05); fill.position.set(2200, 700, -1400);
 	scene.add(overhead, key, fill);
 
-	const carrier = createWayfarer(), ship = createDropship();
+	const carrier = createWayfarer(), ship = createCompanyTransport(kinds[0]);
+	const escorts = kinds.slice(1).map(function (kind) {
+		const craft = createCompanyTransport(kind); carrier.bay.add(craft.root); return craft;
+	});
 	scene.add(carrier.root); carrier.bay.add(ship.root);
 	ship.root.rotation.order = 'YXZ';
 	const crew = new Group(); ship.root.add(crew);
@@ -52,7 +56,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[]) {
 		const entries = [{ frame: state.frame, loadout: state.loadout }, ...state.squadmates.map(function (mate) {
 			return { frame: mate.frameId, loadout: mate.loadout };
 		})];
-		for (const [i, entry] of entries.entries()) {
+		for (const [i, entry] of entries.slice(0, berths.length).entries()) {
 			const berth = berths[i];
 			if (!berth) throw new Error('Missing deployment berth');
 			const rig = createMech(undefined, false, entry.frame, skin);
@@ -91,6 +95,15 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[]) {
 		const dive = descent * descent;
 		ship.root.position.set(bayX + 1250 * dive, bayY - 3200 * dive, bayZ + 4200 * descent - 750 * dive);
 		ship.root.rotation.set(bankPose(-19 * heldBank - 36 * heldTurn), Math.PI + bankPose(25 * heldBank + 15 * heldTurn), bankPose(-26 * heldBank * (1 - heldTurn)), 'YXZ');
+
+		for (const [i, escort] of escorts.entries()) {
+			escort.root.visible = seconds >= LAUNCH_TIMING.release;
+			escort.root.rotation.copy(ship.root.rotation);
+			escort.root.position.copy(ship.root.position);
+			escort.root.position.x += (i % 2 === 0 ? 1 : -1) * (560 + 160 * Math.floor(i / 2));
+			escort.root.position.z += 720 + 420 * i;
+			escort.setThrust(.82);
+		}
 
 		if (!exterior) {
 			// The hatch seals off the bright gantry. Switch to the practicals'
@@ -148,7 +161,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[]) {
 			else renderer.render(scene, camera);
 		},
 		dispose: function () {
-			emptyBerths(); ship.dispose(); carrier.dispose();
+			emptyBerths(); for (const escort of escorts) escort.dispose(); ship.dispose(); carrier.dispose();
 			plateMaterial.map?.dispose(); plateMaterial.dispose(); plateGeometry.dispose(); scene.clear();
 		},
 	};

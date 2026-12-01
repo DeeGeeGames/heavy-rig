@@ -2,12 +2,13 @@ import { rigName } from './rigs';
 import { html } from 'lit-html';
 import { getWeapon } from './arsenal';
 import { fieldLeadFee, reviewOperations, type Campaign } from './campaign';
-import { canDeploySquad, deploymentIssue, getOwnedMech, type OwnedMech } from './company';
+import { canDeploySquad, deploymentIssue, getOwnedMech, liveComplement, type OwnedMech } from './company';
 import type { CompanyActions } from './company-ui';
-import { getPilot, getPilotStats, getRecruitOffers, pilotExperienceMultiplier, type Pilot } from './pilots';
+import { getPilot, getPilotStats, getRecruitOffers, pilotExperienceMultiplier, SQUAD_SIZE, type Pilot } from './pilots';
 import { pilotCoordination, trustCoordination, trustLabel, type PilotCoordination, type PilotRelationship } from './pilot-relationships';
 import { textItems, type WorkspacePane } from './workspace';
 import { getPlanet } from './universe';
+import { TRANSPORTS, getTransportsById, transportName, transportSeats } from './transports';
 
 export interface AssignmentPicker { slot: number; kind: 'pilot' | 'rig' }
 
@@ -94,6 +95,39 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 	];
 };
 
+const transportAssignments = function (campaign: Campaign, actions: CompanyActions, rigCount: number) {
+	const operation = actions.operation;
+	const market = html`<button class="secondary" @click=${function () { actions.navigate('market', 'transports'); }}>TRANSPORT MARKET →</button>`;
+	if (!operation) {
+		if (!campaign.active) return [];
+		const craft = liveComplement(campaign);
+		const seats = transportSeats(craft ?? campaign.transports);
+		const pilots = campaign.lineup.filter(function (seat) { return seat.pilotId !== null; }).length;
+		return [
+			html`<div class="sortie-context" data-transport-status><strong>Insertion &amp; pickup</strong><span>${seats} ${seats === 1 ? 'seat' : 'seats'} for ${pilots} ${pilots === 1 ? 'pilot' : 'pilots'}</span></div>`,
+			...textItems(craft ? craft.map(transportName).join(' + ') : 'More transport seats are needed. Embark another craft or reduce the squad.'),
+			...(craft ? [] : [market]),
+		];
+	}
+	const selected = operation.transportIds;
+	const seats = transportSeats(getTransportsById(campaign.transports, selected));
+	const otherOperations = campaign.operations?.filter(function (entry) { return entry !== operation; }) ?? [];
+	return [
+		html`<div class="sortie-context" data-transport-status><strong>Insertion &amp; pickup</strong><span>${seats} ${seats === 1 ? 'seat' : 'seats'} for ${rigCount} ${rigCount === 1 ? 'rig' : 'rigs'}</span></div>`,
+		...campaign.transports.map(function (hull) {
+			const assigned = selected.includes(hull.id);
+			const other = otherOperations.find(function (entry) { return entry.transportIds.includes(hull.id); });
+			const capacity = TRANSPORTS[hull.kind].seats;
+			const full = !assigned && selected.length >= SQUAD_SIZE;
+			return html`<button class="equipment-choice" data-assign-transport=${hull.id} aria-pressed=${assigned} ?disabled=${Boolean(other || full || campaign.deployed)}
+				@click=${function () { actions.assignTransports(assigned ? selected.filter(function (id) { return id !== hull.id; }) : [...selected, hull.id]); }}>
+				<span><b>${transportName(hull)}</b><small>${capacity} rig ${capacity === 1 ? 'seat' : 'seats'}</small></span>
+				<small>${other ? `Reserved · ${other.contract.title}` : assigned ? 'Assigned · release' : full ? 'Transport complement full' : 'Available · assign'}</small></button>`;
+		}),
+		...(seats < rigCount ? [market] : []),
+	];
+};
+
 const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (picker: AssignmentPicker) => void): WorkspacePane {
 	const operation = actions.operation;
 	const planned = !campaign.active;
@@ -128,7 +162,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 					${review && !review.live && mech ? html`<button class="squad-lead-choice" data-assign-lead=${pilot.id} aria-pressed=${isLead} @click=${function () { actions.assignLead(pilot.id); }}>${isLead ? 'Leading' : 'Make lead'} · ${pilot.leadership}/5</button>` : ''}
 				` : ''}
 			</article>`;
-			})}</div>`, ...(contract ? [html`<div class="sortie-context"><strong>${lead ? `${lead.callsign} leads` : 'No field lead'}</strong>${forecast ? html`<span>${Math.round(forecast.successChance)}% CHANCE OF SUCCESS</span>` : html`<span>${leadId === 'player' ? 'YOU PLAY' : 'CREW ONLY'}</span>`}</div>`,
+			})}</div>`, ...transportAssignments(campaign, actions, count), ...(contract ? [html`<div class="sortie-context"><strong>${lead ? `${lead.callsign} leads` : 'No field lead'}</strong>${forecast ? html`<span>${Math.round(forecast.successChance)}% CHANCE OF SUCCESS</span>` : html`<span>${leadId === 'player' ? 'YOU PLAY' : 'CREW ONLY'}</span>`}</div>`,
 			...(forecast ? [`Objective ${forecast.objectiveChance}% · Extraction ${extraction} · Leadership ${lead?.leadership}/5`] : review?.issues ?? []).flatMap(textItems),
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
