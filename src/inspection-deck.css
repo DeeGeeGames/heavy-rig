@@ -269,8 +269,6 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 @media (max-height: 280px) and (orientation: landscape) {
 	#game .workspace .bridge-header { height: 29px; padding: 0; align-items: center; }
 	#game .workspace .ship-navigation :is(.choice-field, .nav-step) { height: 26px; min-height: 26px; padding-block: 0; }
-	#game .workspace .bridge-footer { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; }
-	#game .workspace .ship-controller-status { margin: 0; max-width: 45%; font-size: 7px; }
 	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item:first-child { display: flex; flex-direction: column-reverse; gap: 1px; }
 	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item h2 { margin: 0; font: 19px/1 var(--display); }
 	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item .eyebrow { font-size: 8px; letter-spacing: .02em; line-height: 1.1; }

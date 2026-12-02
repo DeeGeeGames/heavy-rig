@@ -37,7 +37,29 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .workspace .bridge-brand { min-width: 0; gap: 9px; }
 .workspace .bridge-brand h1 { font: 21px/1 var(--display); margin: 0; letter-spacing: .09em; white-space: nowrap; }
 .workspace .bridge-brand h1 span { display: none; }
-.workspace .bridge-brand .insignia { width: 28px; height: 15px; flex: none; font-size: 0; padding: 0; border: 0; transform: skew(-17deg); background: repeating-linear-gradient(115deg, var(--amber) 0 4px, transparent 4px 7px); }
+.workspace .ship-game-menu {
+	flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0;
+	border-color: var(--border); color: var(--amber); background: var(--console-steel);
+}
+.workspace .ship-game-menu:hover { background: var(--console-row); }
+#ship-toast {
+	position: absolute; z-index: 4; pointer-events: none;
+	inset-inline-end: max(16px, env(safe-area-inset-right)); bottom: max(var(--dialog-bottom-gap, 40px), env(safe-area-inset-bottom));
+	width: max-content; max-width: min(340px, calc(100% - 32px)); display: grid; gap: 4px;
+	padding: 8px 12px; border: 1px solid var(--border); border-inline-start: 3px solid var(--cyan);
+	color: var(--paper); background: var(--console-floor); box-shadow: 0 3px 12px #0008;
+	font: 13px/1.35 var(--sans, Arial), sans-serif;
+}
+#ship-toast p { margin: 0; }
+#ship-toast [data-save-status]:not(:empty) { color: var(--cyan); font: 11px/1.3 var(--mono); }
+#ship-toast[data-save='unsaved'] { border-inline-start-color: var(--amber); }
+#ship-toast[data-save='unsaved'] [data-save-status] { color: var(--amber); }
+#ship-toast [data-save-status]:empty, #ship-toast p:empty,
+#game:not(:has(.workspace:not([hidden]))) > #ship-toast { display: none; }
+@media (max-height: 440px) and (orientation: landscape) {
+	.workspace .ship-game-menu { width: 28px; height: 28px; }
+	.workspace .ship-game-menu svg { width: 17px; height: 17px; }
+}
 .workspace .bridge-brand .eyebrow { font-size: 9px; letter-spacing: .08em; }
 .workspace .career-stats { justify-content: end; align-items: baseline; gap: 7px clamp(8px, 1.2vw, 18px); margin: 0; text-align: right; }
 .workspace .career-stats div { min-width: 0; }
@@ -116,13 +138,6 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .pane-actions { display: flex; flex: none; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .pane-actions>button { flex: 1; min-width: 0; min-height: 44px; padding: 10px 14px; font: 20px/1.08 var(--display); letter-spacing: .035em; }
 .pane-actions .text-button { border: 1px solid var(--border); padding: 10px; }
-.workspace .bridge-footer { flex: none; border: 0; border-top: 1px solid var(--border); margin: 0; padding: 3px 0; min-height: 27px; gap: 5px 10px; }
-.workspace .bridge-footer>div { gap: 16px; flex-wrap: nowrap; }
-.workspace .bridge-footer button { font: 15px/1 var(--display); letter-spacing: .055em; padding: 3px 4px; }
-.workspace .bridge-footer a { display: none; }
-.workspace .save-notice { font-size: 9px; }
-.workspace .bridge-footer .company-notice { margin: 0; padding: 3px 6px; font: 11px/1.35 Arial, sans-serif; color: var(--cyan); max-width: 50%; }
-.workspace .bridge-footer .company-notice:empty { display: none; }
 .workspace button:focus-visible, .workspace button:focus { outline: 2px solid var(--amber); outline-offset: -2px; background-color: #3a3d2e; box-shadow: inset 4px 0 var(--amber); }
 .workspace button.primary:focus-visible, .workspace button.primary:focus { color: #101b20; background: var(--amber); outline-color: var(--paper); }
 .workspace .secondary { background: var(--console-steel); }
@@ -143,7 +158,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 @media (max-width: 560px) {
 	#game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 0; }
 	#game.has-mobile-fullscreen:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) #mobile-fullscreen {
-		top: max(26px, calc(env(safe-area-inset-top) + 21px));
+		top: calc(max(8px, env(safe-area-inset-top)) + 42px);
 		min-height: 34px;
 	}
 }
@@ -310,7 +325,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none; }
 .menu-key .key-label { max-width: 230px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #game:not([data-input='touch']) [data-touch-menu-action] { display: none; }
-#game[data-input='touch']:is(:not([data-controller-state='available'], [data-controller-state='disconnected']), :has(.workspace:not([hidden]))) > .menu-controls:not(:has(#audio-status:not(:empty))) { display: none; }
+#game[data-input='touch']:not([data-controller-state='available'], [data-controller-state='disconnected']) > .menu-controls:not(:has(#audio-status:not(:empty))) { display: none; }
 #game[data-input='touch'] .workspace { bottom: max(var(--dialog-bottom-gap, 18px), env(safe-area-inset-bottom)); }
 #controller-status { color: var(--muted); font-size: 9px; }
 #game[data-controller-state='connected'] #controller-status { display: none; }
@@ -345,7 +360,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	#game .workspace { --console-gutter: 10px; }
 	.workspace .bridge-header { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; padding-bottom: 4px; }
 	.workspace .bridge-brand { gap: 5px; }
-	.workspace .bridge-brand .insignia { width: 16px; height: 10px; }
 	.workspace .bridge-brand h1 { font-size: 15px; }
 	.workspace .bridge-brand .eyebrow { display: none; }
 	.workspace .career-stats { grid-row: 1; grid-column: 2; gap: 6px; }
@@ -380,12 +394,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.page-controls button { min-height: 28px; padding: 5px 9px; }
 	.pane-actions { margin-top: 7px; gap: 5px; }
 	.pane-actions>button { min-height: 36px; padding: 8px; font-size: 16px; }
-	.workspace .bridge-footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 24px; gap: 3px 5px; }
-	.workspace .bridge-footer>div { gap: 12px; }
-	#game[data-input='touch'] .workspace .bridge-footer>div { gap: 6px; flex-wrap: wrap; }
-	.workspace .bridge-footer button { font-size: 13px; }
-	.workspace .save-notice { grid-row: 1; grid-column: 2; font-size: 8px; text-align: right; }
-	.workspace .bridge-footer :is(.company-notice, .ship-controller-status) { grid-column: 1 / -1; max-width: 100%; font-size: 10px; }
 	#game.menu-open .menu-controls { left: 10px; right: 10px; gap: 3px; }
 	#menu-input-hint { gap: 5px 12px; }
 	.menu-key, .couch-ui .menu-key { font-size: 11px; gap: 4px; }
@@ -438,9 +446,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.page-controls button { min-height: 25px; padding: 4px 8px; font-size: 9px; }
 	.pane-actions { margin-top: 5px; gap: 5px; }
 	.pane-actions>button { min-height: 30px; padding: 5px 8px; font-size: 15px; }
-	.workspace .bridge-footer { min-height: 20px; }
-	.workspace .bridge-footer button { padding: 2px 3px; font-size: 12px; }
-	.workspace .company-notice { font-size: 10px; }
 	.workspace .workspace-copy, .workspace .page-item>p, .couch-ui .workspace .workspace-copy, .couch-ui .workspace .page-item>p { font-size: 12px; line-height: 1.4; }
 	.workspace .company-mount { padding: 6px 10px; }
 	.workspace .company-mount b { font-size: 20px; }
@@ -484,8 +489,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.workspace-tabs button { min-height: 22px; padding: 2px 10px; font-size: 15px; }
 	.workspace-tabs .nav-step { min-height: 22px; }
 	.workspace-pane { padding-bottom: 0; }
-	.workspace .bridge-footer { min-height: 16px; }
-	.workspace .bridge-footer button { padding: 0; }
 	.workspace .page-item h2 { margin: 2px 0 4px; font-size: 25px; }
 	.workspace .page-item h3 { font-size: 22px; }
 	.workspace .contract-card { padding: 4px 7px; gap: 2px; }
@@ -502,7 +505,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.workspace .maintenance-frame>p { margin: 4px 0 0; }
 }
 
-.workspace .ship-controller-status { font: 9px var(--mono); color: var(--muted); }
 .ammunition-control { border-left: 2px solid var(--amber); padding: 8px 10px; background: #16282d; }
 .ammunition-control>div:first-child { display: grid; gap: 4px; }
 .ammunition-control b { font: 18px var(--display); text-transform: uppercase; }
@@ -517,21 +519,11 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.ammunition-buttons { margin: 5px 0; }
 	.ammunition-buttons button, .couch-ui .ammunition-buttons button { min-height: 28px; }
 }
-.workspace .bridge-footer:has(.ship-controller-status:not([hidden])) .save-notice,
-.workspace .bridge-footer:has(.ship-controller-status:not([hidden])) .company-notice { display: none; }
-#game:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) #controller-status { display: none; }
-@media (max-width: 560px), (max-height: 360px) {
-	.workspace .ship-controller-status { font-size: 7px; }
-}
 @media (max-width: 560px) {
 	.workspace .nav-step .input-keycap { max-width: 44px; height: auto; min-height: 22px; padding: 3px; font-size: 9px; line-height: 1.1; white-space: normal; text-align: center; }
 }
 @media (max-width: 380px) {
 	.workspace-tabs button { padding-inline: 4px; font-size: 15px; white-space: nowrap; }
-}
-@media (max-width: 360px) {
-	#game[data-input='touch'] .workspace .bridge-footer>div { gap: 2px; }
-	#game[data-input='touch'] .workspace .bridge-footer button { padding: 4px 2px; font-size: 12px; letter-spacing: 0; }
 }
 @media (max-width: 560px) and (max-height: 700px), (max-height: 520px) and (orientation: landscape) {
 	.workspace .fleet-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 3px 8px; padding: 3px 8px; }
@@ -575,7 +567,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 .squad-seat .squad-readiness { color: var(--amber); }
 .squad-lead-choice { width: 100%; min-height: 32px; margin-top: auto; padding: 5px; color: var(--cyan); font: 10px/1.2 var(--mono); text-transform: uppercase; }
 .squad-lead-choice[aria-pressed='true'] { color: var(--amber); border-color: var(--amber); }
-:is(#pilots, #deploy).workspace .company-notice { margin: 0; padding: 5px 8px; }
 #deploy [data-pane='assignment'] .equipment-choice>small { text-align: right; max-width: 50%; }
 #deploy [data-pane='assignment'] .equipment-choice:disabled { opacity: .7; }
 
@@ -652,5 +643,4 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	#game .workspace .bridge-brand .eyebrow, #game .workspace .bridge-brand .company-rank { display: none; }
 	#game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 40px; }
 	#game.has-mobile-fullscreen:has(.workspace:not([hidden])) #mobile-fullscreen { top: max(4px, env(safe-area-inset-top)); right: 6px; min-height: 22px; width: 35px; padding: 0; font-size: 9px; }
-	#game .workspace .bridge-footer { flex-wrap: nowrap; gap: 2px 5px; }
 }

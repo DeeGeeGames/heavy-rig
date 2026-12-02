@@ -49,8 +49,9 @@ lets you switch between Campaign and Career, start either one again, and back
 up or restore each company. **Simulator** contains Situation Sim, Frame Training,
 and Replay Escape. The arrow keys or Tab move between actions and Enter selects.
 Controller and touch prompts follow the active input device. Aboard ship,
-**Start / Menu** opens the Game Menu. Its first action returns to the current
-department. **Return to Title…** is the last action and asks for confirmation.
+the top-left menu icon or **Start / Menu** opens the Game Menu. Its first
+action returns to the current department. **Training** opens the firing range
+setup. **Return to Title…** is the last action and asks for confirmation.
 The controller's east face button closes the current detail or dialog and stops
 at the department. **Esc** backs out one level or opens the Game Menu at the
 department root. Training setup returns to the department or Simulator menu
@@ -74,7 +75,7 @@ Select the department name on the Wayfarer header to jump directly to any of
 the seven departments. **LB/RB** switches departments and **LT/RT** switches
 pages within a department.
 Keyboard equivalents are **Q/E** and **Z/C**. The button key along the bottom
-shows available actions, including **Game Menu**, **Handbook** (Select / View
+shows available actions, including **Handbook** (Select / View
 or **H**), and **Discard Draft** (**X / square / X**) when a refit is staged.
 The north face button also opens the handbook. D-pad, left stick, or arrow
 keys move focus toward the control on that side of the screen. The right stick
@@ -671,7 +672,8 @@ one weapon from the mech arsenal at the contract's weapon tier.
 
 ## Frame Training
 
-Open Frame Training from the title, Bridge, or Starmap. Choose any frame
+Open Frame Training from **Simulator** on the title screen or **Game Menu → Training**
+aboard ship. Choose any frame
 variant, fit compatible weapons of any tier, and set ammunition to empty,
 standard, or full. Enter Range to practice against stationary targets. Pause
 and choose Change Loadout to swap equipment, or Reset Range to restart with the
@@ -712,7 +714,7 @@ to those indices.
 | Fire mount 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm mount 4; hold FIRE |
 | Coolant purge | V | B / circle | Vent coolant |
 | Pause / resume | Escape | Menu | Pause |
-| Ship Game Menu | Escape at the department root | Menu / Options / + | Menu |
+| Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
 | Battlefield labels | I by default | Select / View when free of a combat binding | Info |
 | Menus | Arrows or Tab / Shift+Tab to move, Enter to select, Escape to go back | D-pad or left stick to move, south face button to select, east face button to go back | Tap a control or choice |
