@@ -2,7 +2,9 @@ import {
 	AdditiveBlending, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial,
 	OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial,
 } from 'three';
-import { createDropship, createWayfarer } from './launch-ships';
+import { createWayfarer } from './launch-ships';
+import { createTransportBay } from './transport-bay';
+import type { OwnedTransport } from './transports';
 import { createOrbitPlate } from './orbit-plate';
 import type { createSolidInk } from './solid-ink';
 import type { PlanetDefinition } from './universe';
@@ -43,19 +45,20 @@ const orbit = function (planet: PlanetDefinition) {
 	return createOrbitPlate(planet.biome, seed, 'broadside');
 };
 
-export const createAfterburn = function (origin: PlanetDefinition, destination: PlanetDefinition) {
+export const createAfterburn = function (origin: PlanetDefinition, destination: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 	const scene = new Scene(); scene.background = new Color('#101827');
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 40000);
-	camera.position.set(-3900, 4350, 10600); camera.lookAt(0, 0, 0); scene.add(camera);
+	// Sight through the starboard opening so the roof clears the aft berths.
+	camera.position.set(-1850, 1500, 10600); camera.lookAt(0, 0, 0); scene.add(camera);
 	const sky = new HemisphereLight('#c8d8ee', origin.color, 1.45);
 	const daylight = new Color(0xffffff);
 	const key = new DirectionalLight(new Color(origin.color).lerp(daylight, .5), 3.2); key.position.set(-1700, 2500, 1400);
 	const fill = new DirectionalLight('#b9d7ec', 1); fill.position.set(2000, 550, -1000);
 	scene.add(sky, key, fill);
 
-	const carrier = createWayfarer(), shuttle = createDropship();
-	shuttle.root.position.set(-132, 0, 126); shuttle.root.rotation.y = Math.PI;
-	shuttle.setRamp(0, 0); carrier.bay.add(shuttle.root); scene.add(carrier.root);
+	const carrier = createWayfarer();
+	const bay = createTransportBay(carrier.bay, aboard, []);
+	scene.add(carrier.root);
 	const plates = [orbit(origin), orbit(destination)] as const;
 	const plateMaterial = new MeshBasicMaterial({ map: plates[0], toneMapped: false });
 	const plate = new Mesh(new PlaneGeometry(1, 1), plateMaterial);
@@ -120,7 +123,7 @@ export const createAfterburn = function (origin: PlanetDefinition, destination: 
 		return power;
 	};
 	return { render, dispose: function () {
-		shuttle.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();
+		bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();
 		for (const texture of plates) texture.dispose();
 		plate.geometry.dispose(); plateMaterial.dispose(); scene.clear();
 	} };
