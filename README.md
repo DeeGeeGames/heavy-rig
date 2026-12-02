@@ -683,10 +683,10 @@ or review an accepted contract's loadout.
 ## Controls
 
 Press any button to register a connected controller. Release it and press
-A / cross / Nintendo B to confirm. Ownership stays with that controller when
-another connects. From the title screen or Pause, hold Menu (the pause button)
-on another controller to switch. Release it before confirming or resuming.
-Losing the controller pauses combat. Claim a replacement and explicitly resume.
+A / cross / Nintendo B to confirm. To switch between connected controllers,
+press a button or deliberately move a stick on the one you want to use.
+Plugging in a controller or leaving an input held does not switch control.
+Losing the active controller pauses combat. Use a replacement and explicitly resume.
 Release the controller inputs after menu transitions to arm combat controls.
 
 Heavy Rig reads the browser's button and axis indices using the standard layout

@@ -169,38 +169,62 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		input.read([null, pad([], undefined, 1)], 128);
 		expect(input.read([null, pad([7], undefined, 1)], 144).fire[0]).toBe(true);
 	});
-	test('a higher-slot pilot keeps ownership when an idle lower-slot controller connects', function () {
+	test('slot order does not govern handoff, and the current pad wins a same-frame tie', function () {
 		const input = createGamepadInput(); input.read([null, pad([], undefined, 1)], 0); input.read([null, pad([0], undefined, 1)], 16);
 		input.read([pad(), pad([], undefined, 1)], 32);
 		const active = input.read([pad([7]), pad([6], undefined, 1)], 48);
 		expect(active.index).toBe(1); expect(active.fire[1]).toBe(true); expect(active.fire[0]).toBe(false); expect(active.lost).toBe(false);
+		input.read([pad(), pad([6], undefined, 1)], 50);
+		const switched = input.read([pad([7]), pad([6], undefined, 1)], 52);
+		expect(switched).toMatchObject({ index: 0, tookOver: true, fire: [true, false, false, false] });
+		input.read([pad([7]), pad([], undefined, 1)], 54);
+		expect(input.read([pad([7]), pad([6], undefined, 1)], 56)).toMatchObject({ index: 1, tookOver: true, fire: [false, true, false, false] });
 		const swapped = input.read([pad(), pad([], undefined, 1, 'Replacement')], 64);
 		expect(swapped.lost).toBe(true); expect(swapped.connected).toBe(false);
 	});
-	test('a second controller can take over with a deliberate Menu hold without resuming or firing', function () {
+	test('held controls on connect cannot claim or fire across an otherwise fresh handoff', function () {
 		const input = claimedInput();
 		const deck = function (buttons: number[] = []) { return pad(buttons, undefined, 1, 'Steam Deck'); };
-		input.read([pad(), deck()], 10, undefined, true);
-		expect(input.read([pad(), deck([9])], 20, undefined, true)).toMatchObject({ index: 0, takeoverAvailable: true });
-		expect(input.read([pad(), deck([9])], 400, undefined, true)).toMatchObject({ index: 0, pause: false });
-		const switched = input.read([pad([0, 7]), deck([9])], 800, undefined, true);
-		expect(switched).toMatchObject({ index: 1, claimed: true, tookOver: true, pause: false, confirm: false, ready: false, fire: [false, false, false, false] });
-		expect(input.read([pad([0]), deck([9, 7])], 816, undefined, true)).toMatchObject({ pause: false, ready: false, fire: [false, false, false, false] });
-		expect(input.read([pad(), deck([7])], 832, undefined, true)).toMatchObject({ ready: false, fire: [false, false, false, false] });
-		input.read([pad(), deck()], 848, undefined, true);
-		expect(input.read([pad(), deck([9])], 864, undefined, true)).toMatchObject({ index: 1, pause: true, ready: true });
+		expect(input.read([pad(), deck([7])], 10).index).toBe(0);
+		expect(input.read([pad(), deck([7])], 20).index).toBe(0);
+		expect(input.read([pad(), deck([0, 7])], 36)).toMatchObject({ index: 1, tookOver: true, confirm: false, ready: false, fire: [false, false, false, false] });
+		expect(input.read([pad(), deck([7])], 52)).toMatchObject({ ready: false, fire: [false, false, false, false] });
+		input.read([pad(), deck()], 68);
+		expect(input.read([pad(), deck([7])], 84)).toMatchObject({ index: 1, ready: true, fire: [true, false, false, false] });
 	});
-	test('a held Menu press cannot carry a takeover into Pause or through a focus interruption', function () {
+	test('a gradually squeezed trigger switches and fires at the combat threshold', function () {
+		const input = claimedInput();
+		const deck = function (value: number) {
+			const base = pad([], undefined, 1, 'Steam Deck');
+			return { ...base, buttons: base.buttons.map(function (button, index) { return index === 7 ? { value, pressed: value > .5, touched: value > 0 } : button; }) };
+		};
+		input.read([pad(), deck(0)], 10);
+		expect(input.read([pad(), deck(.3)], 20).index).toBe(0);
+		expect(input.read([pad(), deck(.4)], 30)).toMatchObject({ index: 1, tookOver: true, fire: [true, false, false, false], page: 0 });
+		expect(input.read([pad(), deck(.65)], 40)).toMatchObject({ index: 1, tookOver: false, page: 1 });
+	});
+	test('stick handoff requires deliberate motion and recentering before it can switch again', function () {
+		const input = claimedInput();
+		const deck = function (y: number) { return pad([], [0, y, 0, 0], 1, 'Steam Deck'); };
+		expect(input.read([pad(), deck(-.9)], 10).index).toBe(0);
+		input.read([pad(), deck(0)], 20);
+		expect(input.read([pad(), deck(-.3)], 30).index).toBe(0);
+		expect(input.read([pad(), deck(-.8)], 40)).toMatchObject({ index: 1, tookOver: true, ready: true, direction: 'up' });
+		expect(input.read([pad([0]), deck(-.8)], 50)).toMatchObject({ index: 0, tookOver: true, confirm: true });
+		expect(input.read([pad(), deck(-.56)], 60).index).toBe(0);
+		expect(input.read([pad(), deck(-.8)], 70).index).toBe(0);
+		input.read([pad(), deck(0)], 80);
+		expect(input.read([pad(), deck(-.8)], 90).index).toBe(1);
+	});
+	test('a pad held during loss of focus needs a fresh press to switch', function () {
 		const input = claimedInput();
 		const deck = function (held = false) { return pad(held ? [9] : [], undefined, 1, 'Steam Deck'); };
 		input.read([pad(), deck()], 10);
-		input.read([pad(), deck(true)], 20);
-		expect(input.read([pad(), deck(true)], 800, undefined, true).index).toBe(0);
-		input.read([pad(), deck()], 850, undefined, true);
-		input.read([pad(), deck(true)], 900, undefined, true);
 		input.suspend();
-		expect(input.read([pad(), deck(true)], 1700, undefined, true).index).toBe(0);
-		expect(input.read([pad(), deck(true)], 2400, undefined, true).index).toBe(0);
+		expect(input.read([pad(), deck(true)], 20).index).toBe(0);
+		expect(input.read([pad(), deck(true)], 30).index).toBe(0);
+		input.read([pad(), deck()], 40);
+		expect(input.read([pad(), deck(true)], 50)).toMatchObject({ index: 1, tookOver: true, pause: true });
 	});
 	test('menu transitions suppress held driving, weapons and menu navigation until neutral', function () {
 		const input = claimedInput();

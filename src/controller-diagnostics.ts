@@ -29,7 +29,7 @@ export const createControllerDiagnostics = function (send: (line: string) => voi
 		});
 		const ownership = {
 			owner: pad.index ?? null, claimed: pad.claimed, lost: pad.lost,
-			ready: pad.ready, takeoverAvailable: pad.takeoverAvailable, tookOver: pad.tookOver,
+			ready: pad.ready, tookOver: pad.tookOver,
 		};
 		const actions = {
 			confirm: pad.confirm, back: pad.back, pause: pad.pause, direction: pad.direction, department: pad.department, page: pad.page,
