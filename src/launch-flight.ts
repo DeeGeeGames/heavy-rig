@@ -20,6 +20,9 @@ const clamp = function (value: number) { return Math.max(0, Math.min(1, value));
 const ease = function (value: number) { const t = clamp(value); return t * t * (3 - 2 * t); };
 const rampAt = function (time: number) { return 1 - ease((time - .875) / 1.125); };
 const bayCloseup = LAUNCH_TIMING.carrier + .7;
+const descentStart = 1.6, descentBlend = 1.4;
+const ferrySweep = MathUtils.degToRad(115);
+const turnExit = 1135;
 
 export interface LaunchTransports {
 	readonly aboard: readonly OwnedTransport[];
@@ -37,6 +40,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		throw new Error('Missing assigned commander transport');
 	}
 	const ship = lead.vehicle, leadKind = lead.hull.kind, leadPod = leadKind === 'pod';
+	// Ferries in a mixed flight clear the pods' drop column before turning across it.
+	const turnEntry = assigned.some(function (hull) { return hull.kind === 'pod'; }) ? 660 : 365;
+	const turnSpan = turnExit - turnEntry;
+	// Leave the innermost ferry enough radius for its stern to clear the next lane.
+	const turnCenterX = bay.ships.reduce(function (center, { hull, berth, sortieIndex }) {
+		return sortieIndex !== undefined && hull.kind !== 'pod' ? Math.max(center, berth.x + 360) : center;
+	}, 500);
 	const scene = new Scene(); scene.background = new Color('#111925');
 	const camera = new PerspectiveCamera(38, 1, 2, 32000); scene.add(camera);
 	const plateDepth = 24000;
@@ -94,7 +104,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		const sinceRelease = seconds - LAUNCH_TIMING.release;
 		for (const { hull, berth, body, vehicle, sortieIndex } of bay.ships) {
 			if (sortieIndex === undefined) continue;
-			// Follow the commander out in manifest order, each in its own forward lane.
+			// Follow the commander out in manifest order.
 			const delay = sortieIndex * .43;
 			const age = sinceRelease - delay;
 			const lift = ease(age / .5);
@@ -105,13 +115,21 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 				body.position.set(berth.x, berth.y + 28 * lift - 92 * fall * fall, berth.z + 555 * slide);
 			} else {
 				const run = Math.max(0, (age - .18) / 2.7);
-				const travel = run < 1 ? run * run * (2 - run) : run;
-				const bank = ease((age - 1.65) / 1.65);
-				const pose = ease((poseTime - LAUNCH_TIMING.release - delay - 1.65) / 1.65);
-				// A solo ferry turns off the flight line. Escorts keep their lanes alongside falling pods.
-				const turn = assigned.length === 1 ? bank : 0;
-				body.position.set(berth.x + 125 * turn * turn, berth.y + 28 * lift - 135 * bank * bank, berth.z + 980 * travel);
-				body.rotation.set(.14 * pose, assigned.length === 1 ? .43 * pose : 0, -.20 * pose, 'YXZ');
+				const travel = 980 * (run < 1 ? run * run * (2 - run) : run);
+				const bend = clamp((travel - turnEntry) / turnSpan);
+				// Concentric lanes sweep around the same point outside the bay. Ease the
+				// extra arc length into each lane so speed matches both straight legs.
+				const radius = turnCenterX - berth.x;
+				const arc = turnSpan * bend + (radius * ferrySweep - turnSpan) * ease(bend);
+				const yaw = arc / radius, sin = Math.sin(yaw), cos = Math.cos(yaw);
+				const outbound = Math.max(0, travel - turnExit);
+				const timeDescending = Math.max(0, age - descentStart);
+				const pitchIn = clamp(timeDescending / descentBlend);
+				const pitchPose = ease((poseTime - LAUNCH_TIMING.release - delay - descentStart) / descentBlend);
+				const descent = descentBlend * pitchIn * pitchIn / 2 + Math.max(0, timeDescending - descentBlend);
+				body.position.set(berth.x + radius * (1 - cos) + outbound * sin, berth.y + 28 * lift - 125 * descent,
+					berth.z + Math.min(travel, turnEntry) + radius * sin + outbound * cos);
+				body.rotation.set(.30 * pitchPose, yaw, -.42 * Math.sin(Math.PI * bend), 'YXZ');
 			}
 		}
 		bay.setLaunchProgress(clamp((seconds - bayCloseup) / (LAUNCH_TIMING.release - bayCloseup)));
@@ -152,14 +170,18 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			cameraFrom(carrier.root, -212 - distance * .34, 92 + distance * .17, distance * .94, -212, 88, 0);
 			camera.rotateZ(-.045 - .29 * portrait);
 		} else {
-			const turn = ease((sinceRelease + .1) / 2.7), follow = ease((sinceRelease - 1) / 2.4);
+			const turn = ease((sinceRelease + .1) / 2.7), follow = ease((sinceRelease - .85) / 2.15);
+			// Rise above the flight line as the ferry banks away against the planet.
+			const chase = ease(lead.body.rotation.y / ferrySweep);
 			const { x, y, z } = lead.body.position;
+			// Follow a pod's vertical drop. Let a banking ferry descend through the frame.
+			const aimHeight = leadPod ? y : MathUtils.lerp(lead.berth.y, y, .32) + 210 * chase * chase;
 			// Keep the entire opening in the parked shot, including on a portrait screen.
 			// Widen the vertical field as needed to retain the landscape shot's horizontal span.
-			const halfFov = MathUtils.degToRad((21.2 + 1.5 * turn) / 2);
+			const halfFov = MathUtils.degToRad((21.2 + 1.5 * turn - 3.5 * chase) / 2);
 			camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(halfFov) * Math.max(1, (16 / 9) / aspect)));
-			cameraFrom(carrier.bay, -224 - 651 * turn, 421 + 42 * turn, 2065 - 90 * turn + 85 * follow,
-				MathUtils.lerp(2, x, .58 * follow), MathUtils.lerp(113, y + 50, .78 * follow), MathUtils.lerp(105, z, .77 * follow));
+			cameraFrom(carrier.bay, -224 - 651 * turn, 421 + 42 * turn + 900 * chase, 2065 - 90 * turn + 85 * follow,
+				MathUtils.lerp(2, x, .8 * follow), MathUtils.lerp(113, aimHeight + 50, .86 * follow), MathUtils.lerp(105, z, .9 * follow));
 		}
 		lead.body.localToWorld(inkAnchor.set(0, 35, 0));
 	};

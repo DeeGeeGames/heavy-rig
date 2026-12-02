@@ -12,9 +12,11 @@ import { createSituationMission } from '../src/situation-sim';
 
 const { touchdown, lift } = LAUNCH_TIMING;
 
-test('the ship keeps moving through the extra beats and meets the landing and liftoff cues', function () {
-	const extra = 2 * 60 / 120;
-	expect(LAUNCH_DURATION).toBe(LAUNCH_TIMING.end + extra);
+test('the ship keeps moving through the clouds and meets the cues in the 17-second launch score', function () {
+	const extra = LAUNCH_DURATION - LAUNCH_TIMING.end;
+	expect(LAUNCH_DURATION).toBe(17);
+	expect(Object.fromEntries(launchCues.map(function (cue) { return [cue.kind, cue.at]; })))
+		.toEqual({ latch: 2, release: 4, land: 10.5, lift: 14.5 });
 	expect(launchSceneTime(cloudEntry)).toBe(cloudEntry);
 	let previous = cloudEntry;
 	for (let frame = 1; cloudEntry + frame / 60 < cloudExit + extra; frame++) {
@@ -398,5 +400,5 @@ test('a four-pod lift keeps every pad clear and hands off at gameplay zoom', fun
 		for (const other of centers.slice(i + 1)) expect(Math.hypot(center.x - other.x, center.y - other.y)).toBeGreaterThan(DROPSHIP_WIDTH);
 	}
 	const landing = createFleetLanding(new Scene(), state, map, manifest);
-	try { expect(landing.update(16, 1280, 720).zoom).toBe(1); } finally { landing.dispose(); }
+	try { expect(landing.update(LAUNCH_TIMING.end, 1280, 720).zoom).toBe(1); } finally { landing.dispose(); }
 });
