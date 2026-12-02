@@ -1,7 +1,7 @@
 import { render } from 'lit-html';
 import { renderGlyph, type PromptAction, type PromptDevice } from './input-prompts';
 
-const actions: readonly PromptAction[] = ['previousDepartment', 'nextDepartment', 'previousPage', 'nextPage', 'confirm', 'back', 'help', 'discard', 'move', 'settings'];
+const actions: readonly PromptAction[] = ['previousDepartment', 'nextDepartment', 'previousPage', 'nextPage', 'confirm', 'back', 'help', 'discard', 'move', 'menu'];
 export const refreshNavigationGlyphs = function (root: HTMLElement, device: PromptDevice) {
 	for (const target of root.querySelectorAll<HTMLElement>('[data-menu-glyph]')) {
 		const action = actions.find(function (candidate) { return candidate === target.dataset['menuGlyph']; });

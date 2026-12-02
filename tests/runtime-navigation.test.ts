@@ -50,6 +50,33 @@ describe('authoritative runtime navigation', function () {
 		} finally { await world.dispose(); }
 	});
 
+	test('cancelling an exit returns through each menu and keeps the live sortie paused', async function () {
+		const navigation = createRuntimeNavigation();
+		const world = ECSpresso.create().withPlugin(navigation.plugin).withScreens(navigation.screens).build();
+		await world.initialize();
+		try {
+			await navigation.setScreen('mechbay');
+			await navigation.showAuxiliary('game-menu');
+			await navigation.showAuxiliary('confirm');
+			await navigation.closeAuxiliary();
+			expect(world.getCurrentScreen()).toBe('game-menu');
+			await navigation.closeAuxiliary();
+			expect(world.getCurrentScreen()).toBe('mechbay');
+
+			await navigation.setScreen('playing');
+			await navigation.pause();
+			await navigation.showAuxiliary('leave-sortie');
+			await navigation.showAuxiliary('confirm');
+			await navigation.closeAuxiliary();
+			expect(world.getCurrentScreen()).toBe('leave-sortie');
+			expect(navigation.screen).toBe('pause-panel');
+			await navigation.closeAuxiliary();
+			expect(world.getCurrentScreen()).toBe('pause-panel');
+			await navigation.resume();
+			expect(world.getCurrentScreen()).toBe('playing');
+		} finally { await world.dispose(); }
+	});
+
 	test('shutdown cancels queued transitions and releases subscribers', async function () {
 		const navigation = createRuntimeNavigation();
 		const world = ECSpresso.create().withPlugin(navigation.plugin).withScreens(navigation.screens).build();

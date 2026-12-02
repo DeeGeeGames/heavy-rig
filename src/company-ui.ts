@@ -60,9 +60,7 @@ export interface CompanyActions {
 	assignRig: (slot: number, id: RigId | null) => void;
 	assignLead: (id: PilotId) => void;
 	deploy: () => void;
-	settings: () => void;
-	handbook: () => void;
-	title: () => void;
+	openGameMenu: () => void;
 }
 
 export const SHIP_SECTIONS: readonly { id: ShipScreen; label: string }[] = [
@@ -160,6 +158,10 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 
 interface CompanyView { kind: 'weapons' | 'rigs' | 'transports' | 'sell'; transport: TransportKind; weapon: WeaponModelId; frame: FrameId; sale?: WeaponId | RigId; slot: number | null; assignment?: AssignmentPicker }
 const views = new WeakMap<HTMLElement, CompanyView>();
+export const clearAssignmentPicker = function (root: HTMLElement) {
+	const view = views.get(root);
+	if (view) delete view.assignment;
+};
 const assignedPilot = function (campaign: Campaign, frame: RigId) {
 	const lineup = campaign.operations?.length ? campaign.operations.flatMap(function (operation) { return operation.lineup; }) : campaign.preferredLineup ?? campaign.lineup;
 	const pilotId = lineup.find(function (entry) { return entry.frameId === frame; })?.pilotId;
@@ -543,7 +545,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		: engineeringPanes(campaign, actions);
 	const locked = screen === 'mechbay' && editor.slot !== null || screen === 'deploy' && view.assignment !== undefined;
 	root.dataset['picker'] = String(locked);
-	const footer = html`<footer class="bridge-footer"><div><button ?disabled=${locked} @click=${actions.handbook}>HANDBOOK</button><button ?disabled=${locked} @click=${actions.settings}>SETTINGS</button><button data-touch-menu-action ?disabled=${locked} @click=${actions.title}>RETURN TO TITLE</button></div><span class="company-notice" role="status">${editor.notice}</span><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'}>${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span></footer>`;
+	const footer = html`<footer class="bridge-footer"><div><button data-touch-menu-action @click=${actions.openGameMenu}>MENU</button></div><span class="company-notice" role="status">${editor.notice}</span><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'}>${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span></footer>`;
 	const mech = getOwnedMech(campaign); const frame = mech ? getFrame(rigFrameId(mech.frameId)) : undefined;
 	const order = mech ? workOrderFor(campaign, mech.frameId) : undefined;
 	const repair = screen === 'mechbay' && mech && !campaign.transit ? quoteRepair(campaign, mech.frameId) : undefined;

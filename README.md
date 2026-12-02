@@ -48,10 +48,13 @@ a saved company, the main action continues your last company. **Companies**
 lets you switch between Campaign and Career, start either one again, and back
 up or restore each company. **Simulator** contains Situation Sim, Frame Training,
 and Replay Escape. The arrow keys or Tab move between actions and Enter selects.
-Controller and touch prompts follow the active input device. Escape or the
-controller's east face button opens a confirmation to return to the title from
-any company department without resetting company progress. Training entered
-from the title can return directly to it.
+Controller and touch prompts follow the active input device. Aboard ship,
+**Start / Menu** opens the Game Menu. Its first action returns to the current
+department. **Return to Title…** is the last action and asks for confirmation.
+The controller's east face button closes the current detail or dialog and stops
+at the department. **Esc** backs out one level or opens the Game Menu at the
+department root. Training setup returns to the department or Simulator menu
+that opened it.
 
 ## Company operations
 
@@ -71,13 +74,14 @@ Select the department name on the Wayfarer header to jump directly to any of
 the seven departments. **LB/RB** switches departments and **LT/RT** switches
 pages within a department.
 Keyboard equivalents are **Q/E** and **Z/C**. The button key along the bottom
-shows the focused action, Back, button guide (**Y / triangle / H**), and Discard
-Draft (**X / square / X**) when a refit is staged. D-pad, left stick, or arrow
+shows available actions, including **Game Menu**, **Handbook** (Select / View
+or **H**), and **Discard Draft** (**X / square / X**) when a refit is staged.
+The north face button also opens the handbook. D-pad, left stick, or arrow
 keys move focus toward the control on that side of the screen. The right stick
 scrolls longer panels. Previous/Next buttons turn measured content pages.
 Pages remember their focus and refit drafts survive department changes.
 With touch input, use the on-screen controls instead of the button key. The ship
-footer has Return to Title, and you can discard a staged refit in Rig Bay.
+footer has **Menu**, and you can discard a staged refit in Rig Bay.
 Purchases, work orders, calendar advances, travel, and committing deployments
 show a confirmation with their cost or consequences first.
 
@@ -464,11 +468,12 @@ upgrades**. Every rig carries two coolant charges. Cooling and venting
 manage reactor heat; neither repairs frame damage. Difficulty settings affect
 the next deployment's hostile armor and damage.
 
-Company sorties save the committed day at launch, not the battlefield during
-play. Reloading or choosing **Return to title** ends the attempt without settling
-the contract. **Restart sortie** starts the same mission from launch with the
-squad's original condition and supplies. Ordinary pause keeps the attempt in
-memory. An explicit abort or completed mission settles the full committed day once.
+Company sorties save the committed day at launch. Pause keeps the live attempt
+in memory. **Pause → Leave Sortie…** offers two exits. **Return to Title…** ends
+the attempt, and **Restart sortie** on the title screen starts the same mission
+with the squad's launch condition and supplies. Reloading also restarts from
+launch. **Abort Contract & Return to Ship…** records the squad's damage,
+forfeits the mission payout, and settles the committed day.
 
 ## Frames and variants
 
@@ -707,6 +712,9 @@ to those indices.
 | Fire mount 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm mount 4; hold FIRE |
 | Coolant purge | V | B / circle | Vent coolant |
 | Pause / resume | Escape | Menu | Pause |
+| Ship Game Menu | Escape at the department root | Menu / Options / + | Menu |
+| Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
+| Battlefield labels | I by default | Select / View when free of a combat binding | Info |
 | Menus | Arrows or Tab / Shift+Tab to move, Enter to select, Escape to go back | D-pad or left stick to move, south face button to select, east face button to go back | Tap a control or choice |
 
 Hold any combination of firing controls to combine weapons. Empty mounts do

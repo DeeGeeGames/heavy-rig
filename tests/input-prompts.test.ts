@@ -14,7 +14,7 @@ test('browser names and USB vendor IDs choose one controller family, with honest
 test('Nintendo and PlayStation prompts retain standard physical button positions rather than Xbox lettering', function () {
 	expect(promptGlyph('switch', 'confirm')).toEqual({ kind: 'image', src: './button-prompts/switch/button_b.svg', label: 'B button' });
 	expect(promptGlyph('switch', 'back')).toEqual({ kind: 'image', src: './button-prompts/switch/button_a.svg', label: 'A button' });
-	expect(promptGlyph('switch', 'help')).toEqual({ kind: 'image', src: './button-prompts/switch/button_x.svg', label: 'X button' });
+	expect(promptGlyph('switch', 'help')).toEqual({ kind: 'key', text: '−', label: '− button' });
 	expect(promptGlyph('switch', 'discard')).toEqual({ kind: 'image', src: './button-prompts/switch/button_y.svg', label: 'Y button' });
 	expect(promptGlyph('playstation', 'confirm')).toEqual({ kind: 'image', src: './button-prompts/playstation/button_cross.svg', label: 'Cross button' });
 	expect(promptGlyph('playstation', 'back')).toEqual({ kind: 'image', src: './button-prompts/playstation/button_circle.svg', label: 'Circle button' });
@@ -23,7 +23,7 @@ test('Nintendo and PlayStation prompts retain standard physical button positions
 });
 
 test('every displayed glyph is packaged at a relative path and keyboard/touch never reuse controller labels', async function () {
-	const actions = ['previousDepartment', 'nextDepartment', 'previousPage', 'nextPage', 'confirm', 'back', 'help', 'discard', 'move', 'settings'] as const;
+	const actions = ['previousDepartment', 'nextDepartment', 'previousPage', 'nextPage', 'confirm', 'back', 'help', 'discard', 'move', 'menu'] as const;
 	for (const device of ['keyboard', 'touch', 'xbox', 'playstation', 'switch', 'steamdeck', 'generic'] as const) {
 		for (const action of actions) {
 			const glyph = promptGlyph(device, action);

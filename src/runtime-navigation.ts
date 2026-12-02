@@ -2,7 +2,7 @@ import { definePlugin, type ScreenConfiguratorFn, type ScreenDefinition, type Sc
 import type { ShipScreen } from './company-ui';
 
 export type RuntimeBaseScreen = ShipScreen | 'title' | 'intro' | 'rig-bay' | 'escape-result' | 'jump' | 'launch' | 'playing' | 'pause-panel' | 'result' | 'training-setup' | 'training-result' | 'situation-setup' | 'situation-result' | 'field-trial';
-export type RuntimeAuxiliary = 'settings' | 'handbook' | 'confirm' | 'company-event' | 'save-conflict' | 'squad-orders';
+export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'company-event' | 'save-conflict' | 'squad-orders';
 export type RuntimeScreen = RuntimeBaseScreen | RuntimeAuxiliary | 'training';
 type RuntimeScreens = Record<RuntimeScreen, ScreenDefinition>;
 
@@ -15,7 +15,7 @@ interface NavigationWorld {
 }
 
 const isAuxiliary = function (screen: RuntimeScreen | null): screen is RuntimeAuxiliary {
-	return screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders';
+	return screen === 'game-menu' || screen === 'leave-sortie' || screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders';
 };
 const definition: Pick<ScreenDefinition, 'initialState'> = { initialState: function () { return {}; } };
 
@@ -46,6 +46,8 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 		.add('situation-setup', definition)
 		.add('situation-result', definition)
 		.add('field-trial', definition)
+		.add('game-menu', definition)
+		.add('leave-sortie', definition)
 		.add('settings', definition)
 		.add('handbook', definition)
 		.add('confirm', definition)
@@ -140,12 +142,19 @@ export const createRuntimeNavigation = function () {
 		},
 		showAuxiliary: function (screen: RuntimeAuxiliary) {
 			return enqueue(async function (owner) {
-				if (owner.getCurrentScreen() === screen) return;
-				await popAuxiliary(owner);
+				const current = owner.getCurrentScreen();
+				if (current === screen) return;
+				// A menu owns its settings, handbook, or exit confirmation. Other
+				// auxiliary screens replace their sibling at the same depth.
+				if (isAuxiliary(current) && current !== 'game-menu' && current !== 'leave-sortie') await owner.popScreen();
 				if (!closed) await owner.pushScreen(screen, {});
 			});
 		},
-		closeAuxiliary: function () { return enqueue(popAuxiliary); },
+		closeAuxiliary: function () {
+			return enqueue(async function (owner) {
+				if (isAuxiliary(owner.getCurrentScreen())) await owner.popScreen();
+			});
+		},
 		openSquadOrders: function () {
 			return enqueue(async function (owner) {
 				if (owner.getCurrentScreen() === 'playing') await owner.pushScreen('pause-panel', {});

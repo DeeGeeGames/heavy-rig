@@ -34,7 +34,7 @@ test('department and page edges are separate, single-press commands and keep com
 });
 
 test('held shoulder and utility buttons must release across screen or focus transitions', function () {
-	for (const button of [2, 3, 4, 5, 6, 7]) {
+	for (const button of [2, 3, 4, 5, 6, 7, 8]) {
 		const input = claimed();
 		input.read([pad([button])], 10);
 		input.requireNeutral();
@@ -51,7 +51,7 @@ test('held shoulder and utility buttons must release across screen or focus tran
 		input.read([pad()], 70);
 		const fresh = input.read([pad([button])], 80);
 		if (button === 2) expect(fresh.discard).toBe(true);
-		if (button === 3) expect(fresh.help).toBe(true);
+		if (button === 3 || button === 8) expect(fresh.help).toBe(true);
 		if (button === 4) expect(fresh.department).toBe(-1);
 		if (button === 5) expect(fresh.department).toBe(1);
 		if (button === 6) expect(fresh.page).toBe(-1);

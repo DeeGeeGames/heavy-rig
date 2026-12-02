@@ -33,6 +33,7 @@
 #intro-begin:is(:hover, :focus) { color: var(--hangar-ui-ink); background: var(--hangar-ui-amber); }
 #intro-begin:is(:hover, :focus) small { color: inherit; }
 #game[data-screen='intro'] .menu-controls { display: none; }
+#intro-menu { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
 #game[data-screen='launch'] .menu-controls { display: none; }
 #game[data-screen='launch'] .world-labels { opacity: 1; }
 :is(#launch, #intro-advance) { position: absolute; z-index: 3; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }
