@@ -155,7 +155,8 @@ emulation. Do not use the Deck fullscreen flag to label external controllers.
 - In Deck Gaming Mode at 1280 × 800, use the built-in controls from first launch
   through the ship, a live sortie, and Quit. Check grip/remapping expectations,
   prompt glyphs, menu and HUD text, and the Steam overlay. Repeat after sleep,
-  dock/undock, and a handoff to an external controller. Check the default preset
+  dock/undock, and automatic handoff in both directions without reordering
+  controllers in Steam. Check the default preset
   delivers Valve's 30 fps minimum at 800p in a busy sortie. If Steam Input's
   gamepad template does not give usable input and matching prompts, address
   that before claiming Verified. See the [Deck compatibility criteria](https://partner.steamgames.com/doc/steamhardware/compat).

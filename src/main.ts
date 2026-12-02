@@ -2260,16 +2260,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		try { pads = navigator.getGamepads?.() ?? []; } catch { pollFailed = true; /* Embedding policy can restrict gamepad access. */ }
 		const inputActive = focused && !document.hidden && !contextLost;
 		if (!inputActive) padInput.suspend();
-		const allowTakeover = inputActive && !navigation.transitioning && !navigation.auxiliary && !choicePicker.root
-			&& (navigation.screen === 'title' || navigation.screen === 'pause-panel');
 		const mapActive = menu()?.matches('#starmap[data-view="route"]');
-		const pad = padInput.read(pads, now, profile.settings.controller, allowTakeover, !mapActive);
+		const pad = padInput.read(pads, now, profile.settings.controller, !mapActive);
 		const rotateAim = profile.settings.torsoAim === 'rotate';
 		currentPad = pad;
 		mobileFullscreen.update(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
 		if (pad.lost) { controllerLost = true; setInputMode(primaryPointer.matches ? 'touch' : 'keyboard'); setPaused(true); }
 		feedback.update(pads.find(function (candidate) { return candidate?.index === pad.index; }) ?? undefined, playing() && profile.settings.vibration && inputMode === 'gamepad');
-		if (pad.claimed) { controllerLost = false; audio.cue('confirm'); }
+		if (pad.claimed) {
+			controllerLost = false;
+			if (pad.tookOver) { sprint.cancel(); lastHud = 0; }
+			else audio.cue('confirm');
+		}
 		if (pad.promptActivity && focused && !document.hidden) {
 			controllerFamily = detectControllerFamily(pad.id ?? '');
 			if (rotateAim && pad.claimed) aimMode = 'gamepad';
@@ -2280,10 +2282,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			prompts: promptDevice(), aim: aimMode,
 		});
 		container.dataset['controllerState'] = pad.connected ? 'connected' : controllerLost ? 'disconnected' : pad.available ? 'available' : 'none';
-		container.toggleAttribute('data-controller-handoff', pad.takeoverAvailable);
-		const controllerStatus = pad.connected ? 'CONTROLLER CONNECTED' : controllerLost ? 'CONTROLLER LOST · PRESS ANY BUTTON TO RECONNECT' : 'PRESS ANY CONTROLLER BUTTON TO CONNECT';
-		const handoffStatus = pad.takeoverAvailable ? 'Hold Pause on the other controller to switch' : controllerStatus;
-		if (element('controller-status').textContent !== handoffStatus) element('controller-status').textContent = handoffStatus;
+		const controllerStatus = pad.connected ? 'CONTROLLER CONNECTED' : controllerLost ? 'CONTROLLER LOST · USE A CONTROLLER TO RECONNECT' : 'PRESS ANY CONTROLLER BUTTON TO CONNECT';
+		if (element('controller-status').textContent !== controllerStatus) element('controller-status').textContent = controllerStatus;
 		for (const status of container.querySelectorAll<HTMLElement>('.ship-controller-status')) {
 			status.hidden = pad.connected || !pad.available && !controllerLost;
 			if (status.textContent !== controllerStatus) status.textContent = controllerStatus;

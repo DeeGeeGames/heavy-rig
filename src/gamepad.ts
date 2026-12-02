@@ -3,13 +3,13 @@ import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
 export const MENU_BUTTON = 9;
-const TAKEOVER_HOLD_MS = 650;
+const STICK_CLAIM_THRESHOLD = .6;
+const STICK_RELEASE_THRESHOLD = .25;
 export interface PadInput {
 	connected: boolean;
 	available: boolean;
 	lost: boolean;
 	claimed: boolean;
-	takeoverAvailable: boolean;
 	tookOver: boolean;
 	activity: boolean;
 	promptActivity: boolean;
@@ -52,16 +52,28 @@ const pressedButtons = function (gamepadButtons: readonly GamepadButton[]) {
 	gamepadButtons.forEach(function (button, index) { if (button.pressed || button.value > 0.35) buttons.add(index); });
 	return buttons;
 };
-const pressedMenuButtons = function (gamepadButtons: readonly GamepadButton[], previous: ReadonlySet<number> | undefined) {
+const pressedIntentButtons = function (gamepadButtons: readonly GamepadButton[], previous: ReadonlySet<number> | undefined, triggerThreshold: number) {
 	const buttons = new Set<number>();
 	gamepadButtons.forEach(function (button, index) {
-		// Analog triggers must release well below their press threshold before
-		// navigating again. Combat retains its existing sampling threshold.
-		const threshold = index === 6 || index === 7 ? previous?.has(index) ? .2 : .55 : .35;
+		// Analog triggers must release below their press threshold before creating
+		// another edge. Held combat controls retain their existing sampling threshold.
+		const threshold = index === 6 || index === 7 ? previous?.has(index) ? .2 : triggerThreshold : .35;
 		if (button.pressed || button.value > threshold) buttons.add(index);
 	});
 	return buttons;
 };
+const newPress = function (buttons: ReadonlySet<number>, before: ReadonlySet<number>) {
+	return [...buttons].some(function (button) { return !before.has(button); });
+};
+const stickMagnitude = function (pad: GamepadSnapshot, axis: number) {
+	return Math.hypot(deadZone(pad.axes[axis] ?? 0, 0), deadZone(pad.axes[axis + 1] ?? 0, 0));
+};
+interface PadHistory {
+	buttons: ReadonlySet<number>;
+	menuButtons: ReadonlySet<number>;
+	claimButtons: ReadonlySet<number>;
+	sticks: readonly boolean[];
+}
 
 const menuDirection = function (x: number, y: number, previous: PadInput['direction']): PadInput['direction'] {
 	const horizontal = Math.abs(x);
@@ -75,8 +87,7 @@ const menuDirection = function (x: number, y: number, previous: PadInput['direct
 };
 
 export const createGamepadInput = function () {
-	let previous = new Map<string, ReadonlySet<number>>();
-	let previousMenu = new Map<string, ReadonlySet<number>>();
+	let previous = new Map<string, PadHistory>();
 	let owner: string | undefined;
 	let navigation: PadInput['direction'];
 	let repeatAt = 0;
@@ -85,60 +96,56 @@ export const createGamepadInput = function () {
 	let menuReady = true;
 	let hasClaimed = false;
 	let suspended = false;
-	let takeoverHolds = new Map<string, number>();
-	let waitingForTakeoverRelease = false;
-	const requireNeutral = function () { gameplayReady = false; menuReady = false; navigation = undefined; takeoverHolds.clear(); };
-	const suspend = function () { previous.clear(); previousMenu.clear(); promptAxes = undefined; suspended = true; requireNeutral(); };
-	const reset = function () { suspend(); owner = undefined; hasClaimed = false; repeatAt = 0; waitingForTakeoverRelease = false; };
-	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController(), allowTakeover = false, stickDirections = true): PadInput {
+	const requireNeutral = function () { gameplayReady = false; menuReady = false; navigation = undefined; };
+	const suspend = function () { previous.clear(); promptAxes = undefined; suspended = true; requireNeutral(); };
+	const reset = function () { suspend(); owner = undefined; hasClaimed = false; repeatAt = 0; };
+	const read = function (pads: readonly (GamepadSnapshot | null)[], now: number, bindings: ControllerBindings = defaultController(), stickDirections = true): PadInput {
 		// Interpret browser indices using the standard layout, including pads
 		// that expose compatible inputs with an empty mapping.
 		const connected = pads.filter(function (candidate): candidate is GamepadSnapshot { return candidate !== null && candidate.connected; });
 		const samples = connected.map(function (pad) {
 			const key = identity(pad);
-			const buttons = pad.buttons;
-			return { pad, key, buttons: pressedButtons(buttons), menuButtons: pressedMenuButtons(buttons, previousMenu.get(key)) };
+			const before = previous.get(key);
+			const buttons = pressedButtons(pad.buttons);
+			const menuButtons = pressedIntentButtons(pad.buttons, before?.menuButtons, .55);
+			const claimButtons = pressedIntentButtons(pad.buttons, before?.claimButtons, .35);
+			const sticks = [stickMagnitude(pad, 0), stickMagnitude(pad, 2)].map(function (magnitude, index) {
+				return magnitude >= (before?.sticks[index] === false ? STICK_CLAIM_THRESHOLD : STICK_RELEASE_THRESHOLD);
+			});
+			const moved = sticks.map(function (engaged, index) { return engaged && before?.sticks[index] === false; });
+			const fresh = Boolean(before && (newPress(claimButtons, before.claimButtons) || moved.some(Boolean)));
+			return { pad, key, buttons, menuButtons, claimButtons, sticks, moved, fresh, before };
 		});
 		let sample = samples.find(function (candidate) { return candidate.key === owner; });
 		const lost = owner !== undefined && !sample;
-		const takeoverAvailable = allowTakeover && Boolean(sample) && samples.length > 1;
-		let tookOver = false;
-		let claimed = false;
-		if (lost) { owner = undefined; promptAxes = undefined; waitingForTakeoverRelease = false; requireNeutral(); }
-		if (takeoverAvailable && !suspended) {
-			const holds = new Map<string, number>();
-			for (const candidate of samples) {
-				if (candidate.key === owner || candidate.buttons.size !== 1 || !candidate.buttons.has(MENU_BUTTON)) continue;
-				const before = previous.get(candidate.key);
-				const start = takeoverHolds.get(candidate.key) ?? (before && !before.has(MENU_BUTTON) ? now : undefined);
-				if (start === undefined) continue;
-				if (now - start >= TAKEOVER_HOLD_MS) { sample = candidate; tookOver = true; break; }
-				holds.set(candidate.key, start);
-			}
-			takeoverHolds = holds;
-		} else takeoverHolds.clear();
-		// The browser may first expose a pad while its activation button is held.
-		// Consume that press on startup. After a loss or suspension, require a
-		// fresh edge so controllers held during the interruption cannot take over.
-		if (!owner && !lost) {
-			sample = samples.find(function (candidate) {
-				const before = previous.get(candidate.key);
-				return before === undefined ? !hasClaimed && !suspended && candidate.buttons.size > 0
-					: [...candidate.buttons].some(function (button) { return !before.has(button); });
-			});
+		if (lost) { owner = undefined; promptAxes = undefined; requireNeutral(); }
+		// Same-poll inputs have no reliable order. Keep the current pad if it also
+		// generated an edge. An idle pad's first sample only sets its baseline.
+		if (!lost && !suspended && !sample?.fresh) {
+			sample = samples.find(function (candidate) { return candidate.fresh; }) ?? sample;
+			// The browser may first expose a pad with its activation button held.
+			if (!sample && !hasClaimed) sample = samples.find(function (candidate) { return !candidate.before && candidate.buttons.size > 0; });
 		}
-		if (sample && (tookOver || !owner)) {
-			owner = sample.key; claimed = true; hasClaimed = true; repeatAt = 0; requireNeutral();
-			waitingForTakeoverRelease = tookOver;
-		}
-		const buttons = sample?.buttons ?? new Set<number>();
-		const before = sample ? previous.get(sample.key) : undefined;
-		const menuBefore = sample ? previousMenu.get(sample.key) : undefined;
-		const pressed = function (button: number) { return buttons.has(button); };
-		const menuPressed = function (button: number) { return sample?.menuButtons.has(button) ?? false; };
-		const edge = function (button: number) { return menuReady && !claimed && menuBefore !== undefined && menuPressed(button) && !menuBefore.has(button); };
 		const x = deadZone(sample?.pad.axes[0] ?? 0); const y = deadZone(sample?.pad.axes[1] ?? 0);
 		const aimX = deadZone(sample?.pad.axes[2] ?? 0); const aimY = deadZone(sample?.pad.axes[3] ?? 0);
+		const incoming = sample?.key !== owner ? sample : undefined;
+		const claimed = incoming !== undefined;
+		const tookOver = claimed && owner !== undefined;
+		const before = sample?.before?.buttons;
+	const claimBefore = sample?.before?.claimButtons;
+		const menuBefore = sample?.before?.menuButtons;
+		// Apply fresh input immediately on a live swap, but don't inherit controls
+		// that were down before the new pad took over (for example a held trigger).
+	const blockedClaim = incoming !== undefined && (!tookOver || !claimBefore || [...incoming.buttons].some(function (button) { return claimBefore.has(button); })
+			|| !incoming.moved[0] && (x !== 0 || y !== 0) || !incoming.moved[1] && (aimX !== 0 || aimY !== 0));
+		if (incoming) {
+			owner = incoming.key; hasClaimed = true; repeatAt = 0; navigation = undefined;
+			gameplayReady = !blockedClaim; menuReady = !blockedClaim;
+		}
+		const buttons = sample?.buttons ?? new Set<number>();
+		const pressed = function (button: number) { return buttons.has(button); };
+		const menuPressed = function (button: number) { return sample?.menuButtons.has(button) ?? false; };
+		const edge = function (button: number) { return menuReady && menuBefore !== undefined && menuPressed(button) && !menuBefore.has(button); };
 		const up = pressed(12); const down = pressed(13); const left = pressed(14); const right = pressed(15);
 		const drive = -y || Number(up) - Number(down);
 		const turn = x || Number(right) - Number(left);
@@ -147,26 +154,25 @@ export const createGamepadInput = function () {
 		// to accumulate without letting a held control steal keyboard prompts.
 		const axesChanged = axes.some(function (value, index) { return Math.abs(value - (promptAxes?.[index] ?? 0)) >= .15; });
 		const promptActivity = Boolean(sample) && (claimed || before !== undefined && (
-			[...buttons].some(function (button) { return !before.has(button); }) || axesChanged && axes.some(function (value) { return value !== 0; })
+			newPress(buttons, before) || axesChanged && axes.some(function (value) { return value !== 0; })
 		));
 		if (!sample) promptAxes = undefined;
 		else if (claimed || before === undefined || axesChanged || axes.every(function (value) { return value === 0; })) promptAxes = axes;
 		const movementNeutral = x === 0 && y === 0 && aimX === 0 && aimY === 0 && !up && !down && !left && !right;
 		const boundButtons = Object.values(bindings);
-		if (!pressed(MENU_BUTTON)) waitingForTakeoverRelease = false;
-		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON) && !waitingForTakeoverRelease;
-		if (sample && !claimed && neutral) gameplayReady = true;
-		if (sample && !claimed && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, MENU_BUTTON].some(menuPressed)) menuReady = true;
+		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON);
+		if (sample && !blockedClaim && neutral) gameplayReady = true;
+		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
 			? menuDirection(Number(right) - Number(left), Number(down) - Number(up), navigation)
 			: stickDirections ? menuDirection(x, y, navigation) : undefined;
 		let navigate = 0;
-		if (menuReady && !claimed && direction && (navigation !== direction || now >= repeatAt)) { navigate = direction === 'up' || direction === 'left' ? -1 : 1; repeatAt = now + (navigation === direction ? 160 : 400); }
+		if (menuReady && direction && (navigation !== direction || now >= repeatAt)) { navigate = direction === 'up' || direction === 'left' ? -1 : 1; repeatAt = now + (navigation === direction ? 160 : 400); }
 		navigation = direction;
-		const ready = gameplayReady && !claimed;
+		const ready = gameplayReady;
 		const combatEdge = function (button: number) { return ready && before !== undefined && pressed(button) && !before.has(button); };
 		const result: PadInput = {
-			connected: Boolean(sample), available: connected.length > 0, lost, claimed, takeoverAvailable, tookOver,
+			connected: Boolean(sample), available: connected.length > 0, lost, claimed, tookOver,
 			activity: Boolean(sample) && (claimed || buttons.size > 0 || x !== 0 || y !== 0 || aimX !== 0 || aimY !== 0), promptActivity, ready, index: sample?.pad.index, id: sample?.pad.id,
 			drive: ready ? drive : 0, turn: ready ? turn : 0,
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
@@ -183,12 +189,11 @@ export const createGamepadInput = function () {
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,
 			help: edge(3), discard: edge(2), direction: navigate ? direction : undefined,
 			adjust: direction === 'left' || direction === 'right' ? navigate : 0,
-			menuX: claimed || !menuReady ? 0 : x,
-			menuY: claimed || !menuReady ? 0 : y,
-			scroll: claimed || !menuReady ? 0 : aimY,
+			menuX: menuReady ? x : 0,
+			menuY: menuReady ? y : 0,
+			scroll: menuReady ? aimY : 0,
 		};
-		previous = new Map(samples.map(function (candidate) { return [candidate.key, candidate.buttons]; }));
-		previousMenu = new Map(samples.map(function (candidate) { return [candidate.key, candidate.menuButtons]; }));
+		previous = new Map(samples.map(function ({ key, buttons, menuButtons, claimButtons, sticks }) { return [key, { buttons, menuButtons, claimButtons, sticks }]; }));
 		suspended = false;
 		return result;
 	};

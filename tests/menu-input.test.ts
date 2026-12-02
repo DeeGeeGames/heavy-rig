@@ -59,7 +59,7 @@ test('held shoulder and utility buttons must release across screen or focus tran
 	}
 });
 
-test('the claimed controller supplies identity and inactive pads cannot navigate or change prompt activity', function () {
+test('fresh menu input switches controller identity and navigates on the same press', function () {
 	const input = createGamepadInput();
 	const sony = function (buttons: readonly number[] = []) { return pad(buttons, undefined, 1, 'DualSense Wireless Controller (054c)'); };
 	input.read([pad(), sony()], 0);
@@ -68,8 +68,10 @@ test('the claimed controller supplies identity and inactive pads cannot navigate
 	expect(claim.department).toBe(0); expect(claim.page).toBe(0); expect(claim.confirm).toBe(false);
 	input.read([pad(), sony()], 2);
 	const other = input.read([pad([4, 5, 6, 7]), sony()], 3);
-	expect(other.id).toBe(claim.id); expect(other.department).toBe(0); expect(other.page).toBe(0); expect(other.promptActivity).toBe(false);
-	const lost = input.read([pad([0, 5])], 4);
+	expect(other).toMatchObject({ id: 'Xbox controller', index: 0, tookOver: true, promptActivity: true });
+	const next = input.read([pad([4, 5, 6, 7]), sony([13])], 4);
+	expect(next).toMatchObject({ id: claim.id, index: 1, tookOver: true, direction: 'down', promptActivity: true });
+	const lost = input.read([pad([0, 5])], 5);
 	expect(lost.id).toBeUndefined(); expect(lost.index).toBeUndefined(); expect(lost.department).toBe(0); expect(lost.promptActivity).toBe(false);
 });
 
