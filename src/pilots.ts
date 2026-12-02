@@ -1,3 +1,4 @@
+import { postLocalExpense } from './ship-finances';
 import type { Campaign } from './campaign';
 import type { PlanetId } from './campaign-types';
 import { localApplicants, readRegistration, registeredPilot, registryForSlot, type LocalPilotId } from './local-pilots';
@@ -103,7 +104,7 @@ export const getRecruitOffers = function (campaign: Campaign): readonly Pilot[] 
 export const hirePilot = function (campaign: Campaign, id: PilotId): Campaign {
 	const offer = getRecruitOffers(campaign).find(function (pilot) { return pilot.id === id; });
 	if (campaign.deployed || !offer || offer.price > campaign.credits) return campaign;
-	return { ...campaign, credits: campaign.credits - offer.price, pilots: [...campaign.pilots, id] };
+	return { ...postLocalExpense(campaign, 'hires', offer.price), pilots: [...campaign.pilots, id] };
 };
 
 export const dismissPilot = function (campaign: Campaign, id: PilotId): Campaign {

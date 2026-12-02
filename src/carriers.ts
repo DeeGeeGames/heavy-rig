@@ -1,3 +1,5 @@
+import { LOCAL_SHIP_FUNDS, localShipFunds, newShipAccount, parseShipAccount, recordShipExpense, recordShipRevenue, type ShipAccount } from './ship-finances';
+import { MAX_CREDITS } from './campaign';
 import { createWeaponRecord, WEAPONS, type WeaponId } from './arsenal';
 import type { Campaign } from './campaign';
 import type { PlanetId } from './campaign-types';
@@ -10,6 +12,7 @@ import { getJumpRoute, isPlanetId, tripDays } from './universe';
 export type CarrierId = 'wayfarer' | `carrier-${number}`;
 export interface CarrierTransit { readonly destination: PlanetId; readonly remainingDays: number; readonly fare: number }
 export interface Carrier extends ShipHoldings {
+	readonly account?: ShipAccount;
 	readonly id: CarrierId;
 	readonly commanderId: PilotId;
 	readonly planetId: PlanetId;
@@ -55,8 +58,9 @@ export const carrierCompany = function (campaign: Campaign, id: CarrierId): Camp
 	if (id === 'wayfarer') return campaign;
 	const ship = manifest(campaign, id);
 	if (!ship) return;
-	const { preferredLineup: _homeLineup, transit: _homeTransit, ...shared } = campaign;
-	return { ...shared, ...ship, selectedFrame: ship.selectedFrame ?? ship.fleet[0]?.frameId ?? 'kestrel', lineup: ship.preferredLineup ?? defaultLineup(ship),
+	const { preferredLineup: _homeLineup, transit: _homeTransit, repairDebt: _homeDebt, ...shared } = campaign;
+	const account = ship.account ?? newShipAccount(campaign.day);
+	return { ...shared, ...ship, credits: account.cash, upkeepOwed: account.arrears, [LOCAL_SHIP_FUNDS]: { account, companyRefund: 0 }, selectedFrame: ship.selectedFrame ?? ship.fleet[0]?.frameId ?? 'kestrel', lineup: ship.preferredLineup ?? defaultLineup(ship),
 		carriers: [homeManifest(campaign), ...(campaign.carriers ?? [])] };
 };
 
@@ -71,10 +75,16 @@ const updatedManifest = function (ship: Carrier, local: Campaign): Carrier {
 export const mergeCarrier = function (campaign: Campaign, id: CarrierId, local: Campaign): Campaign {
 	if (id === 'wayfarer') return local;
 	if (!campaign.carriers?.some(function (ship) { return ship.id === id; })) return campaign;
-	return { ...campaign, credits: local.credits, operations: local.operations,
+	const budget = localShipFunds(local);
+	if (!budget) return campaign;
+	// Shipboard decisions use the shared event transaction and change cash
+	// directly. Market and Engineering already post their itemized entries.
+	const delta = local.credits - budget.account.cash;
+	const account = delta < 0 ? recordShipExpense(budget.account, 'other', -delta) : recordShipRevenue(budget.account, delta);
+	return { ...campaign, credits: Math.min(MAX_CREDITS, campaign.credits + budget.companyRefund), operations: local.operations,
 		...(local.pilotWins ? { pilotWins: local.pilotWins } : {}), ...(local.events ? { events: local.events } : {}),
 		...(local.relationships ? { relationships: local.relationships } : {}),
-		carriers: campaign.carriers.map(function (ship) { return ship.id === id ? updatedManifest(ship, local) : ship; }) };
+		carriers: campaign.carriers.map(function (ship) { return ship.id === id ? { ...updatedManifest(ship, local), account } : ship; }) };
 };
 export const updateCarrier = function (campaign: Campaign, id: CarrierId, action: (local: Campaign) => Campaign): Campaign {
 	const local = carrierCompany(campaign, id);
@@ -127,7 +137,7 @@ export const commissionCarrier = function (campaign: Campaign, pilotId: PilotId)
 	const ships = campaign.carriers ?? [];
 	let n = 1;
 	while (ships.some(function (ship) { return ship.id === `carrier-${n}`; })) n++;
-	const ship: Carrier = { id: `carrier-${n}`, commanderId: pilotId, planetId: local.planetId,
+	const ship: Carrier = { id: `carrier-${n}`, account: newShipAccount(campaign.day), commanderId: pilotId, planetId: local.planetId,
 		fleet: [], transports: [], workOrders: [], inventory: createWeaponRecord(function () { return 0; }), pilots: [pilotId] };
 	const pilot = { kind: 'pilot', id: pilotId } as const;
 	const released = mergeCarrier(campaign, source, { ...local, pilots: local.pilots.filter(function (id) { return id !== pilotId; }),
@@ -200,10 +210,11 @@ export const transferAsset = function (campaign: Campaign, sourceId: CarrierId, 
 	return mergeCarrier(mergeCarrier(campaign, sourceId, source), destinationId, destination);
 };
 
-export const parseCarriers = function (raw: unknown, campaign: Campaign): readonly Carrier[] | undefined {
+export const parseCarriers = function (raw: unknown, campaign: Campaign, requireAccounts = false): readonly Carrier[] | undefined {
 	if (raw === undefined) return [];
 	if (!Array.isArray(raw)) return;
 	const carriers: Carrier[] = [];
+	const hasAccounts = requireAccounts || raw.some(function (ship: unknown) { return object(ship) && ship['account'] !== undefined; });
 	const knownIds = new Set<CarrierId>(['wayfarer']);
 	const rigs = new Set(campaign.fleet.map(function (rig) { return rig.frameId; }));
 	const pilots = new Set(campaign.pilots);
@@ -214,8 +225,12 @@ export const parseCarriers = function (raw: unknown, campaign: Campaign): readon
 		const selectedFrame = ship['selectedFrame'], preferredLineup = ship['preferredLineup'];
 		if (!isCarrierId(id) || knownIds.has(id) || !isPilotId(commanderId) || !isPlanetId(planetId)
 			|| transit !== undefined && (!isCarrierTransit(transit) || !isValidTransitRoute(planetId, transit))) return;
+		const account = parseShipAccount(ship['account'], campaign.day);
 		const holdings = parseHoldings(ship, campaign.day);
-		if (!holdings || !holdings.pilots.includes(commanderId) || (campaign.leadWins?.[commanderId] ?? 0) < COMMAND_LEAD_WINS
+		if (!account || !holdings) return;
+		if (ship['account'] === undefined && (hasAccounts || campaign.committedCrew?.some(function (sortie) { return sortie.shipId === id && sortie.payShipAccount; })
+			|| holdings.workOrders.some(function (order) { return order.kind === 'repair' && order.payment?.paidByShip; }))) return;
+		if (!holdings.pilots.includes(commanderId) || (campaign.leadWins?.[commanderId] ?? 0) < COMMAND_LEAD_WINS
 			|| holdings.fleet.length > CARRIER_RIG_BERTHS || transportSeats(holdings.transports) > CARRIER_TRANSPORT_SEATS
 			|| holdings.pilots.some(function (pilot) { return pilots.has(pilot) || !isCompanyPilotId(pilot, campaign); })
 			|| holdings.fleet.some(function (rig) { return rigs.has(rig.frameId); }) || holdings.transports.some(function (hull) { return transports.has(hull.id); })
@@ -225,7 +240,7 @@ export const parseCarriers = function (raw: unknown, campaign: Campaign): readon
 		holdings.pilots.forEach(function (pilot) { pilots.add(pilot); });
 		holdings.fleet.forEach(function (rig) { rigs.add(rig.frameId); });
 		holdings.transports.forEach(function (hull) { transports.add(hull.id); });
-		carriers.push({ ...holdings, id, commanderId, planetId, ...(transit ? { transit } : {}), ...(selectedFrame ? { selectedFrame } : {}), ...(preferredLineup ? { preferredLineup } : {}) });
+		carriers.push({ ...holdings, id, account, commanderId, planetId, ...(transit ? { transit } : {}), ...(selectedFrame ? { selectedFrame } : {}), ...(preferredLineup ? { preferredLineup } : {}) });
 	}
 	return rigs.size ? carriers : undefined;
 };

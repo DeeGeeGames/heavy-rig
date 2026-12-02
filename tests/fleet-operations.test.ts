@@ -1,3 +1,4 @@
+import { shipAccount } from '../src/ship-finances';
 import { expect, test } from 'bun:test';
 import { abandonContract, assignOperationSlot, createCampaign, enableContractBoards, getContracts, parseSavedCompany, stageOperation, type Campaign } from '../src/campaign';
 import { commissionCarrier, transferAsset } from '../src/carriers';
@@ -35,7 +36,15 @@ test('two fronts settle, consume their local postings, and report each front onc
 	expect(fronts?.filter(Boolean)).toHaveLength(2);
 	expect(returned.reputation).toEqual(uninterrupted.reputation);
 	expect(returned.completed + returned.failed).toBe(2);
-	expect(returned.credits).toBe(start.credits + away.reward);
+	expect(returned.credits).toBe(start.credits);
+	expect(shipAccount(returned, 'carrier-1')?.cash).toBe(away.reward);
+	// A signed sortie in an earlier backup promised its payout to the company.
+	const { commandDecisions: _decisions, ...preAccounts } = committed;
+	const older = { ...preAccounts, carriers: (committed.carriers ?? []).map(function ({ account: _account, ...ship }) { return ship; }), committedCrew: committed.committedCrew?.map(function ({ payShipAccount: _old, ...sortie }) { return sortie; }) };
+	expect(parseSavedCompany({ ...committed, carriers: older.carriers })).toBeUndefined();
+	const legacy = abandonContract(reload(older));
+	expect(legacy.credits).toBe(start.credits + away.reward);
+	expect(shipAccount(legacy, 'carrier-1')?.cash).toBe(0);
 	const crews = commitFleetDay(assignOperationSlot(staged, home.id, 0, { pilotId: 'kite', frameId: 'kestrel' }));
 	expect(crews.active).toBeUndefined();
 	expect(crews.lastOperationDay?.every(function (report) { return report.crew !== undefined; })).toBe(true);

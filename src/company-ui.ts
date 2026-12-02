@@ -152,7 +152,7 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 					})}
 				</div>
 			</nav>
-			<div class="career-stats"><div><small>${campaign.transit ? 'IN TRANSIT' : 'IN ORBIT'}</small><b>${campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd' : getPlanet(campaign.planetId).name}</b></div><div><small>COMPANY FUNDS</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div><div><small>SHIP CALENDAR</small><b>DAY ${String(campaign.day).padStart(2, '0')}</b></div></div>
+			<div class="career-stats"><div><small>${campaign.transit ? 'IN TRANSIT' : 'IN ORBIT'}</small><b>${campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd' : getPlanet(campaign.planetId).name}</b></div><div><small>${actions.shipId === 'wayfarer' ? 'COMPANY FUNDS' : 'SHIP FUNDS'}</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div><div><small>SHIP CALENDAR</small><b>DAY ${String(campaign.day).padStart(2, '0')}</b></div></div>
 		</header>
 	`;
 };

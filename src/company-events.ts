@@ -1,3 +1,4 @@
+import { recordShipExpense, shipAccount, withShipAccount } from './ship-finances';
 import type { Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierInTransit, isCarrierId, mergeCarrier, type CarrierId } from './carriers';
 import { applyEventChoice, isEventEligible, describeEvent, eventCandidates, isCompanyEventSpec, isEventKind, type CompanyEventSpec } from './company-event-catalog';
@@ -64,7 +65,11 @@ export const resolveCompanyEvent = function (campaign: Campaign, day: number, ch
 	if (!result) return campaign;
 	const last = { day, kind: pending.kind, title, choice: choice.label, outcome: result.outcome };
 	const id = campaign.events?.shipId ?? 'wayfarer';
-	return { ...mergeCarrier(campaign, id, result.campaign), ...(result.campaign.upkeepOwed === undefined ? {} : { upkeepOwed: result.campaign.upkeepOwed }), events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
+	let next = mergeCarrier(campaign, id, result.campaign);
+	const account = shipAccount(next, id);
+	const invoice = (result.campaign.upkeepOwed ?? 0) - (ship.upkeepOwed ?? 0);
+	if (account && invoice > 0) next = withShipAccount(next, id, recordShipExpense(account, 'other', invoice));
+	return { ...next, events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
 };
 
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };

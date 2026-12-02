@@ -1,5 +1,6 @@
+import { shipAccount, transferShipFunds } from '../src/ship-finances';
 import { expect, test } from 'bun:test';
-import { abandonContract, createCampaign, enableContractBoards, getContracts, parseSavedCompany, stageOperation, type Campaign } from '../src/campaign';
+import { acceptContract, abandonContract, createCampaign, enableContractBoards, getContracts, parseSavedCompany, stageOperation, type Campaign } from '../src/campaign';
 import { commissionCarrier, transferAsset } from '../src/carriers';
 import { advanceFleetDays, commitFleetDay } from '../src/fleet-day';
 import { getFleetOrder, prepareFleetDepartures, setFleetOrder } from '../src/fleet-orders';
@@ -11,7 +12,7 @@ const fleet = function (): Campaign {
 	const ship = commissionCarrier(withPilots(withPods(withRigs(funded, 'warden'), 2), 'kite'), 'kite');
 	const equipped = transferAsset(transferAsset(ship, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }),
 		'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
-	return enableContractBoards(equipped);
+	return enableContractBoards(transferShipFunds(equipped, 'carrier-1', 'grant', 1000));
 };
 const restore = function (company: Campaign): Campaign {
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(company)));
@@ -31,9 +32,18 @@ test('departures charge once across a mixed live restart, and a named posting re
 	expect(getContracts(ordered, destination).some(function (contract) { return contract.id === posting.id; })).toBe(true);
 	const joined = commitFleetDay(stageOperation(ordered, live.id));
 	expect(joined.active?.id).toBe(live.id);
-	expect(joined.credits).toBe(company.credits - getJumpRoute('meridian', destination).fare);
+	expect(joined.credits).toBe(company.credits);
+	expect(shipAccount(joined, 'carrier-1')?.current.expenses.travel).toBe(getJumpRoute('meridian', destination).fare);
 	const leg = joined.carriers?.[0]?.transit;
 	expect(leg?.remainingDays).toBe(3);
+	// Pre-account departures have already charged the original company payer.
+	const { commandDecisions: _decisions, ...preAccounts } = joined;
+	const legacy = restore({ ...preAccounts, credits: company.credits - (leg?.fare ?? 0),
+		carriers: (joined.carriers ?? []).map(function ({ account: _account, ...ship }) { return ship; }) });
+	const resumedLegacy = abandonContract(legacy);
+	expect(resumedLegacy.credits).toBe(legacy.credits);
+	expect(shipAccount(resumedLegacy, 'carrier-1')?.current.expenses.travel).toBe(0);
+	expect(resumedLegacy.carriers?.[0]?.transit?.remainingDays).toBe(2);
 	const once = abandonContract(joined);
 	expect(once.carriers?.[0]?.transit?.remainingDays).toBe(2);
 	const restored = abandonContract(restore(joined));
@@ -57,7 +67,7 @@ test('a local ship can take another carrier’s targeted posting while it travel
 	expect(working.operations?.[0]?.shipId).toBe('carrier-1');
 	const departed = commitFleetDay(working);
 	expect(departed.lastResult?.contract.id).toBe(posting.id);
-	const arrival = advanceFleetDays(restore(departed));
+	const arrival = advanceFleetDays(restore(setFleetOrder(departed, 'carrier-1', { kind: 'hold' })));
 	expect(arrival.planetId).toBe(destination);
 	expect(arrival.lastFleetActivity?.find(function (entry) { return entry.shipId === 'wayfarer'; })?.kind).toBe('missed');
 	expect(getFleetOrder(arrival, 'wayfarer')).toEqual({ kind: 'hold' });
@@ -65,10 +75,30 @@ test('a local ship can take another carrier’s targeted posting while it travel
 });
 
 test('simultaneous unaffordable departures leave every ship docked and all funds intact', function () {
-	let company = { ...fleet(), credits: 250 };
+	let company = fleet();
 	for (const id of ['wayfarer', 'carrier-1'] as const) company = setFleetOrder(company, id, { kind: 'travel', destination: 'cinder' });
+	company = transferShipFunds(company, 'carrier-1', 'withdraw', 1000);
 	expect(prepareFleetDepartures(company)).toBe(company);
 	expect(commitFleetDay(company)).toBe(company);
 	expect(company.transit).toBeUndefined();
 	expect(company.carriers?.[0]?.transit).toBeUndefined();
+});
+
+test('Engineering can wait on a signed sortie while a paid carrier arrives for a named posting', function () {
+	const start = fleet(), destination = 'system-40';
+	const away = getContracts(start, destination)[0], home = getContracts(start)[0];
+	if (!away || !home) throw new Error('Expected two postings');
+	const transit = prepareFleetDepartures(setFleetOrder(start, 'carrier-1', { kind: 'travel', destination, postingId: away.id }));
+	const signed = acceptContract(transit, home.id);
+	const arrival = restore(advanceFleetDays(signed, 8));
+	expect(arrival.day).toBe(signed.day + 3);
+	expect(arrival.active).toEqual(signed.active);
+	expect(arrival.carriers?.[0]?.planetId).toBe(destination);
+	expect(arrival.boardRevision).toBe(signed.boardRevision);
+	expect(arrival.boardReputation).toEqual(signed.boardReputation);
+	expect(getFleetOrder(arrival, 'carrier-1')).toMatchObject({ kind: 'travel', postingId: away.id });
+	const settled = restore(abandonContract(arrival));
+	expect(settled.lastResult?.aborted).toBe(true);
+	expect(settled.operations?.[0]?.contract).toEqual(away);
+	expect(settled.carriers?.[0]?.account?.current.expenses.travel).toBe(250);
 });

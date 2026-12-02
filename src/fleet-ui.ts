@@ -1,6 +1,9 @@
 import { html } from 'lit-html';
 import { WEAPONS } from './arsenal';
 import type { Campaign } from './campaign';
+import type { FactionId } from './campaign-types';
+import type { PolicyAxis } from './fleet-policy';
+import { shipAccount, type PayoutPolicy } from './ship-finances';
 import { fleetOrderIssue, getFleetOrder, type FleetOrder } from './fleet-orders';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierCommander, carrierCompany, carrierIds, carrierInTransit, carrierName, commissionIssue, transferIssue, type CarrierId, type TransferAsset } from './carriers';
 import { availableWeapons } from './company';
@@ -9,7 +12,7 @@ import { getPilot, type PilotId } from './pilots';
 import { rigName } from './rigs';
 import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, transportName, transportSeats } from './transports';
 import { getJumpRoute, getPlanet, tripDays } from './universe';
-import { textItems, type WorkspacePane } from './workspace';
+import { inspectWorkspacePane, selectWorkspacePane, textItems, type WorkspacePane } from './workspace';
 
 export interface FleetActions {
 	shipId: CarrierId;
@@ -17,6 +20,9 @@ export interface FleetActions {
 	selectCarrier: (id: CarrierId) => void;
 	orderShip: (id: CarrierId, order: FleetOrder | undefined) => void;
 	commissionCarrier: (id: PilotId) => void;
+	transferFunds: (id: CarrierId, direction: 'grant' | 'withdraw', amount: number) => void;
+	setPayoutPolicy: (id: CarrierId, policy: PayoutPolicy) => void;
+	setFactionRule: (scope: 'company' | CarrierId, axis: PolicyAxis, faction: FactionId, value: boolean | undefined) => void;
 	transferAsset: (source: CarrierId, destination: CarrierId, asset: TransferAsset) => void;
 }
 
@@ -28,11 +34,12 @@ export const carrierOrderSummary = function (company: Campaign, id: CarrierId): 
 	const target = order?.kind === 'travel' && order.postingId ? ` for ${order.postingTitle ?? 'requested posting'}` : '';
 	if (transit) return `En route to ${getPlanet(transit.destination).name}${target} · ${transit.remainingDays} ${transit.remainingDays === 1 ? 'day' : 'days'} remaining · ${transit.fare.toLocaleString()} CR fare`;
 	if (order?.kind === 'travel') {
+		if (local.planetId === order.destination && order.postingId) return `In orbit. Awaiting the signed sortie’s return${target}.`;
 		const { fare } = getJumpRoute(local.planetId, order.destination);
 		return `Travel to ${getPlanet(order.destination).name}${target} · ${tripDays(local.planetId, order.destination)} days · ${fare.toLocaleString()} CR`;
 	}
 	const jobs = company.operations?.filter(function (op) { return op.shipId === id; }).length ?? 0;
-	return order?.kind === 'hold' ? `Hold at ${getPlanet(local.planetId).name}` : jobs ? `${jobs} ${jobs === 1 ? 'sortie' : 'sorties'} staged` : 'Awaiting orders';
+	return order?.kind === 'hold' ? `Hold at ${getPlanet(local.planetId).name}` : jobs ? `${jobs} ${jobs === 1 ? 'sortie' : 'sorties'} staged` : id === 'wayfarer' ? 'Awaiting orders' : 'Commander chooses orders';
 };
 
 const transferTargets = new WeakMap<HTMLElement, CarrierId>();
@@ -64,6 +71,9 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 	const currentOrder = getFleetOrder(company, actions.shipId);
 	const holdIssue = fleetOrderIssue(company, actions.shipId, { kind: 'hold' });
 	const releaseIssue = fleetOrderIssue(company, actions.shipId, undefined);
+	const report = function (id: string, label: string) {
+		return html`<button type="button" class="secondary" data-fleet-view=${id} @click=${function (event: Event) { inspectWorkspacePane(root, id, event.currentTarget); }}>${label} →</button>`;
+	};
 	const transfer = destination ? [
 		html`<h3>Transfer from ${carrierName(actions.shipId)}</h3>`,
 		actions.picker.field('fleet-transfer-destination', 'Destination', destination, others.map(function (id) {
@@ -84,11 +94,13 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 			if (!manifest || !commander) return [];
 			return [html`<button class="equipment-choice" data-select-carrier=${id} aria-pressed=${id === actions.shipId} @click=${function () { actions.selectCarrier(id); }}>
 				<span><b>${carrierName(id)}</b><small>${getPilot(commander).callsign} · ${carrierInTransit(company, id) ? carrierOrderSummary(company, id) : getPlanet(manifest.planetId).name + ' · ' + carrierOrderSummary(company, id)}</small></span>
-				<small>${manifest.fleet.length}/${CARRIER_RIG_BERTHS} rig berths · ${transportSeats(manifest.transports)}/${CARRIER_TRANSPORT_SEATS} transport seats</small></button>`];
+				<small>${id !== 'wayfarer' ? `${(shipAccount(company, id)?.cash ?? 0).toLocaleString()} CR · ` : ''}${manifest.fleet.length}/${CARRIER_RIG_BERTHS} rig berths · ${transportSeats(manifest.transports)}/${CARRIER_TRANSPORT_SEATS} transport seats</small></button>`];
 		}),
 		html`<div class="fleet-order-actions"><button class="secondary" data-fleet-hold ?disabled=${currentOrder?.kind === 'hold' || Boolean(holdIssue)}
 			title=${holdIssue ?? ''} @click=${function () { actions.orderShip(actions.shipId, { kind: 'hold' }); }}>HOLD POSITION</button>
 			${currentOrder && !local.transit ? html`<button class="secondary" data-clear-order ?disabled=${Boolean(releaseIssue)} @click=${function () { actions.orderShip(actions.shipId, undefined); }}>CLEAR ORDER</button>` : ''}</div>`,
+		html`<div class="fleet-order-actions">${actions.shipId === 'wayfarer' ? '' : report('ship-finance', `${carrierName(actions.shipId)} finances`)}
+			${report('ship-rules', `${carrierName(actions.shipId)} faction rules`)}${report('company-rules', 'Company faction rules')}${company.commandDecisions?.length ? report('fleet-log', 'Commander log') : ''}</div>`,
 		html`<h3>Commission a carrier</h3>`,
 		...textItems(`${CARRIER_PRICE.toLocaleString()} CR · Promote a pilot with ${COMMAND_LEAD_WINS} successful sorties as field lead to command the new ship.`),
 		...candidates.map(function ({ pilot: id, ship }) {
@@ -99,4 +111,12 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 		...(!candidates.length ? textItems('Hire a pilot and assign them as field lead in Deploy.') : []),
 		...transfer,
 	] };
+};
+
+export const commanderLogPane = function (root: HTMLElement, company: Campaign): WorkspacePane {
+	const entries = [...(company.commandDecisions ?? [])].sort(function (a, b) { return b.day - a.day; });
+	return { id: 'fleet-log', label: 'Commander log', scrollable: true,
+		items: entries.map(function (entry) { return html`<article class="workspace-copy" data-command-report=${entry.shipId}>
+			<h3>Day ${entry.day} · ${carrierName(entry.shipId)}</h3><p>${entry.message}</p></article>`; }),
+		actions: html`<button class="secondary" @click=${function () { selectWorkspacePane(root, 'fleet'); }}>← FLEET COMMAND</button>` };
 };
