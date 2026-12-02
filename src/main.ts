@@ -15,7 +15,8 @@ import { createFieldTrial, DEFENSE_TRIAL_SEED } from './field-trial';
 import { drawFieldSurvey, fieldTrialSeed } from './field-trial-ui';
 import { html, nothing, render, type TemplateResult } from 'lit-html';
 import { createHangarPreview, createHangarPreviewSlot } from './hangar-preview';
-import { detectControllerFamily, controllerButtonLabel, renderControllerButton, renderGlyph, renderKeyboardBindings, renderScrollGlyph, type ControllerFamily, type PromptDevice } from './input-prompts';
+import { mountHangarRotation } from './hangar-rotation';
+import { detectControllerFamily, controllerButtonLabel, renderControllerButton, renderGlyph, renderKeyboardBindings, renderRightStickGlyph, type ControllerFamily, type PromptDevice } from './input-prompts';
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
@@ -323,6 +324,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let controllerFamily: ControllerFamily = 'generic';
 	let lastMenuTarget: HTMLElement | undefined;
 	const hangar = createHangarPreviewSlot();
+	const hangarRotation = mountHangarRotation(element('mechbay'), abort.signal);
 	const marketPreview = createHangarPreviewSlot();
 	onCleanup(hangar.clear);
 	onCleanup(marketPreview.clear);
@@ -341,7 +343,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
-	const resetInput = function () { touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
+	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
 	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state; };
 	const infoButton = element('touch-info');
@@ -487,7 +489,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const backLabel = choicePicker.root || capture || pickingOrder || navigation.auxiliary === 'confirm' ? 'Cancel' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : 'Back';
 		render(html`
 			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
-			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderScrollGlyph()}<span class="key-label">Scroll</span></span>` : ''}
+			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderRightStickGlyph()}<span class="key-label">Scroll</span></span>` : ''}
 			${root?.matches('#confirm, .action-menu') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
 				event.preventDefault();
@@ -2393,6 +2395,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.page && stepMenu(root, 'page', pad.page)) return;
 			if (pad.help && companyNavigationReady()) { showAuxiliary('handbook'); return; }
 			if (pad.discard && companyNavigationReady() && hasRefitDraft()) { discardDraft(); return; }
+			const turningRig = root.id === 'mechbay' && Math.abs(pad.menuRightX) > Math.abs(pad.scroll);
+			if (turningRig) hangarRotation.turnWithStick(pad.menuRightX, dt);
 			if (pad.direction) directMenu(root, pad.direction);
 			else {
 				if (mapActive) moveTerritoryReticle(root, pad.menuX, pad.menuY, pad.scroll, dt);
@@ -2402,7 +2406,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 						if (root.classList.contains('workspace')) focusWorkspace(root);
 						else { const first = menuControls(root)[0]; if (first) focusMenuControl(first); }
 					}
-				} else if (!mapActive && pad.scroll) scrollMenu(root, pad.scroll, dt);
+				} else if (!mapActive && !turningRig && pad.scroll) scrollMenu(root, pad.scroll, dt);
 			}
 		}
 		const combatInput = playing() && screenRevision === revisionAtFrame;
@@ -2655,7 +2659,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const bay = element('mechbay');
 				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? 0);
 				view?.setFrame(rigFrameId(aboard().selectedFrame), editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
-				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null);
+				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null, hangarRotation.yaw);
 			}
 		}
 		if (navigation.screen === 'market' && !navigation.auxiliary && focused && !document.hidden) {

@@ -42,6 +42,7 @@ export interface PadInput {
 	adjust: number;
 	menuX: number;
 	menuY: number;
+	menuRightX: number;
 	scroll: number;
 }
 const deadZone = function (value: number, zone = 0.18) {
@@ -192,6 +193,7 @@ export const createGamepadInput = function () {
 			adjust: direction === 'left' || direction === 'right' ? navigate : 0,
 			menuX: menuReady ? x : 0,
 			menuY: menuReady ? y : 0,
+			menuRightX: menuReady ? aimX : 0,
 			scroll: menuReady ? aimY : 0,
 		};
 		previous = new Map(samples.map(function ({ key, buttons, menuButtons, claimButtons, sticks }) { return [key, { buttons, menuButtons, claimButtons, sticks }]; }));

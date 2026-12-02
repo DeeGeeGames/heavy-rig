@@ -129,7 +129,7 @@ export const renderAimGlyph = function (device: PromptDevice): TemplateResult {
 	return html`<span class="input-glyphs" data-prompt-device=${device}>${renderSpec(device === 'keyboard' ? mouse : rightStick)}</span>`;
 };
 
-export const renderScrollGlyph = function (): TemplateResult {
+export const renderRightStickGlyph = function (): TemplateResult {
 	return html`<span class="input-glyphs">${renderSpec(rightStick)}</span>`;
 };
 

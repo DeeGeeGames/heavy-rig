@@ -1,8 +1,9 @@
-import { ACESFilmicToneMapping, Box3, DirectionalLight, HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Box3, DirectionalLight, Group, HemisphereLight, PCFShadowMap, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
 import { createGait } from './gait';
 import { createMech } from './mech-3d';
+import { createHangarLift } from './hangar-lift';
 import { createSolidInk } from './solid-ink';
 import { getLiveryPreset, supportsMechSkin, type LiveryPresetId } from './mech-skin';
 
@@ -12,10 +13,14 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 	const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true });
 	const ink = createSolidInk(renderer);
 	const scene = new Scene();
+	const turntable = new Group();
+	scene.add(turntable);
 	const camera = new PerspectiveCamera(33, 1, 1, 2200);
 	const key = new DirectionalLight('#ffe2b8', 3.2);
 	const rim = new DirectionalLight('#a2acda', 1.6);
 	const marker = canvas.parentElement?.querySelector<HTMLElement>('.mount-pin');
+	const liftCanvas = canvas.parentElement?.querySelector<HTMLCanvasElement>('.hangar-lift');
+	const drawLift = liftCanvas && createHangarLift(liftCanvas);
 	let shownSlot: number | null = null;
 	let model: ReturnType<typeof createMech> | undefined;
 	let selectedFrame: FrameId | undefined;
@@ -77,30 +82,30 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 		selectedFrame = frameId;
 		selectedSlots = slots;
 		selectedSkin = finish;
-		scene.add(next.root);
+		turntable.add(next.root);
 		invalidated = true;
 		failed = false;
 		renderer.shadowMap.needsUpdate = true;
 		canvas.dataset['hangarFrame'] = frameId;
 		canvas.dataset['hangarSkin'] = finish;
 	};
-	const frameCamera = function () {
+	const frameCamera = function (turnable: boolean) {
 		bounds.getCenter(center);
+		if (turnable) center.set(0, center.y, 0);
 		const verticalTangent = Math.tan(camera.fov * Math.PI / 360);
-		const horizontalTangent = verticalTangent * camera.aspect;
-		let distance = 1;
-		// Fit every corner in camera space, including the nearest gun barrels and
-		// toes. Horizontal FOV changes with the actual canvas aspect ratio.
-		for (const x of [bounds.min.x, bounds.max.x]) {
-			for (const y of [bounds.min.y, bounds.max.y]) {
-				for (const z of [bounds.min.z, bounds.max.z]) {
-					point.set(x, y, z).sub(center);
-					const horizontal = Math.abs(point.dot(right)) / horizontalTangent;
-					const vertical = Math.abs(point.dot(up)) / verticalTangent;
-					distance = Math.max(distance, point.dot(direction) + Math.max(horizontal * 1.1, vertical * 1.03));
-				}
-			}
-		}
+		const sideSlope = 1.1 / (verticalTangent * camera.aspect);
+		const topSlope = 1.03 / verticalTangent;
+		const halfX = Math.max(bounds.max.x - center.x, center.x - bounds.min.x);
+		const halfZ = Math.max(bounds.max.z - center.z, center.z - bounds.min.z);
+		const radius = Math.hypot(halfX, halfZ);
+		// The four frustum planes must clear the posed bounds. For a turntable,
+		// fit their full sweep about the chassis so the camera stays still.
+		const fitPlane = function (axis: Vector3, slope: number) {
+			point.copy(direction).addScaledVector(axis, slope);
+			const horizontal = turnable ? radius * Math.hypot(point.x, point.z) : halfX * Math.abs(point.x) + halfZ * Math.abs(point.z);
+			return horizontal + (bounds.max.y - center.y) * Math.abs(point.y);
+		};
+		const distance = Math.max(1, fitPlane(right, sideSlope), fitPlane(right, -sideSlope), fitPlane(up, topSlope), fitPlane(up, -topSlope));
 		camera.position.copy(center).addScaledVector(direction, distance);
 		camera.lookAt(center);
 		camera.far = Math.max(2200, distance * 2);
@@ -139,37 +144,51 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 
 	return {
 		setFrame,
-		render: function (slot: number | null = null) {
+		render: function (slot: number | null = null, yaw?: number) {
 			if (disposed || lost || failed || !canvas.isConnected) return;
 			const w = canvas.clientWidth;
 			const h = canvas.clientHeight;
 			if (w <= 0 || h <= 0) return;
-			const redraw = invalidated || w !== width || h !== height;
-			if (!redraw && slot === shownSlot) return;
+			const reframe = invalidated || w !== width || h !== height;
+			const turned = turntable.rotation.y !== (yaw ?? 0);
+			if (!reframe && !turned && slot === shownSlot) return;
 			try {
-				if (redraw) {
+				if (reframe) {
 					width = w; height = h;
 					const scale = Math.min(1, 290 / h, 520 / w);
 					const rasterWidth = Math.max(1, Math.round(w * scale));
 					const rasterHeight = Math.max(1, Math.round(h * scale));
 					renderer.setSize(rasterWidth, rasterHeight, false);
 					camera.aspect = w / h;
-					frameCamera();
-					ink.render(scene, camera, rasterWidth, rasterHeight, { anchor: center, cell: 1.15 });
+					frameCamera(yaw !== undefined);
+				}
+				if (turned) {
+					turntable.rotation.y = yaw ?? 0;
+					renderer.shadowMap.needsUpdate = true;
+				}
+				if (reframe || turned) {
+					ink.render(scene, camera, canvas.width, canvas.height, { anchor: center, cell: 1.15 });
+					drawLift?.(turntable.rotation.y);
 					invalidated = false;
 					canvas.dataset['hangarState'] = 'rendered';
 				}
-				shownSlot = slot;
 				if (marker) {
 					const muzzle = slot === null ? undefined : model?.muzzles[slot];
 					marker.hidden = !muzzle;
 					if (muzzle && model && slot !== null) {
+						const label = String(slot + 1).padStart(2, '0');
+						if (marker.textContent !== label) marker.textContent = label;
 						model.root.localToWorld(point.copy(muzzle)).project(camera);
-						marker.style.left = `${(point.x + 1) * 50}%`;
-						marker.style.top = `${(1 - point.y) * 50}%`;
-						marker.textContent = String(slot + 1).padStart(2, '0');
+						const x = (point.x + 1) / 2, y = (1 - point.y) / 2;
+						const pinLeft = (1 - x) * w < marker.offsetWidth + 12; // Leader gap and shadow.
+						const pinBelow = y * h < marker.offsetHeight + 2;
+						marker.classList.toggle('pin-left', pinLeft);
+						marker.classList.toggle('pin-below', pinBelow);
+						marker.style.left = `${x * 100}%`;
+						marker.style.top = `${y * 100}%`;
 					}
 				}
+				shownSlot = slot;
 			}
 			catch (error: unknown) {
 				failed = true;

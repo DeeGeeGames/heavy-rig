@@ -1,0 +1,70 @@
+import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
+
+// Dimensions, camera and deck hardware from the Wayfarer service-lift set.
+// Project at the artwork's native resolution so its pixel grid stays aligned.
+const WIDTH = 248, HEIGHT = 200;
+const stripe = function (x: number, z: number, angle: number, length: number, width: number, height: number) {
+	const alongX = Math.cos(angle), alongZ = Math.sin(angle);
+	return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(function ([end, side]) {
+		return new Vector3(x + end * length / 2 * alongX - side * width / 2 * alongZ, height,
+			z + end * length / 2 * alongZ + side * width / 2 * alongX);
+	});
+};
+
+export const createHangarLift = function (canvas: HTMLCanvasElement) {
+	const ink = canvas.getContext('2d');
+	if (!ink) return;
+	canvas.width = WIDTH;
+	canvas.height = HEIGHT;
+	const camera = new PerspectiveCamera();
+	camera.aspect = WIDTH / HEIGHT;
+	camera.filmGauge = 36;
+	camera.setFocalLength(46);
+	camera.position.set(7.65, 5.3, 12.4);
+	camera.lookAt(0, 2.85, 0);
+	camera.updateMatrixWorld();
+	const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+	const rotation = new Matrix4(), transform = new Matrix4(), point = new Vector3();
+
+	const lattice: Vector3[][] = [], ticks: Vector3[][] = [], indices: Vector3[][] = [], bolts: Vector3[][] = [];
+	for (let i = -6; i <= 6; i++) {
+		const offset = i * .55;
+		const length = 2 * Math.sqrt(3.76 ** 2 - offset ** 2);
+		lattice.push(stripe(0, offset, 0, length, .035, .178), stripe(offset, 0, Math.PI / 2, length, .035, .178));
+	}
+	for (let i = 0; i < 54; i++) {
+		const angle = i * 2 * Math.PI / 54, x = Math.cos(angle), z = Math.sin(angle);
+		const major = i % 3 === 0;
+		(major ? indices : ticks).push(stripe(4.02 * x, 4.02 * z, angle, major ? .25 : .13, .05, .111));
+		if (major) bolts.push(Array.from({ length: 6 }, function (_, side) {
+			const corner = angle + side * Math.PI / 3;
+			return new Vector3(3.6 * x + .048 * Math.cos(corner), .177, 3.6 * z + .048 * Math.sin(corner));
+		}));
+	}
+	// Paired paint marks give the otherwise repeating grid a visible bearing.
+	const bearing = [stripe(3.47, -.18, 0, .46, .19, .18), stripe(3.47, .10, 0, .46, .10, .18)];
+	const fill = function (polygons: readonly Vector3[][], color: string) {
+		ink.beginPath();
+		for (const polygon of polygons) {
+			for (const [i, vertex] of polygon.entries()) {
+				point.copy(vertex).applyMatrix4(transform);
+				const x = (1 + point.x) * WIDTH / 2, y = (1 - point.y) * HEIGHT / 2;
+				if (i === 0) ink.moveTo(x, y);
+				else ink.lineTo(x, y);
+			}
+			ink.closePath();
+		}
+		ink.fillStyle = color;
+		ink.fill();
+	};
+	return function (yaw: number) {
+		transform.multiplyMatrices(projection, rotation.makeRotationY(yaw));
+		ink.clearRect(0, 0, WIDTH, HEIGHT);
+		fill(lattice, '#afc7ed');
+		fill(ticks, '#c3be9e');
+		fill(indices, '#d5a25e');
+		fill(bolts, '#a9aea3');
+		fill(bearing, '#e8ae5d');
+		if (canvas.hidden) canvas.hidden = false;
+	};
+};
