@@ -64,8 +64,7 @@ const paginate = function (state: DialogState, keepFocus = false, focusTarget?: 
 	}
 	const topic = state.topics.find(function (candidate) { return topicName(candidate) === state.selected; });
 	if (!topic) return;
-	// Confirmations and pause actions stay together. Their bodies scroll when
-	// space is tight; splitting them can hide consequences or common actions.
+	// Keep confirmation consequences together in one scrolling body.
 	if (state.continuous) return;
 	for (const fragment of topic.querySelectorAll('.dialog-fragment')) fragment.remove();
 	// Mapping rows share a wrapper for binding updates, but each row is a full
@@ -180,7 +179,7 @@ export const mountDialogLayout = function (container: HTMLElement, signal: Abort
 		const previous = pageButton(false);
 		const next = pageButton(true);
 		const counter = document.createElement('span'); counter.setAttribute('role', 'status');
-		const continuous = root.matches('#confirm, #pause-panel');
+		const continuous = root.id === 'confirm';
 		pager.hidden = continuous;
 		previous.disabled = continuous;
 		next.disabled = continuous;

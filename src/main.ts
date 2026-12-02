@@ -68,7 +68,7 @@ import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
 import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
-import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, reviewEngineeringAdvance, type CompanyEditor, type ShipScreen } from './company-ui';
+import { adjacentShipScreen, clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, reviewEngineeringAdvance, SHIP_SECTIONS, type CompanyEditor, type ShipScreen } from './company-ui';
 import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
@@ -98,6 +98,9 @@ const formatTime = function (time: number) { return `${Math.floor(time / 60)}:${
 const usesMenuScore = function (screen: RuntimeBaseScreen) {
 	return screen === 'title' || screen === 'jump' || isShipScreen(screen)
 		|| screen === 'training-setup' || screen === 'training-result' || screen === 'situation-setup';
+};
+const isEscapeSetup = function (screen: RuntimeBaseScreen) {
+	return screen === 'intro' || screen === 'rig-bay' || screen === 'escape-result';
 };
 const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const viewportAbort = new AbortController();
@@ -296,7 +299,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let frame = 0; let previous = 0; let lastHud = 0;
 	onCleanup(function () { cancelAnimationFrame(frame); });
 	let message = ''; let messageUntil = 0; let terminalUntil = 0; let contextLost = false; let focused = true;
-	let returnFocus: HTMLElement | undefined; let confirmedAction: (() => void) | undefined;
+	const auxiliaryOpeners = new Map<RuntimeAuxiliary, HTMLElement>();
+	let confirmedAction: (() => void) | undefined;
 	let inputMode: 'keyboard' | 'gamepad' | 'touch' = primaryPointer.matches ? 'touch' : 'keyboard'; let controllerLost = false; let screenRevision = 0;
 	const defaultAimMode = function () { return inputMode === 'keyboard' ? 'pointer' : inputMode; };
 	let capture: Action | undefined;
@@ -314,6 +318,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const hasRefitDraft = function () { const mech = getOwnedMech(aboard()); return Boolean(mech && (editor.loadout.some(function (weapon, index) { return weapon !== mech.loadout[index]; }) || editor.reserves.some(function (rounds, index) { return rounds !== mech.reserves[index]; }))); };
 	const companyOpen = function () { return isShipScreen(navigation.screen) && !navigation.auxiliary; };
 	const companyNavigationReady = function () { return companyOpen() && !choicePicker.root && !navigation.transitioning && !workspaceNavigationLocked(element(navigation.screen)) && !campaignConflict && !contextLost; };
+	const canOpenGameMenu = function () {
+		return (isShipScreen(navigation.screen) || isEscapeSetup(navigation.screen)) && !navigation.auxiliary && !choicePicker.root
+			&& !navigation.transitioning && !campaignConflict && !contextLost && !menu()?.matches('.planet-popover:popover-open');
+	};
 	let lastSoundState = '';
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
@@ -363,9 +371,20 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		audio.update({ speed: 0, laser: false, heat: 0, active: false, theme: escape ? 'pursuit' : 'standard' });
 	};
 	const unlockSound = function () { void audio.unlock(); };
-	const assignmentBack = function () {
-		const deploy = element('deploy');
-		return navigation.screen === 'deploy' && deploy.dataset['view'] === 'assignment' ? deploy.querySelector<HTMLButtonElement>('[data-close-assignment]') : null;
+	const shipDetailBack = function (): (() => void) | undefined {
+		if (!companyOpen()) return;
+		const screen = navigation.screen;
+		const root = element(screen);
+		if (screen === 'starmap' && root.querySelector('.planet-popover:popover-open')) return function () { closePlanetDetails(root); };
+		const slot = editor.slot;
+		if (screen === 'mechbay' && slot !== null) return function () {
+			editor = { ...editor, slot: null }; refreshCompany(); focusCompany(`[data-loadout-slot="${slot}"]`);
+		};
+		if (screen === 'deploy' && root.dataset['view'] === 'assignment') {
+			const close = root.querySelector<HTMLButtonElement>('[data-close-assignment]');
+			if (close) return function () { close.click(); };
+		}
+		return workspaceBackTarget(root);
 	};
 	const titleDeck = element('title-deck');
 	const titlePicker = element('title-picker');
@@ -437,7 +456,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (root && focusedElement instanceof HTMLElement && root.contains(focusedElement) && focusedElement.matches('button, input, select, a')) lastMenuTarget = focusedElement;
 		if (device === 'touch') { render(nothing, element('menu-input-hint')); return; }
 		const target = root && lastMenuTarget?.isConnected && root.contains(lastMenuTarget) && availableMenuControl(lastMenuTarget) ? lastMenuTarget : undefined;
-		const onCompany = companyOpen();
 		const pick = root === squadOrdersRoot ? root.querySelector<HTMLElement>('.squad-map')?.dataset['pick'] : undefined;
 		const pickingOrder = pick === 'move' || pick === 'attack';
 		const adjustable = target instanceof HTMLInputElement && (target.type === 'range' || target.type === 'number');
@@ -447,20 +465,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const canSelect = !chartAiming && target && (target.matches('button, a') || toggling);
 		const popoverId = root?.matches('.planet-popover:popover-open') ? root.id : nothing;
 		const companyShortcuts = companyNavigationReady();
+		const detailBack = shipDetailBack();
+		const menuShortcut = canOpenGameMenu() && (device !== 'keyboard' || !detailBack);
 		const canGoBack = choicePicker.root || (navigation.auxiliary ? navigation.auxiliary !== 'save-conflict' && !(navigation.auxiliary === 'company-event' && campaign.events?.pending)
-			: root === titlePicker || onCompany || ['intro', 'rig-bay', 'escape-result', 'pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-result'].includes(navigation.screen));
-		const backLabel = choicePicker.root || capture || pickingOrder ? 'Cancel' : navigation.auxiliary ? 'Back' : navigation.screen === 'pause-panel' ? 'Resume'
-			: companyShortcuts && !workspaceBackTarget(element(navigation.screen)) ? 'Title' : 'Back';
+			: root === titlePicker || detailBack || ['pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-result'].includes(navigation.screen));
+		const backLabel = choicePicker.root || capture || pickingOrder || navigation.auxiliary === 'confirm' ? 'Cancel' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : 'Back';
 		render(html`
 			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
 			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderScrollGlyph()}<span class="key-label">Scroll</span></span>` : ''}
-			${root?.matches('#confirm, #pause-panel') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
+			${root?.matches('#confirm, .action-menu') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
 				event.preventDefault();
 				if (root && root === menu() && availableMenuControl(target)) { focusMenuControl(target); selectMenuControl(root, target); }
 			}}>${device === 'keyboard' && toggling ? renderKeyboardBindings(['Space']) : renderGlyph(device, 'confirm')}<span class="key-label">Select</span></button>` : ''}
 			${canGoBack ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) { event.preventDefault(); back(); }}>${renderGlyph(device, 'back')}<span class="key-label">${backLabel}</span></button>` : ''}
-			${companyShortcuts ? html`<button class="menu-key" @click=${function () { showAuxiliary('handbook'); }}>${renderGlyph(device, 'help')}<span class="key-label">Button guide</span></button>` : ''}
+			${menuShortcut ? html`<button class="menu-key" @click=${openGameMenu}>${renderGlyph(device, 'menu')}<span class="key-label">Game Menu</span></button>` : ''}
+			${companyShortcuts ? html`<button class="menu-key" @click=${function () { showAuxiliary('handbook'); }}>${renderGlyph(device, 'help')}<span class="key-label">Handbook</span></button>` : ''}
 			${companyShortcuts && hasRefitDraft() ? html`<button class="menu-key" @click=${discardDraft}>${renderGlyph(device, 'discard')}<span class="key-label">Discard draft</span></button>` : ''}
 		`, element('menu-input-hint'));
 	};
@@ -485,7 +505,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		inputMode = value; container.dataset['input'] = value; container.dataset['promptDevice'] = promptDevice();
 		container.classList.toggle('using-gamepad', value === 'gamepad');
 		container.classList.toggle('couch-ui', value === 'gamepad' || profile.settings.couchUI);
-		render(touchLayout ? '' : renderGlyph(promptDevice(), inputMode === 'keyboard' ? 'back' : 'settings'), element('pause-prompt'));
+		render(touchLayout ? '' : renderGlyph(promptDevice(), 'menu'), element('pause-prompt'));
 		renderControllerMappings();
 		updateMenuHint();
 		updateWorkspaceLayout(); updateDialogLayout();
@@ -533,8 +553,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('pause-training-loadout').hidden = !training;
 		element('pause-squad-orders').hidden = !canIssueSquadOrders();
 		element('leave').hidden = finishingSortie;
-		element('sortie-to-title').hidden = finishingSortie || !campaign.deployed || !state.mission || training !== undefined || escape || situationSim !== undefined || trialSeed !== undefined;
-		element('leave').textContent = situationSim ? 'RETURN TO SIM SETUP' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'RETURN TO TITLE' : state.mission && !training ? 'ABORT CONTRACT & RETURN TO SHIP' : trainingOrigin === 'title' && training ? 'RETURN TO TITLE' : 'RETURN TO SHIP';
+		element('leave').textContent = situationSim ? 'LEAVE SIMULATION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
 		element('training-deploy').hidden = !companies.openForPlay || !campaign.active && !campaign.operations?.length;
 		element('training-briefing').textContent = trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP';
 		if (navigation.screen === 'pause-panel') {
@@ -553,16 +572,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			element('pause-mission').textContent = [operation, ui.phase.textContent, detail, `${frame.chassisName} ${frame.variant}`, speed, load, ...squad].filter(Boolean).join(' · ');
 			updateRadar();
 		}
-		element('pause-copy').textContent = finishingSortie ? sortieEnding?.kind === 'pickup' ? 'Extraction in progress. Resume to finish the pickup.' : 'Your rig was disabled. Resume to finish the sortie.'
-			: defensePacing ? 'Resume this run, or return to the briefing to replay the same sortie.'
-			: trialSeed !== undefined ? 'Resume this run, or return to the briefing to start the field again or generate another layout.'
-			: situationSim ? 'Restart to replay this situation with fresh rigs, or return to setup to change the mission and squad.'
-			: escape ? 'The escape is paused. Resume when ready. This borrowed rig does not affect your company.'
+		const pauseCopy = finishingSortie ? sortieEnding?.kind === 'pickup' ? 'Extraction in progress. Resume to finish the pickup.' : 'Your rig was disabled. Resume to finish the sortie.'
 			: practice ? 'Change loadout to start a fresh run. Reset Range refills your selected ammunition and coolant.'
-			: training ? 'Resume the drills or change loadout to practice in the range.'
-			: !campaignSaved ? 'Storage unavailable. Return to title and download a company backup before closing this tab. The sortie restarts from launch.'
-			: 'Returning to title or reloading restarts the sortie from launch. Aborting returns the squad to the ship and advances the day.';
-		for (const id of ['title', 'intro', 'rig-bay', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'pause-panel', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+			: campaign.deployed && !training && !escape && !situationSim && !campaignSaved ? 'Storage unavailable. Download a company backup from the title screen before closing this tab.'
+			: '';
+		element('pause-copy').textContent = pauseCopy;
+		element('pause-copy').hidden = !pauseCopy;
+		for (const id of ['title', 'intro', 'rig-bay', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = navigation.auxiliary ? id === navigation.auxiliary : id === navigation.screen;
 			node.hidden = !visible; node.inert = !visible;
 		}
@@ -596,7 +612,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			updateMenuHint(); updateDialogLayout();
 			return;
 		}
-		const initial = navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? root?.querySelector<HTMLElement>('#repair-target:enabled') ?? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro-advance') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'pause-panel' ? element('resume') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button');
+		const initial = root?.querySelector<HTMLElement>('[data-menu-initial]') ?? (
+			navigation.auxiliary === 'save-conflict' ? element('reload-company') : navigation.auxiliary === 'settings' ? element('master-volume') : navigation.auxiliary === 'handbook' ? root?.querySelector<HTMLElement>('[data-dialog-tab][aria-pressed="true"]') : navigation.auxiliary === 'confirm' ? root?.querySelector<HTMLElement>('#repair-target:enabled') ?? element('confirm-cancel') : navigation.screen === 'title' ? titleInitial() : navigation.screen === 'intro' ? element(narrativeWaiting ? 'intro-begin' : 'intro-advance') : navigation.screen === 'escape-result' ? element('escape-retry') : navigation.screen === 'bridge' ? element('bridge') : navigation.screen === 'result' ? element('restart') : navigation.screen === 'field-trial' ? element('field-deploy') : navigation.screen === 'training-setup' ? element('training-frame') : navigation.screen === 'training-result' ? element('result-training-loadout') : navigation.screen === 'situation-setup' ? element('situation-mission') : root?.querySelector<HTMLElement>('[aria-current="page"]') ?? root?.querySelector<HTMLElement>('button'));
 		if (root?.classList.contains('workspace')) focusWorkspace(root);
 		else focusMenuControl(initial ?? canvas);
 		updateMenuHint(); updateDialogLayout();
@@ -788,11 +805,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const showAuxiliary = function (value: RuntimeAuxiliary) {
 		const root = menu();
 		const current = document.activeElement;
-		returnFocus = current instanceof HTMLElement && root?.contains(current) ? current : lastMenuTarget;
+		const opener = current instanceof HTMLElement && root?.contains(current) ? current : lastMenuTarget;
+		if (opener && root?.contains(opener)) auxiliaryOpeners.set(value, opener);
+		else auxiliaryOpeners.delete(value);
 		transition(navigation.showAuxiliary(value));
 	};
+	const openGameMenu = function () {
+		if (!canOpenGameMenu()) return;
+		const department = SHIP_SECTIONS.find(function (section) { return section.id === navigation.screen; });
+		element('game-menu-return').textContent = department ? `RETURN TO ${department.label.toUpperCase()}` : 'CONTINUE ESCAPE';
+		showAuxiliary('game-menu');
+	};
 	const closeAuxiliary = function () {
-		if (campaignConflict || navigation.auxiliary === 'company-event' && campaign.events?.pending) return;
+		const closing = navigation.auxiliary;
+		if (!closing || campaignConflict || closing === 'company-event' && campaign.events?.pending) return;
+		const returnFocus = auxiliaryOpeners.get(closing);
+		auxiliaryOpeners.delete(closing);
 		capture = undefined; renderMappings();
 		confirmedAction = undefined;
 		transition(navigation.closeAuxiliary(), function () {
@@ -800,14 +828,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (returnFocus && menu()?.contains(returnFocus)) {
 				revealWorkspaceElement(returnFocus);
 				updateDialogLayout(returnFocus);
+				if (availableMenuControl(returnFocus)) { focusMenuControl(returnFocus); return; }
 			}
-			if (returnFocus && menu()?.contains(returnFocus) && !returnFocus.closest('[hidden], [inert]') && !returnFocus.matches(':disabled')) focusMenuControl(returnFocus);
-			else syncScreen();
+			syncScreen();
 		});
 	};
 	const openSquadOrders = function () {
 		if (navigation.auxiliary || campaignConflict || contextLost || !canIssueSquadOrders()) return;
-		returnFocus = element('pause-squad-orders');
+		auxiliaryOpeners.set('squad-orders', element('pause-squad-orders'));
 		silenceAudio();
 		transition(navigation.openSquadOrders());
 	};
@@ -1100,9 +1128,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const squad = campaign.lineup.flatMap(function (slot) { return slot.pilotId && slot.frameId ? [`${getPilot(slot.pilotId).callsign} / ${rigName(slot.frameId)}`] : []; });
 				confirm(start, 'DEPLOY SQUAD', `${squad.join(' · ')}. Rigs load their selected ammunition and retain damage after the sortie.`, 'DEPLOY ON THIS CONTRACT?');
 			},
-			settings: function () { showAuxiliary('settings'); },
-			handbook: function () { showAuxiliary('handbook'); },
-			title: confirmReturnToTitle,
+			openGameMenu,
 		});
 		if (focusIndex >= 0 && (!(previousFocus instanceof HTMLElement) || !previousFocus.isConnected || previousFocus.matches(':disabled'))) {
 			const items = menuControls(root); items[Math.min(focusIndex, items.length - 1)]?.focus({ preventScroll: true });
@@ -1250,9 +1276,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			deploy: function () { navigateShip('deploy', 'squad'); },
 			abandon: function () { confirm(abortSortie, 'ABORT & RETURN TO SHIP', 'No payment, employer favor, or company reputation will be earned. The opposition reputation penalty from acceptance remains, and the opposition gains local influence.', 'ABORT THIS CONTRACT?'); },
 			training: showTrainingSetup,
-			title: confirmReturnToTitle,
-			settings: function () { showAuxiliary('settings'); },
-			handbook: function () { showAuxiliary('handbook'); },
+			openGameMenu,
 		};
 		renderBridge(element('bridge'), campaign, destination, selectedContract, campaignSaved, actions, briefingOrigin);
 		renderStarmap(element('starmap'), campaign, destination, campaignSaved, actions);
@@ -1291,6 +1315,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
 		companies.close();
+		editor = { ...editor, slot: null };
+		clearAssignmentPicker(element('deploy'));
+		auxiliaryOpeners.clear();
 		sortieEnding = undefined;
 		replayingEscape = false;
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state); resetAudioForMenuEntry();
@@ -1303,7 +1330,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const leaveEscape = function () { toTitle(replayingEscape ? 'title-intro' : undefined); };
 	const confirmReturnToTitle = function () {
-		if (!companyNavigationReady()) return;
+		if (navigation.auxiliary !== 'game-menu') return;
+		if (isEscapeSetup(navigation.screen)) {
+			confirm(leaveEscape, 'RETURN TO TITLE', 'The escape will restart from the beginning when you return. Company progress is untouched.', 'LEAVE THE ESCAPE?');
+			return;
+		}
 		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Use Saved companies on the title screen to download a backup before closing this tab.';
 		confirm(toTitle, 'RETURN TO TITLE', storage + (hasRefitDraft() ? ' Your unqueued refit draft is kept in this session.' : ''), 'RETURN TO TITLE?');
 	};
@@ -1316,7 +1347,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		updateSettings(); updateDifficulty(); renderMappings(); syncControllerMappings();
 		toTitle('title-situation');
 	};
-	const back = function () {
+	const back = function (menuAtRoot = false) {
 		if (navigation.transitioning || choicePicker.close()) return;
 		if (capture) { cancelKeyCapture(); return; }
 		if (navigation.auxiliary === 'squad-orders') { backFromSquadOrders(); return; }
@@ -1329,21 +1360,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		if (navigation.screen === 'launch') { finishLaunch(); return; }
 		if (navigation.screen === 'jump') { finishJump(); return; }
-		const planetPopover = element('starmap').querySelector<HTMLElement>('.planet-popover:popover-open');
-		if (navigation.screen === 'starmap' && planetPopover) {
-			closePlanetDetails(element('starmap'));
-			return;
-		}
-		if (navigation.screen === 'intro' || navigation.screen === 'rig-bay' || navigation.screen === 'escape-result') { confirm(leaveEscape, 'RETURN TO TITLE', 'The escape will restart from the beginning when you return. Company progress is untouched.', 'LEAVE THE ESCAPE?'); return; }
-		if (navigation.screen === 'mechbay' && editor.slot !== null) { const slot = editor.slot; editor = { ...editor, slot: null }; refreshCompany(); focusCompany(`[data-loadout-slot="${slot}"]`); return; }
-		const closeAssignment = assignmentBack();
-		if (closeAssignment) { closeAssignment.click(); return; }
 		if (navigation.screen === 'training-setup' || navigation.screen === 'training-result') { leaveTraining(); return; }
 		if (navigation.screen === 'situation-setup') { leaveSituation(); return; }
 		if (navigation.screen === 'situation-result') { showSituationSetup(); return; }
-		const detailBack = companyOpen() && workspaceBackTarget(element(navigation.screen));
+		const detailBack = shipDetailBack();
 		if (detailBack) { detailBack(); return; }
-		if (isShipScreen(navigation.screen)) { confirmReturnToTitle(); return; }
+		if (isShipScreen(navigation.screen) || isEscapeSetup(navigation.screen)) {
+			if (menuAtRoot) openGameMenu();
+			return;
+		}
 		setPaused(navigation.screen === 'playing');
 	};
 	const listen = function (id: string, callback: () => void) { element(id).addEventListener('click', function () { if (!navigation.transitioning) callback(); }, listenerOptions); };
@@ -1484,8 +1509,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		focusMenuControl(element('intro-advance'));
 	});
 	listen('escape-retry', startEscape);
-	listen('rig-bay-exit', back);
-	listen('escape-result-exit', back);
+	for (const id of ['intro-menu', 'rig-bay-menu', 'escape-result-menu']) listen(id, openGameMenu);
+	listen('game-menu-return', closeAuxiliary);
+	listen('game-menu-title-exit', confirmReturnToTitle);
 	listen('escape-change-rig', function () { audio.reset(); transition(navigation.setScreen('rig-bay')); });
 	for (const id of INTRO_FRAMES) listen(`intro-${id}`, function () {
 		introFrame = id;
@@ -1522,6 +1548,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('sortie-to-title', function () {
 		confirm(toTitle, 'RETURN TO TITLE', 'This attempt ends without settling the contract. Continue your company to restart the same sortie from launch.', 'RETURN TO TITLE?');
 	});
+	listen('leave-sortie-back', closeAuxiliary);
+	const confirmAbortSortie = function () {
+		confirm(abortSortie, 'ABORT & RETURN TO SHIP', `The squad returns with its current damage. The aborted mission earns no payment or favor. The day advances once.${campaign.committedCrew?.length ? ' Other crews finish their contracts.' : ''}`, 'ABORT THIS CONTRACT?');
+	};
+	listen('sortie-abort', confirmAbortSortie);
 	listen('open-squad-orders', openSquadOrders);
 	listen('pause-squad-orders', openSquadOrders);
 	listen('reset', function () {
@@ -1534,7 +1565,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (situationSim) confirm(showSituationSetup, 'RETURN TO SIM SETUP', 'The current run ends. Your mission and squad selections are kept for the next deployment.', 'LEAVE THIS SIMULATION?');
 		else if (trialSeed !== undefined) showFieldTrial(trialSeed);
 		else if (escape) confirm(leaveEscape, 'RETURN TO TITLE', 'The escape can be restarted from the title screen. Company progress is untouched.', 'LEAVE THE ESCAPE?');
-		else if (state.mission && !training) confirm(abortSortie, 'ABORT & RETURN TO SHIP', `The squad returns with its current damage. The aborted mission earns no payment or favor. The day advances once.${campaign.committedCrew?.length ? ' Other crews finish their contracts.' : ''}`, 'ABORT THIS CONTRACT?');
+		else if (state.mission && !training && campaign.deployed) showAuxiliary('leave-sortie');
+		else if (state.mission && !training) confirmAbortSortie();
 		else confirm(leaveTraining, trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP', 'Leave the simulator? Company progress is untouched.', 'LEAVE TRAINING?');
 	});
 	listen('result-company', function () {
@@ -1545,6 +1577,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('result-starmap', toShip);
 	listen('confirm-action', function () {
 		const action = confirmedAction; confirmedAction = undefined;
+		auxiliaryOpeners.delete('confirm');
 		transition(navigation.closeAuxiliary(), function () { syncScreen(false); action?.(); if (!navigation.transitioning) { const root = menu(); if (root?.classList.contains('workspace')) focusWorkspace(root); updateMenuHint(); } });
 	});
 	listen('confirm-cancel', closeAuxiliary);
@@ -1561,8 +1594,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			refreshTitleCompany();
 		}
 	}, listenerOptions);
-	for (const id of ['pause-settings']) listen(id, function () { showAuxiliary('settings'); });
-	for (const id of ['pause-controls']) listen(id, function () { showAuxiliary('handbook'); });
+	for (const id of ['pause-settings', 'game-menu-settings']) listen(id, function () { showAuxiliary('settings'); });
+	for (const id of ['pause-controls', 'game-menu-handbook']) listen(id, function () { showAuxiliary('handbook'); });
 	const renderMappings = function () {
 		const root = element('keyboard-mappings'); const focusedAction = root.querySelector('button:focus')?.getAttribute('data-action'); root.replaceChildren();
 		for (const action of ACTIONS) {
@@ -1884,11 +1917,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				updateCompany(applyRigCheat(campaign), 'Cheat enabled: all rigs unlocked and 1,000,000 credits added.');
 			}
 		}
-		if (event.code === 'Escape') { event.preventDefault(); if (!event.repeat) back(); return; }
+		if (event.code === 'Escape') { event.preventDefault(); if (!event.repeat) back(true); return; }
 		const root = menu();
 		if (root) {
 			if (root.id === 'starmap' && handleTerritoryZoomKey(root, event)) return;
-			if (root.matches('#confirm, #pause-panel') && (event.code === 'PageUp' || event.code === 'PageDown')) {
+			if (root.matches('#confirm, .action-menu') && (event.code === 'PageUp' || event.code === 'PageDown')) {
 				const area = menuScrollArea(root);
 				if (area) {
 					event.preventDefault();
@@ -2326,8 +2359,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		if (pad.pause && !navigation.transitioning && focused && !document.hidden && !contextLost) {
 			audio.cue('back');
-			if (choicePicker.root || capture || navigation.auxiliary) back();
-			else if (companyNavigationReady()) showAuxiliary('settings');
+			if (choicePicker.root || capture || navigation.auxiliary || menu()?.matches('.planet-popover:popover-open')) back();
+			else if (canOpenGameMenu()) openGameMenu();
 			else setPaused(navigation.screen === 'playing');
 			return;
 		}

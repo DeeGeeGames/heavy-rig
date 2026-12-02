@@ -3,6 +3,7 @@ import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
 export const MENU_BUTTON = 9;
+const VIEW_BUTTON = 8;
 const STICK_CLAIM_THRESHOLD = .6;
 const STICK_RELEASE_THRESHOLD = .25;
 export interface PadInput {
@@ -162,7 +163,7 @@ export const createGamepadInput = function () {
 		const boundButtons = Object.values(bindings);
 		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON);
 		if (sample && !blockedClaim && neutral) gameplayReady = true;
-		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, MENU_BUTTON].some(menuPressed)) menuReady = true;
+		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, VIEW_BUTTON, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
 			? menuDirection(Number(right) - Number(left), Number(down) - Number(up), navigation)
 			: stickDirections ? menuDirection(x, y, navigation) : undefined;
@@ -187,7 +188,7 @@ export const createGamepadInput = function () {
 			pause: edge(MENU_BUTTON), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,
-			help: edge(3), discard: edge(2), direction: navigate ? direction : undefined,
+			help: edge(VIEW_BUTTON) || edge(3), discard: edge(2), direction: navigate ? direction : undefined,
 			adjust: direction === 'left' || direction === 'right' ? navigate : 0,
 			menuX: menuReady ? x : 0,
 			menuY: menuReady ? y : 0,

@@ -75,15 +75,13 @@ export interface BridgeActions extends OperationsActions, FleetActions {
 	abandon: () => void;
 	openLastReport: () => void;
 	training: () => void;
-	title: () => void;
+	openGameMenu: () => void;
 	navigate: (screen: ShipScreen, view?: ShipView) => void;
 	plotStoryCourse: (planet: PlanetId) => void;
-	settings: () => void;
-	handbook: () => void;
 }
 
 const renderCampaignFooter = function (saved: boolean, actions: BridgeActions) {
-	return html`<footer class="bridge-footer"><div><button @click=${actions.training}>TRAINING</button><button @click=${actions.handbook}>HANDBOOK</button><button @click=${actions.settings}>SETTINGS</button><button data-touch-menu-action @click=${actions.title}>RETURN TO TITLE</button></div><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'} role="status">${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span>
+	return html`<footer class="bridge-footer"><div><button @click=${actions.training}>TRAINING</button><button data-touch-menu-action @click=${actions.openGameMenu}>MENU</button></div><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'} role="status">${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span>
 		${window.heavyRigDesktop ? nothing : html`<a href="https://deegeegames.com/">← DEEGEE GAMES</a>`}</footer>`;
 };
 

@@ -3,7 +3,7 @@ import { keyLabel } from './bindings';
 
 export type ControllerFamily = 'xbox' | 'playstation' | 'switch' | 'steamdeck' | 'generic';
 export type PromptDevice = 'keyboard' | 'touch' | ControllerFamily;
-export type PromptAction = 'previousDepartment' | 'nextDepartment' | 'previousPage' | 'nextPage' | 'confirm' | 'back' | 'help' | 'discard' | 'move' | 'tabMove' | 'settings';
+export type PromptAction = 'previousDepartment' | 'nextDepartment' | 'previousPage' | 'nextPage' | 'confirm' | 'back' | 'help' | 'discard' | 'move' | 'tabMove' | 'menu';
 export type PromptGlyph = { kind: 'image'; src: string; label: string } | { kind: 'key'; text: string; label: string } | {
 	kind: 'control'; shape: 'bumper' | 'trigger' | 'stick' | 'stick-press' | 'dpad' | 'mouse' | 'mouse-left' | 'mouse-right' | 'mouse-wheel';
 	text: string; label: string;
@@ -33,7 +33,7 @@ export const controllerButtonLabel = function (family: ControllerFamily, index: 
 
 const buttonForAction: Readonly<Record<Exclude<PromptAction, 'move' | 'tabMove'>, number>> = {
 	previousDepartment: 4, nextDepartment: 5, previousPage: 6, nextPage: 7,
-	confirm: 0, back: 1, help: 3, discard: 2, settings: 9,
+	confirm: 0, back: 1, help: 8, discard: 2, menu: 9,
 };
 
 const image = function (family: Exclude<PromptDevice, 'touch' | 'generic'>, name: string, label: string): PromptGlyph {
@@ -56,7 +56,7 @@ const faceImages: Readonly<Record<Exclude<ControllerFamily, 'generic'>, readonly
 	switch: ['button_b', 'button_a', 'button_y', 'button_x'],
 	steamdeck: ['button_a', 'button_b', 'button_x', 'button_y'],
 };
-const settingsImages = { xbox: 'button_start', playstation: 'button_options', switch: 'button_plus', steamdeck: 'button_options' } as const;
+const menuImages = { xbox: 'button_start', playstation: 'button_options', switch: 'button_plus', steamdeck: 'button_options' } as const;
 
 export const controllerButtonGlyph = function (family: ControllerFamily, index: number): PromptGlyph {
 	const label = controllerButtonLabel(family, index);
@@ -66,16 +66,17 @@ export const controllerButtonGlyph = function (family: ControllerFamily, index: 
 	const direction = directions[index - 12];
 	if (direction) return control('dpad', direction, label);
 	if (family === 'generic') return key(label, `${label} button`);
-	const file = index === 9 ? settingsImages[family] : faceImages[family][index];
+	const file = index === 9 ? menuImages[family] : faceImages[family][index];
 	return file ? image(family, file, `${label} button`) : key(label, `${label} button`);
 };
 
+const escapeKey = image('keyboard', 'escape', 'Escape key');
 const keyboardGlyphs: Readonly<Record<PromptAction, PromptGlyph>> = {
 	previousDepartment: key('Q', 'Q key'), nextDepartment: image('keyboard', 'e', 'E key'),
 	previousPage: key('Z', 'Z key'), nextPage: key('C', 'C key'),
-	confirm: image('keyboard', 'enter', 'Enter key'), back: image('keyboard', 'escape', 'Escape key'),
+	confirm: image('keyboard', 'enter', 'Enter key'), back: escapeKey,
 	help: image('keyboard', 'h', 'H key'), discard: key('X', 'X key'),
-	move: key('↑ ↓ ← →', 'Arrow keys'), tabMove: key('Tab', 'Tab key'), settings: key('F1', 'F1 key'),
+	move: key('↑ ↓ ← →', 'Arrow keys'), tabMove: key('Tab', 'Tab key'), menu: escapeKey,
 };
 
 const compactKeys: Readonly<Partial<Record<string, string>>> = {
