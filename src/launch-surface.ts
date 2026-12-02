@@ -11,7 +11,7 @@ import { advanceGait, advanceGaitHeading, createGait, type Foot, type WalkerGait
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { SURFACE_PALETTES } from './mission-environment';
-import { boardingLayouts, type LaunchBerth } from './launch-berths';
+import { boardingLayouts, podBerthZ, type LaunchBerth } from './launch-berths';
 import { footprintOverlap, launchFootprint, posedFootprint } from './launch-footprint';
 import { TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
 import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-ships';
@@ -185,7 +185,7 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 	return { direct, detour };
 };
 
-const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', reserves: ObstacleField['obstacles'] = [], occupiedPads: readonly Point[] = [], earlier: readonly GroundPath[] = []) {
+const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', kind?: TransportKind, reserves: ObstacleField['obstacles'] = [], occupiedPads: readonly Point[] = [], earlier: readonly GroundPath[] = []) {
 	const terrain = landingField(map, state, reserves);
 	const pickup = mode === 'pickup';
 	const goal = function (body: Body, frame: FrameId, loadout: readonly WeaponMount[]) {
@@ -200,7 +200,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 			return { x: (actor.x - toe.x) * Math.sin(site.heading) - (actor.y - toe.y) * Math.cos(site.heading), z: site.aftAt(actor) };
 		});
 		const cache = new Map<string, LandingRoute>();
-		const layouts = boardingLayouts(goals).flatMap(function (berths) {
+		const layouts = boardingLayouts(goals, kind).flatMap(function (berths) {
 			const distance = berths.reduce(function (sum, berth, i) {
 				const p = goals[i]; if (!p) throw new Error('Missing formation position');
 				const lateral = Math.abs(p.x - berth.x);
@@ -316,9 +316,10 @@ const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPa
 
 const createSurfaceShip = function (scene: Scene, map: MissionMap, site: LandingSite, name: string, kind?: TransportKind) {
 	const ship = createCompanyTransport(kind);
+	const vertical = kind === 'pod';
 	const root = new Group(); root.name = name; scene.add(root); root.add(ship.root);
 	ship.root.rotation.y = Math.PI / 2 - site.heading;
-	const shadow = createDropshipShadow(ship.root.rotation.y); root.add(shadow.root);
+	const shadow = createDropshipShadow(ship.root.rotation.y, kind); root.add(shadow.root);
 	const dustShape = new IcosahedronGeometry(1, 0);
 	const dustPaint = new MeshBasicMaterial({ color: SURFACE_PALETTES[map.biome].dust, transparent: true, opacity: .38, depthWrite: false });
 	const dust = new InstancedMesh(dustShape, dustPaint, 16); dust.frustumCulled = false; root.add(dust);
@@ -329,16 +330,19 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 		return ease(between(shipTime, touchdown + .125, touchdown + 1.125)) * (1 - ease(between(shipTime, normalClose, lift + .625)));
 	};
 	const update = function (shipTime: number, shipPoseTime: number) {
-		const flight = flightPosition(shipTime), airborne = flight.height;
+		const flight = flightPosition(shipTime);
+		// The capsule spends the approach and departure run on the vertical
+		// axis, braking at the same touchdown cue as the horizontal craft.
+		const airborne = vertical ? flight.height + Math.abs(flight.aft) : flight.height;
 		const approach = shipTime < touchdown;
 		const liftPose = between(shipPoseTime, lift, handoff);
 		const clearHeight = site.flight.clearHeight;
 		const climb = ease(between(airborne, clearHeight, Math.max(clearHeight + 1, altitude(handoff))));
 		const travelScale = approach ? site.flight.arrival : mix(site.flight.departure, 1, climb);
-		const aft = flight.aft * travelScale, travel = site.at(0, aft);
+		const aft = vertical ? 0 : flight.aft * travelScale, travel = site.at(0, aft);
 		const flightGround = aft === 0 ? padHeight : Math.max(padHeight, supportRange(map.terrain, site, aft).high);
 		ship.root.position.set(travel.x, flightGround + airborne, travel.y);
-		ship.root.rotation.z = Math.round(-liftPose * 5) * Math.PI / 90;
+		ship.root.rotation.z = vertical ? 0 : Math.round(-liftPose * 5) * Math.PI / 90;
 		ship.setRamp(rampAt(shipTime), rampAt(shipPoseTime));
 		ship.setThrust(.14 + .86 * Math.max(1 - ease(between(shipTime, touchdown + .25, touchdown + 1)), ease(between(shipTime, lift - .5, lift + 1))));
 		shadow.update(map.terrain, travel, airborne);
@@ -348,7 +352,7 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 			dustPaint.opacity = .44 * (1 - wash);
 			for (let i = 0; i < dust.count; i++) {
 				const a = i * 2.4, radius = 82 + wash * (124 + i % 4 * 19);
-				const p = site.at(Math.cos(a) * radius, Math.sin(a) * radius + (i % 2 ? -35 : 55));
+				const p = site.at(Math.cos(a) * radius, Math.sin(a) * radius + (vertical ? podBerthZ : i % 2 ? -35 : 55));
 				puff.position.set(p.x, groundHeight(map.terrain, p) + 5 + Math.sin(wash * Math.PI) * (6 + i % 5 * 3), p.y);
 				puff.scale.set(19 + wash * 30, 5 + wash * 9, 12 + wash * 22); puff.rotation.y = a; puff.updateMatrix(); dust.setMatrixAt(i, puff.matrix);
 			}
@@ -369,14 +373,16 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 		if (!path) throw new Error('Missing deployment berth');
 		return rigTrack(site, frame, path, map.terrain, padHeight);
 	});
-	const origin = site.at(0, 0), rear = site.at(0, 170);
-	const arrivalRun = approachRun * site.flight.arrival;
-	const midpoint = site.at(0, arrivalRun / 2);
+	const vertical = kind === 'pod';
+	const center = site.at(0, vertical ? podBerthZ : 0), rear = site.at(0, 170);
+	const arrivalRun = vertical ? 0 : approachRun * site.flight.arrival;
+	const midpoint = vertical ? center : site.at(0, arrivalRun / 2);
 	// Aim the wide shot at the hull halfway along the flight path, above the ground.
-	const hullCenter = altitude(touchdown) + approachDescent / 2 + 100;
+	const hullCenter = altitude(touchdown) + approachDescent / 2 + (vertical ? approachRun / 2 + 130 : 100);
 	const approachFocus = { x: midpoint.x - hullCenter, y: midpoint.y - hullCenter };
-	const rampFocus = { x: rear.x - 71, y: rear.y - 71 };
-	const liftoffFocus = mixPoint({ x: origin.x - 60, y: origin.y - 60 }, state.player, .45);
+	const rampHeight = vertical ? 118 : 71;
+	const rampFocus = { x: rear.x - rampHeight, y: rear.y - rampHeight };
+	const liftoffFocus = mixPoint({ x: center.x - 60, y: center.y - 60 }, state.player, .45);
 	const normalClose = lift - .125;
 	const shipTimeAt = function (time: number) {
 		return time <= closeAt ? Math.min(time, normalClose) : mix(normalClose, handoff, between(time, closeAt, handoff));
@@ -392,12 +398,14 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 			return { ...rig, elevation: rig.elevation + altitude(Math.min(time, touchdown + .5)) };
 		});
 		const scale = viewScale(w, h) * Math.sqrt(3 / 2);
-		const approachZoom = Math.min(.70, w / (scale * (arrivalRun + Math.SQRT2 * DROPSHIP_WIDTH)));
-		const tight = Math.max(1, Math.min(2.5, w / (scale * (DROPSHIP_WIDTH - 75)), h / (scale * 235)));
+		const approachZoom = vertical ? Math.min(.85, w / (scale * 400), h / (scale * 1000))
+			: Math.min(.70, w / (scale * (arrivalRun + Math.SQRT2 * DROPSHIP_WIDTH)));
+		const tight = Math.max(1, Math.min(2.5, w / (scale * (DROPSHIP_WIDTH - 75)), h / (scale * (vertical ? 410 : 235))));
 		const wide = mixPoint(rampFocus, liftoffFocus, ease(between(time, touchdown, lift)));
 		const blend = ease(between(time, lift + .625, lastPose));
-		const focus = approach ? approachFocus : mixPoint(wide, state.player, blend);
-		return { poses, visible: !approach, zoom: approach ? approachZoom : mix(tight, 1, pullback), dockBlend: ease(between(time, lift, lastPose)),
+		const settle = vertical ? ease(between(time, touchdown - .85, touchdown)) : 0;
+		const focus = approach ? mixPoint(approachFocus, rampFocus, settle) : mixPoint(wide, state.player, blend);
+		return { poses, visible: !approach, zoom: approach ? mix(approachZoom, tight, settle) : mix(tight, 1, pullback), dockBlend: ease(between(time, lift, lastPose)),
 			focus: { ...focus, elevation: approach ? flightGround : mix(padHeight, groundHeight(map.terrain, state.player), blend) } };
 	};
 	return { update, dispose: ship.dispose };
@@ -414,6 +422,7 @@ const createPickupCraft = function (scene: Scene, state: CombatStateView, map: M
 	const { site, paths } = plan;
 	const ship = createSurfaceShip(scene, map, site, 'mission-pickup', kind);
 	const origin = site.at(0, 0), ramp = site.at(0, DROPSHIP_DECK.toe);
+	const capsuleCenter = site.at(0, podBerthZ);
 	const close = PICKUP_LIFT_AT - .125;
 	const boarded = close - .5;
 	const tracks = roster.map(function ({ actor, index }, i) {
@@ -448,7 +457,9 @@ const createPickupCraft = function (scene: Scene, state: CombatStateView, map: M
 				poses[index] = { ...rig, position, elevation };
 			}
 			const settled = { ...mixPoint(origin, ramp, .68), elevation: ship.padHeight + 38 };
-			const flying = { ...travel, elevation: flightGround + airborne + 70 };
+			// Hold the pad in view as the returning capsule climbs out of frame.
+			const flying = kind === 'pod' ? { ...capsuleCenter, elevation: flightGround + Math.min(airborne, 260) + 115 }
+				: { ...travel, elevation: flightGround + airborne + 70 };
 			const approach = time < PICKUP_BOARD_AT;
 			const travelBlend = approach ? 1 - ease(between(time, 0, 2.2)) : ease(between(time, PICKUP_LIFT_AT, PICKUP_DURATION - .6));
 			const framing = mixPoint(settled, flying, travelBlend * .8);
@@ -499,7 +510,7 @@ const planComplement = function (state: CombatStateView, map: MissionMap, craft:
 			return actor && onBoard(index) ? [{ actor, index }] : [];
 		});
 		const passengers = roster.map(function (member) { return member.actor; });
-		const plan = planSurfaceLanding(state, field, passengers.length ? passengers : [playerActor(state)], mode, obstacles, occupiedPads, earlier);
+		const plan = planSurfaceLanding(state, field, passengers.length ? passengers : [playerActor(state)], mode, hull.kind, obstacles, occupiedPads, earlier);
 		if (roster.length) earlier.push(...plan.paths);
 		occupiedPads.push(plan.site.at(0, 0));
 		obstacles.push(landingFootprint(plan.site.at(0, 0), DROPSHIP_WIDTH * .65));
