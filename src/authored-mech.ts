@@ -16,7 +16,7 @@ import { prepareAuthoredLocomotion, type AuthoredLocomotionOptions } from './aut
 import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE } from './authored-run';
 import { PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
 import { fitMechCartridges, named, type CartridgeSocket } from './mech-cartridges';
-import type { MechFinish } from './mech-skin';
+import { camoPodPaint, type MechFinish } from './mech-skin';
 import { paintColorForZone } from './mech-paint';
 import { applySolidPlatePaint, authoredPaintZone } from './authored-paint';
 import { applyMechSkinMaterial, type SkinSurface } from './mech-skin-material';
@@ -239,6 +239,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		if (installation?.closing) throw new Error(`Authored ${descriptor.chassis} installation is closing; dispose existing models first`);
 		const { root, hull, scene } = makeGraph();
 		root.userData['mechSkin'] = typeof skin === 'string' ? skin : 'solid';
+		const podPaint = camoPodPaint(descriptor.chassis, skin);
 		const emptyShoulders = descriptor.chassis === 'warden' && frame !== 'warden' && typeof skin === 'object' && skin.layout === 'caps' ? new Vector2() : undefined;
 		const ownedMaterials = new Map<string, Material>();
 		const cloneMaterial = function (source: Material, node: Mesh) {
@@ -247,10 +248,12 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			const material = source.clone(); ownedMaterials.set(key, material);
 			if (skin === 'original' || !(material instanceof MeshStandardMaterial) || source.name === 'Warden vent recess') return material;
 			const nativeScale = node.getWorldScale(new Vector3()).divideScalar(scale);
+			const { zone, side } = authoredPaintZone(node);
+			const finish = podPaint && zone === 'shoulder' ? podPaint : skin;
 			if (hasPixelPlates) {
 				if (isPixelPlateMaterial(material)) {
-					if (typeof skin === 'string') applyMechSkinMaterial(material, skin, { surface: 'pixel-plates', scale: nativeScale, paintMask: node.geometry.hasAttribute('_mech_paint') });
-					else applySolidPlatePaint(material, node, descriptor.chassis, skin, emptyShoulders);
+					if (typeof finish === 'string') applyMechSkinMaterial(material, finish, { surface: 'pixel-plates', scale: nativeScale, paintMask: node.geometry.hasAttribute('_mech_paint') });
+					else applySolidPlatePaint(material, node, descriptor.chassis, finish, emptyShoulders);
 				}
 				return material;
 			}
@@ -262,8 +265,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			const positions = node.geometry.getAttribute('position');
 			let min = Infinity; let max = -Infinity;
 			if (surface === 'gun') for (let index = 0; index < positions.count; index++) { const z = positions.getZ(index); min = Math.min(min, z); max = Math.max(max, z); }
-			const { zone, side } = authoredPaintZone(node);
-			const coat = typeof skin === 'string' ? skin : new Color(paintColorForZone(skin, zone, side));
+			const coat = typeof finish === 'string' ? finish : new Color(paintColorForZone(finish, zone, side));
 			applyMechSkinMaterial(material, coat, { surface, scale: nativeScale, ...(surface === 'gun' ? { barrelCutoff: -(max - (max - min) * 0.38) * nativeScale.z } : {}) });
 			return material;
 		};

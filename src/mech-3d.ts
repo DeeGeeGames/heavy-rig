@@ -18,7 +18,7 @@ import { createSiloTurret } from './silo-turret-model';
 import { getMechAssetBinding, type MechAssetModel } from './mech-asset-registry';
 import { beginRigDefeat } from './rig-defeat-bursts';
 import { registerProceduralRigGeometry } from './rig-collapse-geometry';
-import { SKIN_PALETTES, supportsMechSkin, type MechFinish } from './mech-skin';
+import { camoPodPaint, SKIN_PALETTES, supportsMechSkin, type MechFinish } from './mech-skin';
 import { applyMechSkinMaterial } from './mech-skin-material';
 import { snapMechHeading } from './torso-arc';
 import { createLegPoseSampling } from './leg-pose-sampling';
@@ -65,7 +65,8 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 		accent: camouflage?.secondary[1] ?? (commander ? '#bdb6a0' : kind ? '#aa7454' : definition.color),
 		trim: camouflage?.secondary[1] ?? (kind ? '#c3b6a0' : '#c8cec0'),
 	};
-	const parts = createLowPolyParts({ ...base, glass: kind ? '#ffae7e' : '#9fe5e7' }, solidPaint);
+	const podPaint = camoPodPaint(kind ? undefined : chassis, finish);
+	const parts = createLowPolyParts({ ...base, glass: kind ? '#ffae7e' : '#9fe5e7' }, solidPaint, podPaint?.secondary);
 	const { group, housing, cylinder, steel, dark, trim, accent, piston, armor } = parts;
 	const hull = group(anatomy, 'hull'); const turret = group(anatomy, 'turret');
 	cylinder(hull, 'waist-bearing', rig.hipWidth, 8, dark, rig.hipForward, rig.hipHeight - 2, 0);

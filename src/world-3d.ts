@@ -5,6 +5,7 @@ import { mechScale } from './gait';
 import { createEnvironment } from './environment-3d';
 import { createEnemyDropshipViews } from './enemy-dropship-view';
 import { createMissionEnvironment } from './mission-environment';
+import { standingBuildingCover, type BuildingCover } from './player-cover-contour';
 import type { MissionMap } from './campaign-types';
 import { createProjectileSmoke } from './projectile-smoke';
 import { createWeaponVfx } from './weapon-vfx';
@@ -48,6 +49,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	let terrainBakeFailed = false;
 	let missionMap: MissionMap | undefined;
 	let missionEnvironment: ReturnType<typeof createMissionEnvironment> | undefined;
+	let buildingCover: readonly BuildingCover[] | undefined;
 	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>();
 	const geometry = function <T extends BufferGeometry>(value: T): T { geometries.add(value); return value; };
 	const material = function <T extends Material>(value: T): T { materials.add(value); return value; };
@@ -97,40 +99,42 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	const relay = group('relay'); relay.position.set(ARENA.relayX, 0, ARENA.relayY);
 	disc(relay, shadow, 97).position.y = 0.04;
 	disc(relay, glow('#7da9a2'), 155, true).position.y = 0.08;
-	const foundation = new Mesh(cylinder, dark); foundation.scale.set(62, 13, 62); foundation.position.y = 6.5; foundation.rotation.y = Math.PI / 8; relay.add(foundation);
-	box(relay, steel, 0, 13, 0, 66, 66, 22); box(relay, dark, 0, 35, 0, 29, 29, 87);
+	const relayStructure = new Group(), relayMarkers = new Group();
+	relay.add(relayStructure, relayMarkers);
+	const foundation = new Mesh(cylinder, dark); foundation.scale.set(62, 13, 62); foundation.position.y = 6.5; foundation.rotation.y = Math.PI / 8; relayStructure.add(foundation);
+	box(relayStructure, steel, 0, 13, 0, 66, 66, 22); box(relayStructure, dark, 0, 35, 0, 29, 29, 87);
 	for (const x of [-47, 47]) {
-		box(relay, steel, x, 13, 0, 20, 55, 32); box(relay, brass, x, 45, 0, 21, 56, 4);
-		for (const z of [-21, -12, -3, 6, 15, 24]) box(relay, dark, x, 49.2, z, 15, 3, 0.8);
-		box(relay, cyan, x, 28, 28, 11, 1.5, 3);
+		box(relayStructure, steel, x, 13, 0, 20, 55, 32); box(relayStructure, brass, x, 45, 0, 21, 56, 4);
+		for (const z of [-21, -12, -3, 6, 15, 24]) box(relayStructure, dark, x, 49.2, z, 15, 3, 0.8);
+		box(relayStructure, cyan, x, 28, 28, 11, 1.5, 3);
 	}
 	for (const y of [49, 71, 93]) {
-		box(relay, steel, 0, y, 0, 43, 43, 5);
-		box(relay, cyan, 0, y + 5, 0, 33, 33, 7);
+		box(relayStructure, steel, 0, y, 0, 43, 43, 5);
+		box(relayStructure, cyan, 0, y + 5, 0, 33, 33, 7);
 	}
-	for (const x of [-22, 22]) for (const z of [-22, 22]) box(relay, ivory, x, 35, z, 4, 4, 88);
-	box(relay, dark, 0, 123, 0, 50, 50, 8); box(relay, ivory, 0, 131, 0, 28, 28, 9);
-	box(relay, brass, 0, 140, 0, 3, 3, 38);
+	for (const x of [-22, 22]) for (const z of [-22, 22]) box(relayStructure, ivory, x, 35, z, 4, 4, 88);
+	box(relayStructure, dark, 0, 123, 0, 50, 50, 8); box(relayStructure, ivory, 0, 131, 0, 28, 28, 9);
+	box(relayStructure, brass, 0, 140, 0, 3, 3, 38);
 	for (const x of [-20, 20]) {
-		box(relay, dark, x, 137, 0, 3, 3, 24); box(relay, ivory, x, 154, 0, 17, 5, 3);
+		box(relayStructure, dark, x, 137, 0, 3, 3, 24); box(relayStructure, ivory, x, 154, 0, 17, 5, 3);
 	}
 	for (let i = 0; i < 8; i++) {
 		const angle = i * Math.PI / 4; const x = Math.cos(angle) * 147; const z = Math.sin(angle) * 147;
-		box(relay, dark, x, 0.1, z, 14, 8, 2); box(relay, cyan, x, 2.2, z, 9, 4, 0.8);
+		box(relayMarkers, dark, x, 0.1, z, 14, 8, 2); box(relayMarkers, cyan, x, 2.2, z, 9, 4, 0.8);
 	}
 	const beaconSurface = glow('#c4ffed'); const beacon = new Mesh(sphere, beaconSurface); beacon.position.y = 180; beacon.scale.setScalar(4); relay.add(beacon);
-	// Consolidate the manufactured relay parts while retaining the separate
-	// beacon and rings. A detailed tower costs six draws rather than sixty.
+	// Only the manufactured tower can hide the player. Keep the perimeter
+	// lamps, beacon and painted rings out of the building geometry.
 	const relayBatches: InstancedMesh[] = [];
-	for (const surface of [steel, dark, brass, ivory, cyan]) {
-		const parts = relay.children.filter(function (child): child is Mesh { return child instanceof Mesh && child.geometry === cube && child.material === surface; });
+	for (const group of [relayStructure, relayMarkers]) for (const surface of [steel, dark, brass, ivory, cyan]) {
+		const parts = group.children.filter(function (child): child is Mesh { return child instanceof Mesh && child.geometry === cube && child.material === surface; });
+		if (!parts.length) continue;
 		const batch = new InstancedMesh(cube, surface, parts.length);
-		parts.forEach(function (part, index) { part.updateMatrix(); batch.setMatrixAt(index, part.matrix); relay.remove(part); });
-		batch.castShadow = true; batch.receiveShadow = true; relay.add(batch); relayBatches.push(batch);
+		parts.forEach(function (part, index) { part.updateMatrix(); batch.setMatrixAt(index, part.matrix); group.remove(part); });
+		batch.castShadow = true; batch.receiveShadow = true; group.add(batch); relayBatches.push(batch);
 	}
-	const relayStructure = new Group();
-	relay.add(relayStructure); relayStructure.add(foundation, ...relayBatches);
-	const yardBakeSource: TerrainBakeSource | undefined = environment.ground ? { art: [yardArt, relayStructure], ground: environment.ground, coveredGround: floor } : undefined;
+	const relayCover = standingBuildingCover(relay, relayStructure);
+	const yardBakeSource: TerrainBakeSource | undefined = environment.ground ? { art: [yardArt, relayStructure, relayMarkers], ground: environment.ground, coveredGround: floor } : undefined;
 	const terrainBakeSource = function () { return missionEnvironment?.bakeSource ?? yardBakeSource; };
 	const resetTerrainBake = function () {
 		bakedTerrain?.dispose(); bakedTerrain = undefined; terrainBakeFailed = false;
@@ -260,6 +264,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	};
 	let disposed = false;
 	return {
+		get buildingCover() { return buildingCover; },
 		canBakeTerrain: function () { return terrainBakeSource() !== undefined && !terrainBakeFailed; },
 		resetTerrainBake,
 		disableTerrainBake: function () { resetTerrainBake(); terrainBakeFailed = true; },
@@ -288,9 +293,12 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			weaponVfx.updateAfterglows(state);
 			if (missionMap !== state.mission?.map) {
 				resetTerrainBake();
-				missionEnvironment?.dispose(); missionEnvironment = undefined;
+				missionEnvironment?.dispose(); missionEnvironment = undefined; buildingCover = undefined;
 				missionMap = state.mission?.map;
-				if (state.mission) { missionEnvironment = createMissionEnvironment(state.mission); root.add(missionEnvironment.root); }
+				if (state.mission) {
+					missionEnvironment = createMissionEnvironment(state.mission); root.add(missionEnvironment.root);
+					buildingCover = state.mission.contract.kind === 'defend' ? [...missionEnvironment.buildingCover, relayCover] : missionEnvironment.buildingCover;
+				}
 			}
 			yard.visible = !state.mission;
 			const terrain = state.mission?.map.terrain;
@@ -459,6 +467,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			for (const batch of relayBatches) batch.dispose();
 			missionEnvironment?.dispose();
 			resetTerrainBake();
+			buildingCover = undefined; missionEnvironment = undefined; missionMap = undefined;
 			environment.dispose();
 			projectileSmoke.dispose();
 			floor.dispose(); stains.dispose();

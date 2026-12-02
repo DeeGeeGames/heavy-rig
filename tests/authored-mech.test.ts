@@ -63,13 +63,18 @@ test('simultaneous faction skins share source geometry, preserve muzzle poses an
 	asset.material.addEventListener('dispose', function () { sourceReleased = true; });
 	try {
 		for (const [index, model] of models.entries()) {
+			expect(model.root.userData['mechSkin']).toBe(['original', 'freeholds', 'accord'][index]);
 			model.root.traverse(function (node) {
 				if (!(node instanceof Mesh)) return;
 				expect(asset.geometries.includes(node.geometry)).toBe(true);
 				for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
 					expect(sourceMaterials.has(material)).toBe(false);
 					if (material instanceof MeshStandardMaterial && !owned.has(material)) { owned.add(material); material.addEventListener('dispose', function () { released++; }); }
-					if (index > 0) expect(material.userData['mechSkin']).toBe(index === 1 ? 'freeholds' : 'accord');
+					if (index === 1) {
+						const pod = node.parent?.name.endsWith('-shoulder bank');
+						expect(material.userData['mechSkin']).toBe(pod ? 'solid' : 'freeholds');
+					}
+					if (index === 2) expect(material.userData['mechSkin']).toBe('accord');
 				}
 			});
 			for (const heading of [-1.3, 0, 1.6]) {

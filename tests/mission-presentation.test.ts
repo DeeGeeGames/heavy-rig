@@ -9,6 +9,7 @@ import { FACILITY_TARGET_ID } from '../src/missions';
 import { createMissionState, createState, step } from '../src/simulation';
 import { createWorldObjects } from '../src/world-3d';
 import { visibleTouchContacts } from '../src/touch-controls';
+import { createMissionEnvironment } from '../src/mission-environment';
 
 const contract: Contract = { id: 'presentation-fixture', seed: 42, planetId: 'cinder', kind: 'demolition', employer: 'freeholds', opponent: 'combine', title: 'Test facility', briefing: 'Destroy the facility and extract.', reward: 100, favor: 8, hostility: 5, tier: 1, requiredReputation: -100 };
 
@@ -75,6 +76,26 @@ test('mission rendering follows facility destruction and extraction, reuses a li
 		for (const asset of assets) expect(disposed.get(asset)).toBe(1);
 		expect(scene.children).toHaveLength(0);
 	} finally { world.dispose(); }
+});
+
+test('the distant perimeter stays visible when the playable terrain is baked and releases its shared ground material once', function () {
+	for (const planetId of ['brackwater', 'meridian'] as const) {
+		const { mission } = createMissionState({ ...contract, planetId });
+		if (!mission) throw new Error('Missing perimeter mission');
+		const environment = createMissionEnvironment(mission);
+		const { art, ground } = environment.bakeSource;
+		let releases = 0;
+		ground.material.addEventListener('dispose', function () { releases++; });
+		try {
+			for (const group of art) group.visible = false;
+			let foundBank = false;
+			environment.root.traverseVisible(function (node) {
+				if (node instanceof Mesh && node.material === ground.material) foundBank = true;
+			});
+			expect(foundBank).toBe(true);
+		} finally { environment.dispose(); }
+		expect(releases).toBe(1);
+	}
 });
 
 test('mission navigation follows the remaining objective and missile feedback accounts for a facility stealing the lock', function () {

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DodecahedronGeometry, DoubleSide, Float32BufferAttribute, FrontSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DodecahedronGeometry, DoubleSide, Float32BufferAttribute, FrontSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three';
 import type { SurfaceBiome } from './biome-ground';
 import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { rotorRadius, turbineHubHeight } from './scenery-flight';
@@ -257,16 +257,20 @@ const crystalOutcrop = function ({ x, y: z, width: w, depth: d, height: h }: Ter
 export const createBiomeScenery = function (terrain: FieldTerrain, seed: number, biome: SurfaceBiome, compoundBuildings?: ReadonlySet<TerrainObstacle>) {
 	const root = new Group(); root.name = `${biome}-scenery`;
 	const random = randomSource(seed ^ 0x7eb010);
-	const instances = new Map<Shape, { matrix: Matrix4; color: number }[]>();
+	type Instance = { matrix: Matrix4; color: number; building?: Box3 };
+	const instances = new Map<Shape, Instance[]>(), buildingInstances = new Map<Shape, Instance[]>();
+	const buildingBounds: Box3[] = [];
+	let building: Box3 | undefined;
 	const pose = new Object3D();
 	let foundation = 0;
 	const draw: Part = function (shape, x, y, z, w, h, d, color, yaw = 0, roll = 0, pitch = 0) {
-		let list = instances.get(shape); if (!list) { list = []; instances.set(shape, list); }
+		const batches = building ? buildingInstances : instances;
+		let list = batches.get(shape); if (!list) { list = []; batches.set(shape, list); }
 		// A building or turbine is rigid. Individual patches of reeds hug their bank.
 		const base = shape === 'reeds' ? groundHeight(terrain, { x, y: z }) : foundation;
 		pose.position.set(x, base + y, z); pose.scale.set(w, h, d);
 		pose.rotation.set(pitch, yaw, roll, 'YXZ'); pose.updateMatrix();
-		list.push({ matrix: pose.matrix.clone(), color });
+		list.push({ matrix: pose.matrix.clone(), color, ...(building ? { building } : {}) });
 	};
 	const hubs: Rotor[] = [];
 	for (const o of terrain.obstacles) {
@@ -275,8 +279,10 @@ export const createBiomeScenery = function (terrain: FieldTerrain, seed: number,
 			case 'channel': wetlandPlants(o, draw, random); break;
 			case 'shed':
 				if (!compoundBuildings?.has(o)) {
+					building = new Box3(); buildingBounds.push(building);
 					if (biome === 'wetlands') pumpStation(o, draw);
 					else sawmill(o, draw);
+					building = undefined;
 				}
 				break;
 			case 'tree': oldGrowth(o, draw, random); break;
@@ -289,19 +295,24 @@ export const createBiomeScenery = function (terrain: FieldTerrain, seed: number,
 			case 'crystal': crystalOutcrop(o, draw, random); break;
 		}
 	}
-	const batches = [...instances].map(function ([shape, list]) {
+	const buildBatch = function ([shape, list]: [Shape, Instance[]]) {
 		const material = shape === 'quartz'
 			? new MeshBasicMaterial({ vertexColors: true, side: DoubleSide, toneMapped: false })
 			: new MeshStandardMaterial({ roughness: .95, flatShading: true,
 			side: shape === 'reeds' ? DoubleSide : FrontSide, emissive: shape === 'leaves' ? 0x142517 : 0x0e0c09 });
 		const batch = new InstancedMesh(geometryFor(shape), material, list.length);
-		const tint = new Color();
-		for (const [i, item] of list.entries()) { batch.setMatrixAt(i, item.matrix); batch.setColorAt(i, tint.setHex(item.color)); }
+		const tint = new Color(), partBounds = new Box3();
+		batch.geometry.computeBoundingBox();
+		for (const [i, item] of list.entries()) {
+			batch.setMatrixAt(i, item.matrix); batch.setColorAt(i, tint.setHex(item.color));
+			if (item.building && batch.geometry.boundingBox) item.building.union(partBounds.copy(batch.geometry.boundingBox).applyMatrix4(item.matrix));
+		}
 		batch.castShadow = shape !== 'reeds'; batch.receiveShadow = true; batch.name = `${biome}-${shape}`; root.add(batch); return batch;
-	});
+	};
+	const buildingBatches = [...buildingInstances].map(buildBatch), batches = [...instances].map(buildBatch);
 	const rotors = hubs.length ? createRotors(hubs) : undefined;
-	return { root, rotors, dispose: function () {
-		for (const mesh of batches) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+	return { root, rotors, buildingCover: { bounds: buildingBounds, roots: buildingBatches }, dispose: function () {
+		for (const mesh of [...batches, ...buildingBatches]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
 		if (rotors) { rotors.mesh.removeFromParent(); rotors.mesh.geometry.dispose(); rotors.mesh.material.dispose(); rotors.mesh.dispose(); }
 		root.removeFromParent();
 	} };

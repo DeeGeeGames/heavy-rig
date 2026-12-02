@@ -1,9 +1,12 @@
-import { PLAYABLE_FRAMES, type FrameId } from './frames';
+import { PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
 import type { Contract, FactionId } from './campaign-types';
-import { PAINT_LAYOUTS, type PaintLayoutId, type SolidMechPaint } from './mech-paint';
+import { FREEHOLDS_SHOULDER_CAPS, PAINT_LAYOUTS, type PaintLayoutId, type SolidMechPaint } from './mech-paint';
 
 export type MechSkinId = 'original' | 'freeholds' | 'accord';
 export type MechFinish = MechSkinId | SolidMechPaint;
+export const camoPodPaint = function (chassis: ChassisId | undefined, finish: MechFinish): SolidMechPaint | undefined {
+	return chassis === 'warden' && finish === 'freeholds' ? FREEHOLDS_SHOULDER_CAPS : undefined;
+};
 export type LiveryPresetId = MechSkinId | `${FactionId}-${PaintLayoutId}`;
 interface LiveryPreset {
 	readonly id: LiveryPresetId;

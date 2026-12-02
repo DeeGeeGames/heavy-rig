@@ -22,6 +22,7 @@ import { SURFACE_PALETTES } from './mission-environment';
 import type { Biome } from './campaign-types';
 import { getLiveryPreset, missionMechFinish, type LiveryPresetId, type MechFinish } from './mech-skin';
 import { createSolidInk } from './solid-ink';
+import { createPlayerCoverContour } from './player-cover-contour';
 import { battlefieldInkCells } from './solid-ink-grid';
 import { createMechCadences } from './mech-cadence';
 import type { AuthoredGait } from './authored-run';
@@ -168,6 +169,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const ink = createSolidInk(renderer);
 		const inkAnchor = new Vector3();
 		allocated.push(ink.dispose);
+		const playerContour = createPlayerCoverContour(renderer);
+		allocated.push(playerContour.dispose);
 		let launchTime: number | undefined;
 		let launchDockHeight = 0;
 		let launchOwner: CombatStateView | undefined;
@@ -210,19 +213,24 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					const enabled = inkEnabled(overlay.state);
 					const bake = comparison?.state !== overlay.state || comparison.bakedYard;
 					const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color);
-					if (!enabled) { renderer.render(scene, camera); return; }
 					const player = overlay.state.player;
-					// Match the Warden study's standing reference height. Keep the
-					// anchor independent of chassis pose, look-ahead and camera shake.
-					inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
-					const frame = {
-						anchor: inkAnchor,
-						...battlefieldInkCells(camera, width, zoom * camera.zoom),
-						lighterHousing: comparison?.lighter ?? true,
-					};
-					if (!ink.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
-						objects.disableTerrainBake();
-						ink.render(scene, camera, width, height, frame);
+					if (enabled) {
+						// Match the Warden study's standing reference height. Keep the
+						// anchor independent of chassis pose, look-ahead and camera shake.
+						inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
+						const frame = {
+							anchor: inkAnchor,
+							...battlefieldInkCells(camera, width, zoom * camera.zoom),
+							lighterHousing: comparison?.lighter ?? true,
+						};
+						if (!ink.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
+							objects.disableTerrainBake();
+							ink.render(scene, camera, width, height, frame);
+						}
+					} else renderer.render(scene, camera);
+					const cover = objects.buildingCover;
+					if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
+						playerContour.draw(overlay.player.model.root, cover, camera, width, height);
 					}
 				});
 				world.registerDispose('mechView', function ({ value }) { value.model.dispose(); });

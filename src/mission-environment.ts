@@ -7,7 +7,10 @@ import { hangarRoofGeometry, paintCompoundLabels, paintCompoundPavement, paintRe
 import { missionSiteName } from './mission-site-labels';
 import { groundHeight } from './terrain-elevation';
 import type { TerrainBakeSource } from './terrain-bake';
+import { standingBuildingCover, type BuildingCover } from './player-cover-contour';
 import { PERIMETER_RIDGE_HEIGHT } from './scenery-flight';
+import { createMissionPerimeter } from './mission-perimeter';
+import { createOreCrane } from './ore-crane';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
@@ -120,6 +123,11 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const ground = new Mesh(surface, groundSurface);
 	ground.name = 'planet-surface'; ground.rotation.x = -Math.PI / 2; ground.position.set(map.width / 2, -0.03, map.height / 2); ground.receiveShadow = true; staticArt.add(ground);
 	ground.userData['inkGround'] = true;
+	// Keep the distant perimeter outside the playable field's bake bounds.
+	const perimeter = createMissionPerimeter(map, ground);
+	if (perimeter) root.add(perimeter.root);
+	const crane = createOreCrane(map);
+	if (crane) staticArt.add(crane.root);
 	const field = map.terrain ? createFieldStructures(map.terrain, map.seed, map.biome) : undefined;
 	if (field) staticArt.add(field.root);
 	if (field?.rotors) root.add(field.rotors.mesh);
@@ -247,8 +255,11 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	});
 	let disposed = false;
 	const bakeSource: TerrainBakeSource = { art: [staticArt], ground, relief: Boolean(map.terrain?.elevation) };
+	const buildingCover: BuildingCover[] = field?.buildingCover.roots.length ? [field.buildingCover] : [];
+	if (initial.structure) buildingCover.push(standingBuildingCover(facility, intact));
+	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
 	return {
-		root, bakeSource,
+		root, bakeSource, buildingCover,
 		update: function (mission: MissionRuntime, time: number) {
 			if (disposed) return;
 			field?.rotors?.update(time);
@@ -278,6 +289,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		},
 		dispose: function () {
 			if (disposed) return; disposed = true;
+			perimeter?.dispose(); crane?.dispose();
 			field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); for (const asset of textures) asset.dispose();

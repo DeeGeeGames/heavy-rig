@@ -1,4 +1,5 @@
 import { MeshBasicMaterial, MeshStandardMaterial, type Vector3 } from 'three';
+import { paintedGroundFragment } from './terrain-bake';
 
 const ramps = {
 	terrain: ['161e29', '233036', '314246', '465753', '687666', '8b957c'],
@@ -53,7 +54,9 @@ export const createInkMaterial = function (source: InkSource, surface: InkSurfac
 		const tag = surface === 'ground' ? `${INK_GROUND_TAG}.` : scenery ? '1.' : '3.';
 		let normal = 'nonPerturbedNormal';
 		let declarations = 'layout(location=1) out highp vec4 inkSurface;';
-		if (source instanceof MeshStandardMaterial) {
+		if (source instanceof MeshStandardMaterial && surface === 'ground') {
+			shader.fragmentShader = paintedGroundFragment(shader.fragmentShader);
+		} else if (source instanceof MeshStandardMaterial) {
 			Object.assign(shader.uniforms, lighting);
 			if (surface === 'gun') {
 				declarations += '\nvarying vec3 panelLocal; uniform bool lightPanel;';

@@ -9,7 +9,7 @@ const CROSS_SECTION = [[-0.62, -1], [0.62, -1], [1, -0.62], [1, 0.62], [0.62, 1]
 
 // Keep rigid surfaces together. Color is baked into vertices, leaving one
 // structural draw per articulated assembly instead of one per armor detail.
-export const createLowPolyParts = function (palette: Palette, paint?: SolidMechPaint) {
+export const createLowPolyParts = function (palette: Palette, paint?: SolidMechPaint, shoulderColor?: string) {
 	const geometries = new Set<BufferGeometry>();
 	const surface = function (color: string) { return new MeshStandardMaterial({ color, roughness: 0.73, metalness: 0.25, flatShading: true }); };
 	const steel = surface(palette.steel); const accent = surface(palette.accent); const dark = surface('#253239');
@@ -19,8 +19,11 @@ export const createLowPolyParts = function (palette: Palette, paint?: SolidMechP
 	const materials = [steel, accent, dark, trim, recess, piston, glass, solid];
 	const pigments = paint && { paint, primary: surface(paint.primary), secondary: surface(paint.secondary) };
 	if (pigments) materials.push(pigments.primary, pigments.secondary);
+	const shoulder = shoulderColor ? surface(shoulderColor) : undefined;
+	if (shoulder) materials.push(shoulder);
 	// Choose each armor casting's pigment before batching erases the individual part boundaries.
 	const armor = function (original: MeshStandardMaterial, zone: PaintZone, lateral = 0) {
+		if (shoulder && zone === 'shoulder') return shoulder;
 		if (!pigments) return original;
 		const side = lateral < 0 ? 'left' : lateral > 0 ? 'right' : 'center';
 		return paintColorForZone(pigments.paint, zone, side) === pigments.paint.primary ? pigments.primary : pigments.secondary;
