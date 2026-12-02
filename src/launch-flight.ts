@@ -6,9 +6,10 @@ import { createOrbitPlate } from './orbit-plate';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame } from './frames';
 import { createGait } from './gait';
-import { podBerthZ, type LaunchBerth } from './launch-berths';
-import type { TransportKind } from './transports';
-import { DROPSHIP_DECK, createCompanyTransport, createWayfarer } from './launch-ships';
+import { DROPSHIP_DECK, type LaunchBerth } from './launch-berths';
+import { createWayfarer } from './launch-ships';
+import { createTransportBay } from './transport-bay';
+import type { OwnedTransport } from './transports';
 import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
@@ -17,17 +18,25 @@ import type { createSolidInk } from './solid-ink';
 
 const clamp = function (value: number) { return Math.max(0, Math.min(1, value)); };
 const ease = function (value: number) { const t = clamp(value); return t * t * (3 - 2 * t); };
-const bankPose = function (degrees: number) { return Math.round(degrees / 5) * Math.PI / 36; };
 const rampAt = function (time: number) { return 1 - ease((time - .875) / 1.125); };
-const flightAt = function (time: number) { return clamp((time - LAUNCH_TIMING.release) / (LAUNCH_TIMING.descent - LAUNCH_TIMING.release)); };
-const descentAt = function (time: number) { return clamp((time - LAUNCH_TIMING.descent) / (LAUNCH_TIMING.approach - LAUNCH_TIMING.descent)); };
-const bankAt = function (flight: number) { return ease((flight - .60) / .40); };
-// The capsule has to clear the side-opening bay before its vertical drop.
-const podClearanceTime = LAUNCH_TIMING.release + 1.2;
+const bayCloseup = LAUNCH_TIMING.carrier + .7;
 
-export const createLaunchFlight = function (berths: readonly LaunchBerth[], kinds: readonly (TransportKind | undefined)[] = []) {
+export interface LaunchTransports {
+	readonly aboard: readonly OwnedTransport[];
+	readonly assigned: readonly OwnedTransport[];
+}
+
+export const createLaunchFlight = function (berths: readonly LaunchBerth[], { aboard, assigned }: LaunchTransports) {
 	const commander = berths[0];
 	if (!commander) throw new Error('Missing commander berth');
+	const carrier = createWayfarer();
+	const bay = createTransportBay(carrier.bay, aboard, assigned);
+	const lead = bay.lead;
+	if (!lead) {
+		bay.dispose(); carrier.dispose();
+		throw new Error('Missing assigned commander transport');
+	}
+	const ship = lead.vehicle, leadKind = lead.hull.kind, leadPod = leadKind === 'pod';
 	const scene = new Scene(); scene.background = new Color('#111925');
 	const camera = new PerspectiveCamera(38, 1, 2, 32000); scene.add(camera);
 	const plateDepth = 24000;
@@ -40,19 +49,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 	const fill = new DirectionalLight('#89b6cb', 1.05); fill.position.set(2200, 700, -1400);
 	scene.add(overhead, key, fill);
 
-	const leadKind = kinds[0], leadPod = leadKind === 'pod';
-	const carrier = createWayfarer(), ship = createCompanyTransport(leadKind);
-	const mixed = kinds.includes('pod') && kinds.some(function (kind) { return kind !== 'pod'; });
-	const formation = [{ craft: ship, kind: leadKind, x: 0, z: 0 }, ...kinds.slice(1).map(function (kind, i) {
-		// Keep vertical drop columns to port of the banking craft's swept path.
-		const port = mixed ? kind === 'pod' : i % 2 === 1;
-		return { craft: createCompanyTransport(kind), kind, x: (port ? -1 : 1) * (560 + 160 * Math.floor(i / 2)), z: 720 + (mixed ? 720 : 420) * i };
-	})];
 	scene.add(carrier.root);
-	for (const { craft } of formation) {
-		craft.root.rotation.set(0, Math.PI, 0, 'YXZ');
-		carrier.bay.add(craft.root);
-	}
 	const crew = new Group(); ship.root.add(crew);
 	const rigs: ReturnType<typeof createMech>[] = [];
 	const bounds = new Box3();
@@ -78,14 +75,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 		}
 		if (manifest !== state) {
 			plateMaterial.map?.dispose();
-			plateMaterial.map = createOrbitPlate(state.mission?.map.biome ?? 'badlands', state.seed);
+			plateMaterial.map = createOrbitPlate(state.mission?.map.biome ?? 'badlands', state.seed, 'broadside');
 			plateMaterial.needsUpdate = true;
 		}
 		manifest = state; livery = skin;
 	};
 
 	const aim = new Vector3(), inkAnchor = new Vector3();
-	const eyeOffset = new Vector3(), chaseOffset = new Vector3();
 	const cameraFrom = function (group: Group, ex: number, ey: number, ez: number, ax: number, ay: number, az: number) {
 		group.localToWorld(camera.position.set(ex, ey, ez));
 		group.localToWorld(aim.set(ax, ay, az)); camera.lookAt(aim);
@@ -95,31 +91,39 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 		crew.visible = !exterior; plate.visible = exterior;
 		const poseTime = sampleLaunchPoseTime(seconds);
 		const ramp = rampAt(seconds); ship.setRamp(ramp, rampAt(poseTime));
-		const flight = flightAt(seconds), bankTravel = bankAt(flight), heldBank = bankAt(flightAt(poseTime));
-		const descent = descentAt(seconds), turn = ease(descent), heldTurn = ease(descentAt(poseTime));
-		// Outboard of the maintenance gallery, the crew sees past their own ramp
-		// into the long side of the bay. The prow is still behind the carrier lip.
-		const bayX = -132 + 410 * bankTravel, bayY = 26 * ease(flight * 3) - 320 * bankTravel, bayZ = 126 + 1580 * flight * flight;
-		const dive = descent * descent;
-		const slide = ease((seconds - LAUNCH_TIMING.release) / (podClearanceTime - LAUNCH_TIMING.release));
-		const fall = Math.max(0, seconds - podClearanceTime);
-		const leadThrust = exterior ? .16 + .84 * ease(flight * 3) : 0;
-		for (const { craft, kind, x, z } of formation) {
-			craft.root.visible = craft === ship || seconds >= LAUNCH_TIMING.release;
-			if (kind === 'pod') {
-				craft.root.position.set(-132 + x, 14 * ease(flight * 3) - 620 * fall * fall, 126 + 1150 * slide + z);
+		const sinceRelease = seconds - LAUNCH_TIMING.release;
+		for (const { hull, berth, body, vehicle, sortieIndex } of bay.ships) {
+			if (sortieIndex === undefined) continue;
+			// Follow the commander out in manifest order, each in its own forward lane.
+			const delay = sortieIndex * .43;
+			const age = sinceRelease - delay;
+			const lift = ease(age / .5);
+			vehicle.setThrust(lift);
+			if (hull.kind === 'pod') {
+				const slide = ease((age - .18) / 1.45);
+				const fall = Math.max(0, age - 1.63);
+				body.position.set(berth.x, berth.y + 28 * lift - 92 * fall * fall, berth.z + 555 * slide);
 			} else {
-				craft.root.position.set(bayX + 1250 * dive + x, bayY - 3200 * dive, bayZ + 4200 * descent - 750 * dive + z);
-				craft.root.rotation.set(bankPose(-19 * heldBank - 36 * heldTurn), Math.PI + bankPose(25 * heldBank + 15 * heldTurn), bankPose(-26 * heldBank * (1 - heldTurn)), 'YXZ');
+				const run = Math.max(0, (age - .18) / 2.7);
+				const travel = run < 1 ? run * run * (2 - run) : run;
+				const bank = ease((age - 1.65) / 1.65);
+				const pose = ease((poseTime - LAUNCH_TIMING.release - delay - 1.65) / 1.65);
+				// A solo ferry turns off the flight line. Escorts keep their lanes alongside falling pods.
+				const turn = assigned.length === 1 ? bank : 0;
+				body.position.set(berth.x + 125 * turn * turn, berth.y + 28 * lift - 135 * bank * bank, berth.z + 980 * travel);
+				body.rotation.set(.14 * pose, assigned.length === 1 ? .43 * pose : 0, -.20 * pose, 'YXZ');
 			}
-			craft.setThrust(craft === ship ? leadThrust : .82);
 		}
+		bay.setLaunchProgress(clamp((seconds - bayCloseup) / (LAUNCH_TIMING.release - bayCloseup)));
 
 		if (!exterior) {
 			// The hatch seals off the bright gantry. Switch to the practicals'
 			// red palette, keeping the near shoulder darker than the aft sill.
 			scene.fog = redCabinLight;
-			redCabinLight.near = 20 + 900 * ramp; redCabinLight.far = 470 + 1500 * ramp;
+			const cabinScale = ship.root.scale.x;
+			redCabinLight.near = (20 + 900 * ramp) * cabinScale;
+			redCabinLight.far = (470 + 1500 * ramp) * cabinScale;
+			camera.near = 2 * cabinScale;
 			key.color.set(ramp > .15 ? '#ffe1b7' : '#ef8672');
 			overhead.intensity = .95 + .62 * ramp; key.intensity = 1.65 + 1.5 * ramp;
 			camera.fov = aspect < .86 ? 74 : 63;
@@ -134,33 +138,30 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 		}
 
 		scene.fog = null; key.color.set('#ffe0b3'); key.intensity = 3.1; overhead.intensity = 1.5;
+		camera.near = 12;
+		const approach = ease((seconds - LAUNCH_TIMING.descent) / (LAUNCH_TIMING.approach - LAUNCH_TIMING.descent));
 		const map = plateMaterial.map;
 		if (map) {
-			map.repeat.set(1 - .32 * turn, .5 - .16 * turn);
-			map.offset.set(.10 * turn, .5 - .41 * turn);
+			map.repeat.set(.91 - .29 * approach, .47 - .15 * approach);
+			map.offset.set(.04 + .10 * approach, .505 - .44 * approach);
 		}
-		camera.fov = 37;
-		if (seconds < LAUNCH_TIMING.release) {
+		if (seconds < bayCloseup) {
+			camera.fov = 37;
 			const portrait = clamp((1.2 - aspect) / .65);
 			const distance = Math.max(3350, Math.min(14000, (7170 - 640 * portrait) / aspect));
 			cameraFrom(carrier.root, -212 - distance * .34, 92 + distance * .17, distance * .94, -212, 88, 0);
 			camera.rotateZ(-.045 - .29 * portrait);
 		} else {
-			const distance = Math.max(1150, Math.min(2250, 1820 / aspect));
-			const { x, y, z } = ship.root.position;
-			const track = ease(flight);
-			// Swing over the falling ship's shoulder on a widening arc. Interpolate
-			// the range independently so the camera stays clear of the lift pods.
-			eyeOffset.set(-.46 * distance - .37 * bayX, 100 + .21 * distance - .24 * bayY, .90 * distance - .14 * bayZ);
-			chaseOffset.set(-.67 * distance, (leadPod ? .65 : 1.22) * distance, -.74 * distance);
-			const range = MathUtils.lerp(eyeOffset.length(), chaseOffset.length(), turn);
-			eyeOffset.normalize().lerp(chaseOffset.normalize(), turn).setLength(range);
-			cameraFrom(carrier.bay, x + eyeOffset.x, y + eyeOffset.y, z + eyeOffset.z,
-				x + (leadPod ? 0 : MathUtils.lerp(-25, 75, turn)),
-				y + (leadPod ? 113 : MathUtils.lerp(84 - .1 * bayY, 40, turn)),
-				z + (leadPod ? -podBerthZ : MathUtils.lerp(bayZ * (-.18 + .15 * track), 90, turn)));
+			const turn = ease((sinceRelease + .1) / 2.7), follow = ease((sinceRelease - 1) / 2.4);
+			const { x, y, z } = lead.body.position;
+			// Keep the entire opening in the parked shot, including on a portrait screen.
+			// Widen the vertical field as needed to retain the landscape shot's horizontal span.
+			const halfFov = MathUtils.degToRad((21.2 + 1.5 * turn) / 2);
+			camera.fov = MathUtils.radToDeg(2 * Math.atan(Math.tan(halfFov) * Math.max(1, (16 / 9) / aspect)));
+			cameraFrom(carrier.bay, -224 - 651 * turn, 421 + 42 * turn, 2065 - 90 * turn + 85 * follow,
+				MathUtils.lerp(2, x, .58 * follow), MathUtils.lerp(113, y + 50, .78 * follow), MathUtils.lerp(105, z, .77 * follow));
 		}
-		ship.root.localToWorld(inkAnchor.set(0, 85, 0));
+		lead.body.localToWorld(inkAnchor.set(0, 35, 0));
 	};
 	return {
 		render: function (renderer: WebGLRenderer, ink: ReturnType<typeof createSolidInk>, state: CombatStateView, skin: MechFinish, seconds: number, width: number, height: number) {
@@ -169,13 +170,15 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 			camera.aspect = width / height; shots(seconds, camera.aspect); camera.updateProjectionMatrix();
 			const field = 2 * plateDepth * Math.tan(camera.fov * Math.PI / 360);
 			const cover = Math.max(1, camera.aspect / 1.75); plate.scale.set(field * cover * 1.75, field * cover, 1);
-			const cell = Math.max(1.25, Math.min(width / 320, height / 200, 3.5));
+			// Resolve individual hulls and running lights even in a twelve-pod lineup.
+			const cell = seconds < LAUNCH_TIMING.carrier ? Math.max(1.25, Math.min(width / 320, height / 200, 3.5))
+				: Math.max(1.25, Math.min(width / 700, height / 400, 3.5));
 			// Flight uses the battlefield's existing renderer and ink targets.
 			if (ink.available) ink.render(scene, camera, width, height, { anchor: inkAnchor, cell });
 			else renderer.render(scene, camera);
 		},
 		dispose: function () {
-			emptyBerths(); for (const { craft } of formation) craft.dispose(); carrier.dispose();
+			emptyBerths(); bay.dispose(); carrier.dispose();
 			plateMaterial.map?.dispose(); plateMaterial.dispose(); plateGeometry.dispose(); scene.clear();
 		},
 	};

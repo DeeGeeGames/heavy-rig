@@ -646,7 +646,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!restarting && !replaceCampaign(next)) return;
 		presentation.resetZoom(); training = undefined;
 		state = combatRuntime.attach(initial);
-		presentation.setSortieTransports(state, getTransportsById(next.transports, next.liveTransportIds ?? []));
+		presentation.setSortieTransports(state, {
+			aboard: next.transports,
+			assigned: getTransportsById(next.transports, next.liveTransportIds ?? []),
+		});
 		gaits = createGaits(state); aimMode = defaultAimMode();
 		aim = sortieAim();
 		pointer = undefined;
@@ -1107,7 +1110,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		} else if (next.planetId !== before.planetId) {
 			const origin = getPlanet(before.planetId), target = getPlanet(next.planetId);
 			cinematicElapsed = 0;
-			jumpArrival = { view: presentation.createJump(origin, target), transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })), arriving: false, drive: 0 };
+			jumpArrival = { view: presentation.createJump(origin, target, next.transports), transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })), arriving: false, drive: 0 };
 			element('jump-location').textContent = origin.name;
 			element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${next.day - tripDays(origin.id, target.id)}`;
 			transition(navigation.setScreen('jump'));

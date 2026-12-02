@@ -29,7 +29,7 @@ import { getMechAssetBinding } from './mech-asset-registry';
 import { createFiringArc } from './firing-arc-3d';
 import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
-import { createLaunchFlight } from './launch-flight';
+import { createLaunchFlight, type LaunchTransports } from './launch-flight';
 import { createLaunchClouds } from './launch-clouds';
 import type { OwnedTransport } from './transports';
 import { createFleetLanding, createSurfacePickup, planInsertion } from './launch-surface';
@@ -40,6 +40,10 @@ import { groundAimSlope, groundHeight } from './terrain-elevation';
 import { drapeGroundGeometry } from './terrain-decals';
 import { fieldClippingPlanes } from './field-clipping';
 import { isFixedEmplacement } from './combat-spatial';
+
+// Situation Sim and field trials use the same four-rig lift as their surface landing.
+const simulationLift: readonly OwnedTransport[] = [{ id: 'transport-1', kind: 'dropship' }];
+const simulationTransports: LaunchTransports = { aboard: simulationLift, assigned: simulationLift };
 
 interface CombatEntities {
 	entityForPlayer: () => number | undefined;
@@ -167,7 +171,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let launchTime: number | undefined;
 		let launchDockHeight = 0;
 		let launchOwner: CombatStateView | undefined;
-		const complements = new WeakMap<CombatStateView, readonly OwnedTransport[]>();
+		const complements = new WeakMap<CombatStateView, LaunchTransports>();
 		let launchPlan: ReturnType<typeof planInsertion> | undefined;
 		let flight: ReturnType<typeof createLaunchFlight> | undefined;
 		let clouds: ReturnType<typeof createLaunchClouds> | undefined;
@@ -365,11 +369,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			getZoom: function () { return zoom; },
 			setZoom,
 			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); },
-			createJump: function (origin: PlanetDefinition, destination: PlanetDefinition) {
-				const shot = createAfterburn(origin, destination);
+			createJump: function (origin: PlanetDefinition, destination: PlanetDefinition, aboard: readonly OwnedTransport[]) {
+				const shot = createAfterburn(origin, destination, aboard);
 				return { render: function (seconds: number) { return shot.render(ink, seconds, width, height); }, dispose: shot.dispose };
 			},
-			setSortieTransports: function (state: CombatStateView, transports: readonly OwnedTransport[]) { complements.set(state, transports); },
+			setSortieTransports: function (state: CombatStateView, transports: LaunchTransports) { complements.set(state, transports); },
 			setLaunchTime: function (seconds: number | undefined, dockHeight = 0) {
 				if (launchTime !== undefined && (seconds === undefined || seconds < launchTime)) releaseLaunch();
 				launchTime = seconds;
@@ -391,19 +395,20 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				if (pickup && (pickup.owner !== state || pickupElapsed === undefined)) releasePickup();
 				if (launchTime !== undefined && state.mission) {
 					launchOwner = state;
-					launchPlan ??= planInsertion(state, state.mission.map, complements.get(state) ?? []);
+					const transports = complements.get(state) ?? simulationTransports;
+					launchPlan ??= planInsertion(state, state.mission.map, transports.assigned);
 					clouds ??= createLaunchClouds(state.mission.map);
 					if (launchTime < LAUNCH_TIMING.approach) {
 						const lead = launchPlan[0];
 						if (!lead) throw new Error('Missing launch transport');
-						flight ??= createLaunchFlight(lead.plan.berths, launchPlan.map(function (craft) { return craft.kind; }));
+						flight ??= createLaunchFlight(lead.plan.berths, transports);
 						overlay = undefined;
 						return;
 					}
 					if (flight) { flight.dispose(); flight = undefined; }
 					surface ??= createFleetLanding(scene, state, state.mission.map, launchPlan);
 				}
-				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, complements.get(state)) };
+				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, complements.get(state)?.assigned) };
 				const extraction = pickupElapsed === undefined ? undefined : pickup?.view.update(pickupElapsed, width, height);
 				const landing = extraction ?? (launchTime !== undefined ? surface?.update(launchTime, width, height) : undefined);
 				if (comparison && comparison.state !== state) comparison = undefined;
