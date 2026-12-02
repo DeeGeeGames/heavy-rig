@@ -6,7 +6,7 @@ import { createOrbitPlate } from './orbit-plate';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame } from './frames';
 import { createGait } from './gait';
-import type { LaunchBerth } from './launch-berths';
+import { podBerthZ, type LaunchBerth } from './launch-berths';
 import type { TransportKind } from './transports';
 import { DROPSHIP_DECK, createCompanyTransport, createWayfarer } from './launch-ships';
 import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
@@ -22,6 +22,8 @@ const rampAt = function (time: number) { return 1 - ease((time - .875) / 1.125);
 const flightAt = function (time: number) { return clamp((time - LAUNCH_TIMING.release) / (LAUNCH_TIMING.descent - LAUNCH_TIMING.release)); };
 const descentAt = function (time: number) { return clamp((time - LAUNCH_TIMING.descent) / (LAUNCH_TIMING.approach - LAUNCH_TIMING.descent)); };
 const bankAt = function (flight: number) { return ease((flight - .60) / .40); };
+// The capsule has to clear the side-opening bay before its vertical drop.
+const podClearanceTime = LAUNCH_TIMING.release + 1.2;
 
 export const createLaunchFlight = function (berths: readonly LaunchBerth[], kinds: readonly (TransportKind | undefined)[] = []) {
 	const commander = berths[0];
@@ -38,12 +40,19 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 	const fill = new DirectionalLight('#89b6cb', 1.05); fill.position.set(2200, 700, -1400);
 	scene.add(overhead, key, fill);
 
-	const carrier = createWayfarer(), ship = createCompanyTransport(kinds[0]);
-	const escorts = kinds.slice(1).map(function (kind) {
-		const craft = createCompanyTransport(kind); carrier.bay.add(craft.root); return craft;
-	});
-	scene.add(carrier.root); carrier.bay.add(ship.root);
-	ship.root.rotation.order = 'YXZ';
+	const leadKind = kinds[0], leadPod = leadKind === 'pod';
+	const carrier = createWayfarer(), ship = createCompanyTransport(leadKind);
+	const mixed = kinds.includes('pod') && kinds.some(function (kind) { return kind !== 'pod'; });
+	const formation = [{ craft: ship, kind: leadKind, x: 0, z: 0 }, ...kinds.slice(1).map(function (kind, i) {
+		// Keep vertical drop columns to port of the banking craft's swept path.
+		const port = mixed ? kind === 'pod' : i % 2 === 1;
+		return { craft: createCompanyTransport(kind), kind, x: (port ? -1 : 1) * (560 + 160 * Math.floor(i / 2)), z: 720 + (mixed ? 720 : 420) * i };
+	})];
+	scene.add(carrier.root);
+	for (const { craft } of formation) {
+		craft.root.rotation.set(0, Math.PI, 0, 'YXZ');
+		carrier.bay.add(craft.root);
+	}
 	const crew = new Group(); ship.root.add(crew);
 	const rigs: ReturnType<typeof createMech>[] = [];
 	const bounds = new Box3();
@@ -88,21 +97,22 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 		const ramp = rampAt(seconds); ship.setRamp(ramp, rampAt(poseTime));
 		const flight = flightAt(seconds), bankTravel = bankAt(flight), heldBank = bankAt(flightAt(poseTime));
 		const descent = descentAt(seconds), turn = ease(descent), heldTurn = ease(descentAt(poseTime));
-		ship.setThrust(exterior ? .16 + .84 * ease(flight * 3) : 0);
 		// Outboard of the maintenance gallery, the crew sees past their own ramp
 		// into the long side of the bay. The prow is still behind the carrier lip.
 		const bayX = -132 + 410 * bankTravel, bayY = 26 * ease(flight * 3) - 320 * bankTravel, bayZ = 126 + 1580 * flight * flight;
 		const dive = descent * descent;
-		ship.root.position.set(bayX + 1250 * dive, bayY - 3200 * dive, bayZ + 4200 * descent - 750 * dive);
-		ship.root.rotation.set(bankPose(-19 * heldBank - 36 * heldTurn), Math.PI + bankPose(25 * heldBank + 15 * heldTurn), bankPose(-26 * heldBank * (1 - heldTurn)), 'YXZ');
-
-		for (const [i, escort] of escorts.entries()) {
-			escort.root.visible = seconds >= LAUNCH_TIMING.release;
-			escort.root.rotation.copy(ship.root.rotation);
-			escort.root.position.copy(ship.root.position);
-			escort.root.position.x += (i % 2 === 0 ? 1 : -1) * (560 + 160 * Math.floor(i / 2));
-			escort.root.position.z += 720 + 420 * i;
-			escort.setThrust(.82);
+		const slide = ease((seconds - LAUNCH_TIMING.release) / (podClearanceTime - LAUNCH_TIMING.release));
+		const fall = Math.max(0, seconds - podClearanceTime);
+		const leadThrust = exterior ? .16 + .84 * ease(flight * 3) : 0;
+		for (const { craft, kind, x, z } of formation) {
+			craft.root.visible = craft === ship || seconds >= LAUNCH_TIMING.release;
+			if (kind === 'pod') {
+				craft.root.position.set(-132 + x, 14 * ease(flight * 3) - 620 * fall * fall, 126 + 1150 * slide + z);
+			} else {
+				craft.root.position.set(bayX + 1250 * dive + x, bayY - 3200 * dive, bayZ + 4200 * descent - 750 * dive + z);
+				craft.root.rotation.set(bankPose(-19 * heldBank - 36 * heldTurn), Math.PI + bankPose(25 * heldBank + 15 * heldTurn), bankPose(-26 * heldBank * (1 - heldTurn)), 'YXZ');
+			}
+			craft.setThrust(craft === ship ? leadThrust : .82);
 		}
 
 		if (!exterior) {
@@ -115,7 +125,9 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 			camera.fov = aspect < .86 ? 74 : 63;
 			const eye = DROPSHIP_DECK.height + Math.min(154, shoulderHeight + 17);
 			const tall = ease((shoulderHeight - 105) / 46);
-			cameraFrom(ship.root, rigs.length === 1 ? -27 : 0, eye, commander.z - 88,
+			const centerline = leadPod || leadKind === 'shuttle';
+			const eyeX = centerline ? -75 : rigs.length === 1 ? -27 : 0;
+			cameraFrom(ship.root, eyeX, eye, commander.z - (leadPod ? 70 : 88),
 				-3 * Math.sign(commander.x), eye - 54 + 10 * tall, 278);
 			ship.root.localToWorld(inkAnchor.set(0, 96, DROPSHIP_DECK.hinge));
 			return;
@@ -140,11 +152,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 			// Swing over the falling ship's shoulder on a widening arc. Interpolate
 			// the range independently so the camera stays clear of the lift pods.
 			eyeOffset.set(-.46 * distance - .37 * bayX, 100 + .21 * distance - .24 * bayY, .90 * distance - .14 * bayZ);
-			chaseOffset.set(-.67 * distance, 1.22 * distance, -.74 * distance);
+			chaseOffset.set(-.67 * distance, (leadPod ? .65 : 1.22) * distance, -.74 * distance);
 			const range = MathUtils.lerp(eyeOffset.length(), chaseOffset.length(), turn);
 			eyeOffset.normalize().lerp(chaseOffset.normalize(), turn).setLength(range);
 			cameraFrom(carrier.bay, x + eyeOffset.x, y + eyeOffset.y, z + eyeOffset.z,
-				x + MathUtils.lerp(-25, 75, turn), y + MathUtils.lerp(84 - .1 * bayY, 40, turn), z + MathUtils.lerp(bayZ * (-.18 + .15 * track), 90, turn));
+				x + (leadPod ? 0 : MathUtils.lerp(-25, 75, turn)),
+				y + (leadPod ? 113 : MathUtils.lerp(84 - .1 * bayY, 40, turn)),
+				z + (leadPod ? -podBerthZ : MathUtils.lerp(bayZ * (-.18 + .15 * track), 90, turn)));
 		}
 		ship.root.localToWorld(inkAnchor.set(0, 85, 0));
 	};
@@ -161,7 +175,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], kind
 			else renderer.render(scene, camera);
 		},
 		dispose: function () {
-			emptyBerths(); for (const escort of escorts) escort.dispose(); ship.dispose(); carrier.dispose();
+			emptyBerths(); for (const { craft } of formation) craft.dispose(); carrier.dispose();
 			plateMaterial.map?.dispose(); plateMaterial.dispose(); plateGeometry.dispose(); scene.clear();
 		},
 	};

@@ -1,7 +1,8 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Vector3 } from 'three';
 import { createShipParts } from './launch-ship-parts';
+import { createDropPod } from './drop-pod';
 import type { TransportKind } from './transports';
-import { cabinBeam, DROPSHIP_DECK, podCenter, rampFrameHalfWidth } from './launch-berths';
+import { cabinBeam, DROPSHIP_DECK, podCenter, rampFrameHalfWidth, shuttleBeamScale } from './launch-berths';
 export { DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-berths';
 
 const sides = [-1, 1] as const;
@@ -9,13 +10,13 @@ const clamp = function (value: number) { return Math.max(0, Math.min(1, value));
 
 // The open stern is +Z. The split shell leaves an actual hold between the forward
 // pressure bulkhead and the hinged aft ramp, visible from both camera positions.
-export const createDropship = function (livery?: { steel: string; accent: string }) {
+export const createDropship = function (livery?: { steel: string; accent: string }, beamScale = 1) {
 	const parts = createShipParts(livery?.steel ?? '#899ba4', livery?.accent);
 	const { box, hull, beam, sash, steel, dark, trim, accent, piston, recess, glass } = parts;
 	const craft = new Group(); craft.name = livery ? 'hostile-dropship-vehicle' : 'company-dropship-vehicle';
-	// Only the pressure hull is widened for a pair of Mauls. The docking frame,
-	// embarked walking rigs, and twin bought-in lift modules retain world scale.
-	const root = parts.group(craft, 'pressure-hull'); root.scale.x = cabinBeam;
+	// Widen the cargo hold for two rigs abreast. The lift modules inherit
+	// the transport's overall beam scale independently of this cabin stretch.
+	const root = parts.group(craft, 'pressure-hull'); root.scale.x = cabinBeam * beamScale;
 	const engines = parts.group(root, 'lift-modules'); engines.scale.x = 1 / cabinBeam;
 	const { height, hinge, toe } = DROPSHIP_DECK;
 	box(root, 'cargo-deck', dark, 0, height - 6, 35, 234, 12, 347);
@@ -141,12 +142,10 @@ export const createDropship = function (livery?: { steel: string; accent: string
 };
 
 export const createCompanyTransport = function (kind: TransportKind | undefined) {
-	const paint = kind === 'pod' ? { steel: '#909c97', accent: '#edbc60' }
-		: kind === 'shuttle' ? { steel: '#899eaa', accent: '#86c5ce' } : undefined;
-	const ship = createDropship(paint);
-	ship.root.name = `company-${kind ?? 'dropship'}-vehicle`;
-	const hull = ship.root.getObjectByName('pressure-hull');
-	if (kind === 'pod' && hull) hull.scale.x *= .77;
+	if (kind === 'pod') return createDropPod();
+	if (kind !== 'shuttle') return createDropship();
+	const ship = createDropship({ steel: '#909c97', accent: '#edbc60' }, shuttleBeamScale);
+	ship.root.name = 'company-shuttle-vehicle';
 	return ship;
 };
 

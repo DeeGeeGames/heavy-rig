@@ -1,4 +1,8 @@
+import type { TransportKind } from './transports';
+
 export const cabinBeam = 1.47;
+export const shuttleBeamScale = .77;
+export const podBerthZ = 100;
 export const rampFrameHalfWidth = 106;
 export const DROPSHIP_DECK = { height: 30, hinge: 205, toe: 350, halfWidth: rampFrameHalfWidth * cabinBeam } as const;
 export const podCenter = 219;
@@ -12,9 +16,16 @@ export interface LaunchBerth {
 
 // Goals are in ship space: +Z points out of the ramp, and X runs across it.
 // Keep the result in roster order so both shots show the same pilot in each berth.
-export const boardingLayouts = function (goals: readonly { x: number; z: number }[]): LaunchBerth[][] {
-	if (goals.length < 1 || goals.length > 4) throw new RangeError('The dropship carries one to four rigs');
-	if (goals.length === 1) return [[{ x: 27, z: 110, exitOrder: 0 }]];
+export const boardingLayouts = function (goals: readonly { x: number; z: number }[], kind?: TransportKind): LaunchBerth[][] {
+	if (goals.length === 1) {
+		const singleLane = kind === 'pod' || kind === 'shuttle';
+		return [[{ x: singleLane ? 0 : 27, z: kind === 'pod' ? podBerthZ : 110, exitOrder: 0 }]];
+	}
+	// The narrow ferry has one lane. The wingmate by the hatch walks out first.
+	if (kind === 'shuttle' && goals.length === 2) {
+		return [[{ x: 0, z: -25, exitOrder: 1 }, { x: 0, z: 119, exitOrder: 0 }]];
+	}
+	if (kind === 'pod' || kind === 'shuttle' || goals.length < 1 || goals.length > 4) throw new RangeError('Invalid passenger count for this transport');
 	const across = goals.map(function (point, index) { return { ...point, index }; })
 		.sort(function (a, b) { return a.x - b.x; });
 	const wingmates = across.filter(function (rig) { return rig.index !== 0; })

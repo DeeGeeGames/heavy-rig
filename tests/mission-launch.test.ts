@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { Box3, Matrix4, Scene, Vector3 } from 'three';
 import { createBiomeScenery } from '../src/biome-scenery';
 import { terrainPathClear } from '../src/field-terrain';
+import { shuttleBeamScale } from '../src/launch-berths';
+import { launchFootprint } from '../src/launch-footprint';
 import { createFleetLanding, planInsertion, createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
 import { cloudEntry, cloudExit, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchSceneTime } from '../src/launch-timing';
 import { DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-ships';
@@ -156,6 +158,26 @@ test('two rigs with port-side stations can share a lane and unload in order', fu
 	const [last, first] = clear;
 	if (first === undefined || last === undefined) throw new Error('Missing ramp crossing');
 	expect(last - first).toBeGreaterThanOrEqual(.875);
+});
+
+test('two equipped rigs fit inside the narrow shuttle with clearance at the closed hatch', function () {
+	const state = createSituationMission({ planetId: 'cinder', kind: 'recovery', tier: 1, frame: 'maul',
+		wing: [{ pilotId: 'flint', frame: 'longbow-b' }] }, 1, 'story');
+	const map = state.mission?.map;
+	if (!map) throw new Error('Missing mission');
+	const [shuttle] = planInsertion(state, map, [{ id: 'transport-1', kind: 'shuttle' }]);
+	if (!shuttle) throw new Error('Missing shuttle');
+	const bays = shuttle.roster.map(function ({ actor }, i) {
+		const berth = shuttle.plan.berths[i];
+		if (!berth) throw new Error('Missing shuttle berth');
+		const shape = launchFootprint(actor.frame, actor.loadout);
+		expect(Math.abs(berth.x + shape.side) + shape.halfWidth).toBeLessThan(DROPSHIP_DECK.halfWidth * shuttleBeamScale);
+		return { front: berth.z + shape.forward + shape.halfLength, back: berth.z + shape.forward - shape.halfLength };
+	});
+	const [commander, wingmate] = bays;
+	if (!commander || !wingmate) throw new Error('Missing shuttle passenger');
+	expect(commander.front).toBeLessThan(wingmate.back);
+	expect(wingmate.front).toBeLessThan(DROPSHIP_DECK.hinge);
 });
 
 test('the ship keeps the ramp down while the last rig still has a foot on it', function () {
@@ -327,6 +349,41 @@ test('two pods use distinct pads for insertion and return for their original pas
 		}
 	} finally { pickup.dispose(); }
 	expect(scene.children).toHaveLength(0);
+});
+
+test('the pod stays upright over its pad on insertion and pickup in a mixed flight', function () {
+	const state = createSituationMission({
+		planetId: 'meridian', kind: 'defend', tier: 1, frame: 'warden', wing: [{ pilotId: 'flint', frame: 'maul' }],
+	}, 17, 'story');
+	const map = state.mission?.map, mate = state.squadmates[0];
+	if (!map || !mate) throw new Error('Missing mission or wingmate');
+	const craft = [{ id: 'transport-2', kind: 'shuttle' }, { id: 'transport-1', kind: 'pod' }] as const;
+	const scene = new Scene();
+	const verify = function (flight: ReturnType<typeof createSurfacePickup>, arrival: number, landed: number, depart: number, end: number) {
+		try {
+			const pod = scene.getObjectByName('company-pod-vehicle'), shuttle = scene.getObjectByName('company-shuttle-vehicle');
+			if (!pod || !shuttle) throw new Error('Missing mixed flight');
+			flight.update(arrival, 1280, 720);
+			const inbound = pod.position.clone();
+			flight.update(landed, 1280, 720);
+			const padHeight = pod.position.y, shuttlePad = shuttle.position.clone();
+			expect(inbound.y).toBeGreaterThan(padHeight + 150);
+			for (const t of [landed, depart, (depart + end) / 2, end]) {
+				flight.update(t, 1280, 720);
+				expect(pod.position.x).toBeCloseTo(inbound.x);
+				expect(pod.position.z).toBeCloseTo(inbound.z);
+				expect(pod.rotation.x).toBe(0);
+				expect(pod.rotation.z).toBe(0);
+			}
+			expect(pod.position.y).toBeGreaterThan(padHeight + 300);
+			expect(Math.hypot(shuttle.position.x - shuttlePad.x, shuttle.position.z - shuttlePad.z)).toBeGreaterThan(300);
+		} finally { flight.dispose(); }
+	};
+	verify(createFleetLanding(scene, state, map, planInsertion(state, map, craft)),
+		LAUNCH_TIMING.approach, touchdown + .5, lift, LAUNCH_TIMING.end);
+	Object.assign(state.player, map.extraction);
+	Object.assign(mate, { x: map.extraction.x + 28, y: map.extraction.y + 35 });
+	verify(createSurfacePickup(scene, state, map, craft), 0, PICKUP_BOARD_AT, PICKUP_LIFT_AT, PICKUP_DURATION);
 });
 
 test('a four-pod lift keeps every pad clear and hands off at gameplay zoom', function () {
