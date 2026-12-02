@@ -5,6 +5,7 @@ import { getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } fr
 import { localCommerce } from './faction-standing';
 import { companyRank, reputationProgress } from './reputation';
 import { html, nothing, render } from 'lit-html';
+import { renderRightStickGlyph } from './input-prompts';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
 import { getWeapon, getWeaponTier, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinition, type WeaponId, type WeaponModelId } from './arsenal';
 import { canEquipWeapon, getHardpoints, type Hardpoint } from './hardpoints';
@@ -553,7 +554,13 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`
 		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${assignedPilot(campaign, mech.frameId) ?? 'UNASSIGNED'}</span>`}</div>
-		<div class="hangar-model"><canvas data-hangar-frame=${frame.id} aria-label=${`${frame.name} frame preview`}></canvas><span class="hangar-fallback">${frame.name} / ${frame.role}</span><span class="mount-pin" aria-hidden="true" hidden></span></div>
+		<div class="hangar-model">
+			<canvas data-hangar-frame=${frame.id} aria-label=${`${frame.name} frame preview`}></canvas>
+			<span class="hangar-fallback">${frame.name} / ${frame.role}</span>
+			<canvas class="hangar-lift" hidden aria-hidden="true"></canvas>
+			<span class="mount-pin" aria-hidden="true" hidden></span>
+			<span class="hangar-turn-hint"><span>Drag</span>${renderRightStickGlyph()} ↔ Turn</span>
+		</div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}
 			${order ? html`<button class="secondary hull-repair" ?disabled=${locked} @click=${function () { actions.navigate('engineering'); }}>VIEW ${order.kind === 'repair' ? 'REPAIRS' : 'REFIT'}<small>READY DAY ${order.readyDay}</small></button>` : repair ? html`<button class="secondary hull-repair" data-quick-repair=${mech.frameId} ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>REPAIR OPTIONS<small>FULL · ${creditsLabel(repair.cost)} · ${daysLabel(repair.days)}</small></button>` : repairRefused ? html`<small>LOCAL REPAIRS REFUSED</small>` : nothing}

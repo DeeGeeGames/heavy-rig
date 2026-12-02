@@ -26,3 +26,7 @@ prototype's hand-animated tracers, flashes, and smoke in a 16-second loop.
 The service lift and field survey bay are original Blender sets rendered as
 248 × 200 limited-palette plates. The game draws the fitted rig, mount marker,
 and each contract’s terrain, roads and objectives over the empty rooms.
+
+`wayfarer-turntable-bed.webp` contains the service lift's fixed lighting and metal
+surface. The Rig Bay projects the grating, bolts and painted index marks from
+the same Blender camera as the lift turns.

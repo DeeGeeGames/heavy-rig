@@ -26,15 +26,34 @@
 	content: ''; pointer-events: none; position: absolute; left: 28%; right: 28%; top: 71%; height: 12%;
 	background: radial-gradient(ellipse at center, #0c0c17ad 10%, transparent 68%);
 }
+#mechbay .hangar-model:has(canvas[data-hangar-state='rendered'] ~ .hangar-lift:not([hidden])) {
+	background-image: url('../public/brand/wayfarer-turntable-bed.webp'), url('../public/brand/wayfarer-service-lift.webp');
+}
+#mechbay .hangar-lift { visibility: hidden; z-index: -1; pointer-events: none; }
+#mechbay canvas[data-hangar-state='rendered'] ~ .hangar-lift { visibility: visible; }
 #game #mechbay .hangar-model canvas { image-rendering: pixelated; }
+#mechbay canvas[data-hangar-state='rendered'] { cursor: grab; }
+#mechbay[data-turning], #mechbay[data-turning] .hangar-model canvas { cursor: grabbing; }
+.hangar-turn-hint {
+	display: none; position: absolute; bottom: 5px; left: 5px; align-items: center; gap: 5px;
+	padding: 3px 6px; background: var(--panel); color: var(--paper); pointer-events: none;
+	font: 11px/1.2 var(--mono); text-transform: uppercase;
+}
+canvas[data-hangar-state='rendered'] ~ .hangar-turn-hint { display: inline-flex; }
+#game:not([data-input='gamepad']) .hangar-turn-hint .input-glyphs,
+#game[data-input='gamepad'] .hangar-turn-hint > span:first-child { display: none; }
 .rig-preview { background: #181b1b url('../public/brand/wayfarer-service-lift.webp') center / 100% 100% no-repeat; image-rendering: pixelated; }
 .rig-preview canvas { image-rendering: pixelated; }
 .mount-pin {
-	position: absolute; pointer-events: none; transform: translate(10px, -100%); z-index: 1;
+	position: absolute; pointer-events: none; transform: translate(var(--pin-x, 10px), var(--pin-y, -100%)); z-index: 1;
 	padding: 3px 5px; font: bold clamp(10px, 1.2vw, 16px)/1 var(--mono); color: #201910; background: var(--amber);
 	box-shadow: 2px 2px #1c1711;
 }
-.mount-pin::before { position: absolute; content: ''; width: 14px; height: 2px; background: var(--amber); right: 100%; bottom: 0; transform-origin: right; transform: rotate(-33deg); }
+.mount-pin::before { position: absolute; content: ''; width: 14px; height: 2px; background: var(--amber); right: 100%; bottom: 0; transform-origin: right; transform: scale(var(--leader-x, 1), var(--leader-y, 1)) rotate(-33deg); }
+.mount-pin.pin-left { --pin-x: calc(-100% - 10px); }
+.mount-pin.pin-left::before { right: 0; --leader-x: -1; }
+.mount-pin.pin-below { --pin-y: 0px; }
+.mount-pin.pin-below::before { top: 0; bottom: auto; --leader-y: -1; }
 #mechbay .hangar-specs { display: flex; grid-area: 4 / 2; padding: 8px 12px; gap: 26px; background: #242926; border: 1px solid var(--border); border-top: 0; }
 #mechbay .hangar-specs > div { display: flex; align-items: baseline; gap: 7px; }
 #mechbay .hangar-specs b { font-size: 20px; margin: 0; }
@@ -142,7 +161,9 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#mechbay.workspace.has-hangar > .workspace-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(100px, 29%) auto minmax(0, 1fr); }
 	#mechbay.workspace.has-hangar[data-picker='true'] > .workspace-body { grid-template-rows: auto minmax(84px, 19%) auto minmax(0, 1fr); }
 	#mechbay .hangar-heading { grid-area: 1 / 1; padding: 0 0 6px; }
-	#mechbay .hangar-model { grid-area: 2 / 1; background-size: cover; background-position: center 70%; }
+	/* Keep the turntable's projected center in view even in a shallow mount picker. */
+	#mechbay .hangar-model { --lift-position: center 77.4356%; grid-area: 2 / 1; background-size: cover; background-position: var(--lift-position); }
+	#mechbay .hangar-lift { object-fit: cover; object-position: var(--lift-position); }
 	#mechbay .hangar-service { grid-area: 3 / 1; margin: 4px 0; }
 	#mechbay .workspace-pane { grid-area: 4 / 1; }
 	#mechbay .hangar-specs { display: none; }
