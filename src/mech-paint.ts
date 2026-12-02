@@ -1,8 +1,10 @@
 import type { FactionId } from './campaign-types';
 
+export const FREEHOLDS_SHOULDER_CAPS = { layout: 'caps', primary: '#2B6046', secondary: '#DEBF72' } as const;
+
 export const PAINT_LAYOUTS = [
 	{ id: 'field', label: 'Field Issue', colors: { freeholds: ['#72865D'], combine: ['#AB5851'], accord: ['#5F7F9E'] } },
-	{ id: 'caps', label: 'Shoulder Caps', colors: { freeholds: ['#2B6046', '#DEBF72'], combine: ['#833E3D', '#E9AB4F'], accord: ['#33496D', '#D4E4ED'] } },
+	{ id: 'caps', label: 'Shoulder Caps', colors: { freeholds: [FREEHOLDS_SHOULDER_CAPS.primary, FREEHOLDS_SHOULDER_CAPS.secondary], combine: ['#833E3D', '#E9AB4F'], accord: ['#33496D', '#D4E4ED'] } },
 	{ id: 'pale', label: 'Pale Hull', colors: { freeholds: ['#DDD7B4', '#447553'], combine: ['#E6DCCA', '#B4544E'], accord: ['#DDE7EC', '#4265A6'] } },
 	{ id: 'beacon', label: 'Beacon Hull', colors: { freeholds: ['#363C41', '#8CC9A1'], combine: ['#363C41', '#E78B40'], accord: ['#363C41', '#98ACE5'] } },
 	{ id: 'flank', label: 'Split Flank', colors: { freeholds: ['#9BAE82', '#99594E'], combine: ['#D59F49', '#454C52'], accord: ['#6389B0', '#E6BE5A'] } },

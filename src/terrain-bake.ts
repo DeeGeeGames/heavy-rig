@@ -17,6 +17,14 @@ export interface BakedTerrain {
 	dispose: () => void;
 }
 
+// The atlas and the screen-space ground pass share the painted road and biome
+// colors. Relief is already in the vertices; only cast shadows darken the paint.
+export const paintedGroundFragment = function (fragment: string, markRelief = false): string {
+	return fragment
+		.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
+		.replace('#include <opaque_fragment>', 'outgoingLight = diffuseColor.rgb * mix(0.62, 1.0, getShadowMask());\n#include <opaque_fragment>' + (markRelief ? '\ngl_FragColor.a = 0.5;' : ''));
+};
+
 export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color): BakedTerrain | undefined {
 	const scene = new Scene();
 	const parents = art.map(function (group) { return { group, parent: group.parent }; });
@@ -27,9 +35,7 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 	let shaderError: string | undefined;
 	const pigment = new MeshStandardMaterial({ map: groundMaterial.map, color: groundMaterial.color, vertexColors: groundMaterial.vertexColors, toneMapped: false });
 	pigment.onBeforeCompile = function (shader) {
-		shader.fragmentShader = shader.fragmentShader
-			.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
-			.replace('#include <opaque_fragment>', 'outgoingLight = diffuseColor.rgb * mix(0.62, 1.0, getShadowMask());\n#include <opaque_fragment>' + (relief ? '\ngl_FragColor.a = 0.5;' : ''));
+		shader.fragmentShader = paintedGroundFragment(shader.fragmentShader, relief);
 	};
 	const sun = new DirectionalLight(light, 1.75);
 	let target: WebGLRenderTarget | undefined;

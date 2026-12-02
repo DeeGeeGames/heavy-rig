@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, Shape, ShapeGeometry } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, Shape, ShapeGeometry } from 'three';
 import type { Biome, MissionMap } from './campaign-types';
 import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { hasBiomeGround, type SurfaceBiome } from './biome-ground';
@@ -208,26 +208,40 @@ export const createFieldStructures = function (terrain: FieldTerrain, seed: numb
 	const root = new Group();
 	if (surface) root.add(surface.root);
 	if (fissures) root.add(fissures);
-	const parts: BuildingParts = { box: [], drum: [], vault: [] };
+	const buildings: { parts: BuildingParts; bounds: Box3 }[] = [];
 	for (const o of terrain.obstacles) {
-		if (o.kind === 'shed' && (!surface || compoundBuildings?.has(o))) addShed(parts.box, o, biome, groundHeight(terrain, o));
-		else if (o.kind === 'housing' || o.kind === 'hangar' || o.kind === 'tank-bank' || o.kind === 'wall') addSiteBuilding(parts, o, groundHeight(terrain, o));
+		const shed = o.kind === 'shed' && (!surface || compoundBuildings?.has(o));
+		if (!shed && o.kind !== 'housing' && o.kind !== 'hangar' && o.kind !== 'tank-bank' && o.kind !== 'wall') continue;
+		const parts: BuildingParts = { box: [], drum: [], vault: [] };
+		const base = groundHeight(terrain, o);
+		if (shed) addShed(parts.box, o, biome, base);
+		else addSiteBuilding(parts, o, base);
+		buildings.push({ parts, bounds: new Box3() });
 	}
-	const pose = new Object3D(); const color = new Color();
+	const pose = new Object3D(); const color = new Color(), partBounds = new Box3();
 	const buildingSurface = new MeshStandardMaterial({ roughness: .84, metalness: .18 });
-	const batch = function (name: string, geometry: BufferGeometry, list: readonly BuildingPart[]) {
-		const mesh = new InstancedMesh(geometry, buildingSurface, list.length);
-		for (const [i, part] of list.entries()) {
+	const buildingBatches: InstancedMesh[] = [];
+	const batch = function (name: string, shape: keyof BuildingParts, makeGeometry: () => BufferGeometry) {
+		const count = buildings.reduce(function (total, building) { return total + building.parts[shape].length; }, 0);
+		if (!count) return;
+		const geometry = makeGeometry();
+		geometry.computeBoundingBox();
+		const mesh = new InstancedMesh(geometry, buildingSurface, count);
+		let index = 0;
+		for (const { parts, bounds } of buildings) for (const part of parts[shape]) {
 			pose.position.set(part.x, part.y, part.z); pose.scale.set(part.width, part.height, part.depth);
 			pose.rotation.set(0, part.yaw ?? 0, 0); pose.updateMatrix();
-			mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, color.setHex(part.color));
+			mesh.setMatrixAt(index, pose.matrix); mesh.setColorAt(index++, color.setHex(part.color));
+			if (geometry.boundingBox) bounds.union(partBounds.copy(geometry.boundingBox).applyMatrix4(pose.matrix));
 		}
-		mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; root.add(mesh); return mesh;
+		mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; root.add(mesh); buildingBatches.push(mesh);
 	};
 	const names = { volcanic: 'ore-sheds', badlands: 'frontier-outbuildings', tundra: 'winter-shelters' };
-	const buildingBatches = parts.box.length ? [batch(hasBiomeGround(biome) ? 'compound-buildings' : names[biome], new BoxGeometry(1, 1, 1), parts.box)] : [];
-	if (parts.drum.length) buildingBatches.push(batch('storage-tanks', new CylinderGeometry(.5, .5, 1, 16), parts.drum));
-	if (parts.vault.length) buildingBatches.push(batch('hangar-roofs', hangarRoofGeometry(), parts.vault));
+	batch(hasBiomeGround(biome) ? 'compound-buildings' : names[biome], 'box', function () { return new BoxGeometry(1, 1, 1); });
+	batch('storage-tanks', 'drum', function () { return new CylinderGeometry(.5, .5, 1, 16); });
+	batch('hangar-roofs', 'vault', hangarRoofGeometry);
+	const bounds = buildings.map(function (building) { return building.bounds; });
+	const buildingCover = { bounds: [...bounds, ...(surface?.buildingCover.bounds ?? [])], roots: [...buildingBatches, ...(surface?.buildingCover.roots ?? [])] };
 	const trees = surface ? [] : terrain.obstacles.filter(function (obstacle) { return obstacle.kind === 'tree'; });
 	const conifers = trees.length ? new InstancedMesh(new CylinderGeometry(.02, .5, 1, 6), new MeshStandardMaterial({ roughness: .95 }), trees.length * 4) : undefined;
 	if (conifers) {
@@ -245,7 +259,7 @@ export const createFieldStructures = function (terrain: FieldTerrain, seed: numb
 		}
 		conifers.name = 'tundra-conifers'; conifers.castShadow = true; conifers.receiveShadow = true; root.add(conifers);
 	}
-	return { root, rotors: surface?.rotors, dispose: function () {
+	return { root, buildingCover, rotors: surface?.rotors, dispose: function () {
 		surface?.dispose(); fissures?.geometry.dispose(); fissures?.material.dispose();
 		for (const mesh of buildingBatches) { mesh.geometry.dispose(); mesh.dispose(); }
 		buildingSurface.dispose();
