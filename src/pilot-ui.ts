@@ -71,12 +71,12 @@ const relationshipPanes = function (campaign: Campaign, fleet: Campaign): Worksp
 };
 
 export const pilotPanes = function (campaign: Campaign, actions: CompanyActions): WorkspacePane[] {
-	const locked = Boolean(campaign.deployed);
+	const locked = Boolean(campaign.deployed || campaign.transit);
 	const offers = campaign.transit ? [] : getRecruitOffers(campaign);
 	const commander = carrierCommander(actions.fleetCampaign, actions.shipId);
 	const port = getPlanet(campaign.planetId).name;
 	return [
-		{ id: 'roster', label: 'Roster', items: campaign.pilots.map(function (id) {
+		{ id: 'roster', label: 'Roster', items: [...(campaign.transit ? textItems('Pilot dismissal is available on arrival.') : []), ...campaign.pilots.map(function (id) {
 			const pilot = getPilot(id);
 			const lineup = campaign.operations?.length
 				? campaign.operations.find(function (operation) { return operation.lineup.some(function (seat) { return seat.pilotId === id; }); })?.lineup ?? []
@@ -89,7 +89,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, true)}<small>${frame ? `ASSIGNED · ${frame}` : assignment ? 'AWAITING RIG' : 'ON THE BENCH'}${coordination ? ` · ${coordinationText(coordination)} coordination in this squad` : ''}</small></div>
 				${id === commander || id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
 			</article>`;
-		}), actions: html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
+		})], actions: html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
 		{ id: 'recruitment', label: 'Recruitment', items: offers.length ? offers.map(function (pilot) {
 			const affordable = campaign.credits >= pilot.price;
 			return html`<article class="pilot-record" data-recruit-pilot=${pilot.id}>
@@ -99,7 +99,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 			</article>`;
 		}) : textItems(campaign.transit ? 'Recruitment resumes on arrival.' : `All available pilots on ${port} have signed on. Visit another planet to meet its pilots.`), actions: html`
 			${!offers.length ? html`<button class="secondary" @click=${function () { actions.navigate('starmap'); }}>STARMAP →</button>` : ''}
-			<button class="secondary" @click=${function () { actions.navigate('market'); }}>RIG MARKET →</button>` },
+			<button class="secondary" @click=${function () { actions.navigate('market', 'rigs'); }}>BUY A RIG →</button>` },
 		...relationshipPanes(campaign, actions.fleetCampaign),
 	];
 };
@@ -176,8 +176,8 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
 		actions: html`
-			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.openOperations}>DAY OPERATIONS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
-			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY</button>` : ''}
+			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.openOperations}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
+			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY ORDERS</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('pilots'); }}>PILOTS →</button>
 			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>
 		`,

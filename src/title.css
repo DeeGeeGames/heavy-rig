@@ -62,7 +62,7 @@
 	overflow-wrap: anywhere;
 }
 .title-save::before { content: ''; flex: 0 0 22px; height: 3px; background: var(--hangar-ui-amber); }
-.title-primary, .title-links button, .title-tools button, .title-options button {
+.title-primary, .title-start-choice, .title-links button, .title-tools button, .title-options button {
 	min-height: 44px;
 	color: var(--hangar-ui-paper);
 	background: var(--hangar-ui-floor);
@@ -81,8 +81,13 @@
 	text-transform: uppercase;
 }
 .title-primary::after { content: ''; flex: none; width: 7px; height: 7px; border-top: 2px solid currentColor; border-right: 2px solid currentColor; transform: rotate(45deg); }
+.title-choice-copy { display: grid; gap: 4px; min-width: 0; }
+.title-choice-copy small { font: 13px/1.3 Arial, sans-serif; text-transform: none; }
+.title-start-choice { padding: 8px 14px; font: 700 24px/1.05 var(--display); }
+.title-start-choice small { color: var(--hangar-ui-muted); }
+.title-start-choice:is(:hover, :focus) small { color: inherit; }
 .title-deck:not(:focus-within) .title-primary,
-.title-screen :is(.title-primary, .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
+.title-screen :is(.title-primary, .title-start-choice, .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
 	color: var(--hangar-ui-ink);
 	background: var(--hangar-ui-amber);
 	border-color: var(--hangar-ui-amber);
@@ -171,6 +176,9 @@
 	.title-brand p { font-size: 17px; }
 	.title-save { margin: 0; font-size: 10px; }
 	.title-primary { min-height: 46px; padding-block: 3px; font-size: clamp(25px, 4.3vw, 34px); }
+	.title-start-choice { padding-block: 5px; font-size: 21px; }
+	.title-choice-copy { gap: 2px; }
+	.title-choice-copy small { font-size: 12px; }
 	.title-links button, .title-tools button { font-size: 17px; }
 	.title-picker-card { padding-block: 2px 8px; }
 	.title-picker-card h2 { font-size: 28px; }

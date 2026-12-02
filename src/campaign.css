@@ -57,6 +57,7 @@
 .contract-dossier>.eyebrow { display: block; font-size: 8px; letter-spacing: 1px; }
 .contract-dossier h2 { font-size: 34px; margin-top: 8px; }
 .contract-briefing { font: 13px/1.7 Arial, sans-serif; color: #becac7; }
+.pane-actions>[data-staging-blocker] { flex-basis: 100%; order: -1; }
 .objective-brief { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 16px 0; margin: 18px 0; }
 .objective-brief p { font: 12px/1.7 Arial, sans-serif; margin: 8px 0; }
 .objective-brief small { display: block; font: 8px/1.7 var(--mono); color: var(--muted); }
@@ -208,6 +209,8 @@
 .company-empty>b { font: 22px var(--display); color: var(--paper); }
 .company-empty>p { font: 12px/1.6 Arial, sans-serif; }
 .work-order { border: 0; border-bottom: 1px solid var(--border); border-left: 3px solid var(--amber); padding: 20px; background: var(--console-steel, #202523); }
+.work-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.work-order-actions button { flex: 1 1 200px; }
 .work-order-heading { display: flex; align-items: start; justify-content: space-between; gap: 20px; }
 .work-order-heading h3 { font: 30px var(--display); margin: 6px 0 0; color: var(--paper); }
 .work-order-heading>strong { font: 25px var(--display); color: var(--amber); text-align: right; }

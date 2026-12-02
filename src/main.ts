@@ -68,7 +68,7 @@ import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
 import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
-import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, type CompanyEditor, type ShipScreen } from './company-ui';
+import { adjacentShipScreen, isShipScreen, prepareRepairEstimate, renderCompany, reviewEngineeringAdvance, type CompanyEditor, type ShipScreen } from './company-ui';
 import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
@@ -239,6 +239,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		cinematicStartedAt = undefined;
 	};
 	let trainingOrigin: 'title' | 'bridge' | 'starmap' = 'title';
+	let trainingTitleControl: 'title-training' | 'title-guided' = 'title-training';
 	let editor: CompanyEditor = { loadout: [...(getOwnedMech(aboard())?.loadout ?? [])], reserves: [...(getOwnedMech(aboard())?.reserves ?? [])], slot: null, notice: '' };
 	const mouseButtons = new Set<number>();
 	const consumedMouseButtons = new Set<number>();
@@ -386,7 +387,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			element(`title-${name}-options`).hidden = name !== group;
 			element(`title-${name}`).setAttribute('aria-expanded', String(name === group));
 		}
-		if (group) element('title-picker-heading').textContent = group === 'company' ? 'Companies' : 'Simulator';
+		if (group) element('title-picker-heading').textContent = group === 'company' ? 'Saved companies' : 'Simulator';
 		screenRevision++;
 	};
 	const titleInitial = function () {
@@ -401,6 +402,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const careerHadFocus = document.activeElement === career;
 		const current = companies.current;
 		career.hidden = Boolean(current.company);
+		element('title-company-detail').hidden = Boolean(current.company);
 		for (const slot of companySlots) {
 			const save = companies.get(slot);
 			element(`title-open-${slot}`).hidden = !save.company;
@@ -409,11 +411,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const deployment = save.company.deployed && save.company.active ? ` · ${save.company.active.title} · Restart sortie` : '';
 				element(`title-${slot}-summary`).textContent = `Day ${save.company.day} · ${getPlanet(save.company.planetId).name}${deployment}${save.recovered ? ' · Backup recovered' : ''}`;
 			}
-			element(`title-${slot}-detail`).textContent = unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Escape the Rig Bay and pick up a signal on the Bridge.';
+			element(`title-${slot}-detail`).textContent = unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Begin with the escape, then follow campaign contracts.';
 		}
 		element('title-company-label').textContent = !current.company ? 'New campaign' : current.company.deployed ? 'Restart sortie' : campaign.introComplete ? `Continue ${slotName(current.slot)}` : 'Continue escape';
 		const storage = current.recovered ? 'Recovered save' : campaignSaved ? slotName(current.slot) : 'Session only · storage unavailable';
-		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${getPlanet(campaign.planetId).name}` : unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Companies' : 'No company started';
+		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${getPlanet(campaign.planetId).name}` : unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started';
 		if (careerHadFocus && career.hidden) element('title-company').focus();
 	};
 	const updateMenuHint = function () {
@@ -452,6 +454,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		render(html`
 			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
 			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderScrollGlyph()}<span class="key-label">Scroll</span></span>` : ''}
+			${root?.matches('#confirm, #pause-panel') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
 				event.preventDefault();
 				if (root && root === menu() && availableMenuControl(target)) { focusMenuControl(target); selectMenuControl(root, target); }
@@ -666,6 +669,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const screen = navigation.screen;
 		if (screen === 'title' || screen === 'bridge' || screen === 'starmap') {
 			trainingOrigin = screen;
+			if (screen === 'title') trainingTitleControl = 'title-training';
 			if (screen !== 'title') rememberWorkspaceFocus(element(screen));
 		}
 		resetAudioForMenuEntry(); transition(navigation.setScreen('training-setup'));
@@ -683,7 +687,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!situationSim) {
 			situationSim = { settings: profile.settings, storageStatus: element('storage-status').textContent ?? '' };
 			profile.settings = structuredClone(profile.settings);
-			element('storage-status').textContent = 'Preference changes apply only while Situation Sim is open.';
+			element('storage-status').textContent = 'Preference changes apply only while Custom mission is open.';
 		}
 		resetAudioForMenuEntry(); transition(navigation.setScreen('situation-setup'));
 	};
@@ -762,7 +766,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const setPaused = function (paused: boolean) {
 		if (campaignConflict) return;
 		if (paused) silenceAudio();
-		if (paused && navigation.screen === 'playing') transition(navigation.pause());
+		if (paused && navigation.screen === 'playing') {
+			element('pause-mission').hidden = true;
+			element('pause-status').setAttribute('aria-expanded', 'false');
+			transition(navigation.pause());
+		}
 		else if (!paused && navigation.screen === 'pause-panel' && !contextLost) {
 			aimMode = defaultAimMode();
 			transition(navigation.resume(), function () {
@@ -807,7 +815,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.auxiliary === 'squad-orders' && !navigation.transitioning && !squadOrders.cancelPick()) closeAuxiliary();
 	};
 	const openConfirmation = function (action: () => void, label: string, title: string) {
-		element('confirm-cancel').textContent = isShipScreen(navigation.screen) ? 'KEEP BROWSING' : 'CANCEL';
+		element('confirm-cancel').textContent = 'CANCEL';
 		confirmedAction = action; element('confirm-action').textContent = label; element('confirm-title').textContent = title; showAuxiliary('confirm');
 	};
 	const confirm = function (action: () => void, label: string, copy: string | TemplateResult = 'The current operation will be lost. Your recorded results and settings will be kept.', title = 'ABANDON THIS RUN?') {
@@ -864,7 +872,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (next === campaign || !replaceCampaign(next)) return;
 		if (clearDraft) resetEditor(notice);
 		else editor = { ...editor, notice };
-		if (nextScreen && nextScreen !== 'bridge') { transition(navigation.setScreen(nextScreen), function () { refreshCompany(); syncScreen(); presentShipDecision(); }); }
+		if (nextScreen && nextScreen !== 'bridge') {
+			transition(navigation.setScreen(nextScreen), function () {
+				refreshCompany();
+				if (nextScreen === 'engineering') selectWorkspacePane(element('engineering'), 'orders');
+				syncScreen(); presentShipDecision();
+			});
+		}
 		else { refreshCompany(); presentShipDecision(); }
 	};
 	const discardDraft = function () {
@@ -892,7 +906,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (next === campaign || !replaceCampaign(next)) return;
 			editedOperation = undefined;
 			openOperations();
-		}, 'REMOVE FROM DAY', `${operation.contract.title} returns to the board and its pilots, rigs, and transports become available.`, 'REMOVE STAGED CONTRACT?');
+		}, 'REMOVE FROM DAY ORDERS', `${operation.contract.title} returns to the board and its pilots, rigs, and transports become available.`, 'REMOVE STAGED CONTRACT?');
 	};
 	const refreshCompany = function () {
 		if (!isShipScreen(navigation.screen) || navigation.screen === 'bridge' || navigation.screen === 'starmap') return;
@@ -919,9 +933,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				focusCompany(focusFaction ? `[data-livery-faction="${focusFaction}"]` : `[data-mech-skin="${skin}"]`);
 			},
 			navigate: navigateShip,
-			selectFrame: function (id) { const select = function () { updateLocal(selectFrame(local, id), 'Rig selected.'); }; if (hasRefitDraft() && id !== local.selectedFrame) confirm(select, 'DISCARD & SELECT RIG', 'Changing rigs discards this unqueued refit. Installed equipment is unchanged.', 'DISCARD REFIT DRAFT?'); else select(); },
+			selectFrame: function (id) { if (local.transit) return; const select = function () { updateLocal(selectFrame(local, id), 'Rig selected.'); }; if (hasRefitDraft() && id !== local.selectedFrame) confirm(select, 'DISCARD & SELECT RIG', 'Changing rigs discards this unqueued refit. Installed equipment is unchanged.', 'DISCARD REFIT DRAFT?'); else select(); },
 			editSlot: function (slot) {
-				if (local.deployed || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[slot]) return;
+				if (local.deployed || local.transit || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[slot]) return;
 				editor = { ...editor, slot };
 				refreshCompany();
 				const choices = root.querySelector<HTMLElement>('[data-pane="loadout"] .paged-content');
@@ -930,7 +944,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				else focusCompany('[data-equip-weapon]:enabled:not([data-equip-weapon="empty"]), [data-buy-for-mount]:enabled', '[data-close-mount-picker]');
 			},
 			setWeapon: function (weapon) {
-				if (editor.slot === null || local.deployed || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[editor.slot]) return;
+				if (editor.slot === null || local.deployed || local.transit || workOrderFor(local, local.selectedFrame) || !getHardpoints(rigFrameId(local.selectedFrame))[editor.slot]) return;
 				const slot = editor.slot;
 				if (weapon !== null && (!canEquipWeapon(rigFrameId(local.selectedFrame), slot, weapon) || availableMountWeapons(local, local.selectedFrame, editor.loadout, slot, weapon) <= 0)) return;
 				const installed = getOwnedMech(local);
@@ -955,7 +969,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					if (companyAtRender !== campaign || local.transit || editor !== draft || navigation.screen !== 'mechbay' || !replaceCampaign(mergeCarrier(campaign, shipId, purchase.campaign))) return;
 					finishMountSelection(purchase.draft, slot, `${weapon.name} purchased. Added to refit draft.`);
 					presentShipDecision();
-				}, 'BUY & STAGE', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
+				}, 'BUY & ADD TO REFIT', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
 					<div><dt>Fitting target</dt><dd>${rigName(rig)} · Mount 0${slot + 1}</dd></div>
 					<div><dt>Cost</dt><dd class="mount-purchase-cost">${(shown.credits - purchase.campaign.credits).toLocaleString()} CR</dd></div>
 					<div><dt>Balance after purchase</dt><dd>${purchase.campaign.credits.toLocaleString()} CR</dd></div>
@@ -965,7 +979,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			discardRefit: discardDraft,
 			setReserve: function (slot, rounds) {
 				const weapon = editor.loadout[slot];
-				if (!weapon || !isReserve(weapon, rounds) || local.deployed) return;
+				if (!weapon || !isReserve(weapon, rounds) || local.deployed || local.transit) return;
 				const focused = document.activeElement;
 				const choice = focused instanceof HTMLElement ? focused.dataset['ammoChoice'] : undefined;
 				editor = { ...editor, reserves: editor.reserves.map(function (current, index) { return index === slot ? rounds : current; }), notice: 'Ammunition staged. Apply the draft before deployment.' };
@@ -973,9 +987,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				focusCompany(`[data-ammo-choice="${choice ?? ''}"]:not(:disabled)`, `[data-ammunition-slot="${slot}"] button:not(:disabled)`);
 			},
 			queueRefit: function () {
+				if (local.transit) return;
 				const days = refitDays(getOwnedMech(local)?.loadout ?? [], editor.loadout);
 				if (days === 0) { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Ammunition load saved. 0 CR · no calendar time.', undefined, true); return; }
-				confirm(function () { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance the calendar to finish installation.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${local.day + days}. ${loadSummary(rigFrameId(local.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
+				confirm(function () { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance to completion from Work orders.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${local.day + days}. ${loadSummary(rigFrameId(local.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
 			},
 			buyFrame: function (id) {
 				const shown = local;
@@ -992,7 +1007,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (purchase === shown) return;
 				const craft = TRANSPORTS[kind];
 				confirm(function () {
-					if (companyAtRender === campaign) updateLocal(purchase, `${craft.name} embarked. Assign it to a staged contract in Deploy.`);
+					if (companyAtRender === campaign) updateLocal(purchase, `${craft.name} embarked. Assign it to a staged contract in Squad.`);
 				}, 'BUY TRANSPORT', `${(shown.credits - purchase.credits).toLocaleString()} CR for ${craft.seats} rig ${craft.seats === 1 ? 'seat' : 'seats'}. Adds ${TRANSPORT_MONTHLY_UPKEEP} CR to the monthly bill.`, `BUY ${craft.name.toUpperCase()}?`);
 			},
 			buyWeapon: function (id) {
@@ -1040,6 +1055,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (schedule) openConfirmation(schedule, `SCHEDULE ${action}`, `${action} ${rigName(id)}?`);
 			},
 			cancelWork: function (id) {
+				if (local.transit) return;
 				const order = workOrderFor(local, id);
 				const refund = order?.kind === 'repair' && order.payment?.paid ? ` ${order.payment.paid.toLocaleString()} CR refunded.` : '';
 				confirm(function () { updateLocal(cancelWorkOrder(local, id), 'Work order cancelled. Original equipment and condition retained.'); },
@@ -1047,18 +1063,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			},
 			advanceDays: function (days) {
 				const before = campaign;
-				const { entries, issues } = reviewFleetDay(before);
-				const waiting = !before.active && issues.length > 0;
+				const { waiting, live, summary } = reviewEngineeringAdvance(before);
 				if (!waiting && pauseForFleetRefit()) return;
-				const live = entries.find(function (entry) { return entry.live; });
-				confirm(function () { finishFleetAction(before, waiting ? waitForEngineering(before, days) : advanceFleetDays(before, days)); }, live && !waiting ? 'COMMIT & PLAY' : `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`,
-					`${waiting ? `${issues.join(' ')} Wait for Engineering with new orders held.` : live ? `Launch ${live.operation.contract.title} and settle the fleet day on your return.` : 'Execute fleet orders and Engineering.'} Advance up to ${days} ${days === 1 ? 'day' : 'days'}. A due decision, returning squad or arriving carrier pauses the advance.${upkeepNotice(campaign, days)}`, 'ADVANCE SHIP CALENDAR?');
+				confirm(function () { finishFleetAction(before, waiting ? waitForEngineering(before, days) : advanceFleetDays(before, days)); }, live ? 'DEPLOY & ADVANCE DAY' : `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`,
+					`${summary} Advance up to ${days} ${days === 1 ? 'day' : 'days'}. A due decision, returning squad or arriving carrier pauses the advance.${upkeepNotice(campaign, days)}`, live ? 'DEPLOY & ADVANCE DAY?' : 'ADVANCE SHIP CALENDAR?');
 			},
 			hire: function (id) {
 				const pilot = getPilot(id);
-				confirm(function () { updateLocal(hirePilot(local, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Deploy screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
+				confirm(function () { updateLocal(hirePilot(local, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Squad screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
 			},
 			dismiss: function (id) {
+				if (local.transit) return;
 				const pilot = getPilot(id);
 				confirm(function () { updateLocal(dismissPilot(local, id), `${pilot.callsign} left the roster.`); }, 'DISMISS PILOT', `${pilot.callsign} leaves the company and frees their rig assignment.${pilot.home ? ` They can sign on again at ${getPlanet(pilot.home).name}.` : ''} The hiring fee is spent.`, `DISMISS ${pilot.callsign.toUpperCase()}?`);
 			},
@@ -1186,8 +1201,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					const order = projected.fleetOrders?.[id], ship = carrierCompany(projected, id);
 					return total + (ship && !ship.transit && order?.kind === 'travel' ? getJumpRoute(ship.planetId, order.destination).fare : 0);
 				}, 0);
-				confirm(function () { if (!contextLost) finishFleetAction(before, commitFleetDay(before)); }, live ? 'COMMIT & PLAY' : 'COMMIT & ADVANCE',
-					`${orders} Advance to day ${campaign.day + 1}.${fares ? ` Route fares: ${fares.toLocaleString()} CR.` : ''}${upkeepNotice(campaign, 1)}${stakes ? ` Opposition standing on commitment: ${stakes}.` : ''}`, `COMMIT DAY ${campaign.day}?`);
+				confirm(function () { if (!contextLost) finishFleetAction(before, commitFleetDay(before)); }, live ? 'DEPLOY & RUN ORDERS' : 'EXECUTE DAY ORDERS',
+					`${orders} Advance to day ${campaign.day + 1}.${fares ? ` Route fares: ${fares.toLocaleString()} CR.` : ''}${upkeepNotice(campaign, 1)}${stakes ? ` Opposition standing on commitment: ${stakes}.` : ''}`, `EXECUTE DAY ${campaign.day} ORDERS?`);
 			},
 			openLastReport: function () {
 				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now(), 'review');
@@ -1274,7 +1289,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (jumpArrival.transmission && getTransmission(campaign)?.offers.some(function (step) { return step.contract.planetId === campaign.planetId; })) toTransmission();
 		else toShip();
 	};
-	const toTitle = function (focusId?: 'title-training' | 'title-situation' | 'title-intro') {
+	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
 		companies.close();
 		sortieEnding = undefined;
 		replayingEscape = false;
@@ -1289,10 +1304,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const leaveEscape = function () { toTitle(replayingEscape ? 'title-intro' : undefined); };
 	const confirmReturnToTitle = function () {
 		if (!companyNavigationReady()) return;
-		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Use Companies on the title screen to download a backup before closing this tab.';
+		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Use Saved companies on the title screen to download a backup before closing this tab.';
 		confirm(toTitle, 'RETURN TO TITLE', storage + (hasRefitDraft() ? ' Your unqueued refit draft is kept in this session.' : ''), 'RETURN TO TITLE?');
 	};
-	const leaveTraining = function () { if (trainingOrigin === 'title') toTitle('title-training'); else navigateShip(trainingOrigin); };
+	const leaveTraining = function () { if (trainingOrigin === 'title') toTitle(trainingTitleControl); else navigateShip(trainingOrigin); };
 	const leaveSituation = function () {
 		if (!situationSim) return;
 		profile.settings = situationSim.settings;
@@ -1451,6 +1466,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('situation-edit', showSituationSetup);
 	listen('situation-exit', leaveSituation);
 	listen('title-training', showTrainingSetup);
+	listen('title-guided', function () {
+		trainingOrigin = 'title'; trainingTitleControl = 'title-guided'; startTraining();
+	});
 	listen('training-launch', function () { startTraining(trainingSetup()); });
 	listen('training-guided', function () { startTraining(); });
 	listen('training-back', leaveTraining);
@@ -1494,6 +1512,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('pause-radar', function () { if (toggleRadar()) setPaused(false); });
 	listen('resume', function () { setPaused(false); });
 	listen('pause', function () { setPaused(true); });
+	listen('pause-status', function () {
+		const mission = element('pause-mission');
+		mission.hidden = !mission.hidden;
+		element('pause-status').setAttribute('aria-expanded', String(!mission.hidden));
+		updateDialogLayout();
+		updateMenuHint();
+	});
 	listen('sortie-to-title', function () {
 		confirm(toTitle, 'RETURN TO TITLE', 'This attempt ends without settling the contract. Continue your company to restart the same sortie from launch.', 'RETURN TO TITLE?');
 	});
@@ -1708,7 +1733,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		terminalUntil = now + 1600;
 		element('result-title').textContent = `DAY ${first.day} DEBRIEF`;
 		element('result-story').hidden = !step;
-		element('result-story').textContent = step ? first.won ? step.success : `${step.contact} is holding the job for you. Retry from the Bridge when ready.` : '';
+		element('result-story').textContent = step ? first.won ? step.success : `${step.contact} is holding the job for you. Retry from Campaign contracts when ready.` : '';
 		element('result-copy').textContent = `${won} of ${results.length} contracts completed. All pilots recovered.`;
 		element('result-difficulty').textContent = '';
 		element('result-score').textContent = `${payment.toLocaleString()} CR`;
@@ -1738,7 +1763,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			return html`<p class="day-report-checks" data-dialog-text>${carrierName(entry.shipId)} · ${entry.message}</p>`;
 		})}`);
 		element('result-upgrades').textContent = `+${reputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15`;
-		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'OPERATIONS →';
+		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : 'OPERATIONS →';
 		element('result-company').hidden = !damage;
 		element('result-company').textContent = 'ENGINEERING →';
 		element('result-starmap').hidden = true;
@@ -1752,7 +1777,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		terminalUntil = now + 1600;
 		element('result-title').textContent = won ? 'CONTRACT COMPLETE.' : aborted ? 'CONTRACT ABORTED.' : 'CONTRACT FAILED.';
 		element('result-story').hidden = !step;
-		element('result-story').textContent = step ? won ? step.success : `${step.contact} is holding the job for you. Retry from the Bridge when ready.` : '';
+		element('result-story').textContent = step ? won ? step.success : `${step.contact} is holding the job for you. Retry from Campaign contracts when ready.` : '';
 		const failure = aborted ? 'The company withdrew.' : report && state.mission?.acquisitionTime === 0 ? 'The targeting deadline expired.' : 'The sortie was lost.';
 		element('result-copy').textContent = won
 			? `${getPlanet(contract.planetId).name} extraction complete.`
@@ -1768,7 +1793,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${transportReport(result)}${repairRepaymentReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
 		const funds = step ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
 		upgrades.textContent = `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
-		element('restart').textContent = step ? 'BRIDGE / SIGNAL →' : 'RETURN TO SHIP →';
+		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : 'RETURN TO SHIP →';
 		element('result-company').hidden = !step && !damage;
 		element('result-company').textContent = damage ? 'ENGINEERING →' : 'RIG BAY →';
 		element('result-starmap').hidden = !step;
@@ -1863,6 +1888,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const root = menu();
 		if (root) {
 			if (root.id === 'starmap' && handleTerritoryZoomKey(root, event)) return;
+			if (root.matches('#confirm, #pause-panel') && (event.code === 'PageUp' || event.code === 'PageDown')) {
+				const area = menuScrollArea(root);
+				if (area) {
+					event.preventDefault();
+					area.scrollTop += Math.max(48, area.clientHeight * .8) * (event.code === 'PageUp' ? -1 : 1);
+					return;
+				}
+			}
 			const direction = event.code === 'ArrowUp' ? 'up' : event.code === 'ArrowDown' ? 'down'
 				: event.code === 'ArrowLeft' ? 'left' : event.code === 'ArrowRight' ? 'right' : undefined;
 			if (direction) { event.preventDefault(); directMenu(root, direction); return; }

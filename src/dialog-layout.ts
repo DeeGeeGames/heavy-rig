@@ -7,6 +7,7 @@ interface DialogState {
 	previous: HTMLButtonElement;
 	next: HTMLButtonElement;
 	counter: HTMLElement;
+	continuous: boolean;
 	selected: string;
 	page: number;
 }
@@ -63,6 +64,9 @@ const paginate = function (state: DialogState, keepFocus = false, focusTarget?: 
 	}
 	const topic = state.topics.find(function (candidate) { return topicName(candidate) === state.selected; });
 	if (!topic) return;
+	// Confirmations and pause actions stay together. Their bodies scroll when
+	// space is tight; splitting them can hide consequences or common actions.
+	if (state.continuous) return;
 	for (const fragment of topic.querySelectorAll('.dialog-fragment')) fragment.remove();
 	// Mapping rows share a wrapper for binding updates, but each row is a full
 	// page item. A long list must never be clipped inside a second viewport.
@@ -157,7 +161,7 @@ export const mountDialogLayout = function (container: HTMLElement, signal: Abort
 		container.style.setProperty('--dialog-bottom-gap', `${bottom}px`);
 		const state = states.find(function (candidate) { return !candidate.root.hidden; });
 		if (!state) { current = undefined; return; }
-		if (current !== state.root) { state.selected = topicName(state.topics[0] ?? state.root); state.page = 0; current = state.root; }
+		if (current !== state.root) { state.selected = topicName(state.topics[0] ?? state.root); state.page = 0; state.body.scrollTop = 0; current = state.root; }
 		const targetTopic = focusTarget?.closest<HTMLElement>('[data-dialog-topic]');
 		if (targetTopic && state.root.contains(targetTopic)) state.selected = topicName(targetTopic);
 		paginate(state, true, focusTarget);
@@ -176,8 +180,12 @@ export const mountDialogLayout = function (container: HTMLElement, signal: Abort
 		const previous = pageButton(false);
 		const next = pageButton(true);
 		const counter = document.createElement('span'); counter.setAttribute('role', 'status');
+		const continuous = root.matches('#confirm, #pause-panel');
+		pager.hidden = continuous;
+		previous.disabled = continuous;
+		next.disabled = continuous;
 		pager.append(previous, counter, next); actions.before(pager);
-		const state: DialogState = { root, body, topics, previous, next, counter, selected: topicName(topics[0] ?? root), page: 0 };
+		const state: DialogState = { root, body, topics, previous, next, counter, continuous, selected: topicName(topics[0] ?? root), page: 0 };
 		states.push(state);
 		const turnPage = function (step: number, button: HTMLButtonElement) {
 			state.page += step;

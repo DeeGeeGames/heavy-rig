@@ -3,7 +3,7 @@ import { FACTIONS, MAX_CREDITS, type Campaign } from './campaign';
 import { carrierName, type CarrierId } from './carriers';
 import { permitsFaction, ruleValue, type PolicyAxis } from './fleet-policy';
 import type { FleetActions } from './fleet-ui';
-import { fundTransferIssue, shipAccount, shipProfit, type ShipMonth } from './ship-finances';
+import { fundTransferIssue, shipAccount, shipProfit, type PayoutPolicy, type ShipMonth } from './ship-finances';
 import { selectWorkspacePane, type WorkspacePane } from './workspace';
 
 const credits = function (value: number) { return `${value.toLocaleString()} CR`; };
@@ -38,11 +38,26 @@ const returnToFleet = function (root: HTMLElement) {
 	return html`<button class="secondary" type="button" @click=${function () { selectWorkspacePane(root, 'fleet'); }}>← FLEET COMMAND</button>`;
 };
 
-export const financePane = function (root: HTMLElement, company: Campaign, actions: FleetActions): WorkspacePane | undefined {
+interface PayoutDraft {
+	readonly ship: CarrierId;
+	readonly company: Campaign;
+	readonly policy: PayoutPolicy;
+	readonly kind: PayoutPolicy['kind'];
+	readonly limit: number;
+	readonly percent: number;
+}
+const payoutDrafts = new WeakMap<HTMLElement, PayoutDraft>();
+
+export const financePane = function (root: HTMLElement, company: Campaign, actions: FleetActions, refresh: () => void): WorkspacePane | undefined {
 	const ship = actions.shipId;
 	const account = shipAccount(company, ship);
 	if (!account) return;
 	const policy = account.policy;
+	const previous = payoutDrafts.get(root);
+	const draft: PayoutDraft = previous?.ship === ship && (previous.company === company || previous.policy === policy) ? previous : {
+		ship, company, policy, kind: policy.kind, limit: policy.kind === 'limit' ? policy.limit : 5000, percent: policy.kind === 'share' ? policy.percent : 20,
+	};
+	payoutDrafts.set(root, draft);
 	const closed = account.lastMonth;
 	const transfer = function (event: SubmitEvent) {
 		const input = amountInput(event);
@@ -52,29 +67,38 @@ export const financePane = function (root: HTMLElement, company: Campaign, actio
 		if (issue) { input.setCustomValidity(issue); input.reportValidity(); input.setCustomValidity(''); return; }
 		actions.transferFunds(ship, direction, input.valueAsNumber);
 	};
-	const payoutControl = function (kind: 'limit' | 'share') {
-		const cap = kind === 'limit';
+	const payoutControl = function () {
+		const cap = draft.kind === 'limit';
 		const update = function (event: SubmitEvent) {
 			const input = amountInput(event);
 			if (input) actions.setPayoutPolicy(ship, cap ? { kind: 'limit', limit: input.valueAsNumber } : { kind: 'share', percent: input.valueAsNumber });
 		};
-		const current = policy.kind === 'limit' ? policy.limit : policy.percent;
+		const rememberAmount = function (event: Event) {
+			const input = event.currentTarget;
+			if (!(input instanceof HTMLInputElement) || !input.validity.valid || !Number.isSafeInteger(input.valueAsNumber)) return;
+			payoutDrafts.set(root, { ...draft, ...(cap ? { limit: input.valueAsNumber } : { percent: input.valueAsNumber }) });
+		};
 		return html`<form class="fleet-cash-form" @submit=${update}>
-			<label>${cap ? 'Cash limit (CR)' : 'Monthly profit share (%)'}
-				<input type="number" name="amount" data-payout-amount=${kind} min="0" max=${cap ? MAX_CREDITS : 100} step="1" required
-					.value=${String(policy.kind === kind ? current : cap ? 5000 : 20)}></label>
-			<button type="submit" class="secondary" data-set-payout=${kind}>${cap ? 'Set cash limit' : 'Set profit share'}</button></form>`;
+			<label>${cap ? 'Cash reserve (CR)' : 'Monthly profit share (%)'}
+				<input type="number" name="amount" data-payout-amount=${draft.kind} min="0" max=${cap ? MAX_CREDITS : 100} step="1" required
+					.value=${String(cap ? draft.limit : draft.percent)} @input=${rememberAmount}></label>
+			<button type="submit" class="secondary" data-set-payout=${draft.kind}>Apply payout policy</button></form>`;
 	};
 	return { id: 'ship-finance', label: `${carrierName(ship)} finances`, scrollable: true, items: [
 		html`<dl class="frame-specifications"><dt>Company treasury</dt><dd data-company-cash>${credits(company.credits)}</dd><dt>Ship operating cash</dt><dd data-ship-cash>${credits(account.cash)}</dd>
 			${account.arrears ? html`<dt>Unpaid operating costs</dt><dd>${credits(account.arrears)}</dd>` : nothing}</dl>`,
 		html`<form class="fleet-cash-form" @submit=${transfer}><label>Transfer amount (CR)<input type="number" name="amount" data-transfer-cash min="1" max=${MAX_CREDITS} step="1" required value="1000"></label>
-			<button type="submit" class="secondary" data-fund-direction="grant" value="grant">Grant to ship →</button>
-			<button type="submit" class="secondary" data-fund-direction="withdraw" value="withdraw">Withdraw to company →</button></form>`,
+			<button type="submit" class="secondary" data-fund-direction="grant" value="grant">Transfer to ship →</button>
+			<button type="submit" class="secondary" data-fund-direction="withdraw" value="withdraw">Transfer to company →</button></form>`,
 		html`<h3>Payout policy</h3><p class="workspace-copy" data-payout-policy>${policy.kind === 'limit'
-			? `At daily settlement, remit cash above ${credits(policy.limit)}.`
-			: `At month end, remit ${policy.percent}% of positive operating profit.`}</p>`,
-		payoutControl('limit'), payoutControl('share'),
+			? `Current policy: keep ${credits(policy.limit)} aboard and transfer excess cash to the company treasury at daily settlement.`
+			: `Current policy: transfer ${policy.percent}% of positive operating profit to the company treasury at month end.`}</p>`,
+		actions.picker.field('fleet-payout-method', 'Payout method', draft.kind, [
+			{ value: 'limit' as const, label: 'Keep a cash reserve', detail: 'Transfer excess cash at daily settlement.' },
+			{ value: 'share' as const, label: 'Share monthly profit', detail: 'Transfer a percentage of positive operating profit at month end.' },
+		], function (kind) { payoutDrafts.set(root, { ...(payoutDrafts.get(root) ?? draft), kind }); refresh(); }),
+		payoutControl(),
+		html`<p class="workspace-copy">Only one payout method is active. Apply the policy to save changes.</p>`,
 		html`<h3>Current month · from day ${account.current.startDay}</h3>${monthLedger(account.current, account.cash, account.arrears)}`,
 		...(closed ? [html`<h3 data-closed-month>Closed month · days ${closed.startDay}–${closed.endDay}</h3>${monthLedger(closed, closed.closingCash, closed.closingArrears)}`] : []),
 	], actions: returnToFleet(root) };
