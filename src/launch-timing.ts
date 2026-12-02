@@ -3,18 +3,18 @@ export const LAUNCH_TIMING = {
 	carrier: 2.5,
 	release: 4,
 	descent: 5.5,
-	approach: 7.5,
-	touchdown: 9,
-	lift: 13.5,
-	end: 16,
+	approach: 8.25,
+	touchdown: 9.75,
+	lift: 14.25,
+	end: 16.75,
 } as const;
 
 export const cloudEntry = LAUNCH_TIMING.approach - .85;
 export const cloudExit = LAUNCH_TIMING.approach + .65;
-const extraCloudSeconds = 1; // Two beats at 120 BPM.
+const extraCloudSeconds = .25; // Half a beat of drift through the cloud bank.
 export const LAUNCH_DURATION = LAUNCH_TIMING.end + extraCloudSeconds;
 
-// Ease into and out of the extra beats. Both cameras and the drifting clouds
+// Ease into and out of the cloud bank. Both cameras and the drifting clouds
 // keep moving through the cut and return to their authored speed at the edges.
 export const launchSceneTime = function (elapsed: number) {
 	const progress = Math.max(0, Math.min(1, (elapsed - cloudEntry) / (cloudExit + extraCloudSeconds - cloudEntry)));
