@@ -228,7 +228,7 @@ export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDi
 	}
 	moveMenuFocus(root, direction, chart ? items.filter(function (item) { return !chart.contains(item) || centerInViewport(item, chart); }) : items);
 };
-export const renderWorkspace = function (root: HTMLElement, header: TemplateResult, panes: readonly WorkspacePane[], footer: TemplateResult, initial: string, views: readonly WorkspaceView[] = panes.map(function (pane) { return { id: pane.id, label: pane.label, panes: [pane.id] }; }), hero?: TemplateResult) {
+export const renderWorkspace = function (root: HTMLElement, header: TemplateResult, panes: readonly WorkspacePane[], initial: string, views: readonly WorkspaceView[] = panes.map(function (pane) { return { id: pane.id, label: pane.label, panes: [pane.id] }; }), hero?: TemplateResult) {
 	const state = stateFor(root); rememberWorkspaceFocus(root);
 	// Keep the inspected pane when a paired layout becomes a single-column drill-down.
 	const focusedPane = document.activeElement?.closest<HTMLElement>('.workspace-pane')?.dataset['pane'];
@@ -252,7 +252,7 @@ export const renderWorkspace = function (root: HTMLElement, header: TemplateResu
 				<div class="paged-content" tabindex="-1">${pane.items.map(function (item) { return html`<div class="page-item">${item}</div>`; })}</div>
 				${pane.scrollable ? '' : html`<nav class="page-controls" aria-label="${pane.label} content pages"><button data-page-previous aria-label="Previous ${pane.label} content page" @click=${function () { const element = root.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`); if (element) { setPage(root, element, (state.pages.get(pane.id) ?? 0) - 1, true); changed(root); } }}>← PREV</button><span data-page-count role="status"></span><button data-page-next aria-label="Next ${pane.label} content page" @click=${function () { const element = root.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`); if (element) { setPage(root, element, (state.pages.get(pane.id) ?? 0) + 1, true); changed(root); } }}>NEXT →</button></nav>`}
 				${pane.actions ? html`<div class="pane-actions">${pane.actions}</div>` : ''}
-			</section>`; })}</div>${footer}`, root);
+			</section>`; })}</div>`, root);
 	state.renderedView = state.active; refreshWorkspace(root); changed(root);
 };
 export const mountWorkspaceLayout = function (container: HTMLElement, signal: AbortSignal) {

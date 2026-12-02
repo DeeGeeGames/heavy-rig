@@ -74,16 +74,10 @@ export interface BridgeActions extends OperationsActions, FleetActions {
 	deploy: () => void;
 	abandon: () => void;
 	openLastReport: () => void;
-	training: () => void;
 	openGameMenu: () => void;
 	navigate: (screen: ShipScreen, view?: ShipView) => void;
 	plotStoryCourse: (planet: PlanetId) => void;
 }
-
-const renderCampaignFooter = function (saved: boolean, actions: BridgeActions) {
-	return html`<footer class="bridge-footer"><div><button @click=${actions.training}>TRAINING</button><button data-touch-menu-action @click=${actions.openGameMenu}>MENU</button></div><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'} role="status">${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span>
-		${window.heavyRigDesktop ? nothing : html`<a href="https://deegeegames.com/">← DEEGEE GAMES</a>`}</footer>`;
-};
 
 const eligiblePostings = function (campaign: Campaign, planetId: PlanetId): Contract[] {
 	return getContracts(campaign, planetId).filter(function (contract) { return meetsContractTerms(campaign, contract); });
@@ -94,7 +88,7 @@ const postingEta = function (campaign: Campaign, planetId: PlanetId): string {
 	const days = next - campaign.day;
 	return `Next posting in ${days} ${days === 1 ? 'day' : 'days'} if the conflict continues.`;
 };
-export const renderStarmap = function (root: HTMLElement, company: Campaign, destination: PlanetId, saved: boolean, actions: BridgeActions) {
+export const renderStarmap = function (root: HTMLElement, company: Campaign, destination: PlanetId, actions: BridgeActions) {
 	const campaign = carrierCompany(company, actions.shipId) ?? company;
 	const planet = getPlanet(destination);
 	const intel = getSystemIntel(company, destination);
@@ -151,7 +145,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 			...textItems(order ? `${callsign}’s rig in Engineering until day ${order.readyDay}.` : mech ? `${rigName(mech.frameId)} · ${Math.ceil(mech.integrity)}% integrity.` : `Assign a rig to ${callsign} before deploying that pilot.`),
 		], actions: html`${local && storyHere ? html`<button class="primary" @click=${openTransmission}>CAMPAIGN CONTRACTS →</button>` : html`<button id="bridge-travel" class="primary" ?disabled=${local || queued || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { actions.navigate('bridge', 'board'); }}>CONTRACTS →</button>` },
 	];
-	renderWorkspace(root, renderShipHeader(campaign, 'starmap', actions), panes, renderCampaignFooter(saved, actions), 'route', [
+	renderWorkspace(root, renderShipHeader(campaign, 'starmap', actions), panes, 'route', [
 		{ id: 'route', label: 'Map', panes: ['route'] },
 		{ id: 'system', label: 'Intel', panes: ['system'] },
 	]);
@@ -195,7 +189,7 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 	};
 };
 
-export const renderBridge = function (root: HTMLElement, company: Campaign, destination: PlanetId, selection: string | undefined, saved: boolean, actions: BridgeActions, briefingOrigin: BriefingOrigin) {
+export const renderBridge = function (root: HTMLElement, company: Campaign, destination: PlanetId, selection: string | undefined, actions: BridgeActions, briefingOrigin: BriefingOrigin) {
 	const campaign = carrierCompany(company, actions.shipId) ?? company;
 	const planet = getPlanet(destination);
 	const local = destination === campaign.planetId && !campaign.transit;
@@ -256,7 +250,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	const emptyCopy = localSignal ? `No ordinary postings at ${planet.name}. ${eta ? eta + ' ' : ''}${signalCopy}`
 		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or wait in Engineering.' : 'Check other systems on the Starmap.'}`
 		: `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and check its current postings.`;
-	const refresh = function () { renderBridge(root, company, destination, selection, saved, actions, briefingOrigin); };
+	const refresh = function () { renderBridge(root, company, destination, selection, actions, briefingOrigin); };
 	const finances = financePane(root, company, actions, refresh);
 	const panes: WorkspacePane[] = [
 		...(transmission ? [transmissionPane(root, campaign, transmission, actions)] : []),
@@ -331,7 +325,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...(campaign.lastResult ? textItems(`${campaign.lastResult.aborted ? 'ABORTED' : campaign.lastResult.won ? 'COMPLETED' : 'FAILED'}: ${campaign.lastResult.contract.title} · ${campaign.lastResult.payout.toLocaleString()} CR · ${signed(campaign.lastResult.favor)} employer favor · +${campaign.lastResult.companyReputation} company reputation`) : []),
 		], ...(campaign.lastResult ? { actions: html`<button class="secondary" @click=${actions.openLastReport}>OPEN LATEST DEBRIEF →</button>` } : {}) },
 	];
-	renderWorkspace(root, renderShipHeader(campaign, 'bridge', actions), panes, renderCampaignFooter(saved, actions), 'board', [
+	renderWorkspace(root, renderShipHeader(campaign, 'bridge', actions), panes, 'board', [
 		{ id: 'board', label: 'Contract board', panes: emptyBoard ? ['board'] : ['board', 'survey'], select: function () {
 			if (contracts[0] && storyOffer && !active) previewPosting(contracts[0]);
 		} },

@@ -25,7 +25,6 @@ export type CompanyScreen = 'mechbay' | 'market' | 'engineering' | 'pilots' | 'd
 export type ShipScreen = 'starmap' | 'bridge' | CompanyScreen;
 export interface CompanyEditor extends RefitDraft {
 	slot: number | null;
-	notice: string;
 }
 export interface CompanyActions {
 	shipId: CarrierId;
@@ -131,13 +130,15 @@ export const adjacentShipScreen = function (screen: ShipScreen, delta: number): 
 	const index = SHIP_SECTIONS.findIndex(function (section) { return section.id === screen; });
 	return SHIP_SECTIONS[(index + delta + SHIP_SECTIONS.length) % SHIP_SECTIONS.length]?.id ?? screen;
 };
-export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId'>, locked = false) {
+export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId' | 'openGameMenu'>, locked = false) {
 	const departments = SHIP_SECTIONS.map(function ({ id, label }) {
 		return { value: id, label, ...(id === 'engineering' && campaign.workOrders.length ? { detail: `${campaign.workOrders.length} active work orders` } : {}) };
 	});
 	return html`
 		<header class="bridge-header">
-			<div class="bridge-brand"><span class="insignia" aria-hidden="true">HR</span><div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>${carrierName(actions.shipId).toUpperCase()}<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
+			<div class="bridge-brand"><button type="button" class="ship-game-menu" aria-label="Game Menu" title="Game Menu" @click=${actions.openGameMenu}>
+				<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+			</button><div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>${carrierName(actions.shipId).toUpperCase()}<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
 			<nav class="ship-navigation" aria-label="Company departments">
 				<div class="ship-department-picker">
 					<button class="nav-step" ?disabled=${locked} aria-label="Previous department" @click=${function () { actions.navigate(adjacentShipScreen(screen, -1)); }}><span data-menu-glyph="previousDepartment"></span></button>
@@ -520,14 +521,14 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 	];
 };
 
-export const renderCompany = function (root: HTMLElement, campaign: Campaign, screen: CompanyScreen, editor: CompanyEditor, saved: boolean, actions: CompanyActions) {
+export const renderCompany = function (root: HTMLElement, campaign: Campaign, screen: CompanyScreen, editor: CompanyEditor, actions: CompanyActions) {
 	const compact = window.matchMedia('(max-width: 760px), (max-width: 950px) and (max-height: 520px)').matches;
 	let view = views.get(root);
 	if (!view) { view = { kind: 'weapons', transport: 'pod', weapon: 'autocannon', frame: 'warden', slot: null }; views.set(root, view); }
 	const previousSlot = view.slot;
 	const previousSale = view.sale;
 	view.slot = editor.slot;
-	const refresh = function () { renderCompany(root, campaign, screen, editor, saved, actions); };
+	const refresh = function () { renderCompany(root, campaign, screen, editor, actions); };
 	const selectAssignment = function (picker?: AssignmentPicker) {
 		const previous = view.assignment;
 		if (picker) view.assignment = picker; else delete view.assignment;
@@ -545,7 +546,6 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		: engineeringPanes(campaign, actions);
 	const locked = screen === 'mechbay' && editor.slot !== null || screen === 'deploy' && view.assignment !== undefined;
 	root.dataset['picker'] = String(locked);
-	const footer = html`<footer class="bridge-footer"><div><button data-touch-menu-action @click=${actions.openGameMenu}>MENU</button></div><span class="company-notice" role="status">${editor.notice}</span><span class="ship-controller-status" hidden></span><span class=${saved ? 'save-notice' : 'save-notice storage-warning'}>${saved ? 'COMPANY SAVED' : 'STORAGE UNAVAILABLE · SESSION ONLY'}</span></footer>`;
 	const mech = getOwnedMech(campaign); const frame = mech ? getFrame(rigFrameId(mech.frameId)) : undefined;
 	const order = mech ? workOrderFor(campaign, mech.frameId) : undefined;
 	const repair = screen === 'mechbay' && mech && !campaign.transit ? quoteRepair(campaign, mech.frameId) : undefined;
@@ -578,7 +578,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	] : screen === 'engineering' ? [
 		{ id: 'orders', label: 'Work orders', panes: ['orders'] }, { id: 'condition', label: 'Condition', panes: ['condition'] }, { id: 'calendar', label: 'Calendar', panes: ['calendar'] },
 	] : panes.map(function (pane) { return { id: pane.id, label: pane.id === 'assignment' ? 'Assignment' : pane.label, panes: [pane.id] }; });
-	renderWorkspace(root, renderShipHeader(campaign, screen, actions, locked), panes, footer, screen === 'mechbay' ? 'loadout' : screen === 'market' ? view.kind : departmentViews[0]?.id ?? '', departmentViews, hero);
+	renderWorkspace(root, renderShipHeader(campaign, screen, actions, locked), panes, screen === 'mechbay' ? 'loadout' : screen === 'market' ? view.kind : departmentViews[0]?.id ?? '', departmentViews, hero);
 	if (screen === 'market' && view.kind === 'sell' && previousSale && previousSale !== view.sale) {
 		selectWorkspacePane(root, 'sell');
 		const row = root.querySelector<HTMLElement>('.catalogue-item[aria-pressed="true"]');
