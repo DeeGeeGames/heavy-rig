@@ -71,6 +71,7 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 	const currentOrder = getFleetOrder(company, actions.shipId);
 	const holdIssue = fleetOrderIssue(company, actions.shipId, { kind: 'hold' });
 	const releaseIssue = fleetOrderIssue(company, actions.shipId, undefined);
+	const releaseLabel = actions.shipId !== 'wayfarer' ? 'RESUME COMMANDER CONTROL' : currentOrder?.kind === 'hold' ? 'CLEAR HOLD' : 'CANCEL TRAVEL ORDER';
 	const report = function (id: string, label: string) {
 		return html`<button type="button" class="secondary" data-fleet-view=${id} @click=${function (event: Event) { inspectWorkspacePane(root, id, event.currentTarget); }}>${label} →</button>`;
 	};
@@ -98,7 +99,8 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 		}),
 		html`<div class="fleet-order-actions"><button class="secondary" data-fleet-hold ?disabled=${currentOrder?.kind === 'hold' || Boolean(holdIssue)}
 			title=${holdIssue ?? ''} @click=${function () { actions.orderShip(actions.shipId, { kind: 'hold' }); }}>HOLD POSITION</button>
-			${currentOrder && !local.transit ? html`<button class="secondary" data-clear-order ?disabled=${Boolean(releaseIssue)} @click=${function () { actions.orderShip(actions.shipId, undefined); }}>CLEAR ORDER</button>` : ''}</div>`,
+			${currentOrder && !local.transit ? html`<button class="secondary" data-clear-order ?disabled=${Boolean(releaseIssue)} @click=${function () { actions.orderShip(actions.shipId, undefined); }}>${releaseLabel}</button>` : ''}</div>`,
+		...(currentOrder && !local.transit && actions.shipId !== 'wayfarer' ? textItems('Resuming commander control clears this order. The commander may choose contracts and travel.') : []),
 		html`<div class="fleet-order-actions">${actions.shipId === 'wayfarer' ? '' : report('ship-finance', `${carrierName(actions.shipId)} finances`)}
 			${report('ship-rules', `${carrierName(actions.shipId)} faction rules`)}${report('company-rules', 'Company faction rules')}${company.commandDecisions?.length ? report('fleet-log', 'Commander log') : ''}</div>`,
 		html`<h3>Commission a carrier</h3>`,
@@ -108,7 +110,7 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 			return html`<button class="equipment-choice" data-commission-pilot=${id} ?disabled=${Boolean(issue)} @click=${function () { actions.commissionCarrier(id); }}>
 				<span><b>${getPilot(id).callsign}</b><small>${carrierName(ship)} · ${company.leadWins?.[id] ?? 0} successful sorties led · Leadership ${getPilot(id).leadership}/5</small></span><small>${issue ?? 'Promote & commission →'}</small></button>`;
 		}),
-		...(!candidates.length ? textItems('Hire a pilot and assign them as field lead in Deploy.') : []),
+		...(!candidates.length ? textItems('Hire a pilot and assign them as field lead in Squad.') : []),
 		...transfer,
 	] };
 };

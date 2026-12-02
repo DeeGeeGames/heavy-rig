@@ -44,7 +44,8 @@
 	border-color: var(--hangar-ui-edge);
 }
 
-/* Dialog content uses measured pages. The action row never leaves the window. */
+/* Reference dialogs use measured pages. Confirmations and pause actions scroll
+   as a single body when needed; the action row stays in the window. */
 #game .modal {
 	left: 50%; top: calc((100% - var(--dialog-bottom-gap, 70px)) / 2); bottom: auto;
 	transform: translate(-50%, -50%); width: min(760px, calc(100% - 32px));
@@ -61,10 +62,10 @@
 	box-shadow: 0 0 0 100vmax #100e0db8, 0 24px 88px #0009;
 }
 #game .modal.compact { width: min(580px, calc(100% - 32px)); }
-#game :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
-#game #confirm:has(.repair-estimate) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
-#game #confirm:has(.mount-purchase-receipt) { height: min(310px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
-#confirm:has(.mount-purchase-receipt) .dialog-pager { display: none; }
+#game :is(#save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
+#game :is(#confirm, #pause-panel) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
+#game :is(#confirm, #pause-panel) .dialog-body { flex: 0 1 auto; }
+#game :is(#confirm, #pause-panel) [data-dialog-topic] { height: auto; }
 .mount-purchase-receipt p { margin: 8px 0 0; color: var(--muted); font: 13px/1.4 Arial, sans-serif; }
 .mount-purchase-terms {
 	display: block; margin: 0; padding: 3px 8px; border-inline-start: 3px solid var(--hangar-ui-rail); background: var(--hangar-ui-floor);
@@ -74,13 +75,11 @@
 .mount-purchase-terms dt { font: 10px/1.35 var(--mono); color: var(--muted); text-transform: uppercase; }
 .mount-purchase-terms dd { margin: 0; text-align: right; font: 700 11px/1.25 var(--mono); }
 .mount-purchase-cost { color: var(--amber); }
-#confirm:has(.repair-estimate) .dialog-pager { display: none; }
 .repair-estimate { display: grid; gap: 12px; }
 .repair-estimate .slider-setting { align-items: center; }
 .repair-estimate output { font: 22px/1 var(--display); }
 .repair-estimate .result-stats { grid-template-columns: repeat(2, 1fr); }
 .repair-estimate p { margin: 0; color: var(--muted); font: 14px/1.5 Arial, sans-serif; }
-#game #pause-panel { height: min(480px, calc(100% - var(--dialog-bottom-gap, 70px) - 24px)); }
 #game .handbook-modal { width: min(900px, calc(100% - 32px)); }
 #game #training-setup { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 24px); }
 .training-fit { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px; display: grid; gap: 12px; }
@@ -188,6 +187,12 @@
 	letter-spacing: .045em;
 	border-inline-start: 3px solid var(--hangar-ui-rail);
 }
+#game #pause-panel [data-dialog-topic] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#game #pause-panel [data-dialog-topic] > p,
+#game #pause-panel #pause-status { grid-column: 1 / -1; }
+#game #pause-panel #pause-status { min-height: 36px; font-size: 13px; }
+#pause-status::after { content: ' +'; }
+#pause-status[aria-expanded='true']::after { content: ' −'; }
 #game #pause-panel [data-dialog-topic] > button:is(:hover, :focus) { border-inline-start-color: var(--amber); }
 #game .dialog-body .slider-setting { margin: 0; gap: 10px; padding: 9px 0; }
 #game .dialog-body .toggle-setting { margin: 0; padding: 6px; align-items: center; }
@@ -315,9 +320,8 @@
 @media (max-width: 520px) {
 	#game.has-mobile-fullscreen:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='settings']) #choice-picker { padding-top: calc(max(14px, env(safe-area-inset-top)) + 48px); }
 	#game.has-mobile-fullscreen .modal { margin-top: 20px; height: min(680px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
-	#game.has-mobile-fullscreen :is(#confirm, #save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
-	#game.has-mobile-fullscreen #confirm:has(.mount-purchase-receipt) { height: min(310px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
-	#game.has-mobile-fullscreen :is(#training-setup, #situation-setup, #situation-result, #field-trial, #confirm:has(.repair-estimate)) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 64px); }
+	#game.has-mobile-fullscreen :is(#save-conflict, #escape-result, #training-result) { height: min(270px, calc(100% - var(--dialog-bottom-gap, 70px) - 64px)); }
+	#game.has-mobile-fullscreen :is(#training-setup, #situation-setup, #situation-result, #field-trial, #confirm, #pause-panel) { height: auto; max-height: calc(100% - var(--dialog-bottom-gap, 70px) - 64px); }
 }
 @media (max-height: 520px) and (min-height: 340px) {
 	#game[data-input='touch'] .dialog-actions > button { min-height: 44px; }

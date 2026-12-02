@@ -57,8 +57,8 @@ const operationCard = function (campaign: Campaign, entry: OperationEntry, actio
 				<span class="operation-pilots">${assigned.length ? assigned.map(function ({ pilotId, frameId }) {
 					return pilotId ? html`<span><b>${getPilot(pilotId).callsign}</b>${pilotId === leaderId ? html` <em class="operation-field-lead">Lead</em>` : ''} / ${frameId ? rigName(frameId) : 'Rig needed'}</span>` : '';
 				}) : 'No squad assigned'}</span>
-				<span class="operation-kind" data-operation-transports>Lift · ${craft.length ? craft.map(transportName).join(' + ') : 'No transport assigned'}</span>
-				<span class="operation-status">${mode ? html`<span class="operation-mode">${mode}</span>` : ''}<span class="operation-seats" role="img" aria-label=${`${readyRigs} of ${SQUAD_SIZE} rigs assigned`}>${lineup.map(function (_, index) { return html`<i data-filled=${String(index < readyRigs)}></i>`; })}</span>${issues.length ? html`<span class="operation-held">On hold</span>` : forecast ? html`<span>${Math.round(forecast.successChance)}% success</span>` : ''}</span>
+				<span class="operation-kind" data-operation-transports>Transports · ${craft.length ? craft.map(transportName).join(' + ') : 'No transport assigned'}</span>
+				<span class="operation-status">${mode ? html`<span class="operation-mode">${mode}</span>` : ''}<span class="operation-seats" role="img" aria-label=${`${readyRigs} of ${SQUAD_SIZE} rigs assigned`}>${lineup.map(function (_, index) { return html`<i data-filled=${String(index < readyRigs)}></i>`; })}</span>${issues.length ? html`<span class="operation-held">Needs attention</span>` : forecast ? html`<span>${Math.round(forecast.successChance)}% success</span>` : ''}</span>
 				${contract.delayedTanks ? html`<span class="operation-kind">${live ? `Enemy tanks arrive ${TANK_DELAY_SECONDS}s later` : 'Tank delay reserved for player-led defense'}</span>` : ''}
 				${issues[0] ? html`<span class="operation-blocker">${issues[0]}</span>` : ''}
 			</span>
@@ -91,8 +91,8 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 	const blocked = entries.filter(function (entry) { return entry.issues.length > 0; });
 	const ready = canCommitFleetDay(campaign);
 	const pay = entries.reduce(function (total, entry) { return total + companyPay(entry); }, 0);
-	const commitLabel = ready ? (live ? 'Commit & play' : 'Commit & advance') : 'Commit day';
-	const state = ready ? 'Ready to commit' : count ? 'On hold' : 'Needs orders';
+	const commitLabel = live ? 'Deploy & run orders' : 'Execute day orders';
+	const state = ready ? 'Ready to execute' : count ? 'Needs attention' : 'Needs orders';
 	const ships = carrierIds(campaign);
 	const manifest: WorkspacePane = {
 		id: 'operations', label: 'Staged contracts', scrollable: true,
@@ -102,7 +102,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 				if (!first) return [];
 				return [shipLabel(carrierName(first.operation.shipId), getPlanet(first.operation.contract.planetId).name), card(first), ...rest.map(card)];
 			}),
-			...(!count ? [shipLabel(carrierName(selectedShip), planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>Choose a local contract and assign its squad and transports in Deploy.</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
+			...(!count ? [shipLabel(carrierName(selectedShip), planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>Choose a local contract and assign its pilots, rigs and transports in Squad.</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
 		],
 	};
 	const orders: WorkspacePane = {
@@ -129,13 +129,13 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 		actions: html`
 			${count ? html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>` : ''}
 			<button id="operations-commit" class="primary" type="button" ?disabled=${!ready} @click=${actions.commitDay}><span>${commitLabel}</span><span aria-hidden="true">${ready && live ? '↘' : '→'}</span></button>
-			${canAdvanceFleet(campaign) ? html`<button id="fleet-advance" class="secondary" type="button" ?disabled=${!ready} @click=${actions.advanceFleet}>Advance up to ${fleetAdvanceLimit(campaign)} ${fleetAdvanceLimit(campaign) === 1 ? 'day' : 'days'} →</button>` : ''}
+			${canAdvanceFleet(campaign) ? html`<button id="fleet-advance" class="secondary" type="button" ?disabled=${!ready} @click=${actions.advanceFleet}>Advance until next event · Up to ${fleetAdvanceLimit(campaign)} ${fleetAdvanceLimit(campaign) === 1 ? 'day' : 'days'} →</button>` : ''}
 			${ready && count ? html`<p class="operations-note">${live && crewCount ? 'Locks all lineups. Crew sorties finish even if you abort.' : live ? 'Locks the lineup and opens the live mission.' : 'Locks all lineups and advances one campaign day.'}</p>` : ''}
 		`,
 	};
 	return [
 		{ id: 'operations-heading', label: 'Operations', scrollable: true, items: [html`<header class="operations-hero" style=${`--orbit-color:${planet.color}`}>
-			<div class="operations-title"><span class="eyebrow">Bridge / Day ${campaign.day}</span><h2>Operations</h2></div>
+			<div class="operations-title"><span class="eyebrow">Fleet / Day ${campaign.day}</span><h2>Operations</h2></div>
 			<div class="operations-orbit" aria-hidden="true"><span class="operations-globe"></span><span class="operations-ring"></span></div>
 			<div class="operations-location"><span class="operation-kind">${selected.transit ? `In transit · ${selected.transit.remainingDays}d` : 'In orbit'}</span><strong>${planet.name}</strong></div>
 		</header>`] },
