@@ -30,6 +30,32 @@ test('stocked offers honor extreme faction pay without re-pricing their terms af
 	}
 });
 
+test('Recovery keeps the reserve flight quoted on the board through staging, reload and settlement', function () {
+	const company = enableContractBoards(createCampaign(5, 'career'));
+	const alarmed = getContracts(company).find(function (offer) { return offer.kind === 'recovery' && offer.reserveFlight; });
+	const ordinary = getContracts(enableContractBoards(createCampaign(1, 'career'))).find(function (offer) { return offer.kind === 'recovery' && !offer.reserveFlight; });
+	if (!company.contractBoards || !alarmed || !ordinary) throw new Error('Expected both opening Recovery variants');
+	expect(alarmed.reward).toBe(ordinary.reward);
+
+	const staged = reload(stageOperation(company, alarmed.id));
+	expect(reviewOperations(staged).entries[0]?.postingAvailable).toBe(true);
+	const committed = reload(commitOperations(staged));
+	expect(committed.active).toEqual(alarmed);
+	expect(reload(settleContract(committed, true)).lastResult?.contract).toEqual(alarmed);
+
+	const withoutFlight = { ...alarmed };
+	delete withoutFlight.reserveFlight;
+	expect(parseSavedCompany({ ...committed, active: withoutFlight })).toBeUndefined();
+
+	// A slot posted before reserve flights can have the very same seed and identity.
+	const historical = { ...withoutFlight, title: ordinary.title, briefing: ordinary.briefing };
+	const oldBoard = { ...company, contractBoards: company.contractBoards.map(function (board) {
+		return { ...board, slots: board.slots.map(function (slot) { return 'id' in slot && slot.id === historical.id ? historical : slot; }) };
+	}) };
+	expect(getContracts(reload(oldBoard))).toContainEqual(historical);
+	expect(reload(commitOperations(reload(stageOperation(oldBoard, historical.id)))).active).toEqual(historical);
+});
+
 test('stocked fronts offer a small eligible selection, with lower-tier work alongside harder work', function () {
 	const career = createCampaign(317, 'career');
 	const starter = enableContractBoards(career);

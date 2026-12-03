@@ -12,6 +12,8 @@ import { hasTerrainRoute, terrainPathClear } from '../src/field-terrain';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_TARGET_ID, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, defenseFieldsTanks, missionStructures, generateMissionField, generateMissionMap, missionArtilleryCount, missionDeploymentSlot, missionHostileCount, missionObjective, missionOpposition, missionSpawn, territorialReinforcements } from '../src/missions';
 import { SILO_TRIGGER_RADIUS } from '../src/silo-turret';
 import { getMissionTier, MISSION_TIERS } from '../src/reputation';
+import { RESERVE_FLIGHT_ETA } from '../src/recovery-reserve';
+import { stockPackage } from '../src/hardpoints';
 import { ARENA, createState, createMissionState, distance, outcomeStep, spawningStep, step, type Controls, type State } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { TANK_DELAY_SECONDS } from '../src/strategic-impact';
@@ -533,6 +535,84 @@ test('recovery requires an uninterrupted pickup and extraction rather than kills
 	expect(site.complete).toBe(true); expect(mission.stage).toBe('extract'); expect(state.kills).toBe(0);
 	state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
 	run(state, EXTRACTION_SECONDS + .1); expect(state.outcome).toBe('won');
+});
+
+test('a completed cache copy dispatches the reserved helicopters once and keeps pickup open under the flight', function () {
+	const ordinary: Contract = { ...contract('recovery'), fieldLayout: 'spread-sites' };
+	const state = createMissionState({ ...ordinary, reserveFlight: true });
+	const mission = missionOf(state);
+	const transmitter = mission.structure;
+	if (!transmitter) throw new Error('Missing road outpost transmitter');
+	// A pilot running straight for the cache used to get a free shot at the
+	// transmitter with the starter Rattlers.
+	const { drop, objective } = mission.map;
+	const dx = objective.x - drop.x, dy = objective.y - drop.y;
+	const fraction = ((transmitter.x - drop.x) * dx + (transmitter.y - drop.y) * dy) / (dx * dx + dy * dy);
+	const closest = { x: drop.x + dx * fraction, y: drop.y + dy * fraction };
+	expect(distance(closest, transmitter)).toBeGreaterThan(getWeapon('machine-gun').range);
+	const posted = state.enemies.length;
+	expect(posted + 2).toBe(createMissionState(ordinary).enemies.length);
+	expect(missionHostileCount(mission.contract, mission.map)).toBe(posted + 2);
+	Object.assign(state.player, mission.map.objective);
+	run(state, RECOVERY_SECONDS - 1 / 60);
+	expect(state.enemies).toHaveLength(posted);
+	expect(mission.reserveFlight?.status).toBe('standby');
+	step(state, idle, 1 / 60);
+	const flight = state.enemies.filter(function (enemy) { return enemy.reserveFlight; });
+	expect(flight.map(function (enemy) { return enemy.kind; })).toEqual(['helicopter', 'helicopter']);
+	expect(flight.every(function (enemy) { return !isFieldContact(enemy, mission.map); })).toBe(true);
+	expect(state.spawned).toBe(posted + 2);
+
+	transmitter.hp = 0;
+	Object.assign(state.player, mission.map.drop);
+	run(state, RESERVE_FLIGHT_ETA + .05);
+	expect(mission.reserveFlight?.status).toBe('inbound');
+	expect(state.spawned).toBe(posted + 2);
+	for (const enemy of flight) {
+		expect(enemy.entry).toBeUndefined();
+		expect(distance(enemy, mission.map.extraction)).toBeLessThan(EXTRACTION_RADIUS);
+	}
+	Object.assign(state.player, mission.map.extraction);
+	run(state, EXTRACTION_SECONDS + .05);
+	expect(state.outcome).toBe('won');
+	expect(flight.every(function (enemy) { return enemy.hp > 0; })).toBe(true);
+});
+
+test('only an explicit wing attack selects the optional transmitter and grounding the flight still requires the cache', async function () {
+	const posting: Contract = { ...contract('recovery'), fieldLayout: 'spread-sites', reserveFlight: true };
+	const combat = createCombatRuntime(), dt = 1 / 60;
+	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(dt).build();
+	try {
+		await world.initialize();
+		const initial = createMissionState(posting, { squadmates: [
+			{ pilotId: 'kite', callsign: 'Kite', specialty: 'skirmisher', frameId: 'kestrel', ...stockPackage('kestrel'), integrity: 100 },
+		] });
+		const state = combat.attach(initial);
+		const mission = state.mission, transmitter = mission?.structure, mate = state.squadmates[0];
+		if (!mission || !transmitter || !mate) throw new Error('Missing split-squad sortie');
+		const firingPosition = { x: transmitter.x - 110, y: transmitter.y };
+		Object.assign(mate, firingPosition, { angle: 0, turret: 0 });
+		state.enemies = []; // Isolate selection from crossfire through the transmitter.
+		combat.setControls(function () { return idle; });
+		expect(combat.applySquadOrders(state, [{ pilotId: mate.pilotId, order: { kind: 'hold', point: firingPosition } }])).toBe(true);
+		combat.setEnabled(true);
+		for (let tick = 0; tick < 120; tick++) world.update(dt);
+		expect(transmitter.hp).toBe(transmitter.maxHp);
+		combat.setEnabled(false);
+		expect(combat.applySquadOrders(state, [{ pilotId: mate.pilotId, order: { kind: 'attack', targetId: FACILITY_TARGET_ID } }])).toBe(true);
+		combat.setEnabled(true);
+		for (let tick = 0; tick < 240 && transmitter.hp > 0; tick++) world.update(dt);
+		expect(transmitter.hp).toBe(0);
+		expect(mission.reserveFlight?.status).toBe('grounded');
+		expect(mission.stage).toBe('active');
+		Object.assign(state.player, mission.map.objective);
+		for (let tick = 0; tick < RECOVERY_SECONDS * 60; tick++) world.update(dt);
+		expect(mission.stage).toBe('extract');
+		expect(state.enemies).toHaveLength(0);
+		Object.assign(state.player, mission.map.extraction);
+		for (let tick = 0; tick < EXTRACTION_SECONDS * 60; tick++) world.update(dt);
+		expect(state.outcome).toBe('won');
+	} finally { await world.dispose(); }
 });
 
 test('acquisition preserves activated beacons, requires all three, stops its clock on completion, and loses on deadline', function () {

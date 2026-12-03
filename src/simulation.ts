@@ -16,6 +16,7 @@ import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } fr
 import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, type MissionSpawn } from './missions';
 import { acquisitionSeconds } from './mission-layout-policy';
+import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { DEFENSE_SECTION_INTERVAL } from './defense-layout';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type HitVolume } from './combat-spatial';
@@ -43,7 +44,7 @@ export type EnemyKind = PresetEnemyKind | 'silo-turret';
 export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
 interface CatalogPilot extends Pick<RigBody, 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> { frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined }
-interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; catalog?: CatalogPilot; formation?: number; entry?: Point }
+interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
@@ -177,9 +178,17 @@ export const createMissionState = function (contract: Contract, options: Mission
 	const { map, garrison } = generateMissionField(contract, options.map);
 	const hostileCount = contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
 	const structureHp = getContractTier(contract).objectiveHp * getDifficultyDefinition(state.difficulty).enemyArmor * .5;
+	let structure: MissionRuntime['structure'];
+	if (contract.reserveFlight) {
+		const transmitter = map.sites[0];
+		if (!transmitter) throw new RangeError('Reserve flight requires a transmitter outpost');
+		structure = { ...transmitter, hp: TRANSMITTER_HP, maxHp: TRANSMITTER_HP };
+	} else if (contract.kind === 'demolition') {
+		structure = { ...map.objective, hp: structureHp, maxHp: structureHp };
+	}
 	state.mission = {
-		contract, map, stage: 'active',
-		structure: contract.kind === 'demolition' ? { ...map.objective, hp: structureHp, maxHp: structureHp } : undefined,
+		contract, map, stage: 'active', structure,
+		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),
 		...(contract.kind === 'raid' ? { raidTargets: map.sites.map(function (site) { return { ...site, hp: structureHp * .6, maxHp: structureHp * .6 }; }) } : {}),
 		...(contract.kind === 'recovery' || contract.kind === 'acquisition' ? { captureSites: (contract.kind === 'recovery' ? [map.objective] : map.sites).map(function (site) { return { ...site, holdTime: 0, complete: false }; }) } : {}),
 		...(contract.kind === 'acquisition' ? { acquisitionTime: acquisitionSeconds(contract) } : {}),
@@ -1133,6 +1142,7 @@ const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targe
 	const origin = terrain && !checkFiringLane ? playerVolume(mate, mate.frameId, terrain) : undefined;
 	const reachable = function (target: CombatTarget) {
 		if (target.body.hp <= 0 || !withinWeaponRange(distance(mate, target.body), range)) return false;
+		if (target.kind === 'structure' && state.mission?.reserveFlight) return false;
 		if (checkFiringLane || mortarProfile(mate.frameId)) return squadmateShotClear(mate, mate, target, targets, terrain);
 		return !terrain || !origin || terrainShotFraction(terrain, origin, targetVolume(target, terrain)) === undefined;
 	};
@@ -1179,7 +1189,7 @@ const squadmateMoveDestination = function (state: CombatStateView, mate: Squadma
 	const terrain = state.mission?.map.terrain;
 	const navigation = groundNavigation(state);
 	const nearby = mate.fireDiscipline === 'hold' || range === 0 ? [] : targets.filter(function (contact) {
-		return contact.body.hp > 0 && withinWeaponRange(distance(anchor, contact.body), range);
+		return contact.body.hp > 0 && (contact.kind === 'enemy' || !state.mission?.reserveFlight) && withinWeaponRange(distance(anchor, contact.body), range);
 	});
 	const hasShot = function (at: Point) {
 		return nearby.some(function (contact) { return squadmateShotClear(mate, at, contact, targets, terrain); });
@@ -1512,7 +1522,12 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			continue;
 		}
 		if (enemy.entry) {
-			if (enemy.hp > 0 && advancePerimeterEntry(enemy, enemy.entry, ENEMY_STATS[enemy.kind].speed * enemyWeight(enemy).modifier, dt)) delete enemy.entry;
+			const speed = enemy.reserveFlight ? RESERVE_FLIGHT_SPEED : ENEMY_STATS[enemy.kind].speed * enemyWeight(enemy).modifier;
+			if (enemy.hp > 0 && advancePerimeterEntry(enemy, enemy.entry, speed, dt)) {
+				delete enemy.entry;
+				// The flight holds pickup until a rig comes within contact range.
+				if (enemy.reserveFlight) delete enemy.engaged;
+			}
 			continue;
 		}
 		const order = orders.get(enemy.id);
@@ -1911,6 +1926,29 @@ export const effectsStep = function (state: CombatStateView, dt: number) {
 
 };
 
+const updateRecoveryFlight = function (state: CombatStateView, mission: MissionRuntime) {
+	const flight = mission.reserveFlight;
+	if (flight?.status === 'inbound') {
+		if (!state.enemies.some(function (enemy) { return enemy.reserveFlight && enemy.hp > 0; })) mission.reserveFlight = { status: 'eliminated' };
+		return;
+	}
+	if (flight?.status !== 'standby') return;
+	if (mission.structure?.hp === 0) {
+		mission.reserveFlight = { status: 'grounded' };
+		return;
+	}
+	if (mission.stage !== 'extract') return;
+	mission.reserveFlight = { status: 'inbound', dispatchedAt: state.time };
+	for (const { start, arrival } of recoveryFlightPlan(mission.map)) {
+		const enemy = createEnemy(state, { ...start, kind: 'helicopter' });
+		enemy.reserveFlight = true;
+		enemy.entry = arrival;
+		enemy.hullAngle = enemy.angle = Math.atan2(arrival.y - start.y, arrival.x - start.x);
+		state.enemies.push(enemy);
+		state.spawned++;
+	}
+};
+
 export const outcomeStep = function (state: CombatStateView, dt: number) {
 	const p = state.player;
 	const relay = relayPosition(state);
@@ -1942,6 +1980,7 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			mission.stage = 'extract'; mission.extractTime = 0;
 			burst(state, mission.map.extraction, 180, '#93e9e1'); state.events.push('objective-complete');
 		}
+		if (mission.reserveFlight) updateRecoveryFlight(state, mission);
 		if (mission.stage === 'extract') {
 			const playerAtPickup = distance(p, mission.map.extraction) <= EXTRACTION_RADIUS;
 			const occupied = playerAtPickup || alliesInZone(mission.map.extraction, EXTRACTION_RADIUS);

@@ -1,24 +1,34 @@
 import { html, render } from 'lit-html';
-import { contractCopy, MISSION_KINDS, PLANETS } from './campaign';
-import { BIOME_NAMES, MISSION_NAMES } from './campaign-types';
+import { MISSION_KINDS, PLANETS } from './campaign';
+import { BIOME_NAMES, MISSION_NAMES, type MissionKind } from './campaign-types';
 import { STAGED_DEFENSE_BRIEFING } from './defense-layout';
 import type { ChoicePicker } from './choice-picker';
 import { PLAYABLE_FRAMES } from './frames';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
-import type { SituationSetup } from './situation-sim';
+import { situationContract, type SituationSetup } from './situation-sim';
+import './mission-survey';
 
-const missions = MISSION_KINDS.map(function (kind) { return { value: kind, label: MISSION_NAMES[kind] }; });
+type MissionChoice = MissionKind | 'reserve-recovery';
+const missions = MISSION_KINDS.flatMap(function (kind): { value: MissionChoice; label: string }[] {
+	const ordinary = { value: kind, label: MISSION_NAMES[kind] };
+	return kind === 'recovery' ? [ordinary, { value: 'reserve-recovery', label: 'Recovery · reserve flight' }] : [ordinary];
+});
 const locations = PLANETS.filter(function (world) {
 	return !world.id.startsWith('system-');
 }).map(function ({ id, name, biome }) { return { value: id, label: `${name} · ${BIOME_NAMES[biome]}` }; });
 const tiers = MISSION_TIERS.map(function ({ tier, name }) { return { value: tier, label: `${tier} · ${name}` }; });
 const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id, label: name }; });
 
-export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePicker) {
+export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
+	let fieldSeed = trialSeed ?? 0;
+	const trial = trialSeed !== undefined;
 	let setup: SituationSetup = {
-		kind: 'defend', planetId: 'meridian', tier: 1, frame: 'warden',
-		wing: Array.from({ length: SQUAD_SIZE - 1 }, function () { return { pilotId: null, frame: 'kestrel' }; }),
+		kind: trial ? 'recovery' : 'defend', reserveFlight: trial,
+		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: trial ? 'kestrel' : 'warden',
+		wing: Array.from({ length: SQUAD_SIZE - 1 }, function (_, slot) {
+			return { pilotId: trial && slot === 0 ? 'kite' : null, frame: 'kestrel' };
+		}),
 	};
 	const update = function (changes: Partial<SituationSetup>) {
 		setup = { ...setup, ...changes };
@@ -28,14 +38,19 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 		update({ wing: setup.wing.map(function (member, index) { return index === slot ? { ...member, ...changes } : member; }) });
 	};
 	const refresh = function () {
+		const contract = situationContract(setup, fieldSeed);
+		const selected: MissionChoice = contract.reserveFlight ? 'reserve-recovery' : setup.kind;
 		render(html`
 			<div class="situation-plan">
 				<div class="situation-conditions">
-					${picker.field('situation-mission', 'Mission type', setup.kind, missions, function (kind) { update({ kind }); })}
+					${picker.field('situation-mission', 'Mission type', selected, missions, function (choice) {
+						update({ kind: choice === 'reserve-recovery' ? 'recovery' : choice, reserveFlight: choice === 'reserve-recovery' });
+					})}
 					${picker.field('situation-location', 'Location', setup.planetId, locations, function (planetId) { update({ planetId }); })}
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
 				</div>
-				<p class="situation-briefing">${setup.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contractCopy(setup.kind, setup.tier).briefing}</p>
+				<p class="situation-briefing">${setup.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
+				${contract.reserveFlight ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
 			</div>
 			<div class="situation-lineup">
 				${picker.field('situation-player', 'Player rig', setup.frame, frames, function (frame) { update({ frame }); })}
@@ -55,5 +70,12 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 		`, root);
 	};
 	refresh();
-	return function () { return setup; };
+	return {
+		get selection() { return setup; },
+		get surveyedSeed() { return setup.reserveFlight ? fieldSeed : undefined; },
+		open() {
+			fieldSeed = trialSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+			refresh();
+		},
+	};
 };

@@ -13,7 +13,7 @@ export const isContactVisible = function ({ x, y }: Point, width: number, height
 export const visibleTouchContacts = function (state: CombatStateView, project: (point: Point, elevation: number) => Point, width: number, height: number, obstructions: readonly ScreenRect[]): TouchContact[] {
 	const contacts = playerCombatTargets(state).map(function (target): TouchContact {
 		if (target.kind === 'structure') {
-			const label = missionFacilityName(state.mission?.map, target.id)?.toUpperCase()
+			const label = missionFacilityName(state.mission, target.id)?.toUpperCase()
 				?? (state.mission?.contract.kind === 'raid' ? 'RAID SITE' : 'FACILITY');
 			return { id: target.id, point: target.body, screen: project(target.body, 45), label };
 		}

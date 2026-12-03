@@ -11,6 +11,7 @@ import { PLAYABLE_FRAMES, type FrameId } from './frames';
 import { createBiomeLayout, type TerrainMap } from './biome-layout';
 import { createSpreadField } from './spread-field';
 import { spreadDistrictCount } from './mission-layout-policy';
+import { recoveryFlightPlan, RESERVE_HELICOPTERS, reserveFlightStatus } from './recovery-reserve';
 import { defenseLandingFootings, extendDefenseField } from './defense-layout';
 import { compoundFor } from './mission-compounds';
 import { objectiveSitePlan, placeObjectiveSite } from './objective-sites';
@@ -255,7 +256,8 @@ export const missionOpposition = function (contract: Contract, map?: MissionMap)
 	const silo = surveyed ? surveyed.some(function (spawn) { return spawn.kind === 'silo-turret'; }) : siloPosting;
 	const garrison = posting ? ` ${guns} fixed artillery ${guns === 1 ? 'gun' : 'guns'} ${posting}.` : '';
 	const siloBriefing = silo ? ` A concealed silo turret ${map ? 'guards' : 'may guard'} the objective.` : '';
-	return `${silo && !map ? 'Up to ' : ''}${mobileHostileCount(contract) + guns + Number(silo)} hostiles. ${mobile}${garrison}${siloBriefing}`;
+	const reserve = contract.reserveFlight ? ', including two reserve helicopters' : '';
+	return `${silo && !map ? 'Up to ' : ''}${mobileHostileCount(contract) + guns + Number(silo)} hostiles${reserve}. ${mobile}${garrison}${siloBriefing}`;
 };
 const roadsClear = function (footprint: ObstacleField, roads: readonly (readonly Point[])[]) {
 	return roads.every(function (road) {
@@ -263,7 +265,13 @@ const roadsClear = function (footprint: ObstacleField, roads: readonly (readonly
 	});
 };
 const mobileSpawns = function (contract: Contract, map: MissionMap, navigation: ObstacleField | undefined = map.terrain) {
-	return Array.from({ length: mobileHostileCount(contract) }, function (_, i) { return mobileSpawn(contract, map, i, navigation); });
+	const reserve = contract.reserveFlight ? RESERVE_HELICOPTERS : 0;
+	const posted = regularMobileCount(contract) - reserve;
+	// Hold the last ordinary patrol slots in reserve. Territory reinforcements
+	// keep their original deployment indices and their posts at the cache.
+	return Array.from({ length: posted + territorialReinforcements(contract) }, function (_, index) {
+		return mobileSpawn(contract, map, index < posted ? index : index + reserve, navigation);
+	});
 };
 const defendedSites = function (contract: Contract, map: MissionMap) {
 	return contract.kind === 'demolition' || !map.sites.length ? [map.objective] : map.sites;
@@ -368,9 +376,12 @@ const missionGarrison = function (contract: Contract, map: MissionMap): MissionS
 	return [...posted, ...guns.map(function (at): MissionSpawn { return { ...at, kind: 'artillery' }; }), ...(silo ? [silo] : [])];
 };
 export const missionSpawn = function (contract: Contract, map: MissionMap, index: number): MissionSpawn {
-	if ((contract.kind === 'defend' || !hasBuiltGarrison(map)) && Number.isInteger(index) && index >= 0 && index < mobileHostileCount(contract)) return mobileSpawn(contract, map, index);
-	const spawn = missionGarrison(contract, map)[index];
+	if (!contract.reserveFlight && (contract.kind === 'defend' || !hasBuiltGarrison(map)) && Number.isInteger(index) && index >= 0 && index < mobileHostileCount(contract)) return mobileSpawn(contract, map, index);
+	const garrison = missionGarrison(contract, map);
+	const spawn = garrison[index];
 	if (spawn) return spawn;
+	const reserve = contract.reserveFlight && recoveryFlightPlan(map)[index - garrison.length];
+	if (reserve) return { ...reserve.start, kind: 'helicopter' };
 	throw new RangeError(`No hostile at deployment slot ${index} on this field`);
 };
 
@@ -587,20 +598,21 @@ export const generateMissionMap = function (contract: Contract): MissionMap { re
 export const missionObjective = function (state: CombatStateView): string {
 	const mission = state.mission;
 	if (!mission) return 'Protect Relay 09';
+	const flight = mission.reserveFlight ? ` · ${reserveFlightStatus(mission, state.time)}` : '';
 	if (mission.stage === 'extract') {
 		const range = separation(state.player, mission.map.extraction);
-		if (mission.extractTime >= EXTRACTION_SECONDS) return `Extraction ready · reach pickup ${Math.round(range)} m`;
+		if (mission.extractTime >= EXTRACTION_SECONDS) return `Extraction ready · reach pickup ${Math.round(range)} m${flight}`;
 		if (mission.extractTime > 0) return range <= EXTRACTION_RADIUS
-			? `Extraction ${Math.ceil(EXTRACTION_SECONDS - mission.extractTime)}s · hold the landing zone`
-			: `Squad holding pickup · ${Math.round(range)} m to extraction`;
-		return `Return to extraction · ${Math.round(range)} m`;
+			? `Extraction ${Math.ceil(EXTRACTION_SECONDS - mission.extractTime)}s · hold the landing zone${flight}`
+			: `Squad holding pickup · ${Math.round(range)} m to extraction${flight}`;
+		return `Return to extraction · ${Math.round(range)} m${flight}`;
 	}
 	if (mission.contract.kind === 'raid') return `Destroy supply sites · ${mission.progress}/${mission.required} destroyed`;
 	if (mission.contract.kind === 'recovery' || mission.contract.kind === 'acquisition') {
 		const holding = mission.captureSites?.find(function (site) { return !site.complete && site.holdTime > 0; });
 		const duration = mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
 		const action = holding ? ` · ${separation(state.player, holding) <= CAPTURE_RADIUS ? 'hold' : 'squad holding'} ${(duration - holding.holdTime).toFixed(1)}s` : ' · enter a marked zone';
-		return mission.contract.kind === 'recovery' ? `Recover the data${action}`
+		return mission.contract.kind === 'recovery' ? `Recover the data${action}${flight}`
 			: (mission.acquisitionTime ?? 0) <= 0 ? 'Target acquisition failed · deadline expired'
 			: `Beacons ${mission.progress}/${mission.required} · ${Math.ceil(mission.acquisitionTime ?? 0)}s remaining${action}`;
 	}

@@ -7,6 +7,7 @@ import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
 import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
+import { RESERVE_BRIEFING, RESERVE_TITLE } from './recovery-reserve';
 import { isContractRisk, quoteContractRisk } from './contract-risk';
 import { factionStanding, isStandingPayPercent, priceAtPercent } from './faction-standing';
 export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
@@ -347,7 +348,11 @@ const refreshSystemBoard = function (campaign: Campaign, planetId: PlanetId, pre
 		const selected = band[roll % band.length];
 		if (!selected) return slot;
 		takenKinds.add(selected.kind);
-		return { ...selected, id: stockedId(campaign.seed, planetId, campaign.day, index), strategy: strategicTerms(selected) };
+		const posting = { ...selected, id: stockedId(campaign.seed, planetId, campaign.day, index), strategy: strategicTerms(selected) };
+		if (posting.kind === 'recovery' && mixSeed(posting.seed, 0x52455356) % 3 === 0) {
+			return { ...posting, reserveFlight: true, title: RESERVE_TITLE, briefing: RESERVE_BRIEFING };
+		}
+		return posting;
 	}) };
 };
 const systemBoard = function (campaign: Campaign, planetId: PlanetId): SystemContractBoard | undefined {
@@ -749,6 +754,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
 		&& (value['risk'] === undefined || value['strategy'] !== undefined && isContractRisk(value['risk'], value['reward']))
 		&& (value['delayedTanks'] === undefined || value['delayedTanks'] === true && value['kind'] === 'defend' && value['strategy'] !== undefined)
+		&& (value['reserveFlight'] === undefined || value['reserveFlight'] === true && value['kind'] === 'recovery' && value['fieldLayout'] === 'spread-sites' && value['id'].startsWith(stockedPrefix))
 		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && value['id'].startsWith(postingPrefix));
 };
 
@@ -861,7 +867,7 @@ const sameContract = function (saved: Contract, generated: Contract): boolean {
 		&& saved.reward === generated.reward && saved.favor === generated.favor && saved.hostility === generated.hostility
 		&& saved.standingPayPercent === generated.standingPayPercent
 		&& saved.risk?.zone === generated.risk?.zone && saved.risk?.hazardPay === generated.risk?.hazardPay
-		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout
+		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout && saved.reserveFlight === generated.reserveFlight
 		&& saved.strategy?.role === generated.strategy?.role && saved.strategy?.impact === generated.strategy?.impact && saved.delayedTanks === generated.delayedTanks;
 };
 

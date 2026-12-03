@@ -6,6 +6,7 @@ import { ARENA, ENEMY_STATS, type CombatStateView, type Point, type Unit } from 
 import { drawTerrainContours } from './terrain-contours';
 import { groundHeight } from './terrain-elevation';
 import { terrainMapColors } from './terrain-map-colors';
+import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
@@ -72,7 +73,17 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 	}
 	if (relay) dot(relay, '#91c5b8', 4, true);
 	if (mission) {
-		for (const { body } of structures) dot(body, body.hp > 0 ? '#ffd199' : '#829c99', 4, true);
+		if (mission.reserveFlight) {
+			if (showReserveApproach(mission, state.time)) drawRecoveryFlightPath(ctx, mission.map, point);
+			dot(mission.map.extraction, '#b9f5ca', 4, true);
+		}
+		for (const { body } of structures) {
+			if (mission.reserveFlight) {
+				const at = point(body);
+				ctx.strokeStyle = body.hp > 0 ? '#f1b398' : '#829c99'; ctx.lineWidth = 1;
+				ctx.strokeRect(at.x - 3, at.y - 3, 6, 6);
+			} else dot(body, body.hp > 0 ? '#ffd199' : '#829c99', 4, true);
+		}
 		for (const site of mission.captureSites ?? []) dot(site, site.complete ? '#b9f5ca' : '#ffd199', 4, true);
 		dot(mission.map.drop, '#a5b6ac', 3, true);
 		if (navigation) dot(navigation.point, navigation.color, 6, true);

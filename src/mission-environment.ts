@@ -174,22 +174,43 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const extraction = pad('extraction-zone', map.extraction, green, EXTRACTION_RADIUS);
 	const progress = new Mesh(geometry(new RingGeometry(EXTRACTION_RADIUS - 12, EXTRACTION_RADIUS - 7, 64)), green); progress.rotation.x = -Math.PI / 2; progress.position.y = 0.16; extraction.markings.add(progress);
 	const objective = pad('mission-objective', map.objective, orange, 100).value;
-	const facility = new Group(); facility.name = 'mission-facility'; root.add(facility);
+	const facility = new Group(); facility.name = initial.contract.reserveFlight ? 'recovery-transmitter' : 'mission-facility'; root.add(facility);
 	const intact = new Group(); intact.name = 'facility-intact'; facility.add(intact);
-	box(intact, dark, 0, 0, 0, 106, 8, 100); box(intact, steel, 0, 8, 0, 88, 64, 80);
-	box(intact, dark, 0, 72, 0, 96, 7, 88); box(intact, orange, 0, 60, 0, 91, 7, 83);
-	for (const x of [-27, 27]) { box(intact, dark, x, 79, 0, 17, 18, 55); box(intact, steel, x, 97, 0, 19, 3, 57); }
-	if (map.terrain?.site?.kind === 'garrison') {
-		for (const [x, height] of [[-27, 33], [27, 23]] as const) {
-			box(intact, dark, x, 100, 0, 15, height, 18);
-			box(intact, steel, x, 100 + height, 0, 19, 4, 22);
-			box(intact, dark, x, 104 + height, 0, 13, 1, 16);
-		}
-	}
-	for (const z of [-41, 41]) for (const x of [-30, 0, 30]) box(intact, dark, x, 12, z, 7, 46, 2);
 	const rubble = new Group(); rubble.name = 'facility-rubble'; facility.add(rubble);
-	box(rubble, dark, 0, 0, 0, 112, 7, 104);
-	for (let i = 0; i < 9; i++) { const piece = box(rubble, i % 2 ? steel : dark, Math.cos(i * 2.4) * 38, 7, Math.sin(i * 2.4) * 35, 18 + i * 2, 7 + i % 3 * 9, 23); piece.rotation.y = i * 1.8; }
+	if (initial.contract.reserveFlight) {
+		// An offset equipment hut and broad microwave dish distinguish the
+		// transmitter from the cache and the surrounding outpost buildings.
+		box(intact, dark, 0, 0, 0, 98, 7, 72);
+		box(intact, steel, -22, 7, 3, 46, 27, 47);
+		box(intact, dark, -22, 34, 3, 51, 4, 52);
+		const mast = new Group(); mast.position.set(13, 7, 0); intact.add(mast);
+		for (const x of [-11, 11]) for (const z of [-11, 11]) box(mast, steel, x, 0, z, 5, 105, 5);
+		for (const y of [14, 43, 72]) {
+			for (const z of [-11, 11]) box(mast, steel, 0, y - 6, z, 4, 36, 4).rotation.z = (z < 0 ? -1 : 1) * .64;
+			box(mast, dark, 0, y + 19, 0, 27, 4, 27);
+		}
+		const dish = new Mesh(geometry(new CylinderGeometry(25, 8, 11, 16)), paint);
+		dish.position.set(13, 97, 0); dish.rotation.z = -1.02; dish.castShadow = true; mast.add(dish);
+		box(mast, steel, 0, 104, 0, 5, 20, 5); box(mast, orange, 0, 124, 0, 8, 6, 8);
+		box(rubble, dark, 0, 0, 0, 98, 7, 72);
+		box(rubble, dark, -22, 7, 3, 46, 14, 47);
+		box(rubble, steel, 16, 7, -14, 82, 8, 14).rotation.y = -.48;
+		const fallen = new Mesh(dish.geometry, steel); fallen.position.set(31, 13, 21); fallen.rotation.z = -.32; rubble.add(fallen);
+	} else {
+		box(intact, dark, 0, 0, 0, 106, 8, 100); box(intact, steel, 0, 8, 0, 88, 64, 80);
+		box(intact, dark, 0, 72, 0, 96, 7, 88); box(intact, orange, 0, 60, 0, 91, 7, 83);
+		for (const x of [-27, 27]) { box(intact, dark, x, 79, 0, 17, 18, 55); box(intact, steel, x, 97, 0, 19, 3, 57); }
+		if (map.terrain?.site?.kind === 'garrison') {
+			for (const [x, height] of [[-27, 33], [27, 23]] as const) {
+				box(intact, dark, x, 100, 0, 15, height, 18);
+				box(intact, steel, x, 100 + height, 0, 19, 4, 22);
+				box(intact, dark, x, 104 + height, 0, 13, 1, 16);
+			}
+		}
+		for (const z of [-41, 41]) for (const x of [-30, 0, 30]) box(intact, dark, x, 12, z, 7, 46, 2);
+		box(rubble, dark, 0, 0, 0, 112, 7, 104);
+		for (let i = 0; i < 9; i++) { const piece = box(rubble, i % 2 ? steel : dark, Math.cos(i * 2.4) * 38, 7, Math.sin(i * 2.4) * 35, 18 + i * 2, 7 + i % 3 * 9, 23); piece.rotation.y = i * 1.8; }
+	}
 	const raidFacilities = (initial.raidTargets ?? []).map(function (site, index) {
 		const value = facility.clone(true); value.name = `raid-site-${index + 1}`;
 		const standing = value.getObjectByName('facility-intact');

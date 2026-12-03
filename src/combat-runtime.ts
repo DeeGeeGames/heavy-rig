@@ -340,7 +340,7 @@ export const createCombatRuntime = function () {
 				});
 			world.addSystem('combat:effects').withRef(refs.effects).inPhase('fixedUpdate').inGroup('combat').after(refs.deaths).withResources(['combatSession'])
 				.addQuery('effects', { with: ['effect'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; effectsStep(state, dt); markAll('effect'); });
-			world.addSystem('combat:outcome').withRef(refs.outcome).inPhase('fixedUpdate').inGroup('combat').after(refs.effects).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatFeedback'])
+			world.addSystem('combat:outcome').withRef(refs.outcome).inPhase('fixedUpdate').inGroup('combat').after(refs.effects).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatFeedback', 'combatConfig'])
 				.setProcess(function ({ resources, dt }) { if (resources.combatSession.active && state) outcomeStep(state, dt); });
 			world.addSystem('combat:finish').inPhase('fixedUpdate').inGroup('combat').after(refs.outcome).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatProgress', 'combatMission', 'combatConfig', 'combatStats'])
 				.setProcess(function ({ resources, dt }) {

@@ -142,7 +142,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const trialParams = new URLSearchParams(location.search);
 	const defensePacing = !rigTestEnabled && trialParams.has('defense-pacing');
 	let trialSeed = rigTestEnabled ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
-	const sessionOnly = rigTestEnabled || trialSeed !== undefined;
+	const reserveTrialSeed = !rigTestEnabled && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;
+	const sessionOnly = rigTestEnabled || trialSeed !== undefined || reserveTrialSeed !== undefined;
 	const desktop = window.heavyRigDesktop;
 	const reportControllerInput = desktop?.reportControllerInput && createControllerDiagnostics(desktop.reportControllerInput);
 	presentation.setSkin(profile.settings.mechSkin);
@@ -239,7 +240,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		screenRevision++; padInput.requireNeutral(); updateMenuHint();
 	});
 	const trainingSetup = mountTrainingSetup(element('training-fit'), choicePicker);
-	const situationSetup = mountSituationSetup(element('situation-fit'), choicePicker);
+	const situationSetup = mountSituationSetup(element('situation-fit'), choicePicker, reserveTrialSeed);
 	let situationSim: { settings: Settings; storageStatus: string; run?: { seed: number; difficulty: Difficulty } } | undefined;
 	let training: Training | undefined;
 	let escape = false;
@@ -725,6 +726,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const showSituationSetup = function () {
 		if (!situationSim) {
+			situationSetup.open();
 			situationSim = { settings: profile.settings, storageStatus: element('storage-status').textContent ?? '' };
 			profile.settings = structuredClone(profile.settings);
 			element('storage-status').textContent = 'Preference changes apply only while Custom mission is open.';
@@ -734,11 +736,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const startSituation = function (replay = false) {
 		if (!situationSim || contextLost) return;
 		const run = replay && situationSim.run ? situationSim.run : {
-			seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 0, difficulty: profile.settings.difficulty,
+			seed: situationSetup.surveyedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0, difficulty: profile.settings.difficulty,
 		};
 		situationSim.run = run;
 		training = undefined; escape = false;
-		presentation.resetZoom(); state = combatRuntime.attach(createSituationMission(situationSetup(), run.seed, run.difficulty));
+		presentation.resetZoom(); state = combatRuntime.attach(createSituationMission(situationSetup.selection, run.seed, run.difficulty));
 		gaits = createGaits(state); aim = sortieAim(); pointer = undefined;
 		aimMode = defaultAimMode();
 		message = ''; messageUntil = 0; terminalUntil = 0;
@@ -2695,6 +2697,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}, function () { return state; }, presentation);
 		onCleanup(rigTest);
 	} else if (trialSeed !== undefined) showFieldTrial(trialSeed);
+	else if (reserveTrialSeed !== undefined) showSituationSetup();
 	else syncScreen();
 	frame = requestAnimationFrame(tick);
 	return function () {

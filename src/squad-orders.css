@@ -359,6 +359,7 @@
 .squad-map-caption .map-key-objective { color: #e6c38b; transform: rotate(45deg); }
 .squad-map-caption .map-key-pickup { color: var(--cyan); border-radius: 50%; }
 .squad-map-caption .map-key-search { color: #a6cfff; transform: rotate(45deg); }
+.squad-flight-key { color: #ff997f; }
 .squad-map-prompt { color: #f9cd8f; }
 .squad-contact-picker { display: flex; flex-wrap: nowrap; gap: 3px; margin-left: auto; }
 #squad-orders .squad-contact-picker button { min-height: 32px; padding: 4px 8px; }
