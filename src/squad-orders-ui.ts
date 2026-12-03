@@ -3,8 +3,9 @@ import { pendingSearchWaypoints } from './battlefield-intel';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
-import { isOptionalOutpost, missionFacilityName } from './mission-site-labels';
-import type { MissionMap } from './campaign-types';
+import { isOptionalOutpost, missionFacilityName, missionSiteName } from './mission-site-labels';
+import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
+import type { MissionRuntime } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
 import { directionalControl, focusMenuControl, type MenuDirection } from './menu-focus';
 import { EXTRACTION_RADIUS, CAPTURE_RADIUS, FACILITY_RADIUS, isPriorityTarget } from './missions';
@@ -46,8 +47,8 @@ const MOVE_VECTORS: Readonly<Record<MenuDirection, Point>> = {
 	up: { x: 0, y: -1 }, down: { x: 0, y: 1 }, left: { x: -1, y: 0 }, right: { x: 1, y: 0 },
 };
 
-const targetLabel = function (contact: Contact, map: MissionMap | undefined): string {
-	if (contact.kind === 'structure') return missionFacilityName(map, contact.id) ?? (contact.id === -1 ? 'Facility' : `Facility ${-contact.id - 1}`);
+const targetLabel = function (contact: Contact, mission: MissionRuntime | undefined): string {
+	if (contact.kind === 'structure') return missionFacilityName(mission, contact.id) ?? (contact.id === -1 ? 'Facility' : `Facility ${-contact.id - 1}`);
 	if (contact.body.commander) return 'Commander';
 	if (contact.body.silo) return 'Silo turret';
 	const kind = contact.body.kind;
@@ -126,6 +127,9 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		ctx.stroke();
 	};
 	if (map) {
+		if (showReserveApproach(state.mission, state.time)) {
+			drawRecoveryFlightPath(ctx, map, function (point) { return project(projection, point); });
+		}
 		ring(map.extraction, EXTRACTION_RADIUS, '#92d6c5');
 		for (const site of state.mission?.captureSites ?? []) ring(site, CAPTURE_RADIUS, site.complete ? '#90b79c' : '#e6c38b');
 	}
@@ -138,11 +142,14 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 			if (!site) continue;
 			const mission = state.mission;
 			const optional = mission && isOptionalOutpost(mission.contract, compound.siteIndex);
-			const progress = mission?.raidTargets?.[compound.siteIndex] ?? (optional ? undefined : mission?.structure);
+			const transmitter = mission?.contract.reserveFlight && compound.siteIndex === 0;
+			const facility = mission?.contract.reserveFlight ? transmitter : !optional;
+			const progress = mission?.raidTargets?.[compound.siteIndex] ?? (facility ? mission?.structure : undefined);
 			const cleared = progress && progress.hp <= 0 || mission?.contract.kind === 'acquisition' && mission.captureSites?.[compound.siteIndex]?.complete;
+			const name = transmitter && cleared ? 'Transmitter offline' : missionSiteName(map, compound.siteIndex, mission?.contract) ?? compound.name;
 			const hue = optional || cleared ? '#a5b6ac' : '#e6c38b';
 			const at = project(projection, site);
-			const labelWidth = Math.min(ctx.measureText(compound.name).width + 9, Math.max(9, w - 4));
+			const labelWidth = Math.min(ctx.measureText(name).width + 9, Math.max(9, w - 4));
 			const half = labelWidth / 2;
 			const x = Math.min(Math.max(at.x, from.x + half + 2), from.x + w - half - 2);
 			const y = [-16, 16, -34, 34].map(function (offset) { return at.y + offset; }).find(function (row) {
@@ -154,7 +161,7 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 			if (y === undefined) continue;
 			labels.push({ x, y, width: labelWidth });
 			ctx.fillStyle = '#152320ee'; ctx.fillRect(x - half, y - 7, labelWidth, 14);
-			ctx.fillStyle = hue; ctx.fillText(compound.name, x, y, labelWidth - 6);
+			ctx.fillStyle = hue; ctx.fillText(name, x, y, labelWidth - 6);
 		}
 	}
 	ctx.restore();
@@ -189,7 +196,7 @@ export const mountSquadOrders = function (
 		if (!order) return 'Autonomous';
 		if (order.kind === 'attack') {
 			const target = contactFor(order.targetId);
-			return target ? `Attack ${targetLabel(target, state?.mission?.map)}` : 'Target gone';
+			return target ? `Attack ${targetLabel(target, state?.mission)}` : 'Target gone';
 		}
 		return commands.find(function (command) { return command.kind === order.kind; })?.label ?? 'Autonomous';
 	};
@@ -394,9 +401,10 @@ export const mountSquadOrders = function (
 							<span><i class="map-key-friendly"></i> Squad</span><span><i class="map-key-hostile"></i> Hostile</span>
 							${mission ? html`<span><i class="map-key-objective"></i> Objective</span><span><i class="map-key-pickup"></i> Pickup</span>` : nothing}
 							${mission?.intel && mission.stage === 'active' ? html`<span><i class="map-key-search"></i> Scout</span>` : nothing}`}
+						${!pick && showReserveApproach(mission, current.time) ? html`<span class="squad-flight-key">⇢ Reserve flight</span>` : nothing}
 						${pick === 'attack' && candidate ? html`<div class="squad-contact-picker">
 							<button type="button" aria-label="Previous contact" ?disabled=${contacts.length < 2} @click=${function () { stepContact(-1); }}><span data-menu-glyph="previousDepartment"></span></button>
-							<button type="button" @click=${function (event: MouseEvent) { markTarget(candidate.id, event.detail > 0); }}>${targetLabel(candidate, mission?.map)} <small>${contactIndex + 1}/${contacts.length}</small></button>
+							<button type="button" @click=${function (event: MouseEvent) { markTarget(candidate.id, event.detail > 0); }}>${targetLabel(candidate, mission)} <small>${contactIndex + 1}/${contacts.length}</small></button>
 							<button type="button" aria-label="Next contact" ?disabled=${contacts.length < 2} @click=${function () { stepContact(1); }}><span data-menu-glyph="nextDepartment"></span></button>
 						</div>` : nothing}
 					</div>

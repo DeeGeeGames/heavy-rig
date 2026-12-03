@@ -24,7 +24,10 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 	const district = function (x: number, y: number) {
 		return { x: x + between(-160, 160), y: y + between(-165, 165) };
 	};
-	const near = district(-1510, 790), depot = fiveSites ? district(2390, 960) : district(2850, 1370), remote = district(1520, -2400);
+	// The transmitter sits on the southern approach. Reaching a firing lane
+	// costs a detour from the direct drop-to-cache line even on open ground.
+	const near = contract.reserveFlight ? district(-1000, 2690) : district(-1510, 790);
+	const depot = fiveSites ? district(2390, 960) : district(2850, 1370), remote = district(1520, -2400);
 	const first = point(near.x, near.y), second = point(depot.x, depot.y), objective = point(remote.x, remote.y);
 	const drop = point(between(-3130, -2890), between(2440, 2750));
 	const extraction = point(between(-2950, -2630), between(-2390, -2050));

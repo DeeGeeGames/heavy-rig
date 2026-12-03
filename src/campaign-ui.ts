@@ -278,6 +278,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			${local && eta ? html`<button @click=${function () { actions.navigate('engineering', 'calendar'); }}>SHIP CALENDAR →</button>` : nothing}` } : {}) },
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
+			...(selected.reserveFlight ? textItems(selected.briefing) : []),
 			html`<div class="briefing-factions">
 				${briefingFaction(selected.employer, 'Employer', campaign.reputation[selected.employer], selected.favor)}
 				${briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
@@ -292,7 +293,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				...textItems(strategicBriefing(selected)),
 			] : []),
 			...textItems(reserveIntel),
-			...textItems(selected.briefing),
+			...(selected.reserveFlight ? [] : textItems(selected.briefing)),
 			...textItems(selected.fieldLayout === 'staged-defense' ? STAGED_DEFENSE_BRIEFING : selected.fieldLayout === 'extended-defense' ? DEFENSE_APPROACH_BRIEFING : ''),
 			...textItems(missionOpposition(selected)),
 			...textItems(`SUCCESS: +${getContractTier(selected).reputation} company reputation. ${reputationProgress(campaign)}.`),

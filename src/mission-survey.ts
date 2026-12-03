@@ -4,6 +4,8 @@ import { getPlanet } from './campaign';
 import { generateMissionMap } from './missions';
 import { compoundFor } from './mission-compounds';
 import { isOptionalOutpost, missionSiteName } from './mission-site-labels';
+import { drawRecoveryFlightPath } from './recovery-flight-map';
+import { RESERVE_FLIGHT_ETA } from './recovery-reserve';
 import type { Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
 
@@ -16,10 +18,10 @@ const surveySites = function (contract: Contract, map: MissionMap) {
 		const optional = isOptionalOutpost(contract, index);
 		const planned = contract.fieldLayout === 'spread-sites' ? compoundFor(contract, map.biome, index)?.name : undefined;
 		const processor = contract.kind === 'demolition' && contract.fieldLayout === 'spread-sites' && !optional ? 'Processing facility' : undefined;
-		return { at, index, optional, name: missionSiteName(map, index) ?? planned ?? processor };
+		return { at, index, optional, name: missionSiteName(map, index, contract) ?? planned ?? processor };
 	});
 };
-const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites: ReturnType<typeof surveySites>, showPickup: boolean) {
+const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites: ReturnType<typeof surveySites>, showPickup: boolean, reserveFlight: boolean) {
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return;
 	const low = map.terrain?.elevation?.minHeight ?? 0, high = map.terrain?.elevation?.maxHeight ?? 0;
@@ -73,6 +75,7 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites:
 		}
 		ctx.stroke();
 	}
+	const flightEdge = reserveFlight ? drawRecoveryFlightPath(ctx, map, project) : undefined;
 	const drop = project(map.drop);
 	ctx.fillStyle = '#b5ead6';
 	ctx.fillRect(drop.x - 2, drop.y - 2, 5, 5);
@@ -99,6 +102,7 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites:
 			ctx.fillStyle = '#fff3ca'; ctx.fillRect(p.x - 1, top - 1, 3, 3);
 		}
 	}
+	return flightEdge;
 };
 
 const surveyChart = function (contract: Contract) {
@@ -110,8 +114,8 @@ const surveyChart = function (contract: Contract) {
 	canvas.setAttribute('aria-label', `${planet} terrain and objective locations for ${contract.title}`);
 	const sites = surveySites(contract, map);
 	const showPickup = contract.fieldLayout === 'spread-sites' || contract.fieldLayout === 'staged-defense';
-	paintSurvey(canvas, map, sites, showPickup);
-	return { canvas, planet, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
+	const flightEdge = paintSurvey(canvas, map, sites, showPickup, Boolean(contract.reserveFlight));
+	return { canvas, planet, flightEdge, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
 		hasOutposts: sites.some(function (site) { return site.optional; }), showPickup,
 		dimensions: `${(map.width / 1000).toFixed(2)} × ${(map.height / 1000).toFixed(2)} km` };
 };
@@ -143,7 +147,7 @@ export class MissionSurvey extends HTMLElement {
 			this.frame = 0;
 			const contract = this.posting;
 			if (!this.visible || !contract) return;
-			const key = [contract.id, contract.seed, contract.planetId, contract.kind, contract.tier, contract.fieldLayout, contract.risk?.zone].join('/');
+			const key = [contract.id, contract.seed, contract.planetId, contract.kind, contract.tier, contract.fieldLayout, contract.risk?.zone, contract.reserveFlight].join('/');
 			if (key === this.drawn) return;
 			let chart = this.charts.get(key);
 			if (!chart) {
@@ -161,7 +165,7 @@ export class MissionSurvey extends HTMLElement {
 			</div><div class="survey-scale"><b>${chart.biome}</b><span>${chart.dimensions}</span></div>
 			${chart.sites.length ? html`<div class="survey-sites">${chart.sites.map(function (site) {
 				return html`<span class=${site.optional ? 'outpost' : ''}><b>${site.index + 1}</b> ${site.name}</span>`;
-			})}</div>` : ''}`, this);
+			})}${chart.flightEdge ? html`<span class="survey-flight">⇢ Reserve from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s from download to pickup</span>` : ''}</div>` : ''}`, this);
 			this.drawn = key;
 			this.dataset['contract'] = contract.id;
 		});

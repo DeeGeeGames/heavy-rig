@@ -129,6 +129,7 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .survey-sites { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 7px; border: 1px solid var(--border); border-top: 0; background: #1c211d; color: var(--paper); font: 10px/1.2 var(--mono); }
 .survey-sites span { display: flex; align-items: center; gap: 4px; }
 .survey-sites b { color: #211a18; background: #ffd27c; min-width: 12px; text-align: center; }
+.survey-flight { color: #ff997f; }
 .faction-emblem {
 	display: block; flex: none; width: var(--emblem-size, 40px); height: var(--emblem-size, 40px); padding: 4px;
 	background: #171c19; border: 1px solid color-mix(in srgb, currentColor 40%, #171c19);

@@ -278,10 +278,11 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const selectedReticle = selected ? drawTargetReticle(selected, selected.id, indicatorElevation(selected), selectedSize, selectedSize) : undefined;
 	const facilityReticle = selectedFacility && selectedStructure ? drawTargetReticle(selectedFacility, selectedStructure.id, 45, 130 * scale, 110 * scale) : undefined;
 	for (const [index, { id, body: facility }] of structures.entries()) {
-		const siteName = missionFacilityName(mission?.map, id)?.toUpperCase();
-		const silhouetteHeight = siteName && mission?.contract.kind === 'raid' && id === -4 ? 144 : 124;
+		const siteName = missionFacilityName(mission, id)?.toUpperCase();
+		const silhouetteHeight = mission?.contract.reserveFlight || siteName && mission?.contract.kind === 'raid' && id === -4 ? 144 : 124;
 		const labelHeight = id === selectedStructure?.id && facilityReticle?.guided ? Math.max(silhouetteHeight, 45 + facilityReticle.labelOffset / scale) : silhouetteHeight;
-		const standing = siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
+		const sent = mission?.reserveFlight?.status === 'inbound' || mission?.reserveFlight?.status === 'eliminated';
+		const standing = sent ? 'TRANSMITTER / SIGNAL SENT' : siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
 		const destroyed = siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED';
 		text(facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
 		const label = at(facility, labelHeight - 10);
@@ -415,7 +416,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	ctx.strokeStyle = selected || selectedFacility ? '#f6c77c' : '#d9e5d1'; ctx.lineWidth = 1;
 	bracket(ctx, cursor.x, cursor.y, 15, 15, 4);
 	ctx.fillStyle = '#f1e9c7'; ctx.fillRect(cursor.x - 1, cursor.y - 1, 2, 2);
-	const marker = function (point: Point, color: string, label?: string, scouting = false) {
+	const marker = function (point: Point, color: string, label?: string, scouting = false, labelAbove = false) {
 		const anchor = at(point, 40);
 		const edge = edgeMarker(anchor, width, height, options.obstructions);
 		if (!edge && !scouting) return;
@@ -434,13 +435,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		ctx.restore();
 		if ((showInfo || scouting) && label) {
 			ctx.font = `${minimumText}px monospace`; ctx.textAlign = 'center'; const half = ctx.measureText(label).width / 2;
-			const labelY = position.y + 26;
+			const labelY = position.y + (labelAbove ? -16 : 26);
 			const candidates = [position.x, ...(options.obstructions ?? []).flatMap(function (rect) { return [rect.left - half - 8, rect.right + half + 8]; })];
 			const labelX = candidates.map(function (x) { return Math.max(half + 8, Math.min(width - half - 8, x)); }).find(function (x) {
 				return !(options.obstructions ?? []).some(function (rect) { return x + half + 3 > rect.left && x - half - 3 < rect.right && labelY + 5 > rect.top && labelY - minimumText < rect.bottom; });
 			});
 			if (labelX === undefined) return;
-			ctx.fillStyle = '#0b1c23ed'; ctx.fillRect(labelX - half - 3, position.y + 13, half * 2 + 6, minimumText + 5);
+			ctx.fillStyle = '#0b1c23ed'; ctx.fillRect(labelX - half - 3, labelAbove ? labelY - minimumText : position.y + 13, half * 2 + 6, minimumText + 5);
 			ctx.fillStyle = color; ctx.fillText(label, labelX, labelY);
 		}
 	};
@@ -454,9 +455,11 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	}
 	for (const warning of state.warnings) marker(warning, '#d29b66');
 	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search); };
+	const transmitter = mission?.reserveFlight?.status === 'standby' ? mission.structure : undefined;
+	if (transmitter) marker(transmitter, '#f1b398', `TRANSMITTER ${Math.round(distance(transmitter, state.player))} M`, false, true);
 	if (navigation) drawNavigation(navigation);
 	else marker(relay, '#a3ddd0', 'UPLINK');
-	if (mission && mission.contract.kind !== 'assassination' && mission.contract.kind !== 'clearance') {
+	if (!transmitter && mission && mission.contract.kind !== 'assassination' && mission.contract.kind !== 'clearance') {
 		const waypoint = nearestSearch(state.player, search);
 		if (waypoint) drawNavigation(searchNavigation(waypoint));
 	}

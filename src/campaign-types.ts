@@ -39,6 +39,7 @@ export interface Contract {
 	strategy?: StrategicTerms;
 	risk?: ContractRisk;
 	delayedTanks?: true;
+	reserveFlight?: true;
 }
 
 export interface Landmark extends Point {
@@ -70,6 +71,7 @@ export interface MissionRuntime {
 	stage: 'active' | 'extract';
 	structure: MissionStructure | undefined;
 	raidTargets?: MissionStructure[];
+	reserveFlight?: { status: 'standby' | 'grounded' | 'eliminated' } | { status: 'inbound'; dispatchedAt: number };
 	captureSites?: CaptureSite[];
 	acquisitionTime?: number;
 	defenseArrivalRadius?: number;

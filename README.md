@@ -403,6 +403,16 @@ each owned rig's fitted weapons in place.
 | Recovery | Hold the marked cache zone for five uninterrupted seconds, then extract with its data. |
 | Target acquisition | Activate five beacons within eight minutes. Hold each zone for three uninterrupted seconds. The deadline stops at the last beacon. |
 
+Some Recovery postings have an alarmed cache. The briefing gives the flight time
+for two reserve helicopters, and the field survey marks the road outpost's
+transmitter. Destroy the transmitter before the download finishes to keep the
+flight grounded. A squadmate can take the transmitter using **Attack Target**
+while another rig recovers the data. If the alarm goes out, the helicopters fly
+toward pickup. You can still extract under fire for the full posted reward.
+In **Simulator → Custom mission**, choose **Recovery · reserve flight** to try
+both routes. Changing rigs in setup keeps the surveyed field. Opening
+`?reserve-flight=317` starts that Galeward field with a Kestrel and Kite.
+
 Completing the objective opens extraction. Reach the marked landing zone and
 remain within 150 meters for three uninterrupted seconds. Combat and incoming
 ordnance continue; frame destruction or loss of a defended relay still fails the
