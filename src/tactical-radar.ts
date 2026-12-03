@@ -6,7 +6,9 @@ import { ARENA, ENEMY_STATS, type CombatStateView, type Point, type Unit } from 
 import { drawTerrainContours } from './terrain-contours';
 import { groundHeight } from './terrain-elevation';
 import { terrainMapColors } from './terrain-map-colors';
+import { drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
+import { drawCommanderRoute } from './commander-transfer';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
@@ -73,6 +75,11 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 	}
 	if (relay) dot(relay, '#91c5b8', 4, true);
 	if (mission) {
+		if (mission.stage === 'active' && mission.map.commanderRoute) drawCommanderRoute(ctx, mission.map.commanderRoute, point);
+		if (mission.map.convoyRoute) {
+			drawConvoyRoute(ctx, mission.map.convoyRoute, point);
+			for (const truck of mission.convoy?.haulers ?? []) dot(truck, truck.hp <= 0 ? '#c9836b' : '#a7ffdd', 3);
+		}
 		if (mission.reserveFlight) {
 			if (showReserveApproach(mission, state.time)) drawRecoveryFlightPath(ctx, mission.map, point);
 			dot(mission.map.extraction, '#b9f5ca', 4, true);

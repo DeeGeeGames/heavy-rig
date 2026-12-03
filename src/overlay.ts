@@ -112,6 +112,12 @@ const searchNavigation = function (waypoint: SearchWaypoint): MissionNavigation 
 export const missionNavigation = function (state: CombatStateView, enemies = fieldContacts(state), search = pendingSearchWaypoints(state)): MissionNavigation | undefined {
 	const mission = state.mission; if (!mission) return undefined;
 	if (mission.stage === 'extract') return { point: mission.map.extraction, label: 'EXTRACT', color: '#b9f5ca' };
+	if (mission.convoy) {
+		const dispatch = mission.map.convoyRoute?.[0] ?? mission.map.drop;
+		const truck = mission.convoy.haulers.find(function (hauler) { return hauler.hp > 0 && !hauler.delivered; });
+		return mission.convoy.released ? { point: truck ?? mission.map.objective, label: 'CONVOY', color: '#82e6c9' }
+			: { point: dispatch, label: 'DISPATCH', color: '#82e6c9' };
+	}
 	if (mission.contract.kind === 'raid' || mission.captureSites) {
 		const sites = mission.contract.kind === 'raid' ? (mission.raidTargets ?? []).filter(function (site) { return site.hp > 0; })
 			: (mission.captureSites ?? []).filter(function (site) { return !site.complete; });
@@ -121,6 +127,12 @@ export const missionNavigation = function (state: CombatStateView, enemies = fie
 	const kind = mission.contract.kind;
 	const target = kind === 'assassination' ? enemies.find(function (enemy) { return enemy.id === mission.targetId; })
 		: kind === 'clearance' ? closestPoint(state.player, enemies, function (enemy) { return enemy; }) : undefined;
+	const route = mission.map.commanderRoute;
+	if (route && !target) {
+		if (state.time < route.departure.time) return { point: route.departure, label: 'MOTOR POOL', color: '#ffd199' };
+		if (state.time < route.crossing.time) return { point: route.crossing, label: 'CROSSING', color: '#ffd199' };
+		return { point: route.destination, label: 'GARRISON', color: '#ffd199' };
+	}
 	const waypoint = kind === 'assassination' ? search.find(function (entry) { return entry.enemyIds.some(function (id) { return id === mission.targetId; }); })
 		: kind === 'clearance' ? nearestSearch(state.player, search) : undefined;
 	if (waypoint && (!target || kind === 'clearance' && distance(waypoint.point, state.player) < distance(target, state.player))) return searchNavigation(waypoint);
@@ -235,6 +247,14 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const relayLabel = at(relay, 196);
 		ctx.fillStyle = '#112329dd'; ctx.fillRect(relayLabel.x - 31, relayLabel.y, 62, 3);
 		ctx.fillStyle = state.relay < 30 ? '#f49769' : '#9bccbc'; ctx.fillRect(relayLabel.x - 31, relayLabel.y, 62 * state.relay / 100, 3);
+	}
+	for (const [index, hauler] of (mission?.convoy?.haulers ?? []).entries()) {
+		if (!hauler.hp || hauler.delivered) continue;
+		const label = at(hauler, 50);
+		text(`HAULER ${index + 1}`, hauler, 66, '#9cead4');
+		ctx.fillStyle = '#112329dd'; ctx.fillRect(label.x - 12, label.y, 24, 3);
+		ctx.fillStyle = hauler.hp < hauler.maxHp * .35 ? '#ffad80' : '#82e6c9';
+		ctx.fillRect(label.x - 12, label.y, 24 * hauler.hp / hauler.maxHp, 3);
 	}
 	const drawTargetReticle = function (target: Point, id: number, elevation: number, targetWidth: number, targetHeight: number) {
 		const anchor = at(target, elevation);
@@ -416,7 +436,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	ctx.strokeStyle = selected || selectedFacility ? '#f6c77c' : '#d9e5d1'; ctx.lineWidth = 1;
 	bracket(ctx, cursor.x, cursor.y, 15, 15, 4);
 	ctx.fillStyle = '#f1e9c7'; ctx.fillRect(cursor.x - 1, cursor.y - 1, 2, 2);
-	const marker = function (point: Point, color: string, label?: string, scouting = false, labelAbove = false) {
+	const marker = function (point: Point, color: string, label?: string, scouting = false, labelAbove = false, alwaysLabel = false) {
 		const anchor = at(point, 40);
 		const edge = edgeMarker(anchor, width, height, options.obstructions);
 		if (!edge && !scouting) return;
@@ -433,7 +453,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			ctx.rotate(edge.angle); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
 		}
 		ctx.restore();
-		if ((showInfo || scouting) && label) {
+		if ((showInfo || scouting || alwaysLabel) && label) {
 			ctx.font = `${minimumText}px monospace`; ctx.textAlign = 'center'; const half = ctx.measureText(label).width / 2;
 			const labelY = position.y + (labelAbove ? -16 : 26);
 			const candidates = [position.x, ...(options.obstructions ?? []).flatMap(function (rect) { return [rect.left - half - 8, rect.right + half + 8]; })];
@@ -454,7 +474,11 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			detailed ? `${category.toUpperCase()} ${Math.round(distance(enemy, state.player))} M` : undefined);
 	}
 	for (const warning of state.warnings) marker(warning, '#d29b66');
-	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search); };
+	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search, false, Boolean(mission?.map.commanderRoute)); };
+	const crossing = mission?.map.commanderRoute?.crossing;
+	if (mission?.stage === 'active' && crossing && crossing.time > state.time && navigation?.point !== crossing) {
+		marker(crossing, '#d4c49b', `CROSSING ${Math.round(distance(crossing, state.player))} M`, false, true, true);
+	}
 	const transmitter = mission?.reserveFlight?.status === 'standby' ? mission.structure : undefined;
 	if (transmitter) marker(transmitter, '#f1b398', `TRANSMITTER ${Math.round(distance(transmitter, state.player))} M`, false, true);
 	if (navigation) drawNavigation(navigation);

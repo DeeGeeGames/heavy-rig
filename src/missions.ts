@@ -1,4 +1,4 @@
-import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, missionTierPressure, usesLegacyMissionTiers } from './reputation';
+import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, MISSION_TIERS, missionTierPressure, usesLegacyMissionTiers } from './reputation';
 import { TERRITORIAL_RISK } from './contract-risk';
 import { getPlanet, mixSeed, randomSource } from './universe';
 import { WEAPON_MODELS, weaponIdForTier, type WeaponId } from './arsenal';
@@ -12,6 +12,7 @@ import { createBiomeLayout, type TerrainMap } from './biome-layout';
 import { createSpreadField } from './spread-field';
 import { spreadDistrictCount } from './mission-layout-policy';
 import { recoveryFlightPlan, RESERVE_HELICOPTERS, reserveFlightStatus } from './recovery-reserve';
+import { transferAirspaceClear, transferObjective } from './commander-transfer';
 import { defenseLandingFootings, extendDefenseField } from './defense-layout';
 import { compoundFor } from './mission-compounds';
 import { objectiveSitePlan, placeObjectiveSite } from './objective-sites';
@@ -149,13 +150,35 @@ const catalogFrame = function (contract: Contract, role: EnemyKind, random: () =
 const hasBuiltGarrison = function (map: MissionMap) {
 	return map.terrain?.site?.kind === 'garrison' || Boolean(map.terrain?.compounds?.length);
 };
+
+export const warzoneSection = function (mission: MissionRuntime, player: Point, count: number, time: number): MissionSpawn[] {
+	const warzone = mission.warzone;
+	if (!warzone) return [];
+	const escalation = mission.stage === 'extract' ? 1 + Math.floor(warzone.bonusSections / 3) : 0;
+	const tier = MISSION_TIERS[Math.min(MISSION_TIERS.length - 1, mission.contract.tier - 1 + escalation)]?.tier ?? mission.contract.tier;
+	const contract = { ...mission.contract, tier };
+	const random = randomSource(mixSeed(contract.seed, warzone.sections + 1));
+	// A delayed deployment can try a different opening if the squad occupies a pad.
+	const bearing = random() * 2 * Math.PI + Math.floor(time / 3) * .22;
+	const first = mission.stage === 'extract' ? warzone.bonusSections : warzone.sections;
+	return Array.from({ length: count }, function (_, slot) {
+		const kind = mobileRosterKind(contract, first * 2 + slot);
+		const frameId = catalogFrame(contract, kind, random);
+		const angle = bearing + slot * .14;
+		return { x: player.x + Math.cos(angle) * 1400, y: player.y + Math.sin(angle) * 1400,
+			kind, ...(frameId ? { frameId } : {}) };
+	});
+};
 const wingOffsets = [0, 0.65, -0.26] as const;
 const mobilePost = function (contract: Contract, map: MissionMap, index: number, authored: boolean) {
-	if (contract.fieldLayout === 'spread-sites') {
+	if (contract.fieldLayout === 'spread-sites' || contract.kind === 'escort') {
 		const count = spreadDistrictCount(contract.kind);
 		// The marked commander starts at the primary installation on Priority
 		// Target jobs. Each detachment belongs to just one base.
 		let district = (index + (contract.kind === 'assassination' ? 2 : 0)) % count;
+		// On a transfer, the commander starts at the motor pool and the
+		// first guard joins the receiving garrison on the far bank.
+		if (contract.commanderTransfer && index < 2) district = index === 0 ? 0 : 2;
 		let slot = Math.floor(index / count);
 		const regular = regularMobileCount(contract);
 		if (index >= regular) {
@@ -172,7 +195,7 @@ const mobilePost = function (contract: Contract, map: MissionMap, index: number,
 			kind = district === 1 || district === 2 && slot === 0 ? 'tank' : 'helicopter';
 		}
 		return { kind, formation: district + count * Math.floor(slot / 3),
-			site: map.sites[district] ?? map.objective, bearing: slot * 2.399963 + district };
+			site: (district === 0 ? map.convoyRoute?.[2] : undefined) ?? map.sites[district] ?? map.objective, bearing: slot * 2.399963 + district };
 	}
 	const formation = Math.floor(index / 3);
 	const siteIndex = authored ? index : formation + (index % 3 === 1 ? 1 : 0);
@@ -256,6 +279,7 @@ export const missionOpposition = function (contract: Contract, map?: MissionMap)
 	const silo = surveyed ? surveyed.some(function (spawn) { return spawn.kind === 'silo-turret'; }) : siloPosting;
 	const garrison = posting ? ` ${guns} fixed artillery ${guns === 1 ? 'gun' : 'guns'} ${posting}.` : '';
 	const siloBriefing = silo ? ` A concealed silo turret ${map ? 'guards' : 'may guard'} the objective.` : '';
+	if (contract.warzone) return `${mobileHostileCount(contract) + guns} hostiles initially deployed. ${mobile}${garrison} Enemy sections continue arriving while pickup is open.`;
 	const reserve = contract.reserveFlight ? ', including two reserve helicopters' : '';
 	return `${silo && !map ? 'Up to ' : ''}${mobileHostileCount(contract) + guns + Number(silo)} hostiles${reserve}. ${mobile}${garrison}${siloBriefing}`;
 };
@@ -432,7 +456,8 @@ const missionCover = function (contract: Contract, map: TerrainMap, lanes = map.
 			&& map.sites.every(function (site) { return terrainPointClear(footprint, site, 140); })
 			&& guards.every(function (guard) { return terrainPointClear(footprint, guard, guard.frameId ? RIG_RADIUS : ENEMY_RADIUS); })
 			&& slots.every(function (slot) { return terrainPathClear(footprint, slot, map.drop, RIG_RADIUS); })
-			&& roadsClear(footprint, lanes);
+			&& roadsClear(footprint, lanes)
+			&& (!map.commanderRoute || contract.tier !== 1 || transferAirspaceClear(map.commanderRoute, candidate));
 	};
 	const addCover = function (candidate: TerrainObstacle) {
 		if (fits(candidate, obstacles)) obstacles.push(candidate);
@@ -491,7 +516,7 @@ export const generateMissionField = function (contract: Contract, suppliedMap?: 
 	const biome = getPlanet(contract.planetId).biome;
 	const random = randomSource(Math.imul(contract.seed, 0x9e3779b1) + 0x43494e44);
 	const between = function (min: number, max: number) { return Math.round(min + random() * (max - min)); };
-	const regional = contract.fieldLayout === 'spread-sites' ? createSpreadField(contract, biome, width, height)
+	const regional = contract.fieldLayout === 'spread-sites' || contract.kind === 'escort' ? createSpreadField(contract, biome, width, height)
 		: biome !== 'badlands' && biome !== 'volcanic' && biome !== 'tundra'
 			? createBiomeLayout(biome, contract, width, height, hasMultipleSites(contract.kind), between) : undefined;
 	if (regional) {
@@ -605,7 +630,17 @@ export const missionObjective = function (state: CombatStateView): string {
 		if (mission.extractTime > 0) return range <= EXTRACTION_RADIUS
 			? `Extraction ${Math.ceil(EXTRACTION_SECONDS - mission.extractTime)}s · hold the landing zone${flight}`
 			: `Squad holding pickup · ${Math.round(range)} m to extraction${flight}`;
+		if (mission.warzone) return `Evac open · ${Math.round(range)} m to pickup · stay for bounties`;
 		return `Return to extraction · ${Math.round(range)} m${flight}`;
+	}
+	if (mission.warzone) return `Warzone ${mission.progress}/${mission.required} · destroy hostiles to open evac`;
+	if (mission.convoy) {
+		const dispatch = mission.map.convoyRoute?.[0] ?? mission.map.drop;
+		if (!mission.convoy.released) return `Rendezvous with the convoy · Reach dispatch to release three haulers · ${Math.round(separation(state.player, dispatch))} m`;
+		const hulls = mission.convoy.haulers.map(function (truck, index) {
+			return `${index + 1} ${truck.delivered ? 'safe' : truck.hp <= 0 ? 'lost' : Math.ceil(truck.hp / truck.maxHp * 100) + '%'}`;
+		});
+		return `Escort the freight column · ${mission.progress}/${mission.required} delivered · Haulers ${hulls.join(' / ')}`;
 	}
 	if (mission.contract.kind === 'raid') return `Destroy supply sites · ${mission.progress}/${mission.required} destroyed`;
 	if (mission.contract.kind === 'recovery' || mission.contract.kind === 'acquisition') {
@@ -625,6 +660,7 @@ export const missionObjective = function (state: CombatStateView): string {
 		return `Protect the relay · ${mission.progress}/${mission.required} hostiles eliminated`;
 	}
 	if (mission.contract.kind === 'demolition') return `Destroy the facility · ${Math.ceil(Math.max(0, mission.structure?.hp ?? 0) / (mission.structure?.maxHp ?? 1) * 100)}% integrity`;
+	if (mission.map.commanderRoute) return transferObjective(mission.map.commanderRoute, state.time);
 	if (mission.contract.kind === 'assassination') return `Hunt the marked ${commandTargetName(mission.contract)}`;
 	return `Clear all ${mission.map.sites.length} hostile sites · ${mission.progress}/${mission.required} eliminated`;
 };

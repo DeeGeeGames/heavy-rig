@@ -36,6 +36,7 @@ interface Capabilities { firepower: number; precision: number; mobility: number;
 interface ObjectiveProfile extends Capabilities { emphasis: string }
 
 const OBJECTIVES: Readonly<Record<MissionKind, ObjectiveProfile>> = {
+	escort: { firepower: .45, precision: 0, mobility: .4, armor: .15, emphasis: 'mobile fire support and armor' },
 	defend: { firepower: .6, precision: 0, mobility: 0, armor: .4, emphasis: 'sustained fire and armor' },
 	demolition: { firepower: .9, precision: 0, mobility: 0, armor: .1, emphasis: 'sustained fire' },
 	assassination: { firepower: .3, precision: .7, mobility: 0, armor: 0, emphasis: 'Gunnery and precise long-range weapons' },

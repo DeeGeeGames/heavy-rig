@@ -25,16 +25,20 @@ import { live } from 'lit-html/directives/live.js';
 import type { ChoicePicker } from './choice-picker';
 import { contractRiskSummary, operationPanes, type OperationsActions } from './operations-ui';
 import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
+import { selectedVariant } from './mission-variants';
+import { warzoneQuota } from './warzone';
 
 export type ShipView = 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad';
 export type BriefingOrigin = 'board' | 'transmission';
 const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquisition' | 'raid'>, string>> = {
+	escort: 'Reach dispatch to release three haulers. Escort at least two to the landing yard, then extract.',
 	defend: 'Hold the relay against the assault. Keep its integrity above zero, then return to extraction.',
 	demolition: 'Find and destroy the marked installation. Its garrison is optional; extraction is required.',
 	recovery: 'Hold the cache zone for five uninterrupted seconds, then extract with the data. Guards are optional.',
 	clearance: 'Sweep the marked sectors and eliminate every hostile. Extract once the area is clear.',
 };
 const surfaceObjective = function (contract: Contract): string {
+	if (contract.warzone) return `Any ${warzoneQuota(contract.tier)} squad kills open extraction. All later kills earn a bounty until you leave.`;
 	switch (contract.kind) {
 		case 'assassination': return `Track down the marked ${commandTargetName(contract)}. Destroy it and reach extraction alive.`;
 		case 'acquisition': return `Activate ${contract.fieldLayout === 'spread-sites' ? 'five' : 'three'} beacons within ${acquisitionSeconds(contract) / 60} minutes. Hold each zone for three seconds, then extract once every beacon is active.`;
@@ -215,6 +219,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	};
 	const storyOffer = transmission?.offers.find(function ({ contract }) { return contract.id === selection && contract.planetId === destination; });
 	const selected = active ?? storyOffer?.contract ?? contracts.find(function (contract) { return contract.id === selection; }) ?? contracts[0];
+	const upfrontBriefing = selected && (selected.kind === 'escort' || selectedVariant(selected));
 	let inspected = selected;
 	const previewPosting = function (contract: Contract) {
 		if (inspected?.id === contract.id) return;
@@ -267,7 +272,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 					${factionEmblem(employer)}
 					<span class="contract-type">${MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer">For ${employer.name}</span>
 					<span class="contract-bottom">
-						<span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span>
+						<span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR${contract.warzone ? ' + bounties' : ''}</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span>
 						<small>${active ? 'ACCEPTED' : currentPlans.has(contract.id) ? 'STAGED' : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small>
 						${risk ? html`<small class="contract-risk">${risk}</small>` : ''}
 					</span>
@@ -278,7 +283,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			${local && eta ? html`<button @click=${function () { actions.navigate('engineering', 'calendar'); }}>SHIP CALENDAR →</button>` : nothing}` } : {}) },
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
-			...(selected.reserveFlight ? textItems(selected.briefing) : []),
+			...(upfrontBriefing ? textItems(selected.briefing) : []),
 			html`<div class="briefing-factions">
 				${briefingFaction(selected.employer, 'Employer', campaign.reputation[selected.employer], selected.favor)}
 				${briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
@@ -293,7 +298,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				...textItems(strategicBriefing(selected)),
 			] : []),
 			...textItems(reserveIntel),
-			...(selected.reserveFlight ? [] : textItems(selected.briefing)),
+			...(upfrontBriefing ? [] : textItems(selected.briefing)),
 			...textItems(selected.fieldLayout === 'staged-defense' ? STAGED_DEFENSE_BRIEFING : selected.fieldLayout === 'extended-defense' ? DEFENSE_APPROACH_BRIEFING : ''),
 			...textItems(missionOpposition(selected)),
 			...textItems(`SUCCESS: +${getContractTier(selected).reputation} company reputation. ${reputationProgress(campaign)}.`),

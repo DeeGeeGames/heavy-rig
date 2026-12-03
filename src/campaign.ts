@@ -7,7 +7,8 @@ import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
 import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
-import { RESERVE_BRIEFING, RESERVE_TITLE } from './recovery-reserve';
+import { MISSION_VARIANTS, quoteVariant, variantForKind } from './mission-variants';
+import { isWarzoneKills, warzoneBonus, type WarzoneClaim, type WarzonePayment } from './warzone';
 import { isContractRisk, quoteContractRisk } from './contract-risk';
 import { factionStanding, isStandingPayPercent, priceAtPercent } from './faction-standing';
 export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
@@ -55,6 +56,7 @@ export interface CampaignResult {
 	won: boolean;
 	aborted: boolean;
 	payout: number;
+	warzoneBonus?: WarzonePayment;
 	repairRepayment?: number;
 	favor: number;
 	companyReputation: number;
@@ -150,9 +152,10 @@ const MAX_REFILL_DAYS = 6;
 const MAX_SAVED_BOARD_SLOTS = 3;
 const MAX_SAVED_REFILL_DAYS = 365;
 const postingKey = function (id: string): string { return id.startsWith(postingPrefix) ? id.slice(postingPrefix.length) : id; };
-export const MISSION_KINDS: readonly MissionKind[] = ['defend', 'demolition', 'assassination', 'clearance', 'raid', 'recovery', 'acquisition'];
+const LEGACY_MISSION_KINDS = ['defend', 'demolition', 'assassination', 'clearance', 'raid', 'recovery', 'acquisition'] as const;
+export const MISSION_KINDS: readonly MissionKind[] = [...LEGACY_MISSION_KINDS, 'escort'];
 const MAX_COUNT = 1_000_000;
-const LEGACY_LOCAL_OPERATIONS = MISSION_KINDS.length + 1;
+const LEGACY_LOCAL_OPERATIONS = LEGACY_MISSION_KINDS.length + 1;
 // Count distinct posting identities across the chart, including the unstocked
 // boards still used by companies finishing pre-migration agreements.
 const MAX_FLEET_OPERATIONS = PLANETS.length * MISSION_KINDS.length * getPostingTiers(false).length + 1;
@@ -165,7 +168,7 @@ const isInteger = function (value: unknown, min: number, max: number): value is 
 };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 const isFactionId = function (value: unknown): value is FactionId { return value === 'freeholds' || value === 'combine' || value === 'accord'; };
-const isMissionKind = function (value: unknown): value is MissionKind { return value === 'defend' || value === 'demolition' || value === 'assassination' || value === 'clearance' || value === 'raid' || value === 'recovery' || value === 'acquisition'; };
+const isMissionKind = function (value: unknown): value is MissionKind { return value === 'defend' || value === 'demolition' || value === 'assassination' || value === 'clearance' || value === 'raid' || value === 'recovery' || value === 'acquisition' || value === 'escort'; };
 export const boundedReputation = function (value: number) { return Math.max(-100, Math.min(100, value)); };
 const zeroReputation = function (): Record<FactionId, number> { return { freeholds: 0, combine: 0, accord: 0 }; };
 const freshSeed = function () {
@@ -182,6 +185,7 @@ export const createCampaign = function (seed?: number, mode?: Campaign['mode']):
 };
 
 export const CONTRACT_COPY: Readonly<Record<MissionKind, Readonly<{ title: string; briefing: string; reward: number }>>> = {
+	escort: { title: 'Run the freight column', briefing: 'Rendezvous at dispatch to release three haulers. They will follow the surveyed freight road independently. Protect at least two all the way to the landing yard, then reach pickup.', reward: 1800 },
 	defend: { title: 'Hold the signal', briefing: 'Defend the contracted uplink through the hostile assault. Keep its integrity above zero, then rendezvous with your dropship.', reward: 1200 },
 	demolition: { title: 'Break the supply line', briefing: 'Locate and destroy the marked processing facility. Its garrison is expendable; the facility is the objective. Reach extraction after demolition.', reward: 1400 },
 	assassination: { title: 'Cut the command link', briefing: 'Find and destroy the designated command frame. Supporting forces are optional targets. Leave the surface through the extraction zone.', reward: 1700 },
@@ -191,6 +195,7 @@ export const CONTRACT_COPY: Readonly<Record<MissionKind, Readonly<{ title: strin
 	clearance: { title: 'Sweep the basin', briefing: 'Clear all three occupied sites of patrols and any fixed guns, then return to the extraction zone.', reward: 1600 },
 };
 const spreadBriefings: Readonly<Record<Exclude<MissionKind, 'defend'>, string>> = {
+	escort: CONTRACT_COPY.escort.briefing,
 	demolition: 'Destroy the marked processing facility and reach pickup. Outposts guard the approaches. Fighting their garrisons is optional.',
 	assassination: 'Hunt the designated command frame and reach pickup. The outlying garrisons guard the routes into the sector. You can bypass them.',
 	raid: 'Destroy four marked targets across three bases in any order. Hit the tank farm and its pump yard, the freight depot and the transfer station. Each base has a local garrison. Surviving defenders are optional. Reach pickup after all four targets are down.',
@@ -220,7 +225,8 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 	const planetIndex = ['meridian', 'cinder', 'borealis'].indexOf(planetId);
 	const boardSeed = mixSeed(mixSeed(campaign.seed, campaign.boardRevision + 1), planetIndex + 1);
 	return getPostingTiers(legacy).flatMap(function (level) {
-		return MISSION_KINDS.map(function (kind, index) {
+		const kinds = legacy || !campaign.contractBoards ? LEGACY_MISSION_KINDS : MISSION_KINDS;
+		return kinds.map(function (kind, index) {
 			const seed = mixSeed(mixSeed(boardSeed, level.tier), index + 1);
 			const employerIndex = (boardSeed + index) % FACTION_IDS.length;
 			const employer = FACTION_IDS[employerIndex] ?? 'freeholds';
@@ -265,6 +271,7 @@ const getFrontContracts = function (campaign: Campaign, planetId: PlanetId, lega
 		const context = contract.kind === 'defend' ? `${faction.name} needs its ${asset} protected from a ${rival.name} assault.`
 			: contract.kind === 'demolition' ? `${faction.name} is disrupting ${rival.name} supply operations on this front.`
 			: contract.kind === 'assassination' ? `${faction.name} has identified a ${rival.name} commander coordinating the local offensive.`
+			: contract.kind === 'escort' ? `${faction.name} has a freight column crossing roads threatened by ${rival.name}.`
 			: contract.kind === 'raid' ? `${faction.name} is targeting three ${rival.name} supply sites.`
 			: contract.kind === 'recovery' ? `${faction.name} needs data recovered from territory guarded by ${rival.name}.`
 			: contract.kind === 'acquisition' ? `${faction.name} needs targeting beacons established for a strike on ${rival.name}.`
@@ -349,10 +356,8 @@ const refreshSystemBoard = function (campaign: Campaign, planetId: PlanetId, pre
 		if (!selected) return slot;
 		takenKinds.add(selected.kind);
 		const posting = { ...selected, id: stockedId(campaign.seed, planetId, campaign.day, index), strategy: strategicTerms(selected) };
-		if (posting.kind === 'recovery' && mixSeed(posting.seed, 0x52455356) % 3 === 0) {
-			return { ...posting, reserveFlight: true, title: RESERVE_TITLE, briefing: RESERVE_BRIEFING };
-		}
-		return posting;
+		const variant = variantForKind(posting.kind);
+		return variant && mixSeed(posting.seed, variant.salt) % 3 === 0 ? quoteVariant(posting, variant) : posting;
 	}) };
 };
 const systemBoard = function (campaign: Campaign, planetId: PlanetId): SystemContractBoard | undefined {
@@ -619,7 +624,9 @@ const deployedSquad = function (deployed: CompanyState['deployed']): readonly De
 	return deployed ? [{ pilotId: 'player', frameId: deployed.frameId, integrity: deployed.integrity, startingIntegrity: deployed.startingIntegrity }, ...deployed.wing] : undefined;
 };
 
-const recordContract = function (campaign: Campaign, contract: Contract, won: boolean, aborted: boolean, resolution?: CrewResolution, transportIds = campaign.liveTransportIds, shipId: CarrierId = 'wayfarer', payShipAccount = false): Campaign & { lastResult: CampaignResult } {
+type SettlementDetails = Partial<Omit<CrewSortie, 'contract'>> & { claim?: WarzoneClaim | undefined };
+const recordContract = function (campaign: Campaign, contract: Contract, won: boolean, aborted: boolean, details: SettlementDetails = {}): Campaign & { lastResult: CampaignResult } {
+	const { resolution, transportIds = campaign.liveTransportIds, shipId = 'wayfarer', payShipAccount, claim } = details;
 	const squad = resolution?.squad ?? deployedSquad(campaign.deployed);
 	const crew = resolution ? { objective: resolution.objective, extraction: resolution.extraction } : undefined;
 	const leaderId = resolution ? resolution.leaderId : campaign.deployed ? 'player' : undefined;
@@ -629,7 +636,10 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 	const basePay = won ? Math.min(contract.reward, availableRoom) : 0;
 	const fee = won && leaderId ? fieldLeadFee(contract) : 0;
 	const companyFee = leaderId === 'player' ? Math.min(fee, MAX_CREDITS - campaign.credits - basePay) : 0;
-	const payout = basePay + companyFee;
+	const earned = won && contract.warzone && !resolution && claim?.contractId === contract.id && isWarzoneKills(claim.kills)
+		? warzoneBonus(claim.kills) : 0;
+	const bonus = earned > 0 && claim ? { kills: { ...claim.kills }, paid: Math.min(earned, availableRoom - basePay - companyFee) } : undefined;
+	const payout = basePay + companyFee + (bonus?.paid ?? 0);
 	const repairRepayment = account ? 0 : Math.min(campaign.repairDebt ?? 0, repairRepaymentLimit(payout));
 	const fieldLead = leaderId ? { pilotId: leaderId, fee: leaderId === 'player' ? companyFee : fee } : undefined;
 	const reputation = { ...campaign.reputation, [contract.employer]: boundedReputation(campaign.reputation[contract.employer] + favor) };
@@ -643,7 +653,7 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 		...(account ? withShipAccount(campaign, shipId, recordShipRevenue(account, payout)) : campaign), universe: disrupt ? { ...universe, disruptedReserves: [...reserves, { planetId: contract.planetId, factionId: contract.opponent }] } : universe, reputation,
 		credits: campaign.credits + (account ? 0 : payout) - repairRepayment, companyReputation: campaign.companyReputation + companyReputation, completed: campaign.completed + Number(won), failed: campaign.failed + Number(!won),
 		...(repairRepayment ? { repairDebt: (campaign.repairDebt ?? 0) - repairRepayment } : {}),
-		lastResult: { shipId, contract, won, aborted, payout, favor, companyReputation, day, territory, ...(transportIds ? { transportIds } : {}), ...(repairRepayment ? { repairRepayment } : {}), ...(fieldLead ? { fieldLead } : {}), ...(squad ? { squad } : {}), ...(crew ? { crew } : {}) },
+		lastResult: { shipId, contract, won, aborted, payout, favor, companyReputation, day, territory, ...(bonus ? { warzoneBonus: bonus } : {}), ...(transportIds ? { transportIds } : {}), ...(repairRepayment ? { repairRepayment } : {}), ...(fieldLead ? { fieldLead } : {}), ...(squad ? { squad } : {}), ...(crew ? { crew } : {}) },
 		...(won && squad?.some(function (member) { return member.pilotId !== 'player'; }) ? { pilotWins: recordPilotWins(campaign, squad.map(function (member) { return member.pilotId; })) } : {}),
 		...(won && resolution?.leaderId && resolution.leaderId !== 'player' ? { leadWins: { ...campaign.leadWins, [resolution.leaderId]: Math.min(MAX_PILOT_WINS, (campaign.leadWins?.[resolution.leaderId] ?? 0) + 1) } } : {}),
 		...(won && story?.committed === contract.id ? { story: { id: story.id, completed: [...story.completed, contract.id] } } : {}),
@@ -669,7 +679,7 @@ const endDay = function (departure: Campaign, campaign: Campaign, reports?: read
 	return { ...returned, lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
 };
 
-const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean): Campaign {
+const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim): Campaign {
 	const crew = campaign.committedCrew;
 	if (!crew) return campaign;
 	const live = campaign.active;
@@ -677,14 +687,15 @@ const finishOperations = function (campaign: Campaign, won: boolean, aborted: bo
 	const damage = new Map<RigId, number>();
 	let next = campaign;
 	if (live) {
-		const recorded = recordContract(next, live, won, aborted);
+		const recorded = recordContract(next, live, won, aborted, { claim });
 		reports.push(recorded.lastResult);
 		next = recorded;
 	}
-	for (const { contract, resolution, transportIds, shipId, payShipAccount } of crew) {
+	for (const sortie of crew) {
+		const { contract, resolution } = sortie;
 		const { objective, extraction, squad } = resolution;
 		for (const { frameId, integrity } of squad) damage.set(frameId, integrity);
-		const recorded = recordContract(next, contract, objective.passed && extraction.passed, false, resolution, transportIds, shipId, payShipAccount);
+		const recorded = recordContract(next, contract, objective.passed && extraction.passed, false, sortie);
 		reports.push(recorded.lastResult);
 		next = recorded;
 	}
@@ -729,14 +740,14 @@ export const commitOperations = function (campaign: Campaign): Campaign {
 	return live ? next : finishOperations(next, false, false);
 };
 
-const finishContract = function (campaign: Campaign, won: boolean, aborted: boolean): Campaign {
+const finishContract = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim): Campaign {
 	const contract = campaign.active;
 	if (!contract || campaign.boardRevision >= MAX_COUNT || campaign.day >= MAX_DAY) return campaign;
-	if (campaign.committedCrew) return finishOperations(campaign, won, aborted);
-	return endDay(campaign, recordContract(campaign, contract, won, aborted));
+	if (campaign.committedCrew) return finishOperations(campaign, won, aborted, claim);
+	return endDay(campaign, recordContract(campaign, contract, won, aborted, { claim }));
 };
 
-export const settleContract = function (campaign: Campaign, won: boolean): Campaign { return finishContract(campaign, won, false); };
+export const settleContract = function (campaign: Campaign, won: boolean, claim?: WarzoneClaim): Campaign { return finishContract(campaign, won, false, claim); };
 export const abandonContract = function (campaign: Campaign): Campaign { return finishContract(campaign, false, true); };
 
 const isReputation = function (value: unknown): value is Record<FactionId, number> {
@@ -750,11 +761,15 @@ const isContract = function (value: unknown): value is Contract {
 		&& typeof value['title'] === 'string' && value['title'].length <= 100 && typeof value['briefing'] === 'string' && value['briefing'].length <= 500
 		&& isInteger(value['reward'], 0, 100_000) && isInteger(value['favor'], 0, 100) && isInteger(value['hostility'], 0, 100)
 		&& isMissionTier(value['tier']) && isInteger(value['requiredReputation'], -100, 100)
+		&& (value['kind'] !== 'escort' || value['fieldLayout'] === 'spread-sites' && value['id'].startsWith(stockedPrefix))
 		&& (value['standingPayPercent'] === undefined || value['id'].startsWith(postingPrefix) && isStandingPayPercent(value['standingPayPercent']))
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
 		&& (value['risk'] === undefined || value['strategy'] !== undefined && isContractRisk(value['risk'], value['reward']))
 		&& (value['delayedTanks'] === undefined || value['delayedTanks'] === true && value['kind'] === 'defend' && value['strategy'] !== undefined)
-		&& (value['reserveFlight'] === undefined || value['reserveFlight'] === true && value['kind'] === 'recovery' && value['fieldLayout'] === 'spread-sites' && value['id'].startsWith(stockedPrefix))
+		&& MISSION_VARIANTS.every(function ({ kind, flag }) {
+			return value[flag] === undefined || value[flag] === true && value['kind'] === kind
+				&& value['fieldLayout'] === 'spread-sites' && typeof value['id'] === 'string' && value['id'].startsWith(stockedPrefix);
+		})
 		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && value['id'].startsWith(postingPrefix));
 };
 
@@ -785,10 +800,19 @@ const isResult = function (value: unknown): value is CampaignResult {
 	const won = value['won'];
 	if (typeof won !== 'boolean' || fieldLead !== undefined && !isResultLead(fieldLead, squad, won ? fieldLeadFee(contract) : 0)) return false;
 	const companyFee = fieldLead?.pilotId === 'player' ? fieldLead.fee : 0;
+	const bonus = value['warzoneBonus'];
+	let bonusPaid = 0;
+	if (bonus !== undefined) {
+		if (!won || !contract.warzone || crew !== undefined || !object(bonus) || !isWarzoneKills(bonus['kills'])) return false;
+		const earned = warzoneBonus(bonus['kills']);
+		if (earned <= 0 || !isInteger(bonus['paid'], 0, Math.min(MAX_CREDITS, earned))) return false;
+		bonusPaid = bonus['paid'];
+	}
+	const maximumPay = contract.reward + companyFee + bonusPaid;
 	return typeof value['aborted'] === 'boolean' && !(won && value['aborted'])
 		&& (value['territory'] === undefined ? contract.strategy === undefined : isTerritoryResult(value['territory'], contract, won))
 		&& (value['front'] === undefined || value['territory'] !== undefined && isFrontChange(value['front']))
-		&& isInteger(value['payout'], companyFee ? contract.reward + companyFee : 0, contract.reward + companyFee) && isInteger(value['favor'], 0, contract.favor)
+		&& isInteger(value['payout'], companyFee || bonusPaid ? maximumPay : 0, maximumPay) && isInteger(value['favor'], 0, contract.favor)
 		&& (value['repairRepayment'] === undefined || isInteger(value['repairRepayment'], 1, repairRepaymentLimit(value['payout'])))
 		&& isInteger(value['companyReputation'], 0, getContractTier(contract).reputation)
 		&& (won || value['companyReputation'] === 0)
@@ -867,7 +891,8 @@ const sameContract = function (saved: Contract, generated: Contract): boolean {
 		&& saved.reward === generated.reward && saved.favor === generated.favor && saved.hostility === generated.hostility
 		&& saved.standingPayPercent === generated.standingPayPercent
 		&& saved.risk?.zone === generated.risk?.zone && saved.risk?.hazardPay === generated.risk?.hazardPay
-		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout && saved.reserveFlight === generated.reserveFlight
+		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout
+		&& MISSION_VARIANTS.every(function ({ flag }) { return saved[flag] === generated[flag]; })
 		&& saved.strategy?.role === generated.strategy?.role && saved.strategy?.impact === generated.strategy?.impact && saved.delayedTanks === generated.delayedTanks;
 };
 

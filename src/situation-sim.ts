@@ -1,6 +1,6 @@
 import { contractCopy } from './campaign';
 import { newFieldLayout } from './mission-layout-policy';
-import { RESERVE_BRIEFING, RESERVE_TITLE } from './recovery-reserve';
+import { quoteVariant, selectedVariant, type VariantFlags } from './mission-variants';
 import type { Contract, MissionKind, PlanetId } from './campaign-types';
 import type { FrameId } from './frames';
 import type { Difficulty } from './operation';
@@ -9,9 +9,8 @@ import type { MissionTier } from './reputation';
 import { stockPackage } from './hardpoints';
 import { createMissionState, type SquadmateOptions } from './simulation';
 
-export interface SituationSetup {
+export interface SituationSetup extends VariantFlags {
 	kind: MissionKind;
-	reserveFlight?: boolean;
 	planetId: PlanetId;
 	tier: MissionTier;
 	frame: FrameId;
@@ -20,14 +19,14 @@ export interface SituationSetup {
 
 export const situationContract = function (setup: SituationSetup, seed: number): Contract {
 	const copy = contractCopy(setup.kind, setup.tier);
-	const reserve = setup.kind === 'recovery' && setup.reserveFlight;
-	return {
+	const contract: Contract = {
 		id: 'situation-sim', seed, planetId: setup.planetId, kind: setup.kind, tier: setup.tier,
-		employer: 'freeholds', opponent: 'combine', title: reserve ? RESERVE_TITLE : copy.title,
-		briefing: reserve ? RESERVE_BRIEFING : copy.briefing, reward: 0, favor: 0, hostility: 0, requiredReputation: 0,
+		employer: 'freeholds', opponent: 'combine', title: copy.title,
+		briefing: copy.briefing, reward: 0, favor: 0, hostility: 0, requiredReputation: 0,
 		fieldLayout: newFieldLayout(setup.kind),
-		...(reserve ? { reserveFlight: true } : {}),
 	};
+	const variant = selectedVariant(setup);
+	return variant ? quoteVariant(contract, variant) : contract;
 };
 
 export const createSituationMission = function (setup: SituationSetup, seed: number, difficulty: Difficulty) {

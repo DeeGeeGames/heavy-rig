@@ -9,6 +9,8 @@ const reload = function (campaign: Campaign): Campaign {
 	if (!saved) throw new Error('Could not reload company');
 	return saved;
 };
+// Meridian and Brackwater stay contested through the trip and the first two refill dates on this chart.
+const refillScenarioSeed = 1;
 const twoOpenings = function (campaign: Campaign) {
 	const [first, second] = getContracts(campaign);
 	if (!first || !second) throw new Error('Missing starter contracts');
@@ -30,25 +32,34 @@ test('stocked offers honor extreme faction pay without re-pricing their terms af
 	}
 });
 
-test('Recovery keeps the reserve flight quoted on the board through staging, reload and settlement', function () {
-	const company = enableContractBoards(createCampaign(5, 'career'));
-	const alarmed = getContracts(company).find(function (offer) { return offer.kind === 'recovery' && offer.reserveFlight; });
-	const ordinary = getContracts(enableContractBoards(createCampaign(1, 'career'))).find(function (offer) { return offer.kind === 'recovery' && !offer.reserveFlight; });
-	if (!company.contractBoards || !alarmed || !ordinary) throw new Error('Expected both opening Recovery variants');
-	expect(alarmed.reward).toBe(ordinary.reward);
+test.each([
+	['recovery', 'reserveFlight'], ['assassination', 'commanderTransfer'], ['clearance', 'warzone'],
+] as const)('%s preserves the quoted %s terms across staging, reload and settlement', function (kind, flag) {
+	const findPosting = function (variant: boolean) {
+		for (let seed = 0; seed < 256; seed++) {
+			const company = enableContractBoards(createCampaign(seed, 'career'));
+			const offer = getContracts(company).find(function (posting) { return posting.kind === kind && Boolean(posting[flag]) === variant; });
+			if (offer) return { company, offer };
+		}
+		throw new Error(`Missing opening ${kind} posting (variant ${variant})`);
+	};
+	const { company, offer } = findPosting(true);
+	const { offer: ordinary } = findPosting(false);
+	if (!company.contractBoards) throw new Error('Missing stocked board');
+	expect(offer.reward).toBe(ordinary.reward);
 
-	const staged = reload(stageOperation(company, alarmed.id));
+	const staged = reload(stageOperation(company, offer.id));
 	expect(reviewOperations(staged).entries[0]?.postingAvailable).toBe(true);
 	const committed = reload(commitOperations(staged));
-	expect(committed.active).toEqual(alarmed);
-	expect(reload(settleContract(committed, true)).lastResult?.contract).toEqual(alarmed);
+	expect(committed.active).toEqual(offer);
+	expect(reload(settleContract(committed, true)).lastResult?.contract).toEqual(offer);
 
-	const withoutFlight = { ...alarmed };
-	delete withoutFlight.reserveFlight;
-	expect(parseSavedCompany({ ...committed, active: withoutFlight })).toBeUndefined();
+	const withoutVariant = { ...offer };
+	delete withoutVariant[flag];
+	expect(parseSavedCompany({ ...committed, active: withoutVariant })).toBeUndefined();
 
-	// A slot posted before reserve flights can have the very same seed and identity.
-	const historical = { ...withoutFlight, title: ordinary.title, briefing: ordinary.briefing };
+	// An older ordinary slot can have the very same seed and identity.
+	const historical = { ...withoutVariant, title: ordinary.title, briefing: ordinary.briefing };
 	const oldBoard = { ...company, contractBoards: company.contractBoards.map(function (board) {
 		return { ...board, slots: board.slots.map(function (slot) { return 'id' in slot && slot.id === historical.id ? historical : slot; }) };
 	}) };
@@ -75,7 +86,7 @@ test('stocked fronts offer a small eligible selection, with lower-tier work alon
 });
 
 test('used slots persist through reload and refill one at a time while the ship is away', function () {
-	const company = enableContractBoards(createCampaign(317, 'career'));
+	const company = enableContractBoards(createCampaign(refillScenarioSeed, 'career'));
 	const [first, second] = twoOpenings(company);
 	expect(getContracts(reload(removeOperation(stageOperation(company, first.id), first.id)))).toEqual([first, second]);
 	const committed = reload(acceptContract(company, first.id));
@@ -108,7 +119,7 @@ test('used slots persist through reload and refill one at a time while the ship 
 });
 
 test('a saved mixed sortie consumes both slots, with distinct refill dates', function () {
-	const company = withPilots(withRigs(withPods(enableContractBoards(createCampaign(317, 'career')), 2), 'kestrel-b'), 'flint');
+	const company = withPilots(withRigs(withPods(enableContractBoards(createCampaign(refillScenarioSeed, 'career')), 2), 'kestrel-b'), 'flint');
 	const [live, crew] = twoOpenings(company);
 	const staged = stageOperation(stageOperation(company, live.id), crew.id);
 	const assigned = assignOperationSlot(staged, crew.id, 0, { pilotId: 'flint', frameId: 'kestrel-b' });

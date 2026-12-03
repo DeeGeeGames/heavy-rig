@@ -1,8 +1,12 @@
+import { CONVOY_SITES } from './convoy';
 import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
 import { FACILITY_TARGET_ID } from './missions';
 
 export const missionSiteName = function (map: MissionMap | undefined, index: number, contract?: Contract) {
 	if (!map) return undefined;
+	if (map.commanderRoute && index === 0) return 'Departure motor pool';
+	if (map.commanderRoute && index === 2) return 'Receiving garrison';
+	if (map.convoyRoute) return CONVOY_SITES[index];
 	if (contract?.reserveFlight) {
 		if (index === 0) return 'Transmitter';
 		const site = map.sites[index];
@@ -21,7 +25,9 @@ export const missionFacilityName = function (mission: MissionRuntime | undefined
 	return missionSiteName(map, index);
 };
 
-export const isOptionalOutpost = function (contract: Pick<Contract, 'kind' | 'fieldLayout'>, index: number) {
+export const isOptionalOutpost = function (contract: Pick<Contract, 'kind' | 'fieldLayout' | 'warzone' | 'commanderTransfer'>, index: number) {
+	if (contract.commanderTransfer) return index === 1;
+	if (contract.warzone) return true;
 	return contract.fieldLayout === 'spread-sites' && index < 2
 		&& (contract.kind === 'recovery' || contract.kind === 'assassination' || contract.kind === 'demolition');
 };

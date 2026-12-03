@@ -402,6 +402,22 @@ each owned rig's fitted weapons in place.
 | Raid | Destroy four installations across three bases in any order. Surviving defenders are optional. |
 | Recovery | Hold the marked cache zone for five uninterrupted seconds, then extract with its data. |
 | Target acquisition | Activate five beacons within eight minutes. Hold each zone for three uninterrupted seconds. The deadline stops at the last beacon. |
+| Convoy escort | Reach dispatch to release three freight haulers. Get at least two to the landing yard, then extract. |
+
+On a **Priority target · commander transfer** posting, the field survey marks the
+motor pool, crossing and receiving garrison. The commander moves on the briefed
+schedule. Intercept it on the route or fight it at the garrison after it arrives.
+
+On **Convoy escort**, the haulers follow the surveyed freight road independently
+once you reach dispatch. You can scout ahead while a wingmate follows a hauler
+using **Orders → Guard Convoy**, or stay beside the column and send the wingmate
+to a crossing. Losing two haulers fails the job.
+
+**Area clearance · Warzone** quotes a kill quota for the whole squad. Reaching
+it opens pickup immediately. Each additional kill earns a bounty, and the HUD
+shows a count and credit subtotal for each enemy type. Enemy sections keep
+arriving while you decide when to leave. Extract to collect the posted contract
+pay and earned bounties. Crew-only teams withdraw at quota.
 
 Some Recovery postings have an alarmed cache. The briefing gives the flight time
 for two reserve helicopters, and the field survey marks the road outpost's
@@ -453,8 +469,8 @@ The radar and squad orders map show terrain contours at 40-metre intervals
 alongside obstacles and routes. On larger keyboard and controller layouts, select
 the contact count or choose **Show tactical map** in Pause to open the radar. It
 also shows the elevation under your rig.
-Situation Sim offers all seven mission types
-in each biome.
+Simulator → Custom mission offers all eight mission types in each biome.
+The commander transfer, Warzone and reserve flight variants can be selected directly.
 New Defense postings and Situation Sim Defense use a roughly 4.4 km approach to
 one relay. Entering its 600 m perimeter starts a nine-second dispatch countdown.
 Sections then deploy on alternating approaches every 52 seconds. Hostile transports land at a

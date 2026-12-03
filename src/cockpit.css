@@ -119,6 +119,9 @@
 .strip-task #phase { font: 18px/1.05 var(--display); color: var(--rig-ivory); }
 .strip-task :is(#status, #message) { font: 12px/1.35 var(--mono); color: var(--rig-label); }
 .strip-task #message { color: var(--rig-amber); }
+#warzone-tally:not([hidden]) { display: flex; flex-wrap: wrap; gap: 2px 10px; flex-basis: 100%; color: var(--rig-label); font: 12px/1.35 var(--mono); }
+#warzone-tally strong { color: var(--rig-amber); }
+#warzone-tally span { white-space: nowrap; }
 .strip-task :empty, .strip-task:has(#message:not(:empty)) #status { display: none; }
 .strip-actions { display: flex; align-self: stretch; pointer-events: auto; }
 .strip-actions button {
@@ -177,3 +180,11 @@
 }
 .touch-enabled .strip-task #phase { font-size: 16px; }
 .touch-enabled .strip-task :is(#status, #message) { font-size: 12px; }
+
+@media (orientation: landscape) and (max-width: 1000px) {
+	.touch-enabled .combat-strip:has(#warzone-tally:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto; }
+	.touch-enabled .combat-strip:has(#warzone-tally:not([hidden])) .strip-actions { grid-column: 2; grid-row: 1; }
+	.touch-enabled .strip-task:has(#warzone-tally:not([hidden])) {
+		position: static; grid-column: 1 / -1; grid-row: 2; width: auto; padding-block: 3px;
+	}
+}

@@ -1,4 +1,5 @@
 import { createBiomeLayout, type TerrainMap } from './biome-layout';
+import { planCommanderTransfer } from './commander-transfer';
 import type { Biome, Contract } from './campaign-types';
 import type { TerrainObstacle } from './field-terrain';
 import { spreadDistrictCount } from './mission-layout-policy';
@@ -29,7 +30,7 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 	const near = contract.reserveFlight ? district(-1000, 2690) : district(-1510, 790);
 	const depot = fiveSites ? district(2390, 960) : district(2850, 1370), remote = district(1520, -2400);
 	const first = point(near.x, near.y), second = point(depot.x, depot.y), objective = point(remote.x, remote.y);
-	const drop = point(between(-3130, -2890), between(2440, 2750));
+	const drop = contract.commanderTransfer ? point(between(1420, 1680), between(2850, 3080)) : point(between(-3130, -2890), between(2440, 2750));
 	const extraction = point(between(-2950, -2630), between(-2390, -2050));
 
 	const north = between(-1410, -1110), southPass = between(890, 1170);
@@ -41,19 +42,25 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 	// approaches the service entrance from the open ground below the yard.
 	const frontage = remote.x + (plan ? plan.bounds.west - 120 : -510);
 	const service = remote.y + (plan ? plan.bounds.north + plan.bounds.depth + 115 : 460);
+	const dispatchRoad = contract.commanderTransfer ? [drop, point(depot.x - 360, depot.y + 740), second]
+		: [drop, point(near.x - 770, near.y + between(330, 520)), first];
+	const depotBend = point(depot.x - 680, depot.y + between(-75, 175));
+	const haulRoad = [first, southWest, southEast, depotBend, second];
+	const deliveryRoad = [second, point(depot.x + between(-410, -200), depot.y - 690), point(remote.x + 450, north + 680),
+		point(frontage, service), ...(layout?.service ?? [objective])];
 	const roads = [
-		[drop, point(near.x - 770, near.y + between(330, 520)), first],
-		[first, southWest, southEast, point(depot.x - 680, depot.y + between(-75, 175)), second],
-		[second, point(depot.x + between(-410, -200), depot.y - 690), point(remote.x + 450, north + 680),
-			point(frontage, service), ...(layout?.service ?? [objective])],
+		dispatchRoad, haulRoad, deliveryRoad,
 		[extraction, point(between(-1880, -1650), north - 180), northWest, northEast,
 			point(frontage, north), point(frontage, remote.y), ...(layout?.avenue ?? [objective])],
-		[drop, point(between(-2940, -2670), between(-460, -250)), northWest],
+		contract.commanderTransfer ? [drop, point(1200, southPass + 610), southEast] : [drop, point(between(-2940, -2670), between(-460, -250)), northWest],
 		[southWest, point(-865, between(-250, 240)), northWest],
 		[southEast, point(875, between(-250, 240)), northEast],
 		...(layout?.streets ?? []),
 	];
-	const sites = [first, second, objective];
+	// The drop faces two separate approaches. A pilot can go to the departure
+	// motor pool or take the dry road directly to the crossing.
+	const commanderRoute = contract.commanderTransfer ? planCommanderTransfer(contract.tier, second, depotBend, southEast, southWest, first) : undefined;
+	const sites = commanderRoute ? [second, objective, first] : [first, second, objective];
 	const obstacles: TerrainObstacle[] = [...(layout?.buildings ?? [])];
 	const cover: TerrainObstacle[] = [];
 	const halfAcross = turn ? baseHeight : baseWidth, halfAlong = turn ? baseWidth : baseHeight;
@@ -111,7 +118,9 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 			cover.push({ ...feature, x: Math.round(feature.x / sampleSpan * width), y: Math.round(feature.y / sampleSpan * height) });
 		}
 	}
-	const map: TerrainMap = { seed: contract.seed, biome, width, height, drop, extraction, objective, sites, landmarks: [],
+	const map: TerrainMap = { seed: contract.seed, biome, width, height, drop, extraction: contract.kind === 'escort' ? point(frontage, remote.y) : extraction, objective: commanderRoute ? first : objective, sites, landmarks: [],
+		...(commanderRoute ? { commanderRoute } : {}),
+		...(contract.kind === 'escort' ? { convoyRoute: [...haulRoad, ...deliveryRoad.slice(1)] } : {}),
 		terrain: { roads, obstacles, ...(layout ? { site: layout.site } : {}) } };
 	return { map, cover };
 };

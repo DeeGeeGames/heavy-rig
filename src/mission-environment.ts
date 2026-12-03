@@ -1,3 +1,4 @@
+import { CONVOY_RELEASE_RADIUS } from './convoy';
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
 import type { Biome, MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
@@ -174,6 +175,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const extraction = pad('extraction-zone', map.extraction, green, EXTRACTION_RADIUS);
 	const progress = new Mesh(geometry(new RingGeometry(EXTRACTION_RADIUS - 12, EXTRACTION_RADIUS - 7, 64)), green); progress.rotation.x = -Math.PI / 2; progress.position.y = 0.16; extraction.markings.add(progress);
 	const objective = pad('mission-objective', map.objective, orange, 100).value;
+	const transferCrossing = map.commanderRoute && pad('transfer-crossing', map.commanderRoute.crossing, orange, 78).value;
+	const transferDeparture = map.commanderRoute && pad('transfer-departure', map.commanderRoute.departure, orange, 74).value;
 	const facility = new Group(); facility.name = initial.contract.reserveFlight ? 'recovery-transmitter' : 'mission-facility'; root.add(facility);
 	const intact = new Group(); intact.name = 'facility-intact'; facility.add(intact);
 	const rubble = new Group(); rubble.name = 'facility-rubble'; facility.add(rubble);
@@ -264,6 +267,24 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		}
 		value.position.set(site.x, groundHeight(map.terrain, site), site.y); root.add(value); return { value, standing, debris };
 	});
+	const convoy = initial.convoy;
+	const dispatchPoint = map.convoyRoute?.[0];
+	const dispatchPad = dispatchPoint && pad('convoy-dispatch', dispatchPoint, green, CONVOY_RELEASE_RADIUS).value;
+	const trucks = (convoy?.haulers ?? []).map(function (_, index) {
+		const body = new Group(); body.name = `freight-hauler-${index + 1}`; root.add(body);
+		box(body, dark, 0, 5, 0, 64, 7, 24);
+		const cargo = new Group(); body.add(cargo);
+		box(cargo, steel, -9, 12, 0, 40, 23, 28);
+		for (const x of [-23, -8, 5]) box(cargo, paint, x, 12, 0, 2, 24, 29);
+		box(cargo, paint, 22, 12, 0, 17, 19, 25);
+		box(cargo, dark, 30, 21, 0, 2, 7, 23);
+		for (const z of [-9, 9]) box(cargo, green, 31, 15, z, 2, 3, 4);
+		const wheel = geometry(new CylinderGeometry(6, 6, 4, 10));
+		for (const x of [-22, -8, 19]) for (const z of [-13, 13]) {
+			const tyre = new Mesh(wheel, dark); tyre.rotation.x = Math.PI / 2; tyre.position.set(x, 6, z); body.add(tyre);
+		}
+		return { body, cargo };
+	});
 	const capturePads = (initial.captureSites ?? []).map(function (site, index) {
 		const { value, markings } = pad(`capture-site-${index + 1}`, site, orange, CAPTURE_RADIUS);
 		const filled = new Mesh(geometry(new RingGeometry(CAPTURE_RADIUS - 12, CAPTURE_RADIUS - 7, 64)), green);
@@ -285,13 +306,27 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			if (disposed) return;
 			field?.rotors?.update(time);
 			const ready = mission.stage === 'extract';
-			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition');
+			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition' || Boolean(mission.convoy?.released) || Boolean(map.commanderRoute));
+			if (map.commanderRoute && transferCrossing && transferDeparture) {
+				transferCrossing.visible = !ready && time < map.commanderRoute.crossing.time;
+				transferDeparture.visible = !ready && time < map.commanderRoute.departure.time;
+			}
 			extraction.value.scale.setScalar(1 + Math.sin(time * 2) * 0.015);
 			progress.visible = mission.extractTime > 0;
 			progress.scale.setScalar(Math.max(0.03, Math.min(1, mission.extractTime / EXTRACTION_SECONDS)));
 			for (const [index, { value, standing, debris }] of raidFacilities.entries()) {
 				const target = mission.raidTargets?.[index]; value.visible = Boolean(target);
 				if (target) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }
+			}
+			if (dispatchPad) dispatchPad.visible = !mission.convoy?.released;
+			for (const [index, { body, cargo }] of trucks.entries()) {
+				const hauler = mission.convoy?.haulers[index];
+				body.visible = Boolean(hauler && !hauler.delivered);
+				if (!hauler || !body.visible) continue;
+				body.position.set(hauler.x, groundHeight(map.terrain, hauler), hauler.y);
+				body.rotation.y = -hauler.heading;
+				cargo.rotation.z = hauler.hp <= 0 ? .14 : 0;
+				cargo.position.y = hauler.hp <= 0 ? -9 : 0;
 			}
 			for (const [index, pad] of capturePads.entries()) {
 				const site = mission.captureSites?.[index]; pad.value.visible = Boolean(site);

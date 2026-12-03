@@ -4,7 +4,9 @@ import { styleMap } from 'lit-html/directives/style-map.js';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
 import { isOptionalOutpost, missionFacilityName, missionSiteName } from './mission-site-labels';
+import { convoyGuardPoint, drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
+import { drawCommanderRoute } from './commander-transfer';
 import type { MissionRuntime } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
 import { directionalControl, focusMenuControl, type MenuDirection } from './menu-focus';
@@ -36,6 +38,7 @@ const commands = [
 	{ kind: 'hold', label: 'Hold Position', icon: '□' },
 	{ kind: 'move', label: 'Move to Position', icon: '↗' },
 	{ kind: 'attack', label: 'Attack Target', icon: '⊕' },
+	{ kind: 'guard-convoy', label: 'Guard Convoy', icon: '⇉' },
 ] as const;
 
 const fireModes = [
@@ -127,6 +130,11 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		ctx.stroke();
 	};
 	if (map) {
+		if (state.mission?.stage === 'active' && map.commanderRoute) drawCommanderRoute(ctx, map.commanderRoute, function (point) { return project(projection, point); });
+		if (map.convoyRoute) {
+			drawConvoyRoute(ctx, map.convoyRoute, function (point) { return project(projection, point); });
+			for (const truck of state.mission?.convoy?.haulers ?? []) ring(truck, 35, truck.hp <= 0 ? '#c9836b' : '#73e3c5');
+		}
 		if (showReserveApproach(state.mission, state.time)) {
 			drawRecoveryFlightPath(ctx, map, function (point) { return project(projection, point); });
 		}
@@ -316,6 +324,7 @@ export const mountSquadOrders = function (
 			const order = orderFor(mate);
 			const point = order?.kind === 'attack' ? contactFor(order.targetId)?.body
 				: order?.kind === 'move' || order?.kind === 'hold' ? order.point
+					: order?.kind === 'guard-convoy' && state.mission?.convoy ? convoyGuardPoint(state.mission.convoy, state.squadmates.indexOf(mate)) ?? state.mission.map.extraction
 					: order?.kind === 'form' ? state.player : undefined;
 			if (!point || !order) continue;
 			const from = project(projection, mate);
@@ -370,7 +379,7 @@ export const mountSquadOrders = function (
 					</div>
 					<div class="squad-commands">
 						<span class="squad-section-label">Tactical commands</span>
-						${commands.map(function (command) { return html`<button type="button" data-squad-command=${command.kind} aria-label=${command.label} aria-pressed=${command.kind === pick}
+						${commands.filter(function (command) { return command.kind !== 'guard-convoy' || current.mission?.convoy && current.mission.stage === 'active'; }).map(function (command) { return html`<button type="button" data-squad-command=${command.kind} aria-label=${command.label} aria-pressed=${command.kind === pick}
 							?disabled=${selected.size === 0 || command.kind === 'attack' && contacts.length === 0}
 							@click=${function (event: MouseEvent) { commandSelected(command.kind, event.detail > 0); }}><span aria-hidden="true">${command.icon}</span>${command.label}</button>`; })}
 					</div>
@@ -553,7 +562,7 @@ export const mountSquadOrders = function (
 		pick = undefined;
 		message = '';
 		setSelectedOrder(function (mate) {
-			return kind === 'form' ? { kind } : { kind, point: { x: mate.x, y: mate.y } };
+			return kind === 'hold' ? { kind, point: { x: mate.x, y: mate.y } } : { kind };
 		});
 		update();
 	};

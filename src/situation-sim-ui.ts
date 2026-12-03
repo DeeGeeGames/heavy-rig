@@ -7,12 +7,19 @@ import { PLAYABLE_FRAMES } from './frames';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
 import { situationContract, type SituationSetup } from './situation-sim';
+import { variantForKind, type MissionChoice, type VariantFlags } from './mission-variants';
 import './mission-survey';
 
-type MissionChoice = MissionKind | 'reserve-recovery';
-const missions = MISSION_KINDS.flatMap(function (kind): { value: MissionChoice; label: string }[] {
-	const ordinary = { value: kind, label: MISSION_NAMES[kind] };
-	return kind === 'recovery' ? [ordinary, { value: 'reserve-recovery', label: 'Recovery · reserve flight' }] : [ordinary];
+interface MissionOption {
+	value: MissionChoice;
+	label: string;
+	terms: { kind: MissionKind } & VariantFlags;
+}
+const missions = MISSION_KINDS.flatMap(function (kind): MissionOption[] {
+	const ordinary = { value: kind, label: MISSION_NAMES[kind], terms: { kind } };
+	const variant = variantForKind(kind);
+	return variant ? [ordinary, { value: variant.choice, label: `${MISSION_NAMES[kind]} · ${variant.label}`,
+		terms: { kind, [variant.flag]: true } }] : [ordinary];
 });
 const locations = PLANETS.filter(function (world) {
 	return !world.id.startsWith('system-');
@@ -23,14 +30,18 @@ const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id,
 export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
 	let fieldSeed = trialSeed ?? 0;
 	const trial = trialSeed !== undefined;
-	let setup: SituationSetup = {
-		kind: trial ? 'recovery' : 'defend', reserveFlight: trial,
+	const initialMission = missions.find(function (option) { return option.value === (trial ? 'reserve-recovery' : 'defend'); });
+	if (!initialMission) throw new Error('Missing default simulator mission');
+	let mission = initialMission;
+	let setup: Pick<SituationSetup, 'planetId' | 'tier' | 'frame' | 'wing'> = {
 		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: trial ? 'kestrel' : 'warden',
 		wing: Array.from({ length: SQUAD_SIZE - 1 }, function (_, slot) {
 			return { pilotId: trial && slot === 0 ? 'kite' : null, frame: 'kestrel' };
 		}),
 	};
-	const update = function (changes: Partial<SituationSetup>) {
+	const selection = function (): SituationSetup { return { ...setup, ...mission.terms }; };
+	const showSurvey = function () { return mission.value !== mission.terms.kind || mission.terms.kind === 'escort'; };
+	const update = function (changes: Partial<typeof setup>) {
 		setup = { ...setup, ...changes };
 		refresh();
 	};
@@ -38,19 +49,19 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 		update({ wing: setup.wing.map(function (member, index) { return index === slot ? { ...member, ...changes } : member; }) });
 	};
 	const refresh = function () {
-		const contract = situationContract(setup, fieldSeed);
-		const selected: MissionChoice = contract.reserveFlight ? 'reserve-recovery' : setup.kind;
+		const contract = situationContract(selection(), fieldSeed);
 		render(html`
 			<div class="situation-plan">
 				<div class="situation-conditions">
-					${picker.field('situation-mission', 'Mission type', selected, missions, function (choice) {
-						update({ kind: choice === 'reserve-recovery' ? 'recovery' : choice, reserveFlight: choice === 'reserve-recovery' });
+					${picker.field('situation-mission', 'Mission type', mission.value, missions, function (choice) {
+						const option = missions.find(function (item) { return item.value === choice; });
+						if (option) { mission = option; refresh(); }
 					})}
 					${picker.field('situation-location', 'Location', setup.planetId, locations, function (planetId) { update({ planetId }); })}
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
 				</div>
-				<p class="situation-briefing">${setup.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
-				${contract.reserveFlight ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
+				<p class="situation-briefing">${contract.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
+				${showSurvey() ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
 			</div>
 			<div class="situation-lineup">
 				${picker.field('situation-player', 'Player rig', setup.frame, frames, function (frame) { update({ frame }); })}
@@ -71,8 +82,8 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 	};
 	refresh();
 	return {
-		get selection() { return setup; },
-		get surveyedSeed() { return setup.reserveFlight ? fieldSeed : undefined; },
+		get selection() { return selection(); },
+		get surveyedSeed() { return showSurvey() ? fieldSeed : undefined; },
 		open() {
 			fieldSeed = trialSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 			refresh();
