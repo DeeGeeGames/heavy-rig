@@ -10,6 +10,11 @@ interface Target {
 
 // Each set runs from a secondary target to one the local front depends on.
 const targets = {
+	escort: [
+		{ role: 'freight-relief', briefing: 'These haulers carry supplies for an isolated settlement. The landing yard is its last open freight terminal.' },
+		{ role: 'front-spares', briefing: 'The column carries spares for the local garrison. Deliver them before the next shift goes into the field.' },
+		{ role: 'front-resupply', briefing: 'Front command has committed its remaining transport capacity to this shipment. The offensive depends on the column getting through.' },
+	],
 	defend: [
 		{ role: 'patrol-uplink', briefing: 'This uplink relays patrol reports for one outpost. Keeping it live preserves that post’s contact with dispatch.' },
 		{ role: 'convoy-uplink', briefing: 'Supply convoys use this uplink to route around blocked roads. Holding it keeps dispatch in contact with the convoys.' },
@@ -86,6 +91,7 @@ export const isStrategicTerms = function (value: unknown, contract: Pick<Contrac
 };
 
 export const strategicBriefing = function (contract: Contract): string {
+	if (contract.warzone) return 'Engaging the enemy reserve here draws pressure away from local supply routes.';
 	return targets[contract.kind].find(function (target) { return target.role === contract.strategy?.role; })?.briefing ?? '';
 };
 

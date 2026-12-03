@@ -1,0 +1,68 @@
+import { expect, test } from 'bun:test';
+import { RIG_RADIUS } from '../src/combat-spatial';
+import { terrainPathClear } from '../src/field-terrain';
+import { generateMissionField, missionObjective } from '../src/missions';
+import { sceneryFlightBounds } from '../src/scenery-flight';
+import { createSituationMission, situationContract, type SituationSetup } from '../src/situation-sim';
+import { deathsStep, distance, enemiesStep, outcomeStep } from '../src/simulation';
+import { VEHICLE_ALTITUDE } from '../src/vehicle-dimensions';
+
+const setup: SituationSetup = { kind: 'assassination', commanderTransfer: true, planetId: 'galeward', tier: 1, frame: 'warden', wing: [] };
+
+test('the transfer crosses a rig-wide road between distinct approaches and finishes in a stronger garrison', function () {
+	for (const planetId of ['meridian', 'cinder', 'borealis', 'brackwater', 'elderholt', 'galeward', 'iolith'] as const) {
+		for (const seed of [4, 317]) {
+			const { map, garrison } = generateMissionField(situationContract({ ...setup, planetId }, seed));
+			const route = map.commanderRoute, terrain = map.terrain;
+			if (!route || !terrain) throw new Error('Missing surveyed commander route');
+			const airspace = { obstacles: terrain.obstacles.map(sceneryFlightBounds).filter(function (feature) {
+				return feature.height >= VEHICLE_ALTITUDE.helicopter - 10;
+			}) };
+			expect(route.stops.every(function (at, i) {
+				const previous = route.stops[i - 1];
+				return !previous || terrainPathClear(terrain, previous, at, RIG_RADIUS) && terrainPathClear(airspace, previous, at, 36);
+			})).toBe(true);
+			expect(distance(route.departure, route.crossing)).toBeGreaterThan(2000);
+			const guardsAround = function (site: { x: number; y: number }) {
+				return garrison.filter(function (guard) { return !guard.commander && distance(guard, site) < 450; }).length;
+			};
+			expect(guardsAround(route.destination)).toBeGreaterThan(guardsAround(route.departure));
+		}
+	}
+});
+
+test('command helicopters, tanks and rigs keep their crossing appointment under contact and can still be killed after arrival', function () {
+	const dt = 1 / 60;
+	for (const tier of [1, 2, 7] as const) {
+		const state = createSituationMission({ ...setup, tier }, 317, 'standard');
+		const mission = state.mission, route = mission?.map.commanderRoute;
+		const commander = state.enemies.find(function (unit) { return unit.id === mission?.targetId; });
+		if (!mission || !route || !commander) throw new Error('Missing deployed transfer');
+		expect(distance(commander, route.departure)).toBe(0);
+		// Engage the commander before dispatch; its ordinary fight AI must not
+		// pull it off the scheduled road or break the appointment.
+		state.player.x = route.departure.x + 230; state.player.y = route.departure.y;
+		state.time = route.departure.time - dt;
+		enemiesStep(state, dt);
+		expect(commander.engaged).toBe(true);
+		expect(distance(commander, route.departure)).toBe(0);
+		state.time = route.crossing.time;
+		enemiesStep(state, dt);
+		expect(distance(commander, route.crossing)).toBeLessThan(.01);
+		state.time = route.destination.time + dt / 2;
+		enemiesStep(state, dt);
+		outcomeStep(state, dt);
+		expect(distance(commander, route.destination)).toBeLessThan(.01);
+		expect(mission.stage).toBe('active');
+		expect(missionObjective(state)).toContain('Commander reached garrison');
+		commander.hp = 0;
+		deathsStep(state);
+		outcomeStep(state, dt);
+		expect(mission.stage).toBe('extract');
+		expect(state.outcome).toBe('playing');
+		expect(state.enemies.length).toBeGreaterThan(0);
+		state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+		outcomeStep(state, 3);
+		expect(state.outcome).toBe('won');
+	}
+});

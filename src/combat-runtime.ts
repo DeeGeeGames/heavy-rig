@@ -103,6 +103,8 @@ export const createCombatRuntime = function () {
 			setEnabled = function (enabled) { world.getResource('combatSession').enabled = enabled; };
 			applySquadOrders = function (current, changes) {
 				if (current !== state || world.getResource('combatSession').enabled || current.outcome !== 'playing') return false;
+				if (changes.some(function (change) { return change.order?.kind === 'guard-convoy'; })
+					&& (!current.mission?.convoy || current.mission.stage !== 'active')) return false;
 				const byPilot = new Map(changes.map(function (change) { return [change.pilotId, change]; }));
 				if (byPilot.size !== changes.length) return false;
 				const recipients = world.getEntitiesWithQuery(['squadmate']).filter(function ({ components: { squadmate } }) {

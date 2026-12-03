@@ -23,7 +23,7 @@ export interface OperationsActions {
 type OperationEntry = ReturnType<typeof reviewFleetDay>['entries'][number];
 const companyPay = function ({ operation: { contract }, live }: OperationEntry): number { return contract.reward + (live ? fieldLeadFee(contract) : 0); };
 const MISSION_MARKS: Readonly<Record<MissionKind, string>> = {
-	defend: '◉', demolition: '▧', assassination: '⊕', clearance: '⌖', raid: '▥', recovery: '▣', acquisition: '◈',
+	defend: '◉', demolition: '▧', assassination: '⊕', clearance: '⌖', raid: '▥', recovery: '▣', acquisition: '◈', escort: '⇉',
 };
 
 export const contractRiskSummary = function (contract: Contract): string {

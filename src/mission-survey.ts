@@ -4,8 +4,11 @@ import { getPlanet } from './campaign';
 import { generateMissionMap } from './missions';
 import { compoundFor } from './mission-compounds';
 import { isOptionalOutpost, missionSiteName } from './mission-site-labels';
+import { drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath } from './recovery-flight-map';
+import { drawCommanderRoute } from './commander-transfer';
 import { RESERVE_FLIGHT_ETA } from './recovery-reserve';
+import { selectedVariant } from './mission-variants';
 import type { Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
 
@@ -75,7 +78,9 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites:
 		}
 		ctx.stroke();
 	}
+	if (map.convoyRoute) drawConvoyRoute(ctx, map.convoyRoute, project);
 	const flightEdge = reserveFlight ? drawRecoveryFlightPath(ctx, map, project) : undefined;
+	if (map.commanderRoute) drawCommanderRoute(ctx, map.commanderRoute, project);
 	const drop = project(map.drop);
 	ctx.fillStyle = '#b5ead6';
 	ctx.fillRect(drop.x - 2, drop.y - 2, 5, 5);
@@ -115,7 +120,7 @@ const surveyChart = function (contract: Contract) {
 	const sites = surveySites(contract, map);
 	const showPickup = contract.fieldLayout === 'spread-sites' || contract.fieldLayout === 'staged-defense';
 	const flightEdge = paintSurvey(canvas, map, sites, showPickup, Boolean(contract.reserveFlight));
-	return { canvas, planet, flightEdge, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
+	return { canvas, planet, flightEdge, transfer: map.commanderRoute, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
 		hasOutposts: sites.some(function (site) { return site.optional; }), showPickup,
 		dimensions: `${(map.width / 1000).toFixed(2)} × ${(map.height / 1000).toFixed(2)} km` };
 };
@@ -147,7 +152,7 @@ export class MissionSurvey extends HTMLElement {
 			this.frame = 0;
 			const contract = this.posting;
 			if (!this.visible || !contract) return;
-			const key = [contract.id, contract.seed, contract.planetId, contract.kind, contract.tier, contract.fieldLayout, contract.risk?.zone, contract.reserveFlight].join('/');
+			const key = [contract.id, contract.seed, contract.planetId, contract.kind, contract.tier, contract.fieldLayout, contract.risk?.zone, selectedVariant(contract)?.flag].join('/');
 			if (key === this.drawn) return;
 			let chart = this.charts.get(key);
 			if (!chart) {
@@ -159,13 +164,15 @@ export class MissionSurvey extends HTMLElement {
 			render(html`<div class="survey-scene">
 				${chart.canvas}
 				<header><span>FIELD SURVEY</span><strong>${chart.planet}</strong></header>
-				<div class="survey-legend"><span><i></i> DROP</span><span class="objective"><i></i> OBJECTIVE</span>
+				<div class="survey-legend"><span><i></i> DROP</span>${contract.warzone ? '' : html`<span class="objective"><i></i> OBJECTIVE</span>`}
 					${chart.hasOutposts ? html`<span class="outpost"><i></i> OPTIONAL OUTPOST</span>` : ''}
 					${chart.showPickup ? html`<span class="pickup"><i></i> PICKUP</span>` : ''}</div>
 			</div><div class="survey-scale"><b>${chart.biome}</b><span>${chart.dimensions}</span></div>
 			${chart.sites.length ? html`<div class="survey-sites">${chart.sites.map(function (site) {
 				return html`<span class=${site.optional ? 'outpost' : ''}><b>${site.index + 1}</b> ${site.name}</span>`;
-			})}${chart.flightEdge ? html`<span class="survey-flight">⇢ Reserve from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s from download to pickup</span>` : ''}</div>` : ''}`, this);
+			})}${contract.kind === 'escort' ? html`<span class="survey-flight">⇢ Freight road · dispatch to landing yard</span>` : ''}
+			${chart.transfer ? html`<span>⇢ After touchdown · departs ${chart.transfer.departure.time}s · crossing ${Math.ceil(chart.transfer.crossing.time)}s · garrison ${Math.ceil(chart.transfer.destination.time)}s</span>` : ''}
+			${chart.flightEdge ? html`<span class="survey-flight">⇢ Reserve from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s from download to pickup</span>` : ''}</div>` : ''}`, this);
 			this.drawn = key;
 			this.dataset['contract'] = contract.id;
 		});

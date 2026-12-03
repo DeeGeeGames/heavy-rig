@@ -1,5 +1,6 @@
 import { BASTION_PLATE_DAMAGE, HARROW_BRACE_SECONDS, HARROW_MAX_RANGE, HARROW_MIN_RANGE, SPECTER_JAM_RANGE, SPECTER_JAM_RATE, SPECTER_MARK_DAMAGE, SPECTER_MARK_RANGE, SPECTER_MARK_SECONDS, SPECTER_SURVEY_RANGE, hasBastionPlate, incomingArmor, mortarInRange, mortarProfile, mountInterval } from './frame-tactics';
 import { createBattlefieldIntel, enemySpotted, updateBattlefieldIntel } from './battlefield-intel';
+import { moveTransferringCommander } from './commander-transfer';
 import { ARTILLERY_FLIGHT_SECONDS, ARTILLERY_TARGETING_SECONDS, EMPLACEMENT_BLAST_RADIUS, scatteredImpact, type ArtilleryAim, type EmplacementShot } from './artillery';
 import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
@@ -14,8 +15,10 @@ import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
 import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
-import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, type MissionSpawn } from './missions';
+import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, warzoneSection, type MissionSpawn } from './missions';
+import { advanceConvoy, CONVOY_REQUIRED, convoyGuardPoint, createConvoy, liveHaulers, type Hauler } from './convoy';
 import { acquisitionSeconds } from './mission-layout-policy';
+import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { DEFENSE_SECTION_INTERVAL } from './defense-layout';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
@@ -48,7 +51,7 @@ interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: numb
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
-type EnemyTarget = 'player' | 'relay' | { squadmateId: string };
+type EnemyTarget = 'player' | 'relay' | { squadmateId: string } | { haulerId: number };
 export interface Shot extends Point { elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; vx: number; vy: number; life: number; kind: 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string }
 export interface Effect extends Point { life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
 export type Warning = MissionSpawn & { life: number } & (
@@ -73,7 +76,7 @@ export interface MissileLock { targetId: number; progress: number; interrupted: 
 export type FireDiscipline = 'free' | 'hold';
 interface SquadMoveProgress { searchAfter: number; firingPosition?: Point | undefined }
 export type SquadOrder =
-	| { kind: 'form' }
+	| { kind: 'form' | 'guard-convoy' }
 	| { kind: 'hold'; point: Point }
 	| { kind: 'move'; point: Point; progress?: SquadMoveProgress }
 	| { kind: 'attack'; targetId: number };
@@ -176,7 +179,8 @@ export const createMissionState = function (contract: Contract, options: Mission
 	if (state.player.hp === 0) state.outcome = 'lost';
 	state.coolantCharges = options.coolantCharges === undefined ? 2 : Number.isFinite(options.coolantCharges) ? Math.max(0, Math.min(3, Math.floor(options.coolantCharges))) : 0;
 	const { map, garrison } = generateMissionField(contract, options.map);
-	const hostileCount = contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
+	const hostileCount = contract.warzone ? warzoneQuota(contract.tier)
+		: contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
 	const structureHp = getContractTier(contract).objectiveHp * getDifficultyDefinition(state.difficulty).enemyArmor * .5;
 	let structure: MissionRuntime['structure'];
 	if (contract.reserveFlight) {
@@ -188,12 +192,14 @@ export const createMissionState = function (contract: Contract, options: Mission
 	}
 	state.mission = {
 		contract, map, stage: 'active', structure,
+		...(contract.kind === 'escort' ? { convoy: createConvoy(map) } : {}),
 		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),
+		...(contract.warzone ? { warzone: { extraKills: {}, sections: 0, bonusSections: 0 } } : {}),
 		...(contract.kind === 'raid' ? { raidTargets: map.sites.map(function (site) { return { ...site, hp: structureHp * .6, maxHp: structureHp * .6 }; }) } : {}),
 		...(contract.kind === 'recovery' || contract.kind === 'acquisition' ? { captureSites: (contract.kind === 'recovery' ? [map.objective] : map.sites).map(function (site) { return { ...site, holdTime: 0, complete: false }; }) } : {}),
 		...(contract.kind === 'acquisition' ? { acquisitionTime: acquisitionSeconds(contract) } : {}),
 		...(contract.kind === 'defend' && map.defenseApproach ? { defenseArrivalRadius: map.defenseApproach.arrivalRadius } : {}),
-		targetId: undefined, progress: 0, required: contract.kind === 'defend' || contract.kind === 'clearance' ? hostileCount : contract.kind === 'raid' || contract.kind === 'acquisition' ? map.sites.length : 1, extractTime: 0,
+		targetId: undefined, progress: 0, required: contract.kind === 'escort' ? CONVOY_REQUIRED : contract.kind === 'defend' || contract.kind === 'clearance' ? hostileCount : contract.kind === 'raid' || contract.kind === 'acquisition' ? map.sites.length : 1, extractTime: 0,
 	};
 	const heading = Math.atan2(map.objective.y - map.drop.y, map.objective.x - map.drop.x);
 	state.player.x = map.drop.x; state.player.y = map.drop.y; state.player.angle = heading; state.player.turret = heading;
@@ -476,8 +482,18 @@ export const squadmateAimPoint = function (state: CombatStateView, mate: Squadma
 const closestRig = function (player: RigBody, squadmates: readonly Squadmate[], point: Point): RigBody | Squadmate {
 	return squadmates.reduce<RigBody | Squadmate>(function (closest, mate) { return mate.hp > 0 && distance(point, mate) < distance(point, closest) ? mate : closest; }, player);
 };
+const convoyTarget = function (rig: RigBody | Squadmate, haulers: readonly Hauler[], enemy: Point) {
+	return haulers.reduce<RigBody | Squadmate | Hauler>(function (nearest, hauler) {
+		return distance(enemy, hauler) < distance(enemy, nearest) ? hauler : nearest;
+	}, rig);
+};
+const haulerVolume = function (hauler: Hauler, terrain: FieldTerrain | undefined): HitVolume {
+	return { x: hauler.x, y: hauler.y, elevation: groundHeight(terrain, hauler) + 18, halfHeight: 18, radius: 24 };
+};
 const enemyTargetVolume = function (state: CombatStateView, target: Point): HitVolume {
 	const terrain = state.mission?.map.terrain;
+	const hauler = state.mission?.convoy?.haulers.find(function (truck) { return truck === target; });
+	if (hauler) return haulerVolume(hauler, terrain);
 	if (target === state.player) return playerVolume(target, state.frame, terrain);
 	const mate = state.squadmates.find(function (candidate) { return candidate === target; });
 	return mate ? playerVolume(mate, mate.frameId, terrain) : facilityVolume(target, 42, terrain);
@@ -491,7 +507,7 @@ export const enemyAimPoint = function (state: CombatStateView, enemy: Unit): Spa
 		const target = friendlyContacts(state, relay).find(function (contact) { return contact.id === targetId; });
 		return target ? projectAim(enemy, enemy.angle, target.volume) : undefined;
 	}
-	const rig = closestRig(state.player, state.squadmates, enemy);
+	const rig = convoyTarget(closestRig(state.player, state.squadmates, enemy), liveHaulers(state.mission?.convoy), enemy);
 	const target = enemy.squad ? enemy.squad.target === 'relay' && relay ? relay : rig : !relay || enemy.commander || distance(enemy, rig) < ENEMY_STATS[enemy.kind].aggro ? rig : relay;
 	return projectAim(enemy, enemy.angle, enemyTargetVolume(state, target));
 };
@@ -534,7 +550,8 @@ const launchEnemy = function (state: CombatStateView, enemy: PresetUnit, mount: 
 	if (!consumeFire(mount, enemyReactor(enemy))) return false;
 	const direction = weaponDirection(rig, base, angle, aim);
 	const mate = state.squadmates.find(function (candidate) { return candidate === target; });
-	const enemyTarget: EnemyTarget = mate ? { squadmateId: mate.pilotId } : target === state.player ? 'player' : 'relay';
+	const hauler = state.mission?.convoy?.haulers.find(function (truck) { return truck === target; });
+	const enemyTarget: EnemyTarget = hauler ? { haulerId: hauler.id } : mate ? { squadmateId: mate.pilotId } : target === state.player ? 'player' : 'relay';
 	state.shots.push({ ...origin, origin, age: 0, vx: direction.x * speed, vy: direction.y * speed, vElevation: direction.elevation * speed, life, kind: 'enemy', target: undefined, damage: damage * quality.damage / weapon.projectiles,
 		weapon: mount.weapon, slot, owner: enemy.id, ...(weapon.kind === 'missile' ? { enemyTarget } : {}) });
 	muzzleFlash(state, origin, direction, weapon, slot, { owner: enemy.id });
@@ -616,7 +633,12 @@ const hurtEnemy = function (state: CombatStateView, enemy: Unit, damage: number,
 };
 const hurtTarget = function (state: CombatStateView, target: CombatTarget, damage: number, from: Point, playerFire = true, incoming?: SpatialPoint) {
 	damage *= targetMarked(state, target.id) ? SPECTER_MARK_DAMAGE : 1;
-	if (target.kind === 'enemy') { hurtEnemy(state, target.body, damage, from, playerFire, incoming); return; }
+	if (target.kind === 'enemy') {
+		const wasAlive = target.body.hp > 0;
+		hurtEnemy(state, target.body, damage, from, playerFire, incoming);
+		if (wasAlive && target.body.hp <= 0 && state.mission?.warzone) creditWarzoneKill(state.mission, target.body.kind);
+		return;
+	}
 	const structure = target.body;
 	if (structure.hp <= 0) return;
 	if (playerFire) state.stats.damageDealt += Math.min(structure.hp, damage);
@@ -652,7 +674,7 @@ const hurtRelay = function (state: CombatStateView, damage: number) {
 	state.stats.relayDamage += Math.min(state.relay, damage);
 	state.relay = Math.max(0, state.relay - damage);
 };
-type FriendlyContact = FireContact & ({ side: 'player' | 'relay' } | { side: 'squadmate'; mate: Squadmate });
+type FriendlyContact = FireContact & ({ side: 'player' | 'relay' } | { side: 'squadmate'; mate: Squadmate } | { side: 'hauler'; hauler: Hauler });
 const friendlyContacts = function (state: CombatStateView, relay = relayPosition(state)): FriendlyContact[] {
 	const terrain = state.mission?.map.terrain;
 	const targets: FriendlyContact[] = [{ id: 0, side: 'player', body: state.player, volume: playerVolume(state.player, state.frame, terrain) }];
@@ -660,6 +682,7 @@ const friendlyContacts = function (state: CombatStateView, relay = relayPosition
 	state.squadmates.forEach(function (mate, index) {
 		if (mate.hp > 0) targets.push({ id: index + 1, side: 'squadmate', body: mate, mate, volume: playerVolume(mate, mate.frameId, terrain) });
 	});
+	for (const hauler of liveHaulers(state.mission?.convoy)) targets.push({ id: hauler.id, side: 'hauler', body: hauler, hauler, volume: haulerVolume(hauler, terrain) });
 	return targets;
 };
 const friendlyActor = function (target: FriendlyContact): FeedbackActor | undefined {
@@ -669,10 +692,15 @@ const hurtFriendlyIntegrity = function (state: CombatStateView, target: Friendly
 	damage *= targetMarked(state, target.id, true) ? SPECTER_MARK_DAMAGE : 1;
 	if (target.side === 'squadmate') hurtSquadmate(state, target.mate, damage, incoming);
 	else if (target.side === 'player') hurtPlayer(state, damage, directionalFeedback, incoming);
-	else hurtRelay(state, damage);
+	else if (target.side === 'hauler') {
+		const truck = target.hauler;
+		if (truck.hp <= 0 || truck.delivered) return;
+		truck.hp = Math.max(0, truck.hp - damage);
+		if (!truck.hp) { burst(state, truck, 65, '#ff985d'); state.events.push('explosion'); }
+	} else hurtRelay(state, damage);
 };
 const hurtFriendlyWithWeapon = function (state: CombatStateView, target: FriendlyContact, damage: number, directionalFeedback = false, incoming?: SpatialPoint) {
-	const loss = target.side === 'relay'
+	const loss = target.side === 'relay' || target.side === 'hauler'
 		? damage * 100 / (state.mission ? getContractTier(state.mission.contract) : getMissionTier(1)).objectiveHp
 		: rigIntegrityDamage(target.side === 'squadmate' ? target.mate.frameId : state.frame, damage);
 	hurtFriendlyIntegrity(state, target, loss, directionalFeedback, incoming);
@@ -1229,6 +1257,11 @@ const squadmateDestination = function (state: CombatStateView, active: readonly 
 	if (mate.order?.kind === 'hold' || mate.order?.kind === 'move') return mate.order.point;
 	const player = state.player;
 	const mission = state.mission;
+	if (mate.order?.kind === 'guard-convoy' && mission?.convoy) {
+		const guard = convoyGuardPoint(mission.convoy, index);
+		if (guard) return guard;
+		return mission.map.extraction;
+	}
 	if (!mate.order) {
 		if (mission?.stage === 'extract') {
 			const { objective, extraction } = mission.map;
@@ -1322,7 +1355,7 @@ const queueReinforcements = function (state: CombatStateView, spawns: readonly M
 	const rigs = spawns.filter(isEnemyMech);
 	const lead = rigs[0];
 	const occupied = [state.player, ...state.squadmates, ...state.enemies, ...state.warnings.flatMap(function (w) { return w.drop ? [w, w.drop.flight.origin] : []; })];
-	const standoff = mission?.map.defenseApproach?.minimumStandoff;
+	const standoff = mission?.map.defenseApproach?.minimumStandoff ?? (mission?.warzone ? 800 : undefined);
 	const friendlies = [state.player, ...state.squadmates.filter(function (mate) { return mate.hp > 0; })];
 	const releasePolicy = standoff === undefined ? undefined : {
 		preferredSeparation: standoff,
@@ -1342,13 +1375,57 @@ const queueReinforcements = function (state: CombatStateView, spawns: readonly M
 			warnings.push({ ...spawn, x, y, drop, life });
 		} else {
 			const perimeter = planPerimeterEntry(spawn, objective, field, terrain, state.player);
-			if (!perimeter) return false;
+			if (!perimeter || mission?.warzone && terrain && spawn.kind === 'tank' && !hasTerrainRoute(terrain, perimeter.end, objective, ENEMY_RADIUS)) return false;
 			const life = vehicleNotice + (delayTanks && spawn.kind === 'tank' ? TANK_DELAY_SECONDS : 0);
 			warnings.push({ ...spawn, ...perimeter.end, perimeter, life });
 		}
 	}
 	state.warnings.push(...warnings);
 	return true;
+};
+
+const pruneSpottedContacts = function (mission: MissionRuntime, enemies: readonly Unit[]) {
+	if (!mission.intel) return;
+	const alive = new Set(enemies.map(function (enemy) { return enemy.id; }));
+	mission.intel = { ...mission.intel, spotted: new Set([...mission.intel.spotted].filter(function (id) { return alive.has(id); })) };
+};
+
+const warzoneAttackSlots = function (state: CombatStateView, mission: MissionRuntime) {
+	const attackers = state.enemies.filter(function (enemy) {
+		return enemy.hp > 0 && enemy.engaged && !isFixedEmplacement(enemy.kind);
+	});
+	// Spent units remain available to hunt. Once they have withdrawn beyond
+	// the squad's weapons range, release their dispatch slots without a kill.
+	const withdrawn = new Set(attackers.filter(function (enemy) {
+		return enemy.loadout && !enemy.loadout.some(usableMount)
+			&& distance(enemy, closestRig(state.player, state.squadmates, enemy)) > 2500;
+	}).map(function (enemy) { return enemy.id; }));
+	if (withdrawn.size) {
+		state.enemies = state.enemies.filter(function (enemy) { return !withdrawn.has(enemy.id); });
+		pruneSpottedContacts(mission, state.enemies);
+	}
+	return 6 - (attackers.length - withdrawn.size) - state.warnings.length;
+};
+
+const dispatchWarzoneSection = function (state: CombatStateView, mission: MissionRuntime, startedAt: number) {
+	const warzone = mission.warzone;
+	if (!warzone) return;
+	const slots = warzoneAttackSlots(state, mission);
+	state.spawnIn = 3;
+	if (slots <= 0) return;
+	const section = warzoneSection(mission, state.player, Math.min(2, slots), state.time);
+	let sent = section.length;
+	if (!queueReinforcements(state, section, 4, startedAt)) {
+		// A squad can reach terrain that has no route from the armored entry.
+		// Send air support while the ground section looks for another opening.
+		const lead = section[0];
+		if (!lead || !queueReinforcements(state, [{ x: lead.x, y: lead.y, kind: 'helicopter' }], 4, startedAt)) return;
+		sent = 1;
+	}
+	state.spawned += sent;
+	warzone.sections++;
+	if (mission.stage === 'extract') warzone.bonusSections++;
+	state.spawnIn = 32;
 };
 
 export const spawningStep = function (state: CombatStateView, dt: number) {
@@ -1361,6 +1438,7 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 	const wave = getWaveDefinition(state.wave);
 	const quota = mission?.required ?? wave.enemies.length;
 	state.spawnIn -= dt;
+	if (mission?.warzone && state.spawnIn <= 0) dispatchWarzoneSection(state, mission, state.time - dt);
 	if (state.spawned < quota && state.spawnIn <= 0 && (!mission || mission.contract.kind === 'defend' && mission.stage === 'active')) {
 		const startedAt = state.time - dt;
 		if (mission) {
@@ -1389,6 +1467,7 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 		if (warning.life > 0) continue;
 		const entry = warning.perimeter;
 		const enemy = createEnemy(state, entry ? { ...warning, ...entry.start } : warning);
+		if (mission?.warzone) enemy.engaged = true;
 		if (entry) {
 			enemy.entry = entry.end;
 			enemy.hullAngle = enemy.angle = Math.atan2(entry.end.y - entry.start.y, entry.end.x - entry.start.x);
@@ -1443,7 +1522,7 @@ const operateSilo = function (state: CombatStateView, gun: SiloUnit, contacts: r
 	fireHostileWeapons(state, gun, body, platform, silo, contacts, target, target !== undefined && Math.abs(turn) <= traverse, dt);
 };
 
-const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: CatalogPilot, target: Point, contacts: readonly FriendlyContact[], bounds: { width: number; height: number }, navigation: ObstacleField | undefined, dt: number) {
+const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: CatalogPilot, target: Point, contacts: readonly FriendlyContact[], bounds: { width: number; height: number }, navigation: ObstacleField | undefined, dt: number, followingRoute = false) {
 	const terrain = state.mission?.map.terrain;
 	const frame = getFrame(pilot.frameId);
 	const reactor = enemyReactor(enemy);
@@ -1455,23 +1534,25 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	coolReactor(body, frame.cooling, dt);
 	const cycleDt = targetingDt(state, enemy, dt, true);
 	for (const mount of loadout) { mount.firing = false; mount.cooldown = Math.max(0, mount.cooldown - cycleDt); }
-	const selected = contacts.find(function (contact) { return contact.body === target; });
-	const mortar = loadout.some(function (mount, index) { return mortarProfile(frame.id, mount.slot ?? index) && usableMount(mount); });
-	const lob = mortar && mortarInRange(distance(enemy, target));
-	const seekSight = Boolean(!lob && terrain && selected && terrainShotFraction(terrain, enemyVolume(enemy, terrain), selected.volume) !== undefined);
-	const range = mortar ? HARROW_MAX_RANGE : ENEMY_STATS[enemy.kind].range;
-	const dry = !loadout.some(usableMount);
-	const bearing = Math.atan2(target.y - enemy.y, target.x - enemy.x);
-	const retreat = { x: enemy.x - Math.cos(bearing) * range, y: enemy.y - Math.sin(bearing) * range };
-	const tactic = enemy.tactics;
-	const destination = dry ? retreat : seekSight ? target : tactic?.destination ?? target;
-	const moving = !enemy.stationary && !lob && (dry || seekSight || (tactic ? tactic.phase !== 'engage' : distance(enemy, target) > range)) && distance(enemy, destination) > 12;
-	const moveAngle = moving ? travelHeading(navigation, enemy, destination, RIG_RADIUS) : bearing;
-	body.angle += clamp(angleDelta(body.angle, moveAngle), -dt * frame.turnRate, dt * frame.turnRate);
-	const throttle = moving && Math.abs(angleDelta(body.angle, moveAngle)) < Math.PI / 3 ? 1 : 0;
-	body.throttle += clamp(throttle - body.throttle, -dt * 0.75, dt * 0.75);
-	advanceDrive(body, body.throttle * frameWeight(frame.id, loadout).speed, frame.acceleration, dt, bounds, navigation);
-	body.turret = turnTorso(body.angle, body.turret, Math.atan2(target.y - body.y, target.x - body.x), cycleDt * frame.turretRate);
+	const selected = followingRoute && !enemy.engaged ? undefined : contacts.find(function (contact) { return contact.body === target; });
+	if (!followingRoute) {
+		const mortar = loadout.some(function (mount, index) { return mortarProfile(frame.id, mount.slot ?? index) && usableMount(mount); });
+		const lob = mortar && mortarInRange(distance(enemy, target));
+		const seekSight = Boolean(!lob && terrain && selected && terrainShotFraction(terrain, enemyVolume(enemy, terrain), selected.volume) !== undefined);
+		const range = mortar ? HARROW_MAX_RANGE : ENEMY_STATS[enemy.kind].range;
+		const dry = !loadout.some(usableMount);
+		const bearing = Math.atan2(target.y - enemy.y, target.x - enemy.x);
+		const retreat = { x: enemy.x - Math.cos(bearing) * range, y: enemy.y - Math.sin(bearing) * range };
+		const tactic = enemy.tactics;
+		const destination = dry ? retreat : seekSight ? target : tactic?.destination ?? target;
+		const moving = !enemy.stationary && !lob && (dry || seekSight || (tactic ? tactic.phase !== 'engage' : distance(enemy, target) > range)) && distance(enemy, destination) > 12;
+		const moveAngle = moving ? travelHeading(navigation, enemy, destination, RIG_RADIUS) : bearing;
+		body.angle += clamp(angleDelta(body.angle, moveAngle), -dt * frame.turnRate, dt * frame.turnRate);
+		const throttle = moving && Math.abs(angleDelta(body.angle, moveAngle)) < Math.PI / 3 ? 1 : 0;
+		body.throttle += clamp(throttle - body.throttle, -dt * 0.75, dt * 0.75);
+		advanceDrive(body, body.throttle * frameWeight(frame.id, loadout).speed, frame.acceleration, dt, bounds, navigation);
+	}
+	body.turret = turnTorso(body.angle, body.turret, followingRoute && !enemy.engaged ? body.angle : Math.atan2(target.y - body.y, target.x - body.x), cycleDt * frame.turretRate);
 	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain);
 	enemy.cooldown -= cycleDt;
 	const ready = enemy.cooldown <= 0 && Boolean(selected) && Math.abs(angleDelta(body.turret, Math.atan2(target.y - body.y, target.x - body.x))) < .18;
@@ -1489,13 +1570,22 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 	const navigation = groundNavigation(state);
 	const difficulty = getDifficultyDefinition(state.difficulty);
 	const enemies = state.enemies;
+	const route = mission?.map.commanderRoute;
+	const commander = route ? enemies.find(function (enemy) { return enemy.id === mission?.targetId && enemy.hp > 0; }) : undefined;
+	const transferring = route && state.time - dt < route.destination.time ? commander : undefined;
+	if (transferring && route) {
+		moveTransferringCommander(transferring, route, state.time);
+		// Rejoin the garrison. A new sighting or hit can draw it out again.
+		if (state.time >= route.destination.time) delete transferring.engaged;
+	}
 	const contacts = enemies.some(function (enemy) { return enemy.catalog || enemy.kind === 'silo-turret'; }) ? friendlyContacts(state, relay) : [];
 	const squadmates = state.squadmates;
-	const nearestRig = squadmates.length > 0 ? new Map(enemies.map(function (enemy) { return [enemy.id, closestRig(p, squadmates, enemy)]; })) : undefined;
+	const haulers = liveHaulers(mission?.convoy);
+	const nearestRig = squadmates.length || haulers.length ? new Map(enemies.map(function (enemy) { return [enemy.id, convoyTarget(closestRig(p, squadmates, enemy), haulers, enemy)]; })) : undefined;
 	// Wake units before planning so idle garrisons cannot be recruited remotely.
 	if (mission && !relay) for (const enemy of enemies) {
 		if (enemy.kind === 'silo-turret') continue;
-		if (enemy.hp > 0 && (distance(enemy, nearestRig?.get(enemy.id) ?? p) < Math.max(enemy.catalog && mortarProfile(enemy.catalog.frameId) ? HARROW_MAX_RANGE + 1 : 850, ENEMY_STATS[enemy.kind].aggro) || enemy.hp < enemy.maxHp)) enemy.engaged = true;
+		if (enemy.hp > 0 && (distance(enemy, nearestRig?.get(enemy.id) ?? p) < Math.max(enemy.catalog && mortarProfile(enemy.catalog.frameId) ? HARROW_MAX_RANGE + 1 : 850, ENEMY_STATS[enemy.kind].aggro) || enemy !== commander && enemy.hp < enemy.maxHp)) enemy.engaged = true;
 	}
 	const sectionLead = new Map<number, Unit>();
 	for (const enemy of enemies) if (enemy.catalog && enemy.hp > 0 && enemy.formation !== undefined && !sectionLead.has(enemy.formation)) sectionLead.set(enemy.formation, enemy);
@@ -1505,7 +1595,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 	}
 	const ground = enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.entry && enemy.kind !== 'helicopter' && enemy.kind !== 'vtol'; });
 	const skirmishers = ground.filter(function (enemy) {
-		return !enemy.stationary && (enemy.catalog || !enemy.commander && (enemy.kind === 'scout' || enemy.kind === 'striker')) && enemyMounts(enemy).some(usableMount) && (!mission || relay !== undefined || enemy.engaged);
+		return enemy !== transferring && !enemy.stationary && (enemy.catalog || !enemy.commander && (enemy.kind === 'scout' || enemy.kind === 'striker')) && enemyMounts(enemy).some(usableMount) && (!mission || relay !== undefined || enemy.engaged);
 	});
 	const orders = planSquads(skirmishers.map(function (enemy) { return { id: enemy.id, x: enemy.x, y: enemy.y, aggro: ENEMY_STATS[enemy.kind].aggro, ...(enemy.squad ? { order: enemy.squad } : {}) }; }), p, relay, dt);
 	const tactics = planGroundTactics(skirmishers.map(function (enemy) {
@@ -1544,8 +1634,9 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const individualTarget = !relay || enemy.commander || distance(enemy, rig) < stats.aggro ? rig : relay;
 		const shared = order ?? (lead && distance(enemy, lead) < 560 ? sectionOrder : undefined);
 		const target = shared ? shared.target === 'relay' && relay ? relay : rig : individualTarget;
+		const followingRoute = enemy === transferring;
 		if (enemy.catalog) {
-			if (!mission || relay || enemy.engaged) catalogFight(state, enemy, enemy.catalog, target, contacts, bounds, navigation, dt);
+			if (!mission || relay || enemy.engaged || followingRoute) catalogFight(state, enemy, enemy.catalog, target, contacts, bounds, navigation, dt, followingRoute);
 			continue;
 		}
 		const cycleDt = targetingDt(state, enemy, dt, true);
@@ -1559,7 +1650,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		coolReactor(reactor, stats.cooling, dt);
 		for (const mount of enemy.loadout ?? []) { mount.firing = false; mount.cooldown = Math.max(0, mount.cooldown - cycleDt); }
 		if (enemy.kind === 'artillery') {
-			operateEmplacement(state, enemy, rig, mounts[0], dt, cycleDt);
+			operateEmplacement(state, enemy, closestRig(p, squadmates, enemy), mounts[0], dt, cycleDt);
 			continue;
 		}
 		const speed = stats.speed * enemyWeight(enemy).modifier;
@@ -1573,7 +1664,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			continue;
 		}
 		const navigable = enemy.kind === 'helicopter' || enemy.kind === 'vtol' ? flightTerrain(terrain, enemy) : navigation;
-		if (!enemy.stationary && !mounts.some(usableMount)) {
+		if (!followingRoute && !enemy.stationary && !mounts.some(usableMount)) {
 			// Local disengagement keeps dry units inside the map and targetable.
 			const bearing = Math.atan2(enemy.y - target.y, enemy.x - target.x);
 			const away = navigable ? travelHeading(navigable, enemy, {
@@ -1594,7 +1685,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const range = enemy.commander ? 690 : stats.range;
 		const separation = distance(enemy, target);
 		const seekSight = Boolean(terrain && !enemy.stationary && !reactor.overheated && terrainShotFraction(terrain, enemyVolume(enemy, terrain), enemyTargetVolume(state, target)) !== undefined);
-		if (enemy.kind === 'helicopter' || enemy.kind === 'vtol') {
+		if (!followingRoute && (enemy.kind === 'helicopter' || enemy.kind === 'vtol')) {
 			// Aircraft retain a standoff distance while moving across the firing
 			// line. Their gun/pods track independently of the flight heading.
 			const radial = clamp((separation - range) / 160, -1, 1);
@@ -1629,7 +1720,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 				const amount = Math.min(dt * speed, travel) / travel;
 				moveBody(enemy, (at.x - enemy.x) * amount, (at.y - enemy.y) * amount, bounds, navigable, ENEMY_RADIUS);
 			}
-		} else if ((enemy.kind === 'tank' || !enemy.stationary) && (separation > range || seekSight)) {
+		} else if (!followingRoute && (enemy.kind === 'tank' || !enemy.stationary) && (separation > range || seekSight)) {
 			const heading = enemy.hullAngle ?? enemy.angle;
 			const bearing = navigable ? travelHeading(navigable, enemy, target, ENEMY_RADIUS) : targetAngle;
 			const maxTurn = dt * (enemy.kind === 'tank' ? 0.5 : turnRate ?? 2);
@@ -1768,12 +1859,8 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 	burst(state, point, size, color, feedback ? { feedback } : {}); state.events.push('impact');
 };
 export const projectilesStep = function (state: CombatStateView, dt: number) {
-	const p = state.player; const relay = relayPosition(state);
 	const terrain = state.mission?.map.terrain;
-	const playerBody = playerVolume(p, state.frame, terrain);
-	const relayBody = relay ? facilityVolume(relay, 42, terrain) : undefined;
-	const squadmates = state.squadmates.map(function (mate) { return { mate, body: playerVolume(mate, mate.frameId, terrain) }; });
-	const friendlies = state.shots.some(function (shot) { return shot.owner !== undefined && shot.kind !== 'enemy'; }) ? friendlyContacts(state, relay) : [];
+	const friendlies = state.shots.some(function (shot) { return shot.kind === 'enemy' || shot.owner !== undefined; }) ? friendlyContacts(state) : [];
 	for (const shot of state.shots) {
 		const catalog = shot.owner !== undefined && shot.kind !== 'enemy';
 		const family = feedbackFamily(shot.kind === 'enemy' && shot.weapon ? getWeapon(shot.weapon).kind : shot.kind);
@@ -1781,9 +1868,11 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const origin = { x: shot.x, y: shot.y, elevation: shot.elevation ?? groundHeight(terrain, shot) + 42 };
 		if (shot.kind === 'enemy' && shot.enemyTarget) {
 			const aim = shot.enemyTarget;
-			const target = typeof aim === 'string' ? aim === 'player' ? playerBody : relayBody
-				: squadmates.find(function ({ mate }) { return mate.pilotId === aim.squadmateId && mate.hp > 0; })?.body;
-			if (target) steerShot(shot, origin, target, travel);
+			const target = friendlies.find(function (contact) {
+				if (typeof aim === 'string') return contact.side === aim;
+				return 'haulerId' in aim ? contact.id === aim.haulerId : contact.side === 'squadmate' && contact.mate.pilotId === aim.squadmateId;
+			});
+			if (target && contactAlive(target)) steerShot(shot, origin, target.volume, travel);
 		}
 		if (shot.kind === 'missile') {
 			if (catalog) {
@@ -1803,27 +1892,21 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const cover = terrain ? terrainShotContact(terrain, origin, end) : undefined;
 		const coverHit = cover?.fraction ?? Infinity;
 		if (shot.kind === 'enemy') {
-			const playerHit = hitVolumeFraction(origin, end, playerBody); const relayHit = relayBody ? hitVolumeFraction(origin, end, relayBody) : undefined;
-			let entry = playerHit !== undefined && (relayHit === undefined || playerHit <= relayHit) ? playerHit : relayHit;
-			let allyHit: Squadmate | undefined;
-			for (const { mate, body } of squadmates) {
-				if (mate.hp <= 0) continue;
-				const hit = hitVolumeFraction(origin, end, body);
-				if (hit !== undefined && (entry === undefined || hit < entry)) { entry = hit; allyHit = mate; }
+			let entry = Infinity;
+			let hit: FriendlyContact | undefined;
+			for (const contact of friendlies) {
+				if (!contactAlive(contact)) continue;
+				const fraction = hitVolumeFraction(origin, end, contact.volume);
+				if (fraction !== undefined && fraction < entry) { entry = fraction; hit = contact; }
 			}
-			if (entry !== undefined && entry <= groundHit && entry < coverHit) {
-				const actor = allyHit?.pilotId ?? (playerHit === entry ? 0 : undefined);
+			if (hit && entry <= groundHit && entry < coverHit) {
 				const point = pointAlong(origin, end, entry);
-				const body = allyHit ? playerVolume(allyHit, allyHit.frameId, terrain) : playerHit === entry ? playerBody : relayBody;
-				if (allyHit) hurtSquadmate(state, allyHit, shot.damage * (targetMarked(state, state.squadmates.indexOf(allyHit) + 1, true) ? SPECTER_MARK_DAMAGE : 1), incoming);
-				else if (playerHit === entry) hurtPlayer(state, shot.damage * (targetMarked(state, 0, true) ? SPECTER_MARK_DAMAGE : 1), family !== undefined, incoming);
-				else hurtRelay(state, shot.damage * 0.65 * (targetMarked(state, -1, true) ? SPECTER_MARK_DAMAGE : 1));
+				hurtFriendlyIntegrity(state, hit, shot.damage * (hit.side === 'relay' ? .65 : 1), family !== undefined, incoming);
 				stopFraction = entry;
-				projectileImpact(state, shot, family, point, 30, '#ff985d', { surface: actor === undefined ? 'concrete' : 'armor', target: actor,
-					normal: body ? volumeNormal(body, point) : unitDirection(-shot.vx, -shot.vy, -(shot.vElevation ?? 0)) });
+				projectileImpact(state, shot, family, point, 30, '#ff985d', { surface: hit.side === 'relay' ? 'concrete' : 'armor', target: friendlyActor(hit), normal: volumeNormal(hit.volume, point) });
 			}
 		} else if (catalog) {
-			const hits = friendlies.filter(function (target) { return !shot.hitIds?.includes(target.id) && (target.side !== 'squadmate' || target.mate.hp > 0); })
+			const hits = friendlies.filter(function (target) { return !shot.hitIds?.includes(target.id) && contactAlive(target); })
 				.map(function (target) { return { target, entry: hitVolumeFraction(origin, end, target.volume) }; })
 				.filter(function (hit): hit is { target: FriendlyContact; entry: number } { return hit.entry !== undefined && hit.entry <= groundHit && hit.entry < coverHit; })
 				.sort(function (a, b) { return a.entry - b.entry || a.target.id - b.target.id; });
@@ -1897,7 +1980,9 @@ const splashDamage = function (state: CombatStateView, impact: SpatialPoint, sho
 };
 
 export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: Wreck, enemy: Unit) => void = function (wreck) { state.wrecks.push(wreck); }) {
+	let pruneWarzone = false;
 	for (const enemy of state.enemies) if (enemy.hp <= 0) {
+		if (state.mission?.warzone) pruneWarzone = true;
 		state.kills++; state.stats.killScore += enemy.commander ? 1800 : ENEMY_STATS[enemy.kind].score;
 		if (enemy.commander) state.stats.commanderDestroyed = true;
 		const height = ENEMY_STATS[enemy.kind].elevation;
@@ -1919,6 +2004,17 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 		leaveWreck(wreck, enemy);
 	}
 	state.enemies = state.enemies.filter(function (enemy) { return enemy.hp > 0; });
+	if (pruneWarzone) {
+		// Unlimited reserves must not retain every defeated contact or wreck.
+		const mission = state.mission;
+		if (mission) pruneSpottedContacts(mission, state.enemies);
+		const wrecks = state.wrecks;
+		if (wrecks.length > 40) {
+			// The finite set of gun foundations continues to block ground traffic.
+			const retained = wrecks.filter(function (wreck, i) { return i >= wrecks.length - 40 || isFixedEmplacement(wreck.kind); });
+			if (retained.length !== wrecks.length) state.wrecks = retained;
+		}
+	}
 };
 
 export const effectsStep = function (state: CombatStateView, dt: number) {
@@ -1968,7 +2064,15 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 				if (site.holdTime >= duration - 1e-9) { site.complete = true; site.holdTime = duration; burst(state, site, 130, '#93e9e1'); }
 			}
 		}
-		mission.progress = mission.contract.kind === 'raid' ? mission.raidTargets?.filter(function (site) { return site.hp <= 0; }).length ?? 0
+		if (mission.convoy && mission.map.convoyRoute) {
+			const convoy = mission.convoy;
+			if (convoy.haulers.filter(function (hauler) { return hauler.hp > 0; }).length < CONVOY_REQUIRED) {
+				state.outcome = 'lost'; state.events.push('defeat'); return;
+			}
+			advanceConvoy(convoy, mission.map.convoyRoute, p, dt);
+		}
+		if (!mission.warzone) mission.progress = mission.convoy ? mission.convoy.haulers.filter(function (hauler) { return hauler.delivered; }).length
+			: mission.contract.kind === 'raid' ? mission.raidTargets?.filter(function (site) { return site.hp <= 0; }).length ?? 0
 			: mission.captureSites ? mission.captureSites.filter(function (site) { return site.complete; }).length
 			: mission.contract.kind === 'demolition' ? Number(mission.structure?.hp === 0)
 			: mission.contract.kind === 'assassination' ? Number(mission.targetId !== undefined && !state.enemies.some(function (enemy) { return enemy.id === mission.targetId; })) : state.kills;

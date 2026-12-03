@@ -63,6 +63,7 @@ import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { getJumpRoute, tripDays } from './universe';
 import { getAuthoredStep } from './contract-chains';
 import { combatTask } from './combat-task';
+import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts } from './tactical-radar';
 import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
@@ -190,7 +191,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	if (!(fullscreenButton instanceof HTMLButtonElement)) throw new Error('Missing fullscreen button');
 	const mobileFullscreen = mountMobileFullscreen(container, fullscreenButton, element('fullscreen-status'), abort.signal);
 	const ui = {
-		phase: element('phase'), status: element('status'),
+		phase: element('phase'), status: element('status'), warzoneTally: element('warzone-tally'),
 		coolant: element('coolant-value'), message: element('message'),
 		sound: element('sound'), stripHull: element('strip-hull'), stripHeat: element('strip-heat'), stripDrive: element('strip-drive'), stripDriveLabel: element('strip-drive-label'),
 		stripHullFill: element('strip-hull-fill'), stripHeatFill: element('strip-heat-fill'), stripRelay: element('strip-relay'),
@@ -663,7 +664,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const sortieAim = function () {
 		const mission = state.mission;
-		return { ...((mission?.contract.kind === 'assassination' ? missionNavigation(state)?.point : undefined) ?? mission?.map.objective ?? state.player) };
+		return { ...((mission?.contract.kind === 'assassination' || mission?.convoy ? missionNavigation(state)?.point : undefined) ?? mission?.map.objective ?? state.player) };
 	};
 	world.onScreenExit('launch', function () {
 		presentation.setLaunchTime(undefined);
@@ -1739,6 +1740,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const repairRepaymentReport = function ({ repairRepayment }: CampaignResult) {
 		return repairRepayment ? html`<p class="day-report-checks" data-dialog-text>${repairRepayment.toLocaleString()} CR withheld for recovery repairs.</p>` : '';
 	};
+	const objectiveLoss = function () {
+		const mission = state.mission;
+		if (mission?.acquisitionTime === 0) return 'The targeting deadline expired.';
+		if (mission?.convoy && mission.convoy.haulers.filter(function (hauler) { return hauler.hp > 0; }).length < mission.required) return 'Two haulers were destroyed. The column could not deliver its freight.';
+		if (mission?.contract.kind === 'defend' && state.relay <= 0) return 'The relay was destroyed.';
+		return 'Your rig was disabled.';
+	};
+	const warzoneReport = function ({ contract, won, crew, warzoneBonus: bonus }: CampaignResult) {
+		if (!contract.warzone) return '';
+		if (!won) return html`<p class="day-report-checks" data-warzone-report data-dialog-text>Warzone bonus · 0 CR. Successful extraction required.</p>`;
+		const lines = bonus ? warzoneBreakdown(bonus.kills) : [];
+		const earned = bonus ? warzoneBonus(bonus.kills) : 0;
+		const payment = bonus && bonus.paid < earned ? ` earned · ${bonus.paid.toLocaleString()} CR credited at the company balance limit` : '';
+		return html`<p class="day-report-checks" data-warzone-report data-dialog-text>${crew ? 'Crew withdrew at quota. ' : ''}Warzone bonus · ${earned.toLocaleString()} CR${payment}${lines.length ? ` (${lines.join(' / ')})` : ''}</p>`;
+	};
 	const territoryReport = function ({ contract, territory, won }: CampaignResult) {
 		if (!territory) return '';
 		const { employerDelta, opponentDelta } = territory;
@@ -1816,8 +1832,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			${fieldLeadReport(mission)}
 			${transportReport(mission)}
 			${repairRepaymentReport(mission)}
+			${warzoneReport(mission)}
 			${crew ? html`<p class="day-report-checks" data-dialog-text>Objective ${rollText(crew.objective)}. Extraction ${rollText(crew.extraction)}.</p>`
-				: fieldReport ? html`<p class="day-report-checks" data-dialog-text>${fieldReport.kills} eliminated · ${formatTime(fieldReport.time)} field time</p>` : ''}
+				: fieldReport ? html`<p class="day-report-checks" data-dialog-text>${!mission.won && !mission.aborted ? objectiveLoss() + ' ' : ''}${fieldReport.kills} eliminated · ${formatTime(fieldReport.time)} field time</p>` : ''}
 			${squad?.map(function (member) { return rigReport(member, mission.won); })}`;
 		})}${campaign.lastFleetActivity?.filter(function (activity) { return activity.day === first.day; }).map(function (activity) {
 			return html`<p class="day-report-checks" data-dialog-text>${carrierName(activity.shipId)} · ${activity.message}</p>`;
@@ -1840,7 +1857,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-title').textContent = won ? 'CONTRACT COMPLETE.' : aborted ? 'CONTRACT ABORTED.' : 'CONTRACT FAILED.';
 		element('result-story').hidden = !step;
 		element('result-story').textContent = step ? won ? step.success : `${step.contact} is holding the job for you. Retry from Campaign contracts when ready.` : '';
-		const failure = aborted ? 'The company withdrew.' : report && state.mission?.acquisitionTime === 0 ? 'The targeting deadline expired.' : 'The sortie was lost.';
+		const failure = aborted ? 'The company withdrew.' : report ? objectiveLoss() : 'The sortie was lost.';
 		element('result-copy').textContent = won
 			? `${getPlanet(contract.planetId).name} extraction complete.`
 			: failure;
@@ -1852,7 +1869,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').hidden = false;
 		element('result-stats').replaceChildren(...stats.map(function ([value, label]) { const node = document.createElement('div'); const strong = document.createElement('b'); const small = document.createElement('small'); strong.textContent = value ?? ''; small.textContent = label ?? ''; node.append(strong, small); return node; }));
 		const upgrades = element('result-upgrades');
-		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${transportReport(result)}${repairRepaymentReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
+		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${transportReport(result)}${repairRepaymentReport(result)}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
 		const funds = step ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
 		upgrades.textContent = `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
 		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : 'RETURN TO SHIP →';
@@ -1867,7 +1884,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const showResult = function (now: number) {
 		if (situationSim || training || escape || !state.mission) return;
-		const next = settleContract(fieldCondition(), state.outcome === 'won');
+		const claim = state.mission.warzone && { contractId: state.mission.contract.id, kills: state.mission.warzone.extraKills };
+		const next = settleContract(fieldCondition(), state.outcome === 'won', claim);
 		if (next === campaign || !next.lastResult || !replaceCampaign(next)) return;
 		const report = getOperationReport(state);
 		const result = next.lastResult;
@@ -1883,10 +1901,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		terminalUntil = now + 1600;
 		const won = state.outcome === 'won';
 		element('situation-result-title').textContent = won ? 'MISSION COMPLETE' : 'MISSION FAILED';
-		element('situation-result-copy').textContent = won ? 'Objective secured. Extraction complete.'
-			: mission.acquisitionTime === 0 ? 'The targeting deadline expired.'
-			: mission.contract.kind === 'defend' && state.relay <= 0 ? 'The relay was destroyed.' : 'Your rig was disabled.';
+		element('situation-result-copy').textContent = won ? 'Objective secured. Extraction complete.' : objectiveLoss();
 		element('situation-kills').textContent = String(report.kills);
+		if (mission.warzone) {
+			const kills = mission.warzone.extraKills;
+			const rows = warzoneBreakdown(kills);
+			const label = !won && rows.length ? 'Bounties forfeited' : 'Simulated bonus';
+			element('situation-result-copy').textContent += ` ${label} · ${warzoneBonus(kills).toLocaleString()} CR.${rows.length ? ` ${rows.join(' / ')}.` : ''}`;
+		}
 		element('situation-time').textContent = formatTime(report.time);
 		transition(navigation.setScreen('situation-result'));
 	};
@@ -2157,6 +2179,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const combatPrompt = function (action: Action & keyof ControllerBindings) {
 		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, profile.settings.controller[action]) : renderKeyboardBindings(keysForPrompt(action));
 	};
+	let shownWarzoneKills: WarzoneKills | undefined;
 	const updateHud = function () {
 		const p = state.player;
 		const touchLayout = container.classList.contains('touch-enabled');
@@ -2177,6 +2200,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 		ui.phase.textContent = task.title;
 		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : task.detail;
+		const extraKills = state.mission?.stage === 'extract' ? state.mission.warzone?.extraKills : undefined;
+		if (extraKills !== shownWarzoneKills) {
+			shownWarzoneKills = extraKills;
+			ui.warzoneTally.hidden = !extraKills;
+			render(extraKills ? html`<strong>Bonus ${warzoneBonus(extraKills).toLocaleString()} CR</strong>${warzoneBreakdown(extraKills).map(function (line) { return html`<span>${line}</span>`; })}` : null, ui.warzoneTally);
+		}
 		ui.stripHull.textContent = `${Math.max(0, Math.ceil(p.hp))}%`;
 		ui.stripHullFill.style.width = `${Math.max(0, p.hp)}%`;
 		ui.stripHeat.textContent = p.overheated ? 'LOCKOUT' : `${Math.ceil(p.heat)}%`;
@@ -2553,7 +2582,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}
 
 			for (const index of [0, 1] as const) if (previousGaits.player.feet[index].lift > 0 && gaits.player.feet[index].lift === 0) audio.footstep(index === 0 ? -1 : 1);
-			if (state.mission?.stage === 'extract' && previousMissionStage !== 'extract') { message = 'OBJECTIVE COMPLETE · REACH EXTRACTION AND HOLD FOR 3 SECONDS'; messageUntil = state.time + 7; }
+			if (state.mission?.stage === 'extract' && previousMissionStage !== 'extract') {
+				message = state.mission.warzone ? 'EVAC OPEN · EXTRACT ANY TIME OR STAY FOR BOUNTIES' : 'OBJECTIVE COMPLETE · REACH EXTRACTION AND HOLD FOR 3 SECONDS';
+				messageUntil = state.time + 7;
+			}
 			if (state.events.includes('coolant')) { message = 'COOLANT PURGE / REACTOR STABILIZING'; messageUntil = state.time + 2; }
 			const playerDown = state.outcome === 'lost' && state.player.hp <= 0;
 			if (playerDown || state.events.includes('rig-defeat')) armorBursts.start(state, state.time);

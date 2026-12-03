@@ -1,10 +1,13 @@
+import type { ConvoyState } from './convoy';
 import type { MissionTier } from './reputation';
 import type { StrategicTerms } from './strategic-impact';
 import type { ContractRisk } from './contract-risk';
 import type { Point } from './simulation';
 import type { FieldTerrain } from './field-terrain';
 import type { BattlefieldIntel } from './battlefield-intel';
+import type { CommanderRoute } from './commander-transfer';
 import type { StandingPayPercent } from './faction-standing';
+import type { WarzoneState } from './warzone';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord';
 export type PlanetId = 'meridian' | 'cinder' | 'borealis' | 'brackwater' | 'elderholt' | 'galeward' | 'iolith' | `system-${number}`;
@@ -13,11 +16,11 @@ export const BIOME_NAMES = {
 	forest: 'Old-growth forest', steppe: 'Wind steppe', crystal: 'Crystal barrens',
 } as const;
 export type Biome = keyof typeof BIOME_NAMES;
-export type MissionKind = 'defend' | 'demolition' | 'assassination' | 'clearance' | 'raid' | 'recovery' | 'acquisition';
+export type MissionKind = 'defend' | 'demolition' | 'assassination' | 'clearance' | 'raid' | 'recovery' | 'acquisition' | 'escort';
 
 export const MISSION_NAMES: Readonly<Record<MissionKind, string>> = {
 	defend: 'Garrison defense', demolition: 'Facility demolition', assassination: 'Priority target', clearance: 'Area clearance',
-	raid: 'Raid', recovery: 'Recovery', acquisition: 'Target acquisition',
+	raid: 'Raid', recovery: 'Recovery', acquisition: 'Target acquisition', escort: 'Convoy escort',
 };
 
 export interface Contract {
@@ -39,7 +42,9 @@ export interface Contract {
 	strategy?: StrategicTerms;
 	risk?: ContractRisk;
 	delayedTanks?: true;
+	commanderTransfer?: true;
 	reserveFlight?: true;
+	warzone?: true;
 }
 
 export interface Landmark extends Point {
@@ -59,6 +64,8 @@ export interface MissionMap {
 	sites: Point[];
 	landmarks: Landmark[];
 	terrain?: FieldTerrain;
+	commanderRoute?: CommanderRoute;
+	convoyRoute?: readonly Point[];
 	defenseApproach?: { staging: readonly [Point, Point]; arrivalRadius: number; firstWaveDelay: number; minimumStandoff: number };
 }
 
@@ -72,8 +79,10 @@ export interface MissionRuntime {
 	structure: MissionStructure | undefined;
 	raidTargets?: MissionStructure[];
 	reserveFlight?: { status: 'standby' | 'grounded' | 'eliminated' } | { status: 'inbound'; dispatchedAt: number };
+	convoy?: ConvoyState;
 	captureSites?: CaptureSite[];
 	acquisitionTime?: number;
+	warzone?: WarzoneState;
 	defenseArrivalRadius?: number;
 	intel?: BattlefieldIntel;
 	targetId: number | undefined;

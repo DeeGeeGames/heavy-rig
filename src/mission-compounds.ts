@@ -1,3 +1,4 @@
+import { CONVOY_SITES } from './convoy';
 import type { Biome, Contract } from './campaign-types';
 import type { TerrainObstacle } from './field-terrain';
 
@@ -149,8 +150,13 @@ const demolition: Readonly<Record<Biome, CompoundDefinition>> = {
 };
 
 export const compoundFor = function (contract: Contract, biome: Biome, index: number): CompoundDefinition | undefined {
+	if (contract.kind === 'escort') {
+		const name = CONVOY_SITES[index];
+		return name ? { name, buildings: (index === 0 ? picket : index === 1 ? motorPool : defense[biome]).buildings } : undefined;
+	}
 	if (contract.kind === 'raid') return contract.fieldLayout === 'spread-sites' && index === 3 ? pumpYard : raid[index];
 	if (contract.fieldLayout === 'spread-sites') {
+		if (contract.commanderTransfer && index < 2) return index === 0 ? motorPool : picket;
 		if (index === 0) return picket;
 		if (index === 1) return motorPool;
 		if (index === 3) return surveyCamp;
