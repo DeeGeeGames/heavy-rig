@@ -47,16 +47,22 @@ export const narrativeFrame = function (lines: readonly string[], elapsed: numbe
 	return { index: lines.length, text: '', opacity: 0, done: true as const };
 };
 
-export const createEscape = function (frame: IntroFrame): State {
+export const createBorrowedRig = function (frame: IntroFrame): State {
 	const state = createState({ frame, difficulty: 'story', seed: 74156863 });
+	const equipment = stockPackage(frame);
+	state.loadout = loadedMounts(equipment.loadout, equipment.reserves);
+	state.spawnIn = Infinity;
+	return state;
+};
+
+export const createEscape = function (frame: IntroFrame): State {
+	const state = createBorrowedRig(frame);
 	const scale = Math.sqrt(3);
 	const width = 2600 * scale; const height = 2000 * scale;
 	const drop = { x: 220, y: 220 };
 	const extraction = { x: width - 220, y: height - 220 };
 	const heading = Math.atan2(extraction.y - drop.y, extraction.x - drop.x);
 	state.player = { ...state.player, ...drop, angle: heading, turret: heading };
-	const equipment = stockPackage(frame);
-	state.loadout = loadedMounts(equipment.loadout, equipment.reserves);
 	// The escape uses the existing extraction, navigation marker, minimap, and
 	// enemy rules. It has no company contract and never settles campaign rewards.
 	state.mission = {
@@ -64,6 +70,7 @@ export const createEscape = function (frame: IntroFrame): State {
 		contract: { id: 'intro-escape', seed: state.seed, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Stolen freedom', briefing: 'Reach the evacuation point.', reward: 0, favor: 0, hostility: 0, tier: 1, requiredReputation: 0 },
 		map: {
 			seed: state.seed, biome: 'badlands', width, height, drop, objective: extraction, extraction,
+			rigBay: { kind: 'exterior', gate: { x: drop.x - Math.cos(heading) * 108, y: drop.y - Math.sin(heading) * 108 }, heading },
 			sites: [], landmarks: [
 				{ x: 160, y: 400, radius: 90, rotation: 0, kind: 'depot' },
 				{ x: 510, y: 160, radius: 110, rotation: 0, kind: 'depot' },
@@ -81,7 +88,6 @@ export const createEscape = function (frame: IntroFrame): State {
 		stage: 'extract', structure: undefined, targetId: undefined, progress: 0, required: 0, extractTime: 0,
 	};
 	updateBattlefieldFog(state);
-	state.spawnIn = 3600;
 	state.enemies = [
 		{ x: 2000, y: 1150 },
 		{ x: 2240, y: 1540 },

@@ -48,7 +48,7 @@ export type EnemyKind = PresetEnemyKind | 'silo-turret';
 export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
 interface CatalogPilot extends Pick<RigBody, 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> { frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined }
-interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; flightBank?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
+interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; flightBank?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; unmanned?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
@@ -633,7 +633,7 @@ const hurtEnemy = function (state: CombatStateView, enemy: Unit, damage: number,
 	const applied = hit * (armor ?? (defense.exposed ? 1.35 : frontal ? defense.frontalMultiplier : 1));
 	if (playerFire) state.stats.damageDealt += Math.min(Math.max(0, enemy.hp), applied);
 	enemy.hp -= applied;
-	if (state.mission) enemy.engaged = true;
+	if (state.mission && !enemy.unmanned) enemy.engaged = true;
 };
 const hurtTarget = function (state: CombatStateView, target: CombatTarget, damage: number, from: Point, playerFire = true, incoming?: SpatialPoint) {
 	damage *= targetMarked(state, target.id) ? SPECTER_MARK_DAMAGE : 1;
@@ -1599,7 +1599,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 	const nearestRig = squadmates.length || haulers.length ? new Map(enemies.map(function (enemy) { return [enemy.id, convoyTarget(closestRig(p, squadmates, enemy), haulers, enemy)]; })) : undefined;
 	// Wake units before planning so idle garrisons cannot be recruited remotely.
 	if (mission && !relay) for (const enemy of enemies) {
-		if (enemy.kind === 'silo-turret') continue;
+		if (enemy.kind === 'silo-turret' || enemy.unmanned) continue;
 		if (enemy.hp > 0 && (distance(enemy, nearestRig?.get(enemy.id) ?? p) < Math.max(enemy.catalog && mortarProfile(enemy.catalog.frameId) ? HARROW_MAX_RANGE + 1 : 850, ENEMY_STATS[enemy.kind].aggro) || enemy !== commander && enemy.hp < enemy.maxHp)) enemy.engaged = true;
 	}
 	const sectionLead = new Map<number, Unit>();
@@ -1608,7 +1608,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const lead = enemy.formation === undefined ? undefined : sectionLead.get(enemy.formation);
 		if (!enemy.catalog && lead?.engaged && distance(enemy, lead) < 420) enemy.engaged = true;
 	}
-	const ground = enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.entry && enemy.kind !== 'helicopter' && enemy.kind !== 'vtol'; });
+	const ground = enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.unmanned && !enemy.entry && enemy.kind !== 'helicopter' && enemy.kind !== 'vtol'; });
 	const skirmishers = ground.filter(function (enemy) {
 		return enemy !== transferring && !enemy.stationary && (enemy.catalog || !enemy.commander && (enemy.kind === 'scout' || enemy.kind === 'striker')) && enemyMounts(enemy).some(usableMount) && (!mission || relay !== undefined || enemy.engaged);
 	});
@@ -1622,6 +1622,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			target, at: target === 'relay' && relay ? relay : rig, ...(order ? { squad: order } : {}), ...(enemy.tactics ? { tactics: enemy.tactics } : {}) };
 	}), ground, bounds, dt);
 	for (const enemy of enemies) {
+		if (enemy.unmanned) continue;
 		if (dt > 0 && enemy.hp > 0 && enemy.flightBank) enemy.flightBank = 0;
 		if (enemy.kind === 'silo-turret') {
 			if (enemy.hp > 0) operateSilo(state, enemy, contacts, dt);

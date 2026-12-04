@@ -20,6 +20,7 @@ import { detectControllerFamily, controllerButtonLabel, renderControllerButton, 
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
+import { bayPrompt, createBayLesson, createEscapeBay, type BayStep } from './escape-bay';
 import { mountSquadOrders } from './squad-orders-ui';
 import { createRuntimeNavigation, type RuntimeAuxiliary, type RuntimeBaseScreen } from './runtime-navigation';
 import { createRuntimeInput } from './runtime-input';
@@ -244,6 +245,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let escape = false;
 	let replayingEscape = false;
 	let introFrame: IntroFrame = 'kestrel';
+	let bayLesson: ReturnType<typeof createBayLesson> | undefined;
+	let bayCleared = false;
+	let escapeFade: { elapsed: number; switched: boolean } | undefined;
+	const fadeMask = element('escape-fade');
+	const clearEscapeFade = function () { escapeFade = undefined; fadeMask.hidden = true; };
 	let narrativePart: 'before' | 'after' = 'before';
 	let narrativeElapsed = 0;
 	let narrativeWaiting = false;
@@ -344,7 +350,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
 	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
-	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state; };
+	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state && !bayLesson?.choice && !escapeFade; };
 	const infoButton = element('touch-info');
 	let indicatorInfo = false;
 	const toggleIndicatorInfo = function () {
@@ -368,23 +374,26 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const rect = canvas.getBoundingClientRect();
 		return visibleTouchContacts(state, presentation.toScreen, rect.width, rect.height, hudObstructions);
 	};
-	for (const action of ['nearest', 'cycle'] as const) {
-		element(action === 'nearest' ? 'touch-nearest' : 'touch-next').addEventListener('click', function () {
-			if (!playing()) return;
-			setInputMode('touch'); aimMode = 'touch'; pointer = undefined; clearTouchFacing();
-			touchTargeting[action](touchContacts(), state.player);
-		}, listenerOptions);
-	}
-	const selectTarget = function (action: 'nearest' | 'cycle') {
+	const selectTarget = function (action: 'nearest' | 'cycle', touch = false) {
 		if (!playing()) return;
-		aimMode = 'target'; pointer = undefined; touchTargeting[action](touchContacts(), state.player);
+		if (touch) { setInputMode('touch'); clearTouchFacing(); }
+		aimMode = touch ? 'touch' : 'target'; pointer = undefined;
+		const contacts = touchContacts();
+		touchTargeting[action](contacts, state.player);
+		if (bayLesson) {
+			bayLesson.target(action, touchTargeting.resolve(contacts)?.id);
+			lastHud = 0;
+		}
 	};
-	for (const action of ['nearest', 'cycle'] as const) element(action === 'nearest' ? 'target-nearest' : 'target-next').addEventListener('click', function () { selectTarget(action); }, listenerOptions);
+	for (const [suffix, action] of [['nearest', 'nearest'], ['next', 'cycle']] as const) {
+		element(`touch-${suffix}`).addEventListener('click', function () { selectTarget(action, true); }, listenerOptions);
+		element(`target-${suffix}`).addEventListener('click', function () { selectTarget(action); }, listenerOptions);
+	}
 	const keyboardAction = function (code: string) { return ACTIONS.find(function (action) { return profile.settings.keyboard[action].includes(code); }); };
 	const active = function (action: string) { return [...mouseButtons].some(function (button) { return keyboardAction(`Mouse${button}`) === action; }) || [...keys].some(function (code) { return keyboardAction(code) === action; }) || pending.has(action) || [...held.values()].includes(action); };
 	const silenceAudio = function () {
 		pauseCinematicClock();
-		audio.update({ speed: 0, laser: false, heat: 0, active: false, theme: escape ? 'pursuit' : 'standard' });
+		audio.update({ speed: 0, laser: false, heat: 0, active: false, theme: escape && !bayLesson ? 'pursuit' : 'standard' });
 	};
 	const unlockSound = function () { void audio.unlock(); };
 	const shipDetailBack = function (): (() => void) | undefined {
@@ -569,8 +578,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const ordersWasOpen = !squadOrdersRoot.hidden;
 		const practice = training?.stage === 'range';
 		const finishingSortie = sortieEnding?.owner === state && sortieEnding.reveal !== undefined;
+		element('skip-rig-bay').hidden = !bayLesson || bayLesson.stage === 'exit';
 		element('reset').hidden = finishingSortie || !training && !escape && !situationSim;
-		element('reset').textContent = situationSim ? 'RESTART SIMULATION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
+		element('reset').textContent = bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART SIMULATION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
 		element('pause-training-loadout').hidden = !training;
 		element('pause-squad-orders').hidden = !canIssueSquadOrders();
 		element('leave').hidden = finishingSortie;
@@ -580,7 +590,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'pause-panel') {
 			updateHud();
 			const contract = state.mission?.contract;
-			const operation = escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${MISSION_NAMES[contract.kind]}` : 'Relay 09';
+			const operation = bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${MISSION_NAMES[contract.kind]}` : 'Relay 09';
 			const detail = training && training.stage !== 'range' && inputMode === 'touch'
 				? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
 			const squad = state.squadmates.map(function (mate) { return `${mate.callsign} ${mate.hp > 0 ? Math.ceil(mate.hp) + '%' : 'DOWN'}`; });
@@ -599,7 +609,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: '';
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
-		for (const id of ['title', 'intro', 'rig-bay', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+		for (const id of ['title', 'intro', 'rig-bay', 'rig-bay-controls', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = navigation.auxiliary ? id === navigation.auxiliary : id === navigation.screen;
 			node.hidden = !visible; node.inert = !visible;
 		}
@@ -786,22 +796,50 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const startIntro = function (replay = false) {
 		replayingEscape = replay;
+		bayLesson = undefined; bayCleared = false; clearEscapeFade();
 		training = undefined; escape = false;
 		prepareNarrative('before', audio.status() === 'locked' || audio.status() === 'unavailable');
 		audio.reset(); transition(navigation.setScreen('intro'));
 	};
-	const startEscape = function () {
+	const loadEscapeScene = function (insideBay: boolean) {
+		training = undefined; escape = true;
+		bayLesson = insideBay ? createBayLesson() : undefined;
+		presentation.resetZoom();
+		state = combatRuntime.attach(insideBay ? createEscapeBay(introFrame) : createEscape(introFrame));
+		gaits = createGaits(state);
+		aimMode = defaultAimMode(); pointer = undefined;
+		aim = touchAimPoint(state.player, state.player.turret);
+		message = ''; messageUntil = 0; terminalUntil = 0; lastHud = 0;
+		audio.reset();
+	};
+	const startEscape = function (insideBay = false) {
 		if (contextLost) return;
+		clearEscapeFade();
 		// Attach after leaving the narrative system's screen scope. Otherwise ECS
 		// would assign the borrowed rig to 'intro' and remove it on screen exit.
 		transition(navigation.setScreen('playing'), function () {
-			training = undefined; escape = true;
-			presentation.resetZoom(); state = combatRuntime.attach(createEscape(introFrame)); gaits = createGaits(state);
-			aimMode = defaultAimMode(); pointer = undefined;
-			aim = state.mission ? { ...state.mission.map.extraction } : { ...state.player };
-			message = ''; messageUntil = 0; terminalUntil = 0;
-			audio.reset(); syncScreen(); unlockSound();
+			loadEscapeScene(insideBay); syncScreen(); unlockSound();
 		});
+	};
+	const beginEscapeFade = function () {
+		if (escapeFade) return;
+		escapeFade = { elapsed: 0, switched: false };
+		resetInput();
+		fadeMask.style.opacity = '0'; fadeMask.hidden = false;
+	};
+	const stepEscapeFade = function (dt: number) {
+		if (!escapeFade || !battlefieldActive()) return;
+		const fadeOut = .42, fadeIn = .55;
+		escapeFade.elapsed += dt;
+		if (!escapeFade.switched && escapeFade.elapsed >= fadeOut) {
+			bayCleared = true;
+			loadEscapeScene(false);
+			escapeFade.switched = true;
+			// Hold opaque for the first render of the new field.
+			escapeFade.elapsed = fadeOut;
+		}
+		if (escapeFade.elapsed >= fadeOut + fadeIn) { clearEscapeFade(); lastHud = 0; return; }
+		fadeMask.style.opacity = String(escapeFade.switched ? 1 - (escapeFade.elapsed - fadeOut) / fadeIn : escapeFade.elapsed / fadeOut);
 	};
 	const setPaused = function (paused: boolean) {
 		if (campaignConflict) return;
@@ -857,6 +895,33 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}
 			syncScreen();
 		});
+	};
+	const showBayPreference = function (choice: 'legs' | 'torso') {
+		const legs = choice === 'legs';
+		const alternate = legs ? profile.settings.legControls === 'tank' : profile.settings.torsoAim === 'rotate';
+		element('rig-bay-controls-title').textContent = legs ? 'Which drive mode?' : 'Which torso aim?';
+		const options = legs
+			? [['Arcade', 'Choose a direction. Release to slow down.'], ['Tank', 'Steer the legs separately. Throttle stays set until you change it.']]
+			: [['Point', 'Point the right stick where you want to aim.'], ['Rotate', 'Turn the torso with the right stick. Release to hold its angle.']];
+		for (const [index, labels] of options.entries()) {
+			const button = element(index === 0 ? 'rig-bay-standard' : 'rig-bay-alternate');
+			const title = button.querySelector('b'), detail = button.querySelector('small');
+			if (title) title.textContent = labels[0] ?? '';
+			if (detail) detail.textContent = labels[1] ?? '';
+			button.toggleAttribute('data-menu-initial', alternate === (index === 1));
+		}
+		showAuxiliary('rig-bay-controls');
+	};
+	const chooseBayPreference = function (alternate?: boolean) {
+		if (navigation.auxiliary !== 'rig-bay-controls' || !bayLesson?.choice || campaignConflict) return;
+		if (alternate !== undefined) {
+			if (bayLesson.choice === 'legs') profile.settings.legControls = alternate ? 'tank' : 'arcade';
+			else profile.settings.torsoAim = alternate ? 'rotate' : 'point';
+			applyControlSettings();
+		}
+		bayLesson.choose();
+		aimMode = defaultAimMode(); pointer = undefined;
+		closeAuxiliary();
 	};
 	const openSquadOrders = function () {
 		if (navigation.auxiliary || campaignConflict || contextLost || !canIssueSquadOrders()) return;
@@ -1346,6 +1411,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		auxiliaryOpeners.clear();
 		sortieEnding = undefined;
 		replayingEscape = false;
+		bayLesson = undefined; clearEscapeFade();
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state); resetAudioForMenuEntry();
 		transition(navigation.setScreen('title'), function () {
 			for (const slot of companySlots) if (companies.changed(companies.get(slot))) refreshSlot(slot);
@@ -1377,6 +1443,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.transitioning || choicePicker.close()) return;
 		if (capture) { cancelKeyCapture(); return; }
 		if (navigation.auxiliary === 'squad-orders') { backFromSquadOrders(); return; }
+		if (navigation.auxiliary === 'rig-bay-controls') { chooseBayPreference(); return; }
 		if (navigation.auxiliary) { closeAuxiliary(); return; }
 		if (navigation.screen === 'title' && titleGroup) {
 			const opener = element(`title-${titleGroup}`);
@@ -1535,6 +1602,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		focusMenuControl(element('intro-advance'));
 	});
 	listen('escape-retry', startEscape);
+	listen('rig-bay-standard', function () { chooseBayPreference(false); });
+	listen('rig-bay-alternate', function () { chooseBayPreference(true); });
 	for (const id of ['intro-menu', 'rig-bay-menu', 'escape-result-menu']) listen(id, openGameMenu);
 	listen('game-menu-return', closeAuxiliary);
 	listen('game-menu-training', showTrainingSetup);
@@ -1582,8 +1651,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('sortie-abort', confirmAbortSortie);
 	listen('open-squad-orders', openSquadOrders);
 	listen('pause-squad-orders', openSquadOrders);
+	listen('skip-rig-bay', function () {
+		if (!bayLesson || navigation.screen !== 'pause-panel' || navigation.auxiliary) return;
+		bayLesson.skip(state);
+		setPaused(false);
+	});
 	listen('reset', function () {
 		if (situationSim) confirm(function () { startSituation(true); }, 'RESTART SIMULATION', 'Start this situation again with fresh rigs and the same terrain.', 'RESTART THIS SIMULATION?');
+		else if (bayLesson) confirm(function () { startEscape(true); }, 'RESTART TUTORIAL', 'Run through the Rig Bay controls again. Saved preferences stay in place.', 'RESTART THE TUTORIAL?');
 		else if (escape) confirm(startEscape, 'RESTART ESCAPE');
 		else if (training?.stage === 'range') startTraining(trainingSetup());
 		else if (training) confirm(startTraining, 'RESTART DRILLS');
@@ -2191,7 +2266,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		else delete container.dataset['trainingStage'];
 		const prompts = { ...profile.settings, device: inputMode, buttonLabel: function (index: number) { return controllerButtonLabel(controllerFamily, index); }, touch: inputMode === 'touch' };
 		const drillCopy = drill ? trainingCopy(drill, inputMode === 'gamepad', prompts) : undefined;
-		const task = combatTask(state, {
+		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
 			drill: drillCopy, practice,
 		});
@@ -2216,7 +2291,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
 		ui.stripDriveLabel.textContent = !touchLayout && sprintStatus === 'ARMED' ? 'Sprint armed' : 'Drive';
 		touchSprint.setAttribute('aria-pressed', String(sprint.requested));
-		touchSprint.toggleAttribute('disabled', p.overheated);
+		touchSprint.toggleAttribute('disabled', p.overheated || Boolean(bayLesson));
 		const touchSprintStatus = touchSprint.querySelector('small');
 		if (touchSprintStatus) touchSprintStatus.textContent = sprintStatus;
 		container.classList.toggle('reactor-locked', p.overheated);
@@ -2234,7 +2309,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			button.classList.toggle('armed', touchLayout && armedTouchMounts.has(index));
 			button.setAttribute('aria-pressed', String(touchLayout && armedTouchMounts.has(index)));
 			const touchFiring = touchLayout && armedTouchMounts.has(index) && active('touch-fire');
-			button.disabled = !mount || Boolean(drill && drill !== 'combined' && index !== drillSlot);
+			button.disabled = !mount || Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && index !== drillSlot);
 			const dry = Boolean(mount && !usableMount(mount));
 			const mortarAim = mortar && (playerCombatTargets(state).find(function (target) { return target.id === p.targetId; })?.body ?? aim);
 			const mortarStatus = mortarAim ? artilleryAimStatus(state, mortarAim) : undefined;
@@ -2267,7 +2342,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const touchFiring = touchLayout && active('touch-fire') && !p.overheated && !sprinting && state.loadout.some(function (mount, index) { return usableMount(mount) && armedTouchMounts.has(mount.slot ?? index); });
 		touchFireButton.classList.toggle('firing', touchFiring);
 		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !weaponButtons.some(function (button, index) { return !button.hidden && !button.disabled && button.dataset['resourceState'] !== 'dry' && armedTouchMounts.has(index); }));
-		element('touch-fire-status').textContent = p.overheated || sprinting ? 'LOCKED' : 'HOLD';
+		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS' : p.overheated ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL' : sprinting ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
@@ -2291,8 +2366,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const briefing = usesMenuScore(navigation.screen);
 		const audibleMenu = (launching && !navigation.transitioning && !navigation.auxiliary) || briefing || (result && (finishing || now < terminalUntil + 30000));
 		return { speed: combat ? state.player.speed : 0, laser: combat && !!state.beam, heat: state.player.heat,
-			theme: escape ? 'pursuit' as const : 'standard' as const,
-			alarm: combat && escape,
+			theme: escape && !bayLesson ? 'pursuit' as const : 'standard' as const,
+			alarm: combat && escape && !bayLesson,
 			jumpDrive: navigation.screen === 'jump' && !navigation.auxiliary ? jumpArrival?.drive : undefined,
 			launchTime: launching && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			jogTime: navigation.screen === 'intro' && narrativePart === 'before' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary && [1, 2].includes(narrativeFrame(INTRO_LINES, narrativeElapsed).index)
@@ -2302,7 +2377,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				? narrativeElapsed : undefined,
 			active: !contextLost && focused && !document.hidden && !campaignConflict && (combat || audibleMenu), uiActive: !contextLost && focused && !document.hidden,
 			phase: launching ? 'launch' as const : briefing ? 'briefing' as const : result ? 'result' as const : 'combat' as const,
-			intensity: Math.min(1, state.enemies.length / 5 + (state.wave - 1) * 0.08), danger: Math.max(0, 1 - Math.min(state.player.hp, state.relay) / 50), victory: state.outcome === 'won' };
+			intensity: bayLesson ? 0 : Math.min(1, state.enemies.length / 5 + (state.wave - 1) * 0.08), danger: Math.max(0, 1 - Math.min(state.player.hp, state.relay) / 50), victory: state.outcome === 'won' };
 	};
 	let frameTime = 0;
 	let makeInput = function (): Controls { return { drive: 0, stop: false, turn: 0, aim, fire: [false, false, false, false], coolant: false }; };
@@ -2368,7 +2443,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!advance && revealed) { audio.update(audioFrame(frameTime)); audio.typeText(revealed); }
 		if (narrative.done) {
 			if (narrativePart === 'before') transition(navigation.setScreen('rig-bay'));
-			else startEscape();
+			else startEscape(!bayCleared);
 		}
 	};
 	listen('intro-advance', function () { updateNarrative(0, true); });
@@ -2376,6 +2451,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.addSystem('browser-input').inPhase('preUpdate').setProcess(function ({ dt }) {
 		const now = frameTime;
 		const revisionAtFrame = screenRevision;
+		stepEscapeFade(dt);
 		const rect = canvas.getBoundingClientRect(); const width = rect.width; const height = rect.height;
 		presentation.resize(state, width, height);
 		let pads: readonly (Gamepad | null)[] = [];
@@ -2385,7 +2461,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!inputActive) padInput.suspend();
 		const mapActive = menu()?.matches('#starmap[data-view="route"]');
 		const pad = padInput.read(pads, now, profile.settings.controller, !mapActive);
-		const rotateAim = profile.settings.torsoAim === 'rotate';
+		const rotateAim = (bayLesson?.torso(profile.settings.torsoAim) ?? profile.settings.torsoAim) === 'rotate';
 		currentPad = pad;
 		updateFullscreenShortcut(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
 		if (pad.lost) { controllerLost = true; setInputMode(primaryPointer.matches ? 'touch' : 'keyboard'); setPaused(true); }
@@ -2407,6 +2483,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		container.dataset['controllerState'] = pad.connected ? 'connected' : controllerLost ? 'disconnected' : pad.available ? 'available' : 'none';
 		const controllerStatus = pad.connected ? 'CONTROLLER CONNECTED' : controllerLost ? 'CONTROLLER LOST · USE A CONTROLLER TO RECONNECT' : 'PRESS ANY CONTROLLER BUTTON TO CONNECT';
 		if (element('controller-status').textContent !== controllerStatus) element('controller-status').textContent = controllerStatus;
+		if (bayLesson?.choice && battlefieldActive()) { showBayPreference(bayLesson.choice); return; }
 		if (pad.pause && !navigation.transitioning && focused && !document.hidden && !contextLost) {
 			audio.cue('back');
 			if (choicePicker.root || capture || navigation.auxiliary || menu()?.matches('.planet-popover:popover-open')) back();
@@ -2444,7 +2521,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (combatInput) {
 			if (pad.targetNearest) selectTarget('nearest');
 			if (pad.targetNext) selectTarget('cycle');
-			const arcade = profile.settings.legControls === 'arcade' || inputMode === 'touch';
+			const arcade = (bayLesson?.legs(profile.settings.legControls) ?? profile.settings.legControls) === 'arcade' || inputMode === 'touch';
 			const gamepadArcade = inputMode === 'gamepad' && arcade;
 			const keyboardSprintPressed = pending.delete('sprint');
 			const touchSprintPressed = pending.delete('touch-sprint');
@@ -2452,7 +2529,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				|| [...mouseButtons].some(function (button) { return keyboardAction(`Mouse${button}`) === 'sprint'; });
 			const wasRequested = sprint.requested;
 			const sprintBlocked = state.player.overheated || active('stop') || pad.stop;
-			if (inputMode === 'gamepad') sprint.sample(profile.settings.controllerSprintMode, pad.sprintHeld, pad.sprintPressed, sprintBlocked);
+			if (bayLesson) sprint.cancel();
+			else if (inputMode === 'gamepad') sprint.sample(profile.settings.controllerSprintMode, pad.sprintHeld, pad.sprintPressed, sprintBlocked);
 			else if (inputMode === 'touch') sprint.sample('toggle', false, touchSprintPressed, sprintBlocked);
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
@@ -2556,7 +2634,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let previousStage = training?.stage;
 	let previousFrame = state.frame;
 	let previousMissionStage = state.mission?.stage;
-	combatRuntime.setControls(function () { return runtimeInput.consume(makeInput()); });
+	let bayStep: BayStep | undefined;
+	combatRuntime.setControls(function () {
+		const input = runtimeInput.consume(makeInput());
+		if (!bayLesson) { bayStep = undefined; return input; }
+		const { x, y, angle, turret } = state.player;
+		const manualAim = inputMode === 'touch' ? touchFacing.active()
+			: inputMode === 'gamepad' ? aimMode === 'gamepad' && Boolean(input.faceAim || input.turretTurn)
+				: aimMode === 'pointer' && pointer !== undefined;
+		bayStep = { before: { x, y, angle, turret }, shots: state.stats.shotsFired, damage: state.stats.damageDealt, stop: input.stop, manualAim, device: inputMode };
+		return bayLesson.prepare(input);
+	});
 	combatRuntime.setHooks({
 		beforeStep: function () {
 			if (rigTestEnabled) { state.spawnIn = Infinity; state.intermission = 0; }
@@ -2569,6 +2657,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			presentation.stepMechCadence(state, gaits);
 			if (state.player.overheated && sprint.requested) { sprint.cancel(); lastHud = 0; }
 			pending.clear();
+			if (bayLesson && bayStep) {
+				const stage = bayLesson.stage;
+				if (bayLesson.finishStep(state, bayStep)) { beginEscapeFade(); return; }
+				if (stage !== bayLesson.stage) {
+					lastHud = 0; audio.cue('confirm');
+					if (stage === 'arcade' || bayLesson.stage === 'rotate' || bayLesson.stage === 'aim') {
+						// Start the other mapping from neutral so an old input never
+						// carries Arcade motion into a latched throttle or a turn.
+						state.player.throttle = 0; state.player.speed = 0; state.player.motorSpeed = 0;
+						aimMode = defaultAimMode(); pointer = undefined;
+						aim = touchAimPoint(state.player, state.player.turret);
+						resetInput();
+					}
+				}
+			}
 			if (training && previousStage !== training.stage) {
 				audio.cue('confirm');
 				// A drill can unlock a different armed mount; require a fresh trigger

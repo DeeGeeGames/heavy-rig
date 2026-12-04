@@ -13,6 +13,7 @@ import { PERIMETER_RIDGE_HEIGHT } from './scenery-flight';
 import { createMissionPerimeter } from './mission-perimeter';
 import { createOreCrane } from './ore-crane';
 import { commanderRouteTime } from './commander-transfer';
+import { createEscapeBayExterior, createEscapeBayInterior } from './escape-bay-3d';
 import type { Point } from './simulation';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
@@ -29,10 +30,13 @@ export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
 // The mission owns all ground, markers, and obstacle assets for its field.
 export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const map = initial.map;
+	if (map.rigBay?.kind === 'interior') return createEscapeBayInterior(initial, map.rigBay);
 	const palette = SURFACE_PALETTES[map.biome];
 	const heightAt = function (x: number, y: number) { return groundHeight(map.terrain, { x, y }); };
 	const root = new Group(); root.name = 'mission-terrain';
 	const staticArt = new Group(); staticArt.name = 'mission-static-terrain'; root.add(staticArt);
+	const bayExterior = map.rigBay && createEscapeBayExterior(map.rigBay);
+	if (bayExterior) staticArt.add(bayExterior.root);
 	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>(); const textures = new Set<Texture>();
 	const batches: InstancedMesh[] = [];
 	const geometry = function <T extends BufferGeometry>(value: T) { geometries.add(value); return value; };
@@ -350,7 +354,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		},
 		dispose: function () {
 			if (disposed) return; disposed = true;
-			perimeter?.dispose(); crane?.dispose();
+			perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
 			field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); for (const asset of textures) asset.dispose();
