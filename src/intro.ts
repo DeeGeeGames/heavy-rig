@@ -1,4 +1,4 @@
-import { keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
+import { keyboardFireHint, keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
 import type { Campaign } from './campaign';
 import { createBattlefieldFog, updateBattlefieldFog } from './battlefield-fog';
 import { loadedMounts } from './combat-resources';
@@ -100,7 +100,7 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts): st
 			: `${arcade ? 'Movement keys choose your direction.' : `${key('left')} / ${key('right')} turn your legs.`} ${key('stop')} stops.`;
 	const aim = prompts.device === 'touch' ? 'Tap a guard to track it, or use NEXT. Arm mount chips, then hold FIRE.'
 		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'point' ? 'Point the right stick to aim.' : 'Right stick left/right turns your torso.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
-			: `${arcade ? 'Mouse aim turns your legs toward the cursor. Move sideways or back away without turning away.' : 'Mouse aims independently of your legs.'} Hold ${key('mount-0')} to fire.`;
+			: `${arcade ? 'Mouse aim turns your legs toward the cursor. Move sideways or back away without turning away.' : 'Mouse aims independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
 	const coolant = prompts.device === 'touch' ? 'VENT' : prompts.device === 'gamepad' ? button(prompts.controller.coolant) : key('coolant');
 	if (time < 7) return `ALARMS ARE UP. Head southeast to the green evacuation point. ${drive}`;
 	if (time < 9) return '';

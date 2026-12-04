@@ -37,8 +37,9 @@ const placeVehicles = function (state: CombatStateView) {
 };
 
 type TrialStage = 'arcade' | 'tank' | 'aim' | 'rotate';
-export type BayBriefingStage = TrialStage | 'fire';
-export type BayStage = BayBriefingStage | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'hit' | 'exit';
+type BayHeatStage = 'sprint' | 'coolant' | 'recover';
+export type BayBriefingStage = TrialStage | 'fire' | 'sprint';
+export type BayStage = BayBriefingStage | BayHeatStage | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'hit' | 'exit';
 type BayChoice = 'legs' | 'torso';
 export type BayDevice = EscapePrompts['device'];
 export interface BayStep {
@@ -60,6 +61,9 @@ const onStartPad = function (point: Point, start: Point) {
 };
 const isTrial = function (stage: BayStage): stage is TrialStage {
 	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate';
+};
+export const isBayHeatStage = function (stage: BayStage | undefined): stage is BayHeatStage {
+	return stage === 'sprint' || stage === 'coolant' || stage === 'recover';
 };
 
 const driveDirections = ['forward', 'back', 'left', 'right'] as const;
@@ -118,11 +122,13 @@ export const createBayLesson = function () {
 		if (state.mission) state.mission.bayExitOpen = true;
 		advance('exit');
 	};
-	const canFire = function () { return stage === 'fire' || stage === 'hit' || stage === 'exit'; };
+	const canSprint = function () { return isBayHeatStage(stage) || stage === 'exit'; };
+	const canFire = function () { return stage === 'fire' || stage === 'hit' || canSprint(); };
 	return {
 		get stage(): BayStage { return stage; },
 		get choice(): BayChoice | undefined { return stage === 'legs-choice' ? 'legs' : stage === 'torso-choice' ? 'torso' : undefined; },
 		get canFire() { return canFire(); },
+		get canSprint() { return canSprint(); },
 		legs: function (saved: LegControls): LegControls {
 			return stage === 'arcade' ? 'arcade' : stage === 'tank' ? 'tank' : saved;
 		},
@@ -182,11 +188,17 @@ export const createBayLesson = function () {
 				markPad(state, finishedWith !== undefined || notAvailable);
 			} else if (stage === 'fire' && (state.stats.shotsFired > step.shots || state.beam)) {
 				placeVehicles(state); advance('nearest');
-			} else if (stage === 'hit' && state.stats.damageDealt > step.damage) openExit(state);
+			} else if (stage === 'hit' && state.stats.damageDealt > step.damage) advance('sprint');
+			else if (stage === 'sprint' && player.sprinting && player.overheated) advance('coolant');
+			else if (stage === 'coolant' && (state.events.includes('coolant') || state.coolantCharges === 0)) {
+				// Venting a full reactor does not always clear its lockout immediately.
+				if (player.overheated) advance('recover');
+				else openExit(state);
+			} else if (stage === 'recover' && !player.overheated) openExit(state);
 			return false;
 		},
 		prepare: function (input: Controls): Controls {
-			return { ...input, sprint: false, fire: canFire() ? input.fire : [false, false, false, false] };
+			return { ...input, sprint: canSprint() && Boolean(input.sprint), fire: canFire() ? input.fire : [false, false, false, false] };
 		},
 	};
 };

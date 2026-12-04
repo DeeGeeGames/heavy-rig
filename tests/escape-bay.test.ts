@@ -1,11 +1,17 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
+import { HEAT_LOCK, HEAT_RECOVERY } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
-import { createEscape, INTRO_FRAMES } from '../src/intro';
+import { createEscape } from '../src/intro';
 import { angleDelta, distance, playerCombatTargets, type Controls } from '../src/simulation';
 
-for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds and a parked confirmation before reaching the live firing drills`, async function () {
+const scenarios = [
+	{ frame: 'kestrel', cooling: 'vent during lockout' },
+	{ frame: 'specter', cooling: 'vent after cooling off' },
+	{ frame: 'kestrel', cooling: 'recover with no coolant left' },
+] as const;
+for (const { frame, cooling } of scenarios) test(`${frame} qualifies in the Rig Bay and can ${cooling}`, async function () {
 	const combat = createCombatRuntime();
 	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
 	await world.initialize();
@@ -108,7 +114,7 @@ for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds 
 		expect(lesson.continueTrial(state, 'gamepad')).toBe(true);
 		expect(lesson.choice).toBe('torso');
 		lesson.choose();
-		const firing: Partial<Controls> = { aim, fire: [true, false, false, false] };
+		const firing = { aim, fire: [true, false, false, false] } satisfies Partial<Controls>;
 		for (let tick = 0; tick < 90 && lesson.stage === 'fire'; tick++) step(firing);
 		expect(lesson.stage).toBe('nearest');
 		const [first, second] = playerCombatTargets(state);
@@ -127,10 +133,57 @@ for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds 
 			aim: tankPosition, targetId: tank.id, throttleTarget: 0, heading: bearing,
 			turn: Math.sign(angleDelta(state.player.angle, bearing)), fire: [true, false, false, false],
 		});
-		expect(lesson.stage).toBe('exit');
-		expect(state.mission?.bayExitOpen).toBe(true);
+		expect(lesson.stage).toBe('sprint');
+		expect(mission.bayExitOpen).toBeUndefined();
 		expect(state.stats.damageDealt).toBeGreaterThan(0);
 		expect(tank.hp).toBeLessThan(tank.maxHp);
+		if (cooling === 'recover with no coolant left') state.coolantCharges = 0;
+		step({ stop: true, throttleTarget: 0, sprint: true });
+		expect(state.player.sprinting).toBe(false);
+		expect(lesson.stage).toBe('sprint');
+		const sprinting = { ...walk({ x: 840, y: 630 }), sprint: true, fire: firing.fire };
+		const beforeSprint = { x: state.player.x, y: state.player.y, shots: state.stats.shotsFired };
+		let firedBeam = false;
+		for (let tick = 0; tick < 360 && lesson.stage === 'sprint'; tick++) {
+			step(sprinting);
+			firedBeam ||= state.beam !== undefined;
+		}
+		expect(lesson.stage).toBe('coolant');
+		expect(state.player.heat).toBe(HEAT_LOCK);
+		expect(state.player.overheated).toBe(true);
+		expect(distance(state.player, beforeSprint)).toBeGreaterThan(100);
+		expect(state.stats.shotsFired).toBe(beforeSprint.shots);
+		expect(firedBeam).toBe(false);
+		step(sprinting);
+		expect(state.player.sprinting).toBe(false);
+		expect(state.stats.shotsFired).toBe(beforeSprint.shots);
+		expect(state.beam).toBeUndefined();
+		expect(mission.bayExitOpen).toBeUndefined();
+		if (cooling === 'vent after cooling off') {
+			hold({ stop: true }, 660);
+			expect(state.player.heat).toBe(0);
+			expect(lesson.stage).toBe('coolant');
+			step({ stop: true, coolant: true });
+			expect(state.coolantCharges).toBe(2);
+			hold({ ...sprinting, fire: neutral.fire }, 60);
+			expect(state.player.heat).toBeGreaterThan(0);
+			step({ stop: true, coolant: true });
+			expect(state.coolantCharges).toBe(1);
+		} else {
+			if (cooling === 'vent during lockout') {
+				step({ stop: true, coolant: true });
+				expect(state.coolantCharges).toBe(1);
+				expect(state.player.heat).toBeLessThan(HEAT_LOCK / 2);
+			}
+			expect(lesson.stage).toBe('recover');
+			expect(state.player.overheated).toBe(true);
+			expect(mission.bayExitOpen).toBeUndefined();
+			for (let tick = 0; tick < 430 && lesson.stage === 'recover'; tick++) step({ stop: true });
+		}
+		expect(lesson.stage).toBe('exit');
+		expect(state.player.overheated).toBe(false);
+		expect(state.player.heat).toBeLessThanOrEqual(HEAT_RECOVERY);
+		expect(mission.bayExitOpen).toBe(true);
 		for (let tick = 0; tick < 240; tick++) step({ stop: true, aim: tankPosition });
 		expect(distance(tank, tankPosition)).toBe(0);
 		expect(tank.engaged).toBeUndefined();

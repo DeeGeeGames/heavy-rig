@@ -20,7 +20,7 @@ import { detectControllerFamily, controllerButtonLabel, renderControllerButton, 
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
-import { createBayLesson, createEscapeBay, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
+import { createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
 import { BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
 import { createDialogue, type Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
@@ -2365,7 +2365,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const prompts = escapePrompts();
 		const drillCopy = drill ? trainingCopy(drill, inputMode === 'gamepad', prompts) : undefined;
 		const bayPractice = bayLesson?.practice(state, inputMode);
-		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice) : combatTask(state, {
+		const bayHeatDrill = isBayHeatStage(bayLesson?.stage);
+		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
+		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
+			heat: p.heat, overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
+		}) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
 			drill: drillCopy, practice,
 		});
@@ -2393,11 +2397,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.stripDrive.textContent = `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
 		ui.stripRelay.hidden = !showRelay;
 		if (showRelay) ui.stripRelay.textContent = `Relay ${Math.max(0, Math.ceil(state.relay))}%`;
-		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
 		ui.stripDriveLabel.textContent = !touchLayout && sprintStatus === 'ARMED' ? 'Sprint armed' : 'Drive';
 		touchSprint.setAttribute('aria-pressed', String(sprint.requested));
-		touchSprint.toggleAttribute('disabled', p.overheated || Boolean(bayLesson));
+		touchSprint.toggleAttribute('disabled', p.overheated || bayLesson?.canSprint === false);
 		const touchSprintStatus = touchSprint.querySelector('small');
 		if (touchSprintStatus) touchSprintStatus.textContent = sprintStatus;
 		container.classList.toggle('reactor-locked', p.overheated);
@@ -2451,7 +2454,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
-		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS' : p.overheated ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL' : sprinting ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
+		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
+			: p.overheated && !bayHeatDrill ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
+				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
 		for (const action of ['target-nearest', 'target-next', 'coolant'] as const) {
 			const prompt = element(action).querySelector<HTMLElement>('.combat-prompt');
 			if (prompt) render(touchLayout ? '' : combatPrompt(action), prompt);
@@ -2617,9 +2622,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const keyboardSprintHeld = [...keys].some(function (code) { return keyboardAction(code) === 'sprint'; })
 				|| [...mouseButtons].some(function (button) { return keyboardAction(`Mouse${button}`) === 'sprint'; });
 			const wasRequested = sprint.requested;
-			const sprintBlocked = state.player.overheated || active('stop') || pad.stop;
-			if (bayLesson) sprint.cancel();
-			else if (inputMode === 'gamepad') sprint.sample(profile.settings.controllerSprintMode, pad.sprintHeld, pad.sprintPressed, sprintBlocked);
+			const sprintBlocked = bayLesson?.canSprint === false || state.player.overheated || active('stop') || pad.stop;
+			if (inputMode === 'gamepad') sprint.sample(profile.settings.controllerSprintMode, pad.sprintHeld, pad.sprintPressed, sprintBlocked);
 			else if (inputMode === 'touch') sprint.sample('toggle', false, touchSprintPressed, sprintBlocked);
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
@@ -2756,7 +2760,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (bayLesson && bayStep) {
 				const stage = bayLesson.stage;
 				if (bayLesson.finishStep(state, bayStep)) { beginEscapeFade(); return; }
-				if (stage !== bayLesson.stage) { lastHud = 0; audio.cue('confirm'); }
+				if (stage !== bayLesson.stage) {
+					queueBayBriefing(bayLesson.stage);
+					if (bayBriefing) resetInput();
+					lastHud = 0; audio.cue('confirm');
+				}
 			}
 			if (training && previousStage !== training.stage) {
 				audio.cue('confirm');
