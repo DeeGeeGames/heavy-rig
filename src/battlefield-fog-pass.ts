@@ -1,0 +1,103 @@
+import { DataTexture, DepthTexture, FloatType, FramebufferTexture, Matrix4, NoBlending, RedFormat, ShaderMaterial, UnsignedIntType, Vector2, Vector4, WebGLRenderTarget, type OrthographicCamera, type Scene, type Texture, type WebGLRenderer } from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { FOG_FADE_SECONDS, FOG_HOLD_SECONDS, type BattlefieldFog } from './battlefield-fog';
+import type { InkFrameDepth } from './solid-ink';
+
+// Reconstruct the actual world position at each pixel, including the roofs and
+// sloped ground in the terrain atlas. A cell stays put as the camera moves.
+const fragmentShader = `
+	varying vec2 uvScreen;
+	uniform sampler2D fieldColor, fieldDepth, lastSeen;
+	uniform vec4 depthUV;
+	uniform mat4 clipToWorld;
+	uniform float cellSize, borderCells, clock;
+	vec2 knowledge(ivec2 cell) {
+		ivec2 size = textureSize(lastSeen, 0);
+		if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) return vec2(0.);
+		float seen = texelFetch(lastSeen, cell, 0).r;
+		if (seen < 0.) return vec2(0.);
+		return vec2(1., 1. - smoothstep(${FOG_HOLD_SECONDS.toFixed(1)}, ${(FOG_HOLD_SECONDS + FOG_FADE_SECONDS).toFixed(1)}, clock - seen));
+	}
+	void main() {
+		float z = texture2D(fieldDepth, uvScreen * depthUV.xy + depthUV.zw).r;
+		vec3 world = (clipToWorld * vec4(uvScreen * 2. - 1., z * 2. - 1., 1.)).xyz;
+		if (z >= 1.) world -= clipToWorld[2].xyz * (world.y / clipToWorld[2].y);
+		vec2 grid = world.xz / cellSize + borderCells - .5;
+		ivec2 base = ivec2(floor(grid));
+		// Blend only a narrow strip at the edges of the square survey cells.
+		vec2 blend = smoothstep(vec2(.4), vec2(.6), fract(grid));
+		vec2 known = mix(mix(knowledge(base), knowledge(base + ivec2(1, 0)), blend.x),
+			mix(knowledge(base + ivec2(0, 1)), knowledge(base + ivec2(1)), blend.x), blend.y);
+		vec3 field = texture2D(fieldColor, uvScreen).rgb;
+		float luma = dot(field, vec3(.213, .715, .072));
+		vec3 remembered = vec3(.059, .067, .071) + .71 * luma;
+		vec3 unexplored = vec3(.085, .132, .148);
+		gl_FragColor = vec4(unexplored * (1. - known.x) + remembered * (known.x - known.y) + field * known.y, 1.);
+	}`;
+
+export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
+	const texture = function (): { value: Texture | null } { return { value: null }; };
+	const uniforms = {
+		fieldColor: texture(), fieldDepth: texture(), lastSeen: texture(),
+		depthUV: { value: new Vector4() }, clipToWorld: { value: new Matrix4() },
+		cellSize: { value: 1 }, borderCells: { value: 0 }, clock: { value: -1 },
+	};
+	const material = new ShaderMaterial({
+		uniforms, fragmentShader,
+		vertexShader: 'varying vec2 uvScreen; void main() { uvScreen = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+		toneMapped: false, blending: NoBlending, depthTest: false, depthWrite: false,
+	});
+	const quad = new FullScreenQuad(material), size = new Vector2();
+	let history: DataTexture | undefined, color: FramebufferTexture | undefined;
+	let nativeDepth: WebGLRenderTarget | undefined;
+	const release = function () {
+		history?.dispose(); color?.dispose(); nativeDepth?.dispose();
+		history = undefined; color = undefined; nativeDepth = undefined;
+		uniforms.lastSeen.value = uniforms.fieldColor.value = uniforms.fieldDepth.value = null;
+	};
+	return {
+		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined) {
+			if (!fog) { if (history) release(); return; }
+			renderer.getDrawingBufferSize(size);
+			if (size.x < 1 || size.y < 1) return;
+			if (!color || color.image.width !== size.x || color.image.height !== size.y) {
+				color?.dispose(); color = new FramebufferTexture(size.x, size.y);
+				uniforms.fieldColor.value = color;
+			}
+			if (!history || history.image.data !== fog.lastSeen) {
+				history?.dispose(); history = new DataTexture(fog.lastSeen, fog.columns, fog.rows, RedFormat, FloatType);
+				uniforms.lastSeen.value = history; history.needsUpdate = true;
+			} else if (uniforms.clock.value !== time) history.needsUpdate = true;
+			uniforms.clock.value = time; uniforms.cellSize.value = fog.cellSize;
+			uniforms.borderCells.value = fog.borderCells;
+			uniforms.clipToWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+			// Preserve the finished display colours, including native overlays and
+			// tone mapping. Everything still in sight passes through verbatim.
+			renderer.copyFramebufferToTexture(color);
+			const autoClear = renderer.autoClear, updateShadows = renderer.shadowMap.autoUpdate;
+			const target = renderer.getRenderTarget();
+			try {
+				if (inkDepth) {
+					uniforms.fieldDepth.value = inkDepth.texture;
+					uniforms.depthUV.value.copy(inkDepth.displayToTexture);
+				} else {
+					// The native fallback has no ink depth buffer. Its ordinary
+					// materials preserve the same alpha/depth-write and clipping rules.
+					const w = Math.max(1, Math.ceil(size.x / 2)), h = Math.max(1, Math.ceil(size.y / 2));
+					nativeDepth ??= new WebGLRenderTarget(w, h, { depthTexture: new DepthTexture(w, h, UnsignedIntType) });
+					nativeDepth.setSize(w, h);
+					renderer.setRenderTarget(nativeDepth); renderer.autoClear = true; renderer.shadowMap.autoUpdate = false;
+					renderer.render(scene, camera);
+					renderer.setRenderTarget(target);
+					uniforms.fieldDepth.value = nativeDepth.depthTexture;
+					uniforms.depthUV.value.set(1, 1, 0, 0);
+				}
+				renderer.autoClear = false;
+				quad.render(renderer);
+			} finally {
+				renderer.setRenderTarget(target); renderer.autoClear = autoClear; renderer.shadowMap.autoUpdate = updateShadows;
+			}
+		},
+		dispose: function () { release(); quad.dispose(); material.dispose(); },
+	};
+};

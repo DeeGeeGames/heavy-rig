@@ -466,6 +466,12 @@ trees. Galeward's wind steppe has open grassland and scattered turbine bases.
 Iolith's crystal barrens have branching pockets of quartz, with short ridges
 and isolated spires along the survey tracks.
 Shots can cross open cuts and water. Solid cover can interrupt missile tracking.
+On sorties, your rig and every surviving squadmate reveal patches of terrain
+within 850 m. The Specter Pathfinder scouts out to 1,100 m. When the last rig
+leaves an area, its terrain holds its colour for three seconds, then fades to
+grey over two seconds. It stays mapped for the rest of the sortie. Hostile
+contacts disappear as soon as the whole squad loses sight. Briefed objectives
+and search areas remain available for navigation.
 The radar and squad orders map show terrain contours at 40-metre intervals
 alongside obstacles and routes. On larger keyboard and controller layouts, select
 the contact count or choose **Show tactical map** in Pause to open the radar. It
@@ -824,7 +830,8 @@ and input-mode changes clear Cruise. Releasing FIRE ceases new shots.
 Tap a visible hostile (including aircraft or a facility) to track its position with the existing turret turn rate.
 NEAREST selects the closest visible, unobscured contact to the rig. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.
-Tracking survives loss of visibility and firing-arc exits. The rig turns its legs
+Tracking can continue offscreen and outside the firing arc while a friendly
+rig has sight. Losing squad sight drops the live target. The rig turns its legs
 or backs up as needed to keep aiming. Tap the same hostile again to unlock it,
 or tap empty ground to lock a heading instead. Tap its FACING marker again to
 clear it. A destroyed target drops the lock. There is no automatic retargeting,

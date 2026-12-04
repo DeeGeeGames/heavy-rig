@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, SphereGeometry, Vector2, Vector3, type OrthographicCamera, type WebGLRenderer } from 'three';
 import { ARENA, getEnemyDefense, type ArtilleryStrike, type Effect, type Point, type Shot, type CombatStateView, type Wreck } from './simulation';
 import { enemySpotted } from './battlefield-intel';
+import { createCombatSight } from './combat-sight-3d';
 import { mechScale } from './gait';
 import { snapMechHeading } from './torso-arc';
 import { createEnvironment } from './environment-3d';
@@ -34,12 +35,13 @@ interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefin
 // retain Three.js objects; pools shrink with live state, including on restart.
 export const createWorldObjects = function (scene: Scene, wideViewWidth = function () { return 0; }) {
 	const root = new Group(); root.name = 'heavy-rig-world'; scene.add(root);
+	const sight = createCombatSight();
 	const dropships = createEnemyDropshipViews(root, wideViewWidth);
 	// Live effects retain their own materials and draw against the stylized world's depth.
 	const feedback = new Group(); feedback.name = 'combat-feedback'; feedback.userData['nativeEffects'] = true; root.add(feedback);
 	const projectileSmoke = createProjectileSmoke(); feedback.add(projectileSmoke.root);
-	const weaponVfx = createWeaponVfx(); feedback.add(weaponVfx.afterglowRoot, weaponVfx.contacts.root);
-	const lasers = createCuttingLasers(); feedback.add(lasers.root);
+	const weaponVfx = createWeaponVfx(sight); feedback.add(weaponVfx.afterglowRoot, weaponVfx.contacts.root);
+	const lasers = createCuttingLasers(sight); feedback.add(lasers.root);
 	const { createShot, createEffect } = weaponVfx;
 	const yard = new Group(); yard.name = 'legacy-terrain'; root.add(yard);
 	const yardArt = new Group(); yard.add(yardArt);
@@ -200,19 +202,20 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	const strikeSegments = 64;
 	const createStrike = function (emplacement: boolean) {
 		const value = new Group(); value.name = 'artillery-warning';
+		const marks = new Group(); value.add(marks);
 		const surface = new MeshBasicMaterial({ transparent: true, depthWrite: false });
 		const line = new MeshBasicMaterial({ transparent: true, opacity: emplacement ? .96 : .85, depthWrite: false });
 		const fill = new Mesh(new RingGeometry(0, 1, 48, 5).rotateX(-Math.PI / 2), surface);
 		const boundary = new Mesh((emplacement ? new RingGeometry(.944, 1, strikeSegments) : ring.clone()).rotateX(-Math.PI / 2), line);
 		const countdown = new Mesh((emplacement ? new RingGeometry(.969, 1, strikeSegments, 1, Math.PI * .75) : ring.clone()).rotateX(-Math.PI / 2), emplacement ? impactClockSurface : line);
-		value.add(fill, boundary, countdown);
+		marks.add(fill, boundary, countdown);
 		fill.position.y = emplacement ? 1.4 : .14; boundary.position.y = emplacement ? 1.5 : .18; countdown.position.y = emplacement ? 1.6 : .2;
-		for (const axis of [0, Math.PI / 2]) { const cross = box(value, line, 0, emplacement ? 1.7 : .24, 0, 18, emplacement ? 2.5 : 1.5, .02); cross.rotation.y = axis; }
+		for (const axis of [0, Math.PI / 2]) { const cross = box(marks, line, 0, emplacement ? 1.7 : .24, 0, 18, emplacement ? 2.5 : 1.5, .02); cross.rotation.y = axis; }
 		const shell = emplacement ? new Mesh(shellHull, shellMetal) : new Mesh(sphere, line); value.add(shell);
 		const trail = emplacement ? new Mesh(cylinder, weaponVfx.styles.cannon.trail) : undefined;
 		if (trail) { shell.name = 'artillery-shell'; trail.name = 'artillery-tracer'; value.add(trail); }
 		else shell.scale.set(4, 12, 4);
-		return { root: value, fill, boundary, countdown, shell, trail, surface, line, dispose: function () {
+		return { root: value, marks, fill, boundary, countdown, shell, trail, surface, line, dispose: function () {
 			for (const mark of [fill, boundary, countdown]) mark.geometry.dispose();
 			surface.dispose(); line.dispose();
 		} };
@@ -240,7 +243,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		const launch = strike.emplacement;
 		const shell = view.shell;
 		if (!launch || !view.trail) {
-			shell.visible = strike.life < .7;
+			shell.visible = strike.life < .7 && sight.visible(strike);
 			shell.position.y = 20 + strike.life * 600;
 			return;
 		}
@@ -257,6 +260,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		shellArc.getPoint(progress, to);
 		shellArc.getPoint(Math.max(0, progress - .10 / strike.duration), from);
 		shell.position.copy(to);
+		shell.visible = sight.contains(strike.x + to.x, strike.y + to.z);
 		delta.subVectors(departure, start).multiplyScalar(remaining * remaining);
 		delta.addScaledVector(betweenHandles.subVectors(approach, departure), 2 * remaining * progress);
 		delta.addScaledVector(approach, -progress * progress);
@@ -287,12 +291,13 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		},
 		update: function (state: CombatStateView, frameEffects?: FrameEffects, landingShadows?: readonly (Point | undefined)[], sceneryTime = state.time) {
 			if (disposed) return;
+			sight.update(state);
 			// The combat clock stops on player loss. Clear its frozen flashes and
 			// tracers after the hit so the shoulder landing remains visible.
 			feedback.visible = (frameEffects?.defeatElapsed ?? 0) < 0.12;
 			weaponVfx.updateTime(state.time);
 			weaponVfx.updateAfterglows(state);
-			if (missionMap !== state.mission?.map) {
+			if (missionMap !== state.mission?.map || missionEnvironment?.owner !== state.mission) {
 				resetTerrainBake();
 				missionEnvironment?.dispose(); missionEnvironment = undefined; buildingCover = undefined;
 				missionMap = state.mission?.map;
@@ -308,7 +313,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			relay.visible = !state.mission || state.mission.contract.kind === 'defend';
 			const relaySite = state.mission?.map.objective ?? { x: ARENA.relayX, y: ARENA.relayY };
 			relay.position.set(relaySite.x, groundHeight(terrain, relaySite), relaySite.y);
-			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time);
+			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible);
 			const muzzles = frameEffects?.muzzles ?? [];
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
 			beacon.scale.setScalar(4 + Math.sin(state.time * 2.4) * 0.6);
@@ -322,12 +327,14 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				value.exposed.scale.setScalar(radius); value.exposed.visible = defense.exposed;
 				value.commitment.scale.setScalar(radius + 8); value.commitment.visible = enemy.attack?.phase === 'committed';
 			});
-			const fallen = state.wrecks;
+			const fallen = state.wrecks.filter(sight.visible);
 			const footprints = [...(frameEffects?.fallenShadows ?? [])];
 			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
 			const wreckTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
-			const vehicles = fallen.flatMap(function (wreck) {
-				return wreck.vehicle ? [{ wreck, vehicle: wreck.vehicle, pose: vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime) }] : [];
+			const vehicles = state.wrecks.flatMap(function (wreck) {
+				if (!wreck.vehicle) return [];
+				const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime);
+				return sight.visible(pose) ? [{ wreck, vehicle: wreck.vehicle, pose }] : [];
 			});
 			const broken = vehicles.filter(function ({ pose }) { return pose.breakup > 0; });
 			sync(root, debrisPiles, broken.length, vehicleDebris.create, function (view, index) {
@@ -375,8 +382,9 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				box(value, dark, 24, 0, -19, 24, 7, 5).rotation.y = 0.5; box(value, dark, -21, 0, 22, 17, 10, 4).rotation.y = -0.3;
 				return { root: value };
 			}, function (value, index) { const wreck = scrapWrecks[index]; if (wreck) placeOnGround(value.root, terrain, wreck, 0, -wreck.angle); });
-			const inbound = state.warnings;
-			dropships.update(state, inbound, planes);
+			const warningsInFlight = state.warnings;
+			dropships.update(state, warningsInFlight, planes, sight.visible);
+			const inbound = warningsInFlight.filter(sight.visible);
 			sync(feedback, warnings, inbound.length, function () { const value = new Group(); value.name = 'inbound-warning'; disc(value, warningMaterial, 1, true); return { root: value }; }, function (value, index) {
 				const warning = inbound[index]; if (!warning) return; placeOnGround(value.root, terrain, warning, .3); value.root.scale.setScalar(45 + Math.sin(state.time * 8) * 5);
 			});
@@ -386,6 +394,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				sync(feedback, views, incoming.length, function () { return createStrike(emplacement); }, function (value, index) {
 					const strike = incoming[index]; if (!strike) return;
 					value.root.position.set(strike.x, groundHeight(terrain, strike), strike.y);
+					value.marks.visible = Boolean(strike.friendly) || sight.visible(strike);
 					const remaining = Math.max(0, Math.min(1, strike.life / strike.duration));
 					value.surface.color.set(emplacement ? '#ff502f' : strike.friendly ? '#60dfc7' : '#ff793b');
 					value.line.color.set(emplacement ? '#ff8050' : strike.friendly ? '#94ebe4' : '#f3a16c');
@@ -413,20 +422,21 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				placeOnGround(value.root, terrain, unit, .15); value.root.scale.setScalar(scale);
 			});
 			const smokePositions = new Map<Shot, Vector3>();
-			sync(feedback, shots, state.shots.length, createShot, function (value, index) {
-				const shot = state.shots[index]; if (!shot) return; const style = weaponVfx.styles[shot.kind];
+			const visibleShots = state.shots.filter(weaponVfx.trailInSight);
+			sync(feedback, shots, visibleShots.length, createShot, function (value, index) {
+				const shot = visibleShots[index]; if (!shot) return; const style = weaponVfx.styles[shot.kind];
 				// Simulation owns the complete trajectory. Clamping the tracer to
 				// flight age prevents a new round extending behind its muzzle.
-				const trailTime = Math.min(style.duration, Math.max(0, shot.age ?? style.duration));
+				const trailTime = weaponVfx.trailTime(shot);
 				const elevation = shot.elevation ?? groundHeight(terrain, shot) + 42; const verticalSpeed = shot.vElevation ?? 0;
 				from.set(shot.x - shot.vx * trailTime, elevation - verticalSpeed * trailTime, shot.y - shot.vy * trailTime);
 				to.set(shot.x, elevation, shot.y);
 				weaponVfx.updateShot(value, shot, state.time, elevation); segment(value.trail, style.width);
 				if (shot.kind === 'missile' || shot.kind === 'rocket') smokePositions.set(shot, to.clone());
 			});
-			projectileSmoke.update(state, smokePositions);
-			const activeEffects = state.effects;
-			weaponVfx.contacts.update(state, activeEffects);
+			projectileSmoke.update(state, smokePositions, sight.contains);
+			const activeEffects = state.effects.filter(sight.visible);
+			weaponVfx.contacts.update(state, activeEffects, sight.contains);
 			sync(feedback, effects, activeEffects.length, createEffect, function (value, index) {
 				const effect = activeEffects[index]; if (!effect) return;
 				value.root.position.set(effect.x, effect.elevation ?? groundHeight(terrain, effect) + 36, effect.y);

@@ -1,6 +1,6 @@
 import { definePlugin, defineSystemRef } from 'ecspresso';
 import { updateBattlefieldIntel } from './battlefield-intel';
-import { artilleryStep, coolingStep, createState, deathsStep, effectsStep, enemiesStep, movementStep, outcomeStep, projectilesStep, spawningStep, squadmatesStep, weaponsStep, type ArtilleryStrike, type CombatCollection, type CombatStateView, type CombatEvent, type CombatStats, type Controls, type Effect, type Point, type Shot, type Squadmate, type State, type Unit, type Warning, type Wreck } from './simulation';
+import { artilleryStep, coolingStep, createState, deathsStep, effectsStep, enemiesStep, movementStep, outcomeStep, playerCombatTargets, projectilesStep, spawningStep, squadmatesStep, weaponsStep, type ArtilleryStrike, type CombatCollection, type CombatStateView, type CombatEvent, type CombatStats, type Controls, type Effect, type Point, type Shot, type Squadmate, type State, type Unit, type Warning, type Wreck } from './simulation';
 import { finishTraining, prepareTraining, type Training, type TrainingBefore } from './training';
 import type { ReactorState } from './combat-resources';
 import type { WeaponMount } from './arsenal';
@@ -105,6 +105,9 @@ export const createCombatRuntime = function () {
 				if (current !== state || world.getResource('combatSession').enabled || current.outcome !== 'playing') return false;
 				if (changes.some(function (change) { return change.order?.kind === 'guard-convoy'; })
 					&& (!current.mission?.convoy || current.mission.stage !== 'active')) return false;
+				if (changes.some(function ({ order }) {
+					return order?.kind === 'attack' && !playerCombatTargets(current).some(function (target) { return target.id === order.targetId; });
+				})) return false;
 				const byPilot = new Map(changes.map(function (change) { return [change.pilotId, change]; }));
 				if (byPilot.size !== changes.length) return false;
 				const recipients = world.getEntitiesWithQuery(['squadmate']).filter(function ({ components: { squadmate } }) {
@@ -182,7 +185,9 @@ export const createCombatRuntime = function () {
 				world.getResource('combatMission').value = mission;
 			};
 			attach = function (initial, training) {
-				const snapshot = { ...initial, mission: initial.mission ? { ...initial.mission } : undefined, player: { ...initial.player }, enemies: initial.enemies.map(function (enemy) { return { ...enemy }; }), shots: [...initial.shots], effects: [...initial.effects], warnings: initial.warnings.map(function (warning) { return { ...warning }; }), strikes: [...initial.strikes], wrecks: [...initial.wrecks] };
+				const mission = initial.mission && { ...initial.mission };
+				if (mission?.fog) mission.fog = { ...mission.fog, lastSeen: mission.fog.lastSeen.slice() };
+				const snapshot = { ...initial, mission, player: { ...initial.player }, enemies: initial.enemies.map(function (enemy) { return { ...enemy }; }), shots: [...initial.shots], effects: [...initial.effects], warnings: initial.warnings.map(function (warning) { return { ...warning }; }), strikes: [...initial.strikes], wrecks: [...initial.wrecks] };
 				const squadmates = initial.squadmates.map(function (mate) {
 					return { ...mate, loadout: mate.loadout.map(function (mount) { return { ...mount, ...(mount.rocketVolley ? { rocketVolley: { ...mount.rocketVolley } } : {}) }; }) };
 				});
@@ -314,7 +319,7 @@ export const createCombatRuntime = function () {
 				.setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; spawningStep(state, dt); markAll('warning'); });
 			world.addSystem('combat:enemies').withRef(refs.enemies).inPhase('fixedUpdate').inGroup('combat').after(refs.spawning).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatFeedback', 'combatProgress'])
 				.addQuery('enemies', { with: ['enemy', 'position', 'heading', 'health', 'enemyWeapons', 'enemyReactor'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackSquadmateDamage(function () { enemiesStep(current, dt); }); markAll('enemy'); markAll('enemyWeapons'); markAll('enemyReactor'); });
-			world.addSystem('combat:intel').withRef(refs.intel).inPhase('fixedUpdate').inGroup('combat').after(refs.enemies).withResources(['combatSession', 'combatMission'])
+			world.addSystem('combat:intel').withRef(refs.intel).inPhase('fixedUpdate').inGroup('combat').after(refs.enemies).withResources(['combatSession', 'combatMission', 'combatProgress', 'combatConfig'])
 				.setProcess(function ({ resources }) { if (resources.combatSession.active && state) updateBattlefieldIntel(state); });
 			world.addSystem('combat:artillery').withRef(refs.artillery).inPhase('fixedUpdate').inGroup('combat').after(refs.intel).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
 				.addQuery('strikes', { with: ['artillery'] }).setProcess(function ({ queries, resources, dt }) {

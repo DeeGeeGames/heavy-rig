@@ -1,8 +1,10 @@
 import { html, nothing, render } from 'lit-html';
 import { pendingSearchWaypoints } from './battlefield-intel';
+import { fogLastSeenAt, pointInSquadSight } from './battlefield-fog';
 import { styleMap } from 'lit-html/directives/style-map.js';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
+import { drawTacticalMapFog } from './tactical-map-fog';
 import { isOptionalOutpost, missionFacilityName, missionSiteName } from './mission-site-labels';
 import { convoyGuardPoint, drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
@@ -122,6 +124,7 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		ctx.fillRect(at.x, at.y, width, depth);
 		ctx.strokeRect(at.x, at.y, width, depth);
 	}
+	if (state.mission) drawTacticalMapFog(ctx, state.mission, state.time, from.x, from.y, w, h);
 	const ring = function (point: Point, radius: number, color: string) {
 		const at = project(projection, point);
 		ctx.beginPath();
@@ -141,7 +144,9 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		ring(map.extraction, EXTRACTION_RADIUS, '#92d6c5');
 		for (const site of state.mission?.captureSites ?? []) ring(site, CAPTURE_RADIUS, site.complete ? '#90b79c' : '#e6c38b');
 	}
-	for (const strike of state.strikes) ring(strike, strike.radius, '#ff896e');
+	for (const strike of state.strikes) {
+		if (strike.friendly || pointInSquadSight(state, strike)) ring(strike, strike.radius, strike.friendly ? '#94ebe4' : '#ff896e');
+	}
 	if (map?.terrain?.compounds?.length) {
 		const labels: { x: number; y: number; width: number }[] = [];
 		ctx.font = '600 10px monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -150,10 +155,11 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 			if (!site) continue;
 			const mission = state.mission;
 			const optional = mission && isOptionalOutpost(mission.contract, compound.siteIndex);
+			if (optional && mission.fog && fogLastSeenAt(mission.fog, site) < 0) continue;
 			const transmitter = mission?.contract.reserveFlight && compound.siteIndex === 0;
 			const facility = mission?.contract.reserveFlight ? transmitter : !optional;
 			const progress = mission?.raidTargets?.[compound.siteIndex] ?? (facility ? mission?.structure : undefined);
-			const cleared = progress && progress.hp <= 0 || mission?.contract.kind === 'acquisition' && mission.captureSites?.[compound.siteIndex]?.complete;
+			const cleared = progress && pointInSquadSight(state, site) && progress.hp <= 0 || mission?.contract.kind === 'acquisition' && mission.captureSites?.[compound.siteIndex]?.complete;
 			const name = transmitter && cleared ? 'Transmitter offline' : missionSiteName(map, compound.siteIndex, mission?.contract) ?? compound.name;
 			const hue = optional || cleared ? '#a5b6ac' : '#e6c38b';
 			const at = project(projection, site);

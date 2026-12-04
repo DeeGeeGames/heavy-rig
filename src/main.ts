@@ -65,7 +65,6 @@ import { getAuthoredStep } from './contract-chains';
 import { combatTask } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts } from './tactical-radar';
-import { missionStructures } from './missions';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
 import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
@@ -2237,8 +2236,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const touchFiring = touchLayout && armedTouchMounts.has(index) && active('touch-fire');
 			button.disabled = !mount || Boolean(drill && drill !== 'combined' && index !== drillSlot);
 			const dry = Boolean(mount && !usableMount(mount));
-			const mortarAim = mortar && (state.enemies.find(function (enemy) { return enemy.id === p.targetId && enemy.hp > 0; })
-				?? missionStructures(state.mission).find(function (target) { return target.id === p.targetId && target.body.hp > 0; })?.body ?? aim);
+			const mortarAim = mortar && (playerCombatTargets(state).find(function (target) { return target.id === p.targetId; })?.body ?? aim);
 			const mortarStatus = mortarAim ? artilleryAimStatus(state, mortarAim) : undefined;
 			const weaponName = weapon && (mortar ? `${mortar.name}${touchLayout ? '' : ` · T${weapon.tier}`}` : touchLayout ? weapon.name.replace(` · T${weapon.tier}`, '') : weapon.name);
 			const laserElapsed = mount?.laserElapsed ?? 0;

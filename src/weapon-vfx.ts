@@ -2,11 +2,13 @@ import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, Cyl
 import type { CombatStateView, Effect, Shot } from './simulation';
 import { createWeaponContactVfx } from './weapon-contact-vfx';
 import { groundHeight } from './terrain-elevation';
+import { combatSightFragment, createCombatSight, type CombatSight } from './combat-sight-3d';
 
 // Presentation only: every animation is sampled from simulation time. These
 // materials supply local glow without bloom passes, lights, or external textures.
-export const createWeaponVfx = function () {
+export const createWeaponVfx = function (fieldSight?: CombatSight) {
 	const contacts = createWeaponContactVfx();
+	const sight = fieldSight ?? createCombatSight();
 	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>();
 	const ownGeometry = function <T extends BufferGeometry>(value: T): T { geometries.add(value); return value; };
 	const ownMaterial = function <T extends Material>(value: T): T { materials.add(value); return value; };
@@ -21,15 +23,33 @@ export const createWeaponVfx = function () {
 	const emissive = function (color: string, opacity = 1) {
 		return ownMaterial(new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
 	};
+	const tracer = function (color: string, opacity = 1) {
+		const material = emissive(color, opacity);
+		material.onBeforeCompile = function (shader) {
+			Object.assign(shader.uniforms, sight.uniforms);
+			shader.vertexShader = 'varying vec2 sightPoint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+				#include <project_vertex>
+				vec4 tracerPoint = vec4(transformed, 1.0);
+				#ifdef USE_INSTANCING
+					tracerPoint = instanceMatrix * tracerPoint;
+				#endif
+				sightPoint = (modelMatrix * tracerPoint).xz;
+			`);
+			shader.fragmentShader = combatSightFragment + shader.fragmentShader.replace('void main() {', 'void main() {\n if (!inSquadSight()) discard;');
+		};
+		return material;
+	};
 	const softBeam = function (color: string, strength: number, tapered = false) {
 		return ownMaterial(new ShaderMaterial({
 			transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, fog: true,
 			// Keep the clock reference: UniformsUtils.merge clones uniform values.
-			uniforms: { ...UniformsUtils.clone(UniformsLib.fog), tint: { value: new Color(color) }, strength: { value: strength }, clock, taper: { value: tapered ? 1 : 0 }, afterglow: { value: 1 } },
+			uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ...sight.uniforms, tint: { value: new Color(color) }, strength: { value: strength }, clock, taper: { value: tapered ? 1 : 0 }, afterglow: { value: 1 } },
 			vertexShader: `
+				varying vec2 sightPoint;
 				varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
 				#include <fog_pars_vertex>
 				void main() {
+					sightPoint = (modelMatrix * vec4(position, 1.0)).xz;
 					vUv = uv; vNormal = normalize(normalMatrix * normal);
 					vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vView = -mvPosition.xyz;
 					gl_Position = projectionMatrix * mvPosition;
@@ -37,10 +57,12 @@ export const createWeaponVfx = function () {
 				}
 			`,
 			fragmentShader: `
+				${combatSightFragment}
 				uniform vec3 tint; uniform float strength; uniform float clock; uniform float taper; uniform float afterglow;
 				varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
 				#include <fog_pars_fragment>
 				void main() {
+					if (!inSquadSight()) discard;
 					float facing = max(0.0, dot(normalize(vNormal), normalize(vView)));
 					float ends = smoothstep(0.0, 0.025, vUv.y) * smoothstep(0.0, 0.025, 1.0 - vUv.y);
 					float flow = 0.92 + 0.08 * sin(vUv.y * 65.0 - clock * 28.0);
@@ -86,19 +108,31 @@ export const createWeaponVfx = function () {
 		return { surface, tint, opacity };
 	};
 	const white = emissive('#f4ffff'); const amber = emissive('#ffbd57');
-	const violet = emissive('#ae83ff'); const hot = emissive('#fff1c4');
+	const violet = tracer('#ae83ff'); const hot = emissive('#fff1c4');
 	const violetFlare = ownMaterial(flare('#9165ff').surface);
 	const particleWake = softBeam('#8e67ff', 0.55, true);
 	const metal = ownMaterial(new MeshStandardMaterial({ color: '#b4beb3', roughness: 0.65, metalness: 0.45 }));
 	const rocketMetal = ownMaterial(new MeshStandardMaterial({ color: '#776f61', roughness: 0.7, metalness: 0.5 }));
 	const finsMaterial = ownMaterial(new MeshStandardMaterial({ color: '#485252', roughness: 0.7, metalness: 0.5 }));
 	const styles: Readonly<Record<Shot['kind'], { surface: MeshBasicMaterial; trail: Material; duration: number; width: number; length: number; radius: number }>> = {
-		bullet: { surface: hot, trail: emissive('#ffbd57', 0.6), duration: 0.022, width: 0.48, length: 4.5, radius: 0.65 },
+		bullet: { surface: hot, trail: tracer('#ffbd57', 0.6), duration: 0.022, width: 0.48, length: 4.5, radius: 0.65 },
 		cannon: { surface: hot, trail: softBeam('#ffa735', 0.65), duration: 0.05, width: 2, length: 7, radius: 1.7 },
 		ppc: { surface: white, trail: particleWake, duration: 0.28, width: 8, length: 11, radius: 3.2 },
 		missile: { surface: hot, trail: amber, duration: 0, width: 1, length: 4, radius: 1.7 },
 		rocket: { surface: amber, trail: amber, duration: 0, width: 1, length: 4, radius: 2.1 },
-		enemy: { surface: emissive('#ff8c5d'), trail: emissive('#f06f37', 0.6), duration: 0.04, width: 0.7, length: 5, radius: 1 },
+		enemy: { surface: emissive('#ff8c5d'), trail: tracer('#f06f37', 0.6), duration: 0.04, width: 0.7, length: 5, radius: 1 },
+	};
+	const trailTime = function (shot: Shot) {
+		const duration = styles[shot.kind].duration;
+		return Math.min(duration, Math.max(0, shot.age ?? duration));
+	};
+	const trailInSight = function (shot: Shot) {
+		if (sight.visible(shot)) return true;
+		const history = trailTime(shot);
+		if (history === 0) return false;
+		const speed = Math.hypot(shot.vx, shot.vy);
+		const coronaLength = shot.kind === 'ppc' ? Math.min(288, (shot.age ?? 1) * speed) : 0;
+		return sight.contains(shot.x, shot.y, Math.max(history * speed, coronaLength));
 	};
 	const scratch = new Object3D(); const direction = new Vector3(); const up = new Vector3(0, 1, 0); const forward = new Vector3(1, 0, 0);
 	const arcStart = new Vector3(); const arcEnd = new Vector3();
@@ -112,6 +146,7 @@ export const createWeaponVfx = function () {
 		afterglows.length = 0; particleTracks.clear();
 	};
 	const updateAfterglows = function (state: CombatStateView) {
+		if (!fieldSight) sight.update(state);
 		if (previousState !== state || state.time < previousTime) clearAfterglows();
 		previousState = state; previousTime = state.time;
 		const live = new Set(state.shots.filter(function (shot) { return shot.kind === 'ppc'; }));
@@ -124,7 +159,7 @@ export const createWeaponVfx = function () {
 			const end = new Vector3(shot.x, elevation, shot.y);
 			direction.set(shot.vx, shot.vElevation ?? 0, shot.vy);
 			const fade = { value: 1 }; const surface = particleWake.clone();
-			surface.uniforms = { ...surface.uniforms, clock, afterglow: fade };
+			surface.uniforms = { ...surface.uniforms, ...sight.uniforms, clock, afterglow: fade };
 			const mesh = new Mesh(cylinder, surface); mesh.name = 'particle-wake';
 			mesh.position.copy(end).addScaledVector(direction, -length / 2);
 			mesh.scale.set(styles.ppc.width, direction.length() * length, styles.ppc.width);
@@ -160,8 +195,10 @@ export const createWeaponVfx = function () {
 		direction.set(shot.vx, shot.vElevation ?? 0, shot.vy);
 		if (direction.lengthSq() > 0) value.head.quaternion.setFromUnitVectors(forward, direction.normalize());
 		value.head.scale.set(style.length, style.radius, style.radius);
-		value.halo.visible = value.corona.visible = shot.kind === 'ppc';
-		value.hardware.visible = shot.kind === 'missile' || shot.kind === 'rocket';
+		value.head.visible = sight.visible(shot);
+		value.corona.visible = shot.kind === 'ppc';
+		value.halo.visible = value.head.visible && value.corona.visible;
+		value.hardware.visible = value.head.visible && (shot.kind === 'missile' || shot.kind === 'rocket');
 		value.halo.position.copy(value.head.position); value.halo.scale.setScalar(shot.kind === 'ppc' ? 42 : 16);
 		if (value.hardware.visible) {
 			value.hardware.position.copy(value.head.position); value.hardware.quaternion.copy(value.head.quaternion);
@@ -231,7 +268,7 @@ export const createWeaponVfx = function () {
 		};
 	};
 	return {
-		styles, createShot, updateShot, createEffect, afterglowRoot, updateAfterglows, contacts,
+		styles, trailTime, trailInSight, createShot, updateShot, createEffect, afterglowRoot, updateAfterglows, contacts,
 		updateTime: function (time: number) { clock.value = time; },
 		dispose: function () { clearAfterglows(); contacts.dispose(); for (const value of geometries) value.dispose(); for (const value of materials) value.dispose(); },
 	};

@@ -13,6 +13,7 @@ import { PERIMETER_RIDGE_HEIGHT } from './scenery-flight';
 import { createMissionPerimeter } from './mission-perimeter';
 import { createOreCrane } from './ore-crane';
 import { commanderRouteTime } from './commander-transfer';
+import type { Point } from './simulation';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
@@ -181,6 +182,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const facility = new Group(); facility.name = initial.contract.reserveFlight ? 'recovery-transmitter' : 'mission-facility'; root.add(facility);
 	const intact = new Group(); intact.name = 'facility-intact'; facility.add(intact);
 	const rubble = new Group(); rubble.name = 'facility-rubble'; facility.add(rubble);
+	rubble.visible = false;
 	if (initial.contract.reserveFlight) {
 		// An offset equipment hut and broad microwave dish distinguish the
 		// transmitter from the cache and the surrounding outpost buildings.
@@ -294,6 +296,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		box(crate, dark, 0, 0, 0, 42, 25, 34); box(crate, paint, 0, 25, 0, 44, 4, 36);
 		const beacon = new Group(); value.add(beacon);
 		box(beacon, dark, 0, 0, 0, 28, 8, 28); box(beacon, steel, 0, 8, 0, 7, 65, 7); box(beacon, green, 0, 65, 0, 20, 9, 20);
+		crate.visible = initial.contract.kind === 'recovery'; beacon.visible = initial.contract.kind === 'acquisition'; filled.visible = false;
 		return { value, filled, crate, beacon };
 	});
 	let disposed = false;
@@ -302,10 +305,10 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	if (initial.structure) buildingCover.push(standingBuildingCover(facility, intact));
 	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
 	return {
-		root, bakeSource, buildingCover,
-		update: function (mission: MissionRuntime, time: number, combatTime: number) {
+		root, bakeSource, buildingCover, owner: initial,
+		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }) {
 			if (disposed) return;
-			field?.rotors?.update(time);
+			field?.rotors?.update(time, inSight);
 			const ready = mission.stage === 'extract';
 			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition' || Boolean(mission.convoy?.released) || Boolean(map.commanderRoute));
 			if (map.commanderRoute && transferCrossing && transferDeparture) {
@@ -318,7 +321,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			progress.scale.setScalar(Math.max(0.03, Math.min(1, mission.extractTime / EXTRACTION_SECONDS)));
 			for (const [index, { value, standing, debris }] of raidFacilities.entries()) {
 				const target = mission.raidTargets?.[index]; value.visible = Boolean(target);
-				if (target) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }
+				if (target && inSight(target)) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }
 			}
 			if (dispatchPad) dispatchPad.visible = !mission.convoy?.released;
 			for (const [index, { body, cargo }] of trucks.entries()) {
@@ -334,15 +337,15 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				const site = mission.captureSites?.[index]; pad.value.visible = Boolean(site);
 				if (!site) continue;
 				pad.value.position.set(site.x, groundHeight(map.terrain, site), site.y);
+				if (!inSight(site)) continue;
 				pad.crate.visible = mission.contract.kind === 'recovery' && !site.complete;
-				pad.beacon.visible = mission.contract.kind === 'acquisition';
 				pad.filled.visible = site.holdTime > 0;
 				pad.filled.scale.setScalar(Math.max(.03, site.holdTime / (mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS)));
 			}
 			facility.visible = Boolean(mission.structure);
 			if (mission.structure) {
 				facility.position.set(mission.structure.x, groundHeight(map.terrain, mission.structure), mission.structure.y);
-				intact.visible = mission.structure.hp > 0; rubble.visible = !intact.visible;
+				if (inSight(mission.structure)) { intact.visible = mission.structure.hp > 0; rubble.visible = !intact.visible; }
 			}
 		},
 		dispose: function () {

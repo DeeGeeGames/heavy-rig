@@ -1,5 +1,6 @@
 import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, MISSION_TIERS, missionTierPressure, usesLegacyMissionTiers } from './reputation';
 import { TERRITORIAL_RISK } from './contract-risk';
+import { pointInSquadSight } from './battlefield-fog';
 import { getPlanet, mixSeed, randomSource } from './universe';
 import { WEAPON_MODELS, weaponIdForTier, type WeaponId } from './arsenal';
 import { hasTerrainRoute, terrainPathClear, terrainPointClear, type MissionCompound, type ObstacleField, type TerrainObstacle } from './field-terrain';
@@ -659,7 +660,11 @@ export const missionObjective = function (state: CombatStateView): string {
 		}
 		return `Protect the relay · ${mission.progress}/${mission.required} hostiles eliminated`;
 	}
-	if (mission.contract.kind === 'demolition') return `Destroy the facility · ${Math.ceil(Math.max(0, mission.structure?.hp ?? 0) / (mission.structure?.maxHp ?? 1) * 100)}% integrity`;
+	if (mission.contract.kind === 'demolition') {
+		const facility = mission.structure;
+		if (!facility || !pointInSquadSight(state, facility)) return 'Destroy the facility';
+		return `Destroy the facility · ${Math.ceil(Math.max(0, facility.hp) / facility.maxHp * 100)}% integrity`;
+	}
 	if (mission.map.commanderRoute) return transferObjective(mission.map.commanderRoute, commanderRouteTime(mission, state.time));
 	if (mission.contract.kind === 'assassination') return `Hunt the marked ${commandTargetName(mission.contract)}`;
 	return `Clear all ${mission.map.sites.length} hostile sites · ${mission.progress}/${mission.required} eliminated`;

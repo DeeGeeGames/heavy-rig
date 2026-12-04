@@ -1,5 +1,6 @@
 import { BASTION_PLATE_DAMAGE, HARROW_BRACE_SECONDS, HARROW_MAX_RANGE, HARROW_MIN_RANGE, SPECTER_JAM_RANGE, SPECTER_JAM_RATE, SPECTER_MARK_DAMAGE, SPECTER_MARK_RANGE, SPECTER_MARK_SECONDS, SPECTER_SURVEY_RANGE, hasBastionPlate, incomingArmor, mortarInRange, mortarProfile, mountInterval } from './frame-tactics';
-import { createBattlefieldIntel, enemySpotted, updateBattlefieldIntel } from './battlefield-intel';
+import { createBattlefieldIntel, updateBattlefieldIntel } from './battlefield-intel';
+import { createBattlefieldFog, pointInSquadSight } from './battlefield-fog';
 import { commanderRouteTime, moveTransferringCommander } from './commander-transfer';
 import { ARTILLERY_FLIGHT_SECONDS, ARTILLERY_TARGETING_SECONDS, EMPLACEMENT_BLAST_RADIUS, scatteredImpact, type ArtilleryAim, type EmplacementShot } from './artillery';
 import { emplacementLaunch } from './artillery-emplacement-rig';
@@ -191,6 +192,7 @@ export const createMissionState = function (contract: Contract, options: Mission
 		structure = { ...map.objective, hp: structureHp, maxHp: structureHp };
 	}
 	state.mission = {
+		fog: createBattlefieldFog(map.width, map.height),
 		contract, map, stage: 'active', structure,
 		...(contract.kind === 'escort' ? { convoy: createConvoy(map) } : {}),
 		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),
@@ -221,8 +223,8 @@ export const createMissionState = function (contract: Contract, options: Mission
 		}
 		state.spawned = garrison.length;
 		state.mission.intel = createBattlefieldIntel(state.enemies);
-		updateBattlefieldIntel(state);
 	}
+	updateBattlefieldIntel(state);
 	return state;
 };
 const relayPosition = function (state: CombatStateView): Point | undefined {
@@ -252,7 +254,7 @@ export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	const enemies: CombatTarget[] = state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds); }).map(function (enemy) { return { id: enemy.id, kind: 'enemy', body: enemy, radius: enemyRadius(enemy) }; });
 	return [...enemies, ...missionStructures(state.mission).filter(function (target) { return target.body.hp > 0; }).map(function ({ id, body }): CombatTarget { return { id, kind: 'structure', body, radius: FACILITY_RADIUS }; })];
 };
-const spottedTarget = function (state: CombatStateView, target: CombatTarget) { return target.kind === 'structure' || enemySpotted(state, target.body); };
+const spottedTarget = function (state: CombatStateView, target: CombatTarget) { return pointInSquadSight(state, target.body); };
 export const playerCombatTargets = function (state: CombatStateView): CombatTarget[] {
 	return combatTargets(state).filter(function (target) { return spottedTarget(state, target); });
 };
@@ -470,7 +472,8 @@ export const missileLockLabel = function (state: CombatStateView, id: number): s
 	return `${status === 'TRACKING' ? progress >= 1 ? 'LOCKED' : 'ACQUIRING' : status} ${Math.floor(progress * 100)}%`;
 };
 const rigAimPoint = function (state: CombatStateView, rig: RigBody): SpatialPoint | undefined {
-	const target = combatTargets(state).find(function (candidate) { return candidate.id === rig.targetId; });
+	if (rig.targetId === undefined) return undefined;
+	const target = combatTargets(state).find(function (candidate) { return candidate.id === rig.targetId && spottedTarget(state, candidate); });
 	return target ? projectAim(rig, rig.turret, targetVolume(target, state.mission?.map.terrain)) : undefined;
 };
 export const playerAimPoint = function (state: CombatStateView): SpatialPoint | undefined {
@@ -1126,7 +1129,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt: number, mate?: Squadmate) {
 	const targets = combatTargets(state);
 	const { targetId, ...unguided } = input;
-	const selection = mate || targetId === undefined || targets.some(function (target) { return target.id === targetId && spottedTarget(state, target); }) ? input : unguided;
+	const selection = targetId === undefined || targets.some(function (target) { return target.id === targetId && spottedTarget(state, target); }) ? input : unguided;
 	const baseSpread = mate?.specialty === 'marksman' ? 0.5 : 1;
 	fireMountedRig(state, {
 		body: mate ?? state.player, platform: mate?.frameId ?? state.frame, loadout: mate?.loadout ?? state.loadout,
@@ -1283,7 +1286,7 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 	const terrain = state.mission?.map.terrain;
 	const navigation = groundNavigation(state);
 	const active = state.squadmates.filter(function (mate) { return mate.hp > 0; });
-	const targets = combatTargets(state);
+	const targets = playerCombatTargets(state);
 	for (const [index, mate] of state.squadmates.entries()) {
 		if (mate.hp <= 0) continue;
 		const frame = getFrame(mate.frameId);
@@ -1385,13 +1388,7 @@ const queueReinforcements = function (state: CombatStateView, spawns: readonly M
 	return true;
 };
 
-const pruneSpottedContacts = function (mission: MissionRuntime, enemies: readonly Unit[]) {
-	if (!mission.intel) return;
-	const alive = new Set(enemies.map(function (enemy) { return enemy.id; }));
-	mission.intel = { ...mission.intel, spotted: new Set([...mission.intel.spotted].filter(function (id) { return alive.has(id); })) };
-};
-
-const warzoneAttackSlots = function (state: CombatStateView, mission: MissionRuntime) {
+const warzoneAttackSlots = function (state: CombatStateView) {
 	const attackers = state.enemies.filter(function (enemy) {
 		return enemy.hp > 0 && enemy.engaged && !isFixedEmplacement(enemy.kind);
 	});
@@ -1401,17 +1398,14 @@ const warzoneAttackSlots = function (state: CombatStateView, mission: MissionRun
 		return enemy.loadout && !enemy.loadout.some(usableMount)
 			&& distance(enemy, closestRig(state.player, state.squadmates, enemy)) > 2500;
 	}).map(function (enemy) { return enemy.id; }));
-	if (withdrawn.size) {
-		state.enemies = state.enemies.filter(function (enemy) { return !withdrawn.has(enemy.id); });
-		pruneSpottedContacts(mission, state.enemies);
-	}
+	if (withdrawn.size) state.enemies = state.enemies.filter(function (enemy) { return !withdrawn.has(enemy.id); });
 	return 6 - (attackers.length - withdrawn.size) - state.warnings.length;
 };
 
 const dispatchWarzoneSection = function (state: CombatStateView, mission: MissionRuntime, startedAt: number) {
 	const warzone = mission.warzone;
 	if (!warzone) return;
-	const slots = warzoneAttackSlots(state, mission);
+	const slots = warzoneAttackSlots(state);
 	state.spawnIn = 3;
 	if (slots <= 0) return;
 	const section = warzoneSection(mission, state.player, Math.min(2, slots), state.time);
@@ -2026,9 +2020,7 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 	}
 	state.enemies = state.enemies.filter(function (enemy) { return enemy.hp > 0; });
 	if (pruneWarzone) {
-		// Unlimited reserves must not retain every defeated contact or wreck.
-		const mission = state.mission;
-		if (mission) pruneSpottedContacts(mission, state.enemies);
+		// Unlimited reserves must not retain every wreck.
 		const wrecks = state.wrecks;
 		if (wrecks.length > 40) {
 			// The finite set of gun foundations continues to block ground traffic.

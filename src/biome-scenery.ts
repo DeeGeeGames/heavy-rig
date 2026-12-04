@@ -4,6 +4,7 @@ import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { rotorRadius, turbineHubHeight } from './scenery-flight';
 import { randomSource } from './universe';
 import { groundHeight } from './terrain-elevation';
+import type { Point } from './simulation';
 
 export { sceneryFlightBounds } from './scenery-flight';
 
@@ -205,8 +206,9 @@ const createRotors = function (hubs: readonly Rotor[]) {
 	const mesh = new InstancedMesh(shape, new MeshStandardMaterial({ side: DoubleSide, vertexColors: true, roughness: .82 }), hubs.length);
 	mesh.name = 'wind-turbine-rotors';
 	const pose = new Object3D();
-	const update = function (time: number) {
+	const update = function (time: number, inSight?: (point: Point) => boolean) {
 		for (const [i, hub] of hubs.entries()) {
+			if (inSight && !inSight({ x: hub.x, y: hub.z })) continue;
 			pose.position.set(hub.x, hub.y, hub.z); pose.scale.setScalar(hub.radius);
 			pose.rotation.set(0, hub.yaw, hub.phase + time * .47, 'YXZ');
 			pose.updateMatrix(); mesh.setMatrixAt(i, pose.matrix);

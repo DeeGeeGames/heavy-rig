@@ -5,6 +5,7 @@ import type { ContractRisk } from './contract-risk';
 import type { Point } from './simulation';
 import type { FieldTerrain } from './field-terrain';
 import type { BattlefieldIntel } from './battlefield-intel';
+import type { BattlefieldFog } from './battlefield-fog';
 import type { CommanderRoute } from './commander-transfer';
 import type { StandingPayPercent } from './faction-standing';
 import type { WarzoneState } from './warzone';
@@ -86,6 +87,7 @@ export interface MissionRuntime {
 	defenseArrivalRadius?: number;
 	commanderTransferDelay?: number;
 	intel?: BattlefieldIntel;
+	fog?: BattlefieldFog;
 	targetId: number | undefined;
 	progress: number;
 	required: number;

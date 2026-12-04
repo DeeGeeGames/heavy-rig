@@ -69,7 +69,7 @@ export const createProjectileSmoke = function () {
 	let previousTime = 0; let sequence = 0; let disposed = false;
 	return {
 		root,
-		update: function (state: CombatStateView, positions: ReadonlyMap<Shot, Vector3>) {
+		update: function (state: CombatStateView, positions: ReadonlyMap<Shot, Vector3>, inSight?: (x: number, y: number) => boolean) {
 			if (disposed) return;
 			if (previousState !== state || state.time < previousTime) { puffs = []; tracks.clear(); sequence = 0; }
 			previousState = state; previousTime = state.time;
@@ -102,11 +102,13 @@ export const createProjectileSmoke = function () {
 				// Release the old attribute buffers when a larger salvo needs capacity.
 				geometry.dispose(); geometry.setAttribute('smokeCenter', centers); geometry.setAttribute('smokeAgeSeed', ages);
 			}
-			for (const [index, puff] of puffs.entries()) {
-				centers.setXYZ(index, puff.position.x, puff.position.y, puff.position.z);
-				ages.setXY(index, (state.time - puff.born) / LIFETIME, puff.seed);
+			let drawn = 0;
+			for (const puff of puffs) {
+				if (inSight && !inSight(puff.position.x, puff.position.z)) continue;
+				centers.setXYZ(drawn, puff.position.x, puff.position.y, puff.position.z);
+				ages.setXY(drawn++, (state.time - puff.born) / LIFETIME, puff.seed);
 			}
-			geometry.instanceCount = puffs.length; root.visible = puffs.length > 0;
+			geometry.instanceCount = drawn; root.visible = drawn > 0;
 			centers.needsUpdate = ages.needsUpdate = true;
 		},
 		dispose: function () {

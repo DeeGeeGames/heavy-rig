@@ -1,5 +1,6 @@
 import { keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
 import type { Campaign } from './campaign';
+import { createBattlefieldFog, updateBattlefieldFog } from './battlefield-fog';
 import { loadedMounts } from './combat-resources';
 import { createCompany } from './company';
 import type { FrameId } from './frames';
@@ -59,6 +60,7 @@ export const createEscape = function (frame: IntroFrame): State {
 	// The escape uses the existing extraction, navigation marker, minimap, and
 	// enemy rules. It has no company contract and never settles campaign rewards.
 	state.mission = {
+		fog: createBattlefieldFog(width, height),
 		contract: { id: 'intro-escape', seed: state.seed, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Stolen freedom', briefing: 'Reach the evacuation point.', reward: 0, favor: 0, hostility: 0, tier: 1, requiredReputation: 0 },
 		map: {
 			seed: state.seed, biome: 'badlands', width, height, drop, objective: extraction, extraction,
@@ -78,6 +80,7 @@ export const createEscape = function (frame: IntroFrame): State {
 		},
 		stage: 'extract', structure: undefined, targetId: undefined, progress: 0, required: 0, extractTime: 0,
 	};
+	updateBattlefieldFog(state);
 	state.spawnIn = 3600;
 	state.enemies = [
 		{ x: 2000, y: 1150 },

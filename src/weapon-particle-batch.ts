@@ -75,7 +75,7 @@ export const createWeaponParticleBatch = function <T extends Particle>(
 			particles.push(particle);
 		},
 		clear: function () { particles.length = 0; },
-		update: function (time: number) {
+		update: function (time: number, inSight?: (x: number, y: number) => boolean) {
 			let live = 0; let drawn = 0;
 			for (const particle of particles) {
 				const age = time - particle.born;
@@ -84,6 +84,7 @@ export const createWeaponParticleBatch = function <T extends Particle>(
 				if (age < 0) continue;
 				tint.copy(particle.color);
 				const opacity = pose(particle, age, age / particle.life, transform, tint);
+				if (inSight && !inSight(transform.position.x, transform.position.z)) continue;
 				transform.updateMatrix(); mesh.setMatrixAt(drawn, transform.matrix);
 				colors.setXYZW(drawn++, tint.r, tint.g, tint.b, opacity);
 			}

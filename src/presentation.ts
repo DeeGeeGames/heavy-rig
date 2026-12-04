@@ -1,5 +1,7 @@
 import { isVehicleKind } from './enemy-vehicles';
 import { enemySpotted } from './battlefield-intel';
+import { pointInSquadSight } from './battlefield-fog';
+import { createBattlefieldFogPass } from './battlefield-fog-pass';
 import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
 import { clampCombatZoom, DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM, zoomForController, zoomForWheel } from './shared/camera-zoom';
@@ -12,7 +14,7 @@ import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, toGround, toScreen, viewScale } from './projection-3d';
 import { cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Wreck } from './simulation';
+import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -48,7 +50,6 @@ const simulationTransports: LaunchTransports = { aboard: simulationLift, assigne
 
 interface CombatEntities {
 	entityForPlayer: () => number | undefined;
-	entityForEnemy: (id: number) => number | undefined;
 	entityForSquadmate: (pilotId: string) => number | undefined;
 }
 interface MechView {
@@ -62,10 +63,12 @@ interface MechView {
 	fall?: { since: number; sample: (elapsed: number) => FallenRigPose; pose: FallenRigPose };
 }
 interface ViewBindings {
+	enemies: () => readonly { id: number; components: { enemy: Unit } }[];
 	ensure: (id: number, kind?: EnemyKind, commander?: boolean, frame?: FrameId, skin?: MechFinish, entryPlanes?: Plane[], siloWeapon?: WeaponId) => MechView;
+	hide: (id: number) => void;
 	pose: (id: number, view: MechView, gait: Gaits['player'], heading: number, hp: number, time: number, pose: MechPose) => void;
 	scale: (id: number, scale: number) => void;
-	poseWrecks: (time: number, terrain: FieldTerrain | undefined, finish: MechFinish) => { rigWrecks: ReadonlySet<Wreck>; fallenShadows: readonly FallenRigPose['shadow'][] };
+	poseWrecks: (state: CombatStateView, time: number, terrain: FieldTerrain | undefined, finish: MechFinish) => { rigWrecks: ReadonlySet<Wreck>; fallenShadows: readonly FallenRigPose['shadow'][] };
 }
 interface MechPose {
 	loadout: readonly WeaponMount[];
@@ -171,6 +174,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		allocated.push(ink.dispose);
 		const playerContour = createPlayerCoverContour(renderer);
 		allocated.push(playerContour.dispose);
+		const battlefieldFog = createBattlefieldFogPass(renderer);
+		allocated.push(battlefieldFog.dispose);
 		let launchTime: number | undefined;
 		let launchDockHeight = 0;
 		let launchOwner: CombatStateView | undefined;
@@ -194,7 +199,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const inkEnabled = function (state: CombatStateView) { return comparison?.state !== state || comparison.enabled; };
 		const cadence = createMechCadences();
 		const plugin = definePlugin('heavy-rig-presentation')
-			.withComponentTypes<Renderer3DComponentTypes & { mechView: MechView; wreck: Wreck; combatOrder: number }>()
+			.withComponentTypes<Renderer3DComponentTypes & { mechView: MechView; enemy: Unit; wreck: Wreck; combatOrder: number }>()
 			.withEventTypes<Renderer3DEventTypes>()
 			.withResourceTypes<Renderer3DResourceTypes>()
 			.withGroups<'renderer3d'>()
@@ -232,6 +237,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
 						playerContour.draw(overlay.player.model.root, cover, camera, width, height);
 					}
+					if (launchTime === undefined && !pickup) battlefieldFog.draw(overlay.state.mission?.fog, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined);
 				});
 				world.registerDispose('mechView', function ({ value }) { value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
@@ -249,8 +255,24 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					transform.x = at.x; transform.y = elevation; transform.z = at.y;
 					world.markChanged(id, 'localTransform3D');
 				};
+				const setVisibility = function (id: number, view: MechView, visible: boolean) {
+					const component = world.getComponent(id, 'visible3d');
+					if (component && component.visible !== visible) {
+						component.visible = visible;
+						world.markChanged(id, 'visible3d');
+					}
+					// Fall and shadow poses sample the model before the renderer synchronizes.
+					view.model.root.visible = visible;
+				};
 				views = {
+					enemies: function () { return world.getEntitiesWithQuery(['enemy']); },
 					ensure,
+					hide: function (id) {
+						const view = world.getComponent(id, 'mechView');
+						if (!view || !view.model.root.visible) return;
+						setVisibility(id, view, false);
+						view.damage = {};
+					},
 					pose: function (id, view, gait, heading, hp, time, { loadout, response, heat = 0, authoredPose, target, mountDirections, manualAim, legGait, position = gait.body, heightAboveGround = 0, visible = true, terrain, defeatedAt = time, defeatElapsed = 0, siloDeployment }) {
 						const wasPosed = view.damage.hp !== undefined && view.model.root.visible;
 						if (view.damage.hp !== undefined && hp < view.damage.hp) {
@@ -261,7 +283,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						view.damage.sampledAt = time;
 						const elevation = groundHeight(terrain, position) + heightAboveGround;
 						place(id, position, elevation);
-						view.model.root.visible = visible;
+						setVisibility(id, view, visible);
 						if (hp > 0 || (!wasPosed && !view.fall)) view.model.pose(gait, heading, {
 							hit: Math.max(0, 1 - (time - (view.damage.genericHitAt ?? -Infinity)) / 0.16),
 							recoil: weaponRecoil(loadout, 'energy'), heat, time, ...(response ? { response } : {}),
@@ -274,7 +296,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						});
 						if (hp <= 0 && visible) poseFallen(view, position, gait.body.angle, terrain, defeatedAt, time + defeatElapsed);
 					},
-					poseWrecks: function (time, terrain, finish) {
+					poseWrecks: function (state, time, terrain, finish) {
 						const detailed = new Set<Wreck>();
 						const rigs = world.getEntitiesWithQuery(['wreck', 'combatOrder']).filter(function (entity) { return entity.components.wreck.rig; })
 							.sort(function (a, b) { return b.components.combatOrder - a.components.combatOrder; });
@@ -288,18 +310,23 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 								if (existing) releaseView(id);
 								continue;
 							}
+							if (!pointInSquadSight(state, wreck)) {
+								if (existing) setVisibility(id, existing, false);
+								continue;
+							}
 							const view = existing ?? ensure(id, rig.frame ? undefined : wreck.kind, rig.commander, rig.frame, finish);
 							if (!view.fall) {
 								place(id, wreck, groundHeight(terrain, wreck));
-								if (!existing) {
+								if (!existing || !view.model.root.visible) {
 									const gait = createGait({ ...wreck, angle: rig.hullAngle }, rig.frame ? getFrame(rig.frame).size : mechScale(wreck.kind), rig.frame ? FRAME_RIGS[rig.frame] : undefined);
 									view.model.pose(gait, wreck.angle, { recoil: 0, hit: 0, heat: 0, time: rig.defeatedAt, equippedSlots: rig.equippedSlots, ...(terrain ? { terrain } : {}) });
 								}
 							}
+							setVisibility(id, view, true);
 							poseFallen(view, wreck, rig.hullAngle, terrain, rig.defeatedAt, time);
 							if (view.fall) detailed.add(wreck);
 						}
-						const fallenShadows = world.getEntitiesWithQuery(['mechView']).flatMap(function ({ components: { mechView } }) { return mechView.fall ? [mechView.fall.pose.shadow] : []; });
+						const fallenShadows = world.getEntitiesWithQuery(['mechView']).flatMap(function ({ components: { mechView } }) { return mechView.fall && mechView.model.root.visible ? [mechView.fall.pose.shadow] : []; });
 						return { rigWrecks: detailed, fallenShadows };
 					},
 					scale: function (id, scale) {
@@ -501,10 +528,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				}
 				const enemyLabelHeights = new Map<number, number>();
 				const opponentFinish = missionMechFinish(state.mission?.contract);
-				for (const enemy of state.enemies) {
-					if (!enemySpotted(state, enemy)) continue;
-					const id = combat.entityForEnemy(enemy.id);
-					if (id === undefined) continue;
+				for (const { id, components: { enemy } } of views.enemies()) {
+					if (!enemySpotted(state, enemy)) { views.hide(id); continue; }
 					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', opponentFinish,
 						enemy.entry ? fieldClippingPlanes(state.mission?.map ?? ARENA) : undefined, enemy.kind === 'silo-turret' ? enemy.loadout?.[0]?.weapon : undefined);
 					const gait = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);
@@ -526,7 +551,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				});
 				objects.update(state, {
 					muzzles: player?.model.muzzles.map(worldAnchor) ?? [], exhaust: player?.model.exhaust ? worldAnchor(player.model.exhaust) : undefined,
-					...views.poseWrecks(state.time + defeatElapsed, terrain, opponentFinish), defeatElapsed,
+					...views.poseWrecks(state, state.time + defeatElapsed, terrain, opponentFinish), defeatElapsed,
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
