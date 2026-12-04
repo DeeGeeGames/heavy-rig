@@ -106,6 +106,45 @@ describe('control modes', function () {
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
 	});
+	test('Arcade mouse centering turns a stationary hull at chassis speed and holds it under the cursor', function () {
+		const state = createState(); const p = state.player;
+		const start = { x: p.x, y: p.y }; const angle = p.angle;
+		const aim = { x: p.x + 120, y: p.y };
+		const input = { ...idle, aim, arcadeMouseAim: aim, throttleTarget: 0 };
+		movementStep(state, input, 1 / 60);
+		expect(p.angle - angle).toBeCloseTo(getFrame(state.frame).turnRate / 60);
+		expect(p.turret).toBeGreaterThan(angle);
+		for (let tick = 0; tick < 120; tick++) movementStep(state, input, 1 / 60);
+		expect(p.angle).toBeCloseTo(0);
+		expect(p.turret).toBeCloseTo(0);
+		expect(p).toMatchObject(start);
+		// Even a snapped aim point on the far side should not pull the hull across the dead zone.
+		movementStep(state, { ...input, aim: { x: p.x - 120, y: p.y }, arcadeMouseAim: { x: p.x - 1, y: p.y }, heading: Math.PI / 2, throttleTarget: 1 }, 1 / 60);
+		expect(p.angle).toBeCloseTo(0);
+		expect(p.x).toBe(start.x);
+		expect(p.y).toBeGreaterThan(start.y);
+	});
+	test('Arcade mouse centering strafes at forward speed and backpedals at the weighted reverse speed without steering travel', function () {
+		for (const backing of [false, true]) {
+			const state = createState(); const p = state.player; p.angle = p.turret = 0;
+			const start = { x: p.x, y: p.y };
+			const aim = { x: p.x + 850, y: backing ? p.y : p.y - 220 };
+			const input = { ...idle, aim, arcadeMouseAim: aim, heading: backing ? Math.PI : -Math.PI / 2, throttleTarget: 1 };
+			for (let tick = 0; tick < 300; tick++) movementStep(state, input, 1 / 60);
+			const weight = frameWeight(state.frame, state.loadout);
+			expect(p.arcadeBacking).toBe(backing);
+			expect(p.speed).toBeCloseTo(backing ? getFrame(state.frame).reverseSpeed * weight.modifier : weight.speed, 0);
+			if (backing) {
+				expect(p.y).toBeCloseTo(start.y, 8);
+				expect(p.x).toBeLessThan(start.x);
+				expect(p.angle).toBeCloseTo(0);
+			} else {
+				expect(p.x).toBeCloseTo(start.x, 8);
+				expect(p.y).toBeLessThan(start.y);
+				expect(p.angle).toBeGreaterThan(0);
+			}
+		}
+	});
 	test('switching from Simulation reverse into Arcade and back preserves the signed hull motion', function () {
 		const state = createState(); const p = state.player;
 		p.angle = 0; p.throttle = -1; p.speed = -40;

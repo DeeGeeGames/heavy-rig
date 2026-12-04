@@ -13,27 +13,32 @@ interface RigTestPresentation {
 }
 
 // This harness configures scenarios; movement and input remain owned by the game.
-export const mountRigTest = function (container: HTMLElement, settings: Settings, start: (state: State) => void, current: () => CombatStateView, presentation: RigTestPresentation): () => void {
+export const mountRigTest = function (container: HTMLElement, settings: Settings, start: (state: State, arcadeMouse?: 'soft' | 'stock') => void, current: () => CombatStateView, presentation: RigTestPresentation): () => void {
 	const abort = new AbortController();
 	const panel = document.createElement('details');
 	const drill = new URLSearchParams(location.search).get('rig-test');
 	const backup = drill === 'backup';
-	panel.id = 'rig-test-panel'; panel.open = !backup;
-	panel.classList.toggle('rig-test-backup', backup);
-	const summary = document.createElement('summary'); summary.textContent = backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
+	const mouseCentering = drill === 'mouse-centering';
+	panel.id = 'rig-test-panel'; panel.open = !backup && !mouseCentering;
+	panel.classList.toggle('rig-test-backup', backup || mouseCentering);
+	const summary = document.createElement('summary'); summary.textContent = mouseCentering ? 'ARCADE MOUSE PLAYTEST' : backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
 	const rig = document.createElement('select'); rig.id = 'test-rig'; rig.title = 'Rig';
 	for (const frame of PLAYABLE_FRAMES) rig.add(new Option(frame.name, frame.id));
 	if (drill === 'kestrel') rig.value = 'kestrel';
 	const legs = document.createElement('select'); legs.id = 'test-leg-controls'; legs.title = 'Leg controls';
-	legs.add(new Option('Legs: Tank', 'tank')); legs.add(new Option('Legs: Arcade', 'arcade')); legs.value = backup ? 'arcade' : settings.legControls;
+	legs.add(new Option('Legs: Tank', 'tank')); legs.add(new Option('Legs: Arcade', 'arcade')); legs.value = backup || mouseCentering ? 'arcade' : settings.legControls;
 	const torso = document.createElement('select'); torso.id = 'test-torso-aim'; torso.title = 'Controller torso aim';
 	torso.add(new Option('Torso: Rotate', 'rotate')); torso.add(new Option('Torso: Point', 'point')); torso.value = backup ? 'point' : settings.torsoAim;
 	const equipment = document.createElement('select'); equipment.id = 'test-equipment'; equipment.title = 'Equipment';
 	equipment.add(new Option('Starter weapon', 'starter'));
 	equipment.add(new Option('All mounts loaded', 'loaded'));
 	equipment.add(new Option('Empty mounts', 'empty'));
+	const mouseLegs = document.createElement('select'); mouseLegs.id = 'test-mouse-legs'; mouseLegs.title = 'Arcade mouse steering';
+	mouseLegs.add(new Option('Arcade mouse: Soft centering', 'soft')); mouseLegs.add(new Option('Arcade mouse: Stock', 'stock'));
 	const reset = document.createElement('button'); reset.textContent = 'RESET RUN';
-	const controls = document.createElement('div'); controls.className = 'rig-test-options'; controls.append(rig, legs, torso, equipment, reset);
+	const controls = document.createElement('div'); controls.className = 'rig-test-options'; controls.append(rig, legs, torso, equipment);
+	if (mouseCentering) controls.append(mouseLegs);
+	controls.append(reset);
 	const finishes = document.createElement('div'); finishes.className = 'rig-test-finishes';
 	const checkbox = function (id: string, text: string, checked: boolean) {
 		const label = document.createElement('label');
@@ -71,6 +76,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const telemetry = document.createElement('output'); telemetry.id = 'rig-test-telemetry';
 	const guide = document.createElement('p'); guide.textContent = 'Compare: accelerate → release throttle → brake → reverse → turn a circle → aim while turning → fire. Use the normal keyboard, controller or touch controls. Pause → Controls for bindings. No enemy waves; reset restores ammo and heat. Preferences and campaign are not saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Use CLOSEST or NEXT on a controller, or tap the scout on touch. Drive down and fire while backing away. Move the right stick or tap the scout again to release the lock. RESET RUN restores the target and ammo. Nothing is saved.';
+	if (mouseCentering) guide.textContent = 'Aim at the scout without using target lock. Try turning in place, circling or retreating with WASD, and sweeping the cursor across your rig. Switch to Stock to compare. Switching resets the run. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {
 		const frame = PLAYABLE_FRAMES.find(function (candidate) { return candidate.id === rig.value; });
@@ -84,14 +90,20 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 			state.loadout = loadedMounts(stock.loadout, stock.reserves);
 		}
 		state.spawnIn = Infinity;
-		if (backup) {
+		if (backup || mouseCentering) {
 			state.player.y = 420;
 			state.player.angle = state.player.turret = -3 * Math.PI / 4;
 			state.enemies.push({ id: state.nextId++, x: state.player.x - 95, y: state.player.y - 95, kind: 'scout', angle: Math.PI / 4, hp: 600, maxHp: 600, cooldown: 0, heavy: false, stationary: true, loadout: [] });
 		}
-		start(state); scenario = current(); applyFinish();
+		start(state, mouseCentering ? mouseLegs.value === 'soft' ? 'soft' : 'stock' : undefined); scenario = current(); applyFinish();
 	};
 	for (const select of [rig, legs, torso, equipment]) select.addEventListener('change', restart, { signal: abort.signal });
+	if (mouseCentering) {
+		mouseLegs.addEventListener('change', restart, { signal: abort.signal });
+		panel.addEventListener('toggle', function () {
+			if (!panel.open && panel.contains(document.activeElement)) container.querySelector<HTMLCanvasElement>('#battlefield')?.focus({ preventScroll: true });
+		}, { signal: abort.signal });
+	}
 	reset.addEventListener('click', restart, { signal: abort.signal });
 	const interval = window.setInterval(function () {
 		// Render-target allocation can fail on the first draw or after a resize.

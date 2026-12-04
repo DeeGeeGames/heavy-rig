@@ -67,7 +67,7 @@ export interface Wreck extends Point {
 	rig?: { defeatedAt: number; hullAngle: number; frame?: FrameId; commander: boolean; equippedSlots: readonly number[] };
 	vehicle?: VehicleDefeat;
 }
-export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
+export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
 	push(...items: T[]): number;
 }
@@ -884,16 +884,23 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const throttle = demand > 0 ? Math.abs(p.throttle) : p.throttle;
 		p.throttle = input.stop ? 0 : throttle + clamp(demand - throttle, -throttleChange, throttleChange);
 		const heading = demand > 0 && !input.stop ? input.heading ?? p.angle + turn : undefined;
+		const mouse = input.arcadeMouseAim;
+		// Dead zone follows the raw cursor, even when the torso snaps to a nearby contact.
+		const mouseBearing = mouse && distance(mouse, p) > RIG_RADIUS && distance(input.aim, p) > RIG_RADIUS
+			? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
 		const aimBearing = input.faceAim && (input.aim.x !== p.x || input.aim.y !== p.y) ? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
+		const backingBearing = mouse ? mouseBearing ?? p.angle : aimBearing;
 		// A little hysteresis keeps the feet from flipping at the edge of traverse.
 		const recoverArc = TORSO_LIMIT - Math.PI / 18;
-		if (aimBearing === undefined) p.arcadeBacking = undefined;
-		else if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(heading, aimBearing)) > (p.arcadeBacking ? recoverArc : TORSO_LIMIT);
+		if (backingBearing === undefined) p.arcadeBacking = undefined;
+		else if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(heading, backingBearing)) > (p.arcadeBacking ? recoverArc : TORSO_LIMIT);
 		else if (Math.abs(p.speed) < 0.5) p.arcadeBacking = false;
 		const maxSpeed = p.arcadeBacking || p.throttle < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
 		advanceArcadeDrive(p, heading, Math.abs(p.throttle) * maxSpeed * speedMultiplier(demand), frame.acceleration, dt, bounds, terrain);
 		p.motorSpeed = undefined;
-		if (aimBearing === undefined) p.angle += turn;
+		if (mouse) {
+			if (mouseBearing !== undefined) p.angle += clamp(angleDelta(p.angle, mouseBearing), -dt * frame.turnRate, dt * frame.turnRate);
+		} else if (aimBearing === undefined) p.angle += turn;
 		else {
 			const current = angleDelta(aimBearing, p.angle);
 			const destination = heading === undefined ? clamp(current, -recoverArc, recoverArc)
