@@ -36,7 +36,7 @@ import { getFrame } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
-import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -331,6 +331,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let confirmedAction: (() => void) | undefined;
 	let inputMode: 'keyboard' | 'gamepad' | 'touch' = primaryPointer.matches ? 'touch' : 'keyboard'; let controllerLost = false; let screenRevision = 0;
 	const defaultAimMode = function () { return inputMode === 'keyboard' ? 'pointer' : inputMode; };
+	let stockArcadeYard: CombatStateView | undefined;
 	let capture: Action | undefined;
 	let currentPad: PadInput | undefined;
 	let controllerFamily: ControllerFamily = 'generic';
@@ -2614,6 +2615,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				return isContactVisible(presentation.toScreen(point, targetElevation(point)), width, height, hudObstructions);
 			};
 			if (!aimTargets.some(function (target) { return target.id === acquiredTargetId; })) acquiredTargetId = undefined;
+			let pointerGround: Point | undefined;
 			if (aimMode === 'target' && !gamepadArcade) {
 				const locked = touchTargeting.resolve(touchContacts()); acquiredTargetId = locked?.id;
 				if (locked) aim = { ...locked.point };
@@ -2635,7 +2637,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				acquiredTargetId = target?.id;
 				if (target) aim = { x: target.point.x, y: target.point.y };
 			} else if (pointer && aimMode === 'pointer') {
-				aim = presentation.toGround(pointer) ?? aim;
+				pointerGround = presentation.toGround(pointer);
+				aim = pointerGround ?? aim;
 				const cursor = pointer;
 				const targetScreen = function (target: Point) { return presentation.toScreen(target, targetElevation(target)); };
 				const picked = aimTargets.sort(function (a, b) { return distance(targetScreen(a.point), cursor) - distance(targetScreen(b.point), cursor); })[0];
@@ -2682,6 +2685,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const destination = arcade && length > 0 ? presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 }) : undefined;
 				return {
 					...(arcade ? { throttleTarget: Math.min(1, length), ...(destination ? { heading: Math.atan2(destination.y - state.player.y, destination.x - state.player.x) } : {}) } : {}),
+					...(arcade && !bayLesson && state !== stockArcadeYard && inputMode === 'keyboard' && aimMode === 'pointer' && pointerGround ? { arcadeMouseAim: pointerGround } : {}),
 					...(faceAim ? { faceAim } : {}),
 					...(rotateAim && aimMode === 'gamepad' ? { turretTurn: pad.aimX } : {}),
 					...(centerTorso ? { centerTorso } : {}),
@@ -2881,10 +2885,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	updateSettings(); updateDifficulty(); refreshCampaign();
 	if (desktop) unlockSound();
 	if (rigTestEnabled) {
-		const rigTest = mountRigTest(container, profile.settings, function (initial) {
+		const rigTest = mountRigTest(container, profile.settings, function (initial, arcadeMouse) {
 			training = undefined; escape = false;
 			state = combatRuntime.attach(initial); gaits = createGaits(state);
+			stockArcadeYard = arcadeMouse === 'stock' ? state : undefined;
 			presentation.resetZoom(); pointer = undefined; aim = { x: 900, y: 450 };
+			const scout = arcadeMouse ? initial.enemies[0] : undefined;
+			if (scout) aim = { x: scout.x, y: scout.y };
 			aimMode = defaultAimMode();
 			message = ''; messageUntil = 0; terminalUntil = 0;
 			audio.reset(); transition(navigation.setScreen('playing', true));

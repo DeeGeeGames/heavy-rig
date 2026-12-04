@@ -781,9 +781,13 @@ vibration depends on browser and controller support.
 **Settings → Controls** saves leg controls and controller torso aim independently.
 **Leg Controls** selects **Tank** or **Arcade** (default). Tank uses left/right
 to steer and up/down to adjust persistent throttle. In Arcade, the D-pad, left stick, or
-mapped movement keys accelerate the rig in the chosen screen direction while its
-legs turn to follow. Push the stick farther for more speed. Reversing input
-bleeds off momentum before the rig gains speed the other way. Release to slow.
+mapped movement keys accelerate the rig in the chosen screen direction. Push the stick
+farther for more speed. Reversing input bleeds off momentum before the rig gains speed
+the other way. Release to slow.
+With free mouse aim in Arcade, the legs turn toward the cursor, even while stopped.
+Movement keys still control travel direction, so you can strafe or retreat while
+keeping a target in view. Retreating uses the usual reverse speed limit. Moving the
+cursor over the rig holds its leg facing until the cursor leaves that small dead zone.
 Sprint raises commanded speed by 50% and adds reactor heat while driving.
 Weapons are disabled during the boost. At 100% heat, reactor lockout halves
 normal drive speed for player, allied, and enemy rigs. Weapons and Sprint stay
@@ -1075,6 +1079,11 @@ Live readings show mass, speed, throttle, headings, and heat. This uses the miss
 input and fixed-step combat runtime, with enemy waves disabled. Ammo and heat retain
 their normal behavior until reset. Campaign and preference saves are disabled in
 this mode. Physical controller/touch feel and balance need human playtesting.
+
+Open `/?rig-test=mouse-centering` to try soft mouse centering with Arcade legs.
+Aim freely at the stationary scout and use WASD to circle or back away. Open
+**Arcade Mouse Playtest** and switch to **Stock** for the same run without
+mouse-driven leg facing. The comparison setting is local to the yard.
 
 Open `/?rig-test=kestrel` to compare finishes on the blue Kestrel A. Toggle
 **Lighter gun housing** during a run to compare the receiver at the same speed
