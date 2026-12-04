@@ -6,8 +6,16 @@
 	place-items: center;
 	padding: 8%;
 	color: var(--hangar-ui-paper);
+}
+#game[data-screen='intro'] .intro-screen {
 	background: radial-gradient(ellipse at center, #29251f, #151514 64%);
 }
+/* Leave the rig visible and keep the text clear of the bottom actions. */
+#game[data-screen='dialogue'] .intro-screen {
+	align-items: end;
+	padding-bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px);
+}
+#game[data-screen='dialogue'] #intro-line { padding-block: clamp(12px, 3dvh, 28px); }
 .intro-screen p, #intro-begin {
 	position: relative;
 	width: min(720px, 100%);
