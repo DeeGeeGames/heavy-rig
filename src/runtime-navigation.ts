@@ -2,7 +2,7 @@ import { definePlugin, type ScreenConfiguratorFn, type ScreenDefinition, type Sc
 import type { ShipScreen } from './company-ui';
 
 export type RuntimeBaseScreen = ShipScreen | 'title' | 'intro' | 'rig-bay' | 'escape-result' | 'jump' | 'launch' | 'playing' | 'pause-panel' | 'result' | 'training-setup' | 'training-result' | 'situation-setup' | 'situation-result' | 'field-trial';
-export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'company-event' | 'save-conflict' | 'squad-orders' | 'rig-bay-controls' | 'rig-bay-briefing';
+export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'company-event' | 'save-conflict' | 'squad-orders' | 'rig-bay-controls' | 'rig-bay-briefing' | 'dialogue';
 export type RuntimeScreen = RuntimeBaseScreen | RuntimeAuxiliary | 'training';
 type RuntimeScreens = Record<RuntimeScreen, ScreenDefinition>;
 
@@ -15,7 +15,7 @@ interface NavigationWorld {
 }
 
 const isAuxiliary = function (screen: RuntimeScreen | null): screen is RuntimeAuxiliary {
-	return screen === 'game-menu' || screen === 'leave-sortie' || screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders' || screen === 'rig-bay-controls' || screen === 'rig-bay-briefing';
+	return screen === 'game-menu' || screen === 'leave-sortie' || screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders' || screen === 'rig-bay-controls' || screen === 'rig-bay-briefing' || screen === 'dialogue';
 };
 const definition: Pick<ScreenDefinition, 'initialState'> = { initialState: function () { return {}; } };
 
@@ -25,6 +25,7 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 	return configurator
 		.add('title', definition)
 		.add('intro', definition)
+		.add('dialogue', definition)
 		.add('rig-bay', definition)
 		.add('rig-bay-controls', definition)
 		.add('rig-bay-briefing', definition)

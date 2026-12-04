@@ -47,7 +47,7 @@ export const bayPrompt = function (stage: BayStage, prompts: EscapePrompts, prac
 		tank: ['Tank movement', hold('left')],
 		'legs-choice': ['Drive preference', 'Choose which movement style to keep.'],
 		aim: [gamepad ? 'Point aim' : 'Aim the torso', gamepad ? hold('right')
-			: touch ? 'Tap the floor off to one side to turn the torso, then keep that aim for 1 second.' : 'Move the mouse to turn the torso, then keep aiming for 1 second.'],
+			: `${touch ? 'Tap the floor off to one side' : 'Aim off to one side with the mouse'} and hold that aim for ${BAY_HOLD_SECONDS} second.`],
 		rotate: ['Rotate aim', hold('right')],
 		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
 		fire: ['Fire a weapon', fireCue],
@@ -67,14 +67,32 @@ export const bayPrompt = function (stage: BayStage, prompts: EscapePrompts, prac
 	};
 };
 
-export interface BayBriefing {
-	readonly stage: BayBriefingStage;
-	page: 'dialogue' | 'controls';
-}
-export const createBayBriefing = function (stage: BayStage | undefined): BayBriefing | undefined {
-	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate' || stage === 'fire'
-		? { stage, page: 'dialogue' } : undefined;
+export const isBayBriefingStage = function (stage: BayStage | undefined): stage is BayBriefingStage {
+	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate' || stage === 'fire';
 };
+
+export const BAY_BRIEFING_LINES = {
+	arcade: [
+		'Borrowed rig, borrowed time.',
+		"Let's see if I can quickly remember how this goes.",
+	],
+	tank: [
+		'Ok, starting to remember how this goes.',
+		'Now, let me see if I can remember which setup feels more "right"...',
+	],
+	aim: [
+		'Ok, now I remember how to drive this this bad boy.',
+		"Let's see if I can keep the sights steady.",
+	],
+	rotate: [
+		"That's one way to move the sights.",
+		'What if I turn them a little at a time?',
+	],
+	fire: [
+		"Sights are tracking. Let's see if the guns still work.",
+		"One quick burst. Then I'm out of here.",
+	],
+} as const satisfies Record<BayBriefingStage, readonly string[]>;
 
 interface ControlRow {
 	action: string;
@@ -83,30 +101,29 @@ interface ControlRow {
 }
 interface BriefingCopy {
 	title: string;
-	dialogue: readonly [string, string, string];
 	controls: readonly ControlRow[];
 	note: string;
 }
+
+const torsoMovement = function (stage: 'aim' | 'rotate', prompts: EscapePrompts): ControlRow {
+	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
+	const detail = !arcade ? 'You steer the legs separately from the sights.'
+		: prompts.device === 'keyboard' ? 'In free aim, your legs turn toward the cursor too, even when stopped. The movement keys still let you strafe or backpedal.'
+			: stage === 'rotate' ? 'The left stick chooses travel direction and turns the legs.'
+				: 'The legs turn or backpedal as needed to keep the aim in the firing arc.';
+	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
+};
+
 export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: EscapePrompts): BriefingCopy {
 	const { touch, gamepad, fire, closest, next, stop, keys } = controlLabels(prompts);
 	switch (stage) {
 		case 'arcade': return {
-			title: 'Arcade drive',
-			dialogue: [
-				'Borrowed rig, borrowed time. Let’s see if the legs are awake.',
-				'Arcade drive online.',
-				'Right. Walk first. Make an entrance later.',
-			],
-			controls: [{ action: 'Walk', input: touch ? 'Left stick' : gamepad ? 'Left stick or D-pad' : keys('forward', 'back', 'left', 'right'), detail: 'Choose a direction. Release to slow.' }],
+			title: 'Arcade Movement',
+			controls: [{ action: 'Walk', input: touch ? 'Left stick' : gamepad ? 'Left stick or D-pad' : keys('forward', 'back', 'left', 'right'), detail: 'Walk in that screen direction. Release to slow.' }],
 			note: 'The highlighted bar at the top shows your current objective. It changes after each check.',
 		};
 		case 'tank': return {
-			title: 'Tank drive',
-			dialogue: [
-				'That felt good. What’s on the other drive channel?',
-				'Tank drive. Throttle holds its last setting.',
-				'So letting go isn’t stopping. Good to know before I meet a wall.',
-			],
+			title: 'Tank Movement',
 			controls: touch ? [] : [
 				{ action: 'Throttle', input: gamepad ? 'Left stick up/down or D-pad' : keys('forward', 'back'), detail: 'Raise or lower throttle. Release to cruise.' },
 				{ action: 'Steer', input: gamepad ? 'Left stick left/right or D-pad' : keys('left', 'right'), detail: 'Turn the legs without changing throttle.' },
@@ -115,32 +132,23 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: Escap
 			note: touch ? 'Tank drive needs a keyboard or controller. You can skip this trial from the start pad.' : 'Follow each prompt, then park on the start pad to choose a drive mode.',
 		};
 		case 'aim': return {
-			title: gamepad ? 'Point aim' : 'Torso aim',
-			dialogue: [
-				'The legs work. Can I look somewhere else while they’re doing their thing?',
-				'Torso traverse is independent of the legs.',
-				'Good. I’d rather see the trouble coming.',
+			title: gamepad ? 'Point Aim' : 'Torso Aim',
+			controls: [
+				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to aim forward.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' },
+				torsoMovement(stage, prompts),
 			],
-			controls: [{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' }],
-			note: 'Follow the objective bar. When the start pad lights up, Continue from the pad whenever you’re ready.',
+			note: 'Follow the objective bar. Continue from the lit start pad when you’re ready.',
 		};
 		case 'rotate': return {
-			title: 'Rotate aim',
-			dialogue: [
-				'Pointing feels good. What about the old twist control?',
-				'Rotate mode. Release the stick to hold the angle.',
-				'There it is. That feels familiar.',
-			],
-			controls: [{ action: 'Turn torso', input: 'Right stick left/right', detail: 'Hold to rotate. Release to hold the angle.' }],
+			title: 'Rotate Aim',
+			controls: gamepad ? [
+				{ action: 'Turn torso', input: 'Right stick left/right', detail: 'Hold to rotate. Release to hold the heading within the firing arc.' },
+				torsoMovement(stage, prompts),
+			] : [],
 			note: gamepad ? 'Follow each prompt, then park on the start pad to choose an aim mode.' : 'Rotate aim needs a controller. You can skip this trial from the start pad.',
 		};
 		case 'fire': return {
 			title: 'Weapons and targeting',
-			dialogue: [
-				'Legs and torso check out. What about the guns?',
-				'Try a test shot. I’ll bring the unmanned vehicles up on the scope.',
-				'A little target practice. Let’s keep it short.',
-			],
 			controls: [
 				{ action: 'Fire', input: fire, detail: touch ? 'Use the mount chips to choose which weapons fire, then hold FIRE.' : 'Hold to fire the corresponding mount.' },
 				{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
