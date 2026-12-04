@@ -115,6 +115,7 @@ export const missionNavigation = function (state: CombatStateView, enemies = fie
 	const mission = state.mission; if (!mission) return undefined;
 	if (mission.map.rigBay?.kind === 'interior') {
 		if (mission.bayExitOpen) return { point: mission.map.extraction, label: 'BAY EXIT', color: '#b9f5ca' };
+		if (mission.bayReturnToPad) return { point: mission.map.drop, label: 'START PAD', color: '#b9f5ca' };
 		if (enemies.length) return { point: mission.map.objective, label: 'MOTOR POOL', color: '#ffd199' };
 		return undefined;
 	}

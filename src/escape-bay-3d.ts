@@ -1,6 +1,6 @@
 import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { MissionMap, MissionRuntime } from './campaign-types';
-import { BAY_GATE_WIDTH, BAY_PARKING } from './escape-bay';
+import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE } from './escape-bay';
 import type { TerrainBakeSource } from './terrain-bake';
 
 type BayGate = NonNullable<MissionMap['rigBay']>;
@@ -88,7 +88,7 @@ const paintBayFloor = function (map: MissionMap) {
 		ctx.setLineDash([6, 5]); ctx.strokeRect(x - width / 2 + 10, y - height / 2 + 10, width - 20, height - 20); ctx.setLineDash([]);
 		ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace'; ctx.fillStyle = color; ctx.fillText(label, x, y + height / 2 + 17);
 	};
-	pad(map.drop.x, map.drop.y, 132, 114, '01 / RIG SERVICE', '#c9bb8e');
+	pad(map.drop.x, map.drop.y, BAY_START_PAD_SIZE, BAY_START_PAD_SIZE, '01 / START PAD', '#c9bb8e');
 	for (const [index, point] of BAY_PARKING.entries()) pad(point.x, point.y, 79, 88, `PARK ${index + 1}`, '#96acaa');
 	const x = map.extraction.x;
 	ctx.strokeStyle = '#ae996b'; ctx.lineWidth = 3;
@@ -115,6 +115,14 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	slab.position.set(map.width / 2, -.03, map.height / 2); slab.rotation.x = -Math.PI / 2;
 	slab.receiveShadow = true; slab.userData['inkGround'] = true; art.add(slab);
 	const gate = buildGate(kit, bay); root.add(gate.root);
+	const padLights = new Group();
+	padLights.name = 'start-pad-lights'; padLights.userData['nativeEffects'] = true;
+	padLights.position.set(map.drop.x, 0, map.drop.y); padLights.visible = false; root.add(padLights);
+	const edge = BAY_START_PAD_EDGE;
+	for (const x of [-1, 1]) for (const y of [-1, 1]) {
+		box(padLights, kit.green, x * (edge - 13), .6, y * edge, 28, .5, 4);
+		box(padLights, kit.green, x * edge, .6, y * (edge - 13), 4, .5, 28);
+	}
 	// Cut the near walls down to curbs to keep the feet and exit aisle visible.
 	const addWall = function (alongX: boolean, center: number, length: number) {
 		box(art, panel, alongX ? center : 9, 0, alongX ? 9 : center, alongX ? length : 18, 114, alongX ? 18 : length);
@@ -137,7 +145,9 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	const bakeSource: TerrainBakeSource = { art: [art], ground: slab };
 	return {
 		root, bakeSource, buildingCover: [], owner: initial,
-		update: function (mission: MissionRuntime) { gate.setOpen(Boolean(mission.bayExitOpen)); },
+		update: function (mission: MissionRuntime) {
+			gate.setOpen(Boolean(mission.bayExitOpen)); padLights.visible = Boolean(mission.bayReturnToPad);
+		},
 		dispose: function () {
 			root.removeFromParent(); root.clear();
 			slab.geometry.dispose(); surface.dispose(); texture?.dispose(); kit.dispose();

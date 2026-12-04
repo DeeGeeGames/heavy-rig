@@ -86,7 +86,10 @@ test('nearest and next use current world distance with wraparound and stable tie
 
 test('cruise retains demand after release, supports adjustment, and stop prevents resuming stale movement', function () {
 	const stick = createTouchDrive(); stick.start(1); stick.move(1, .6, -.8);
-	stick.toggleCruise(); const held = stick.read(); stick.release(1); expect(stick.read()).toEqual(held);
+	stick.toggleCruise(); const held = stick.read();
+	expect(stick.readHeld()).toEqual(held);
+	stick.release(1); expect(stick.read()).toEqual(held);
+	expect(stick.readHeld()).toEqual({ drive: 0, turn: 0 });
 	stick.release(2); expect(stick.read()).toEqual(held);
 	stick.start(2); stick.move(2, -1, 0); stick.release(2); expect(stick.read().turn).toBe(-1); expect(stick.read().drive).toBeCloseTo(0);
 	stick.stop(); expect(stick.read()).toEqual({ turn: 0, drive: 0 }); expect(stick.isCruising()).toBe(true);

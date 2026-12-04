@@ -193,7 +193,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		coolant: element('coolant-value'), message: element('message'),
 		sound: element('sound'), stripHull: element('strip-hull'), stripHeat: element('strip-heat'), stripDrive: element('strip-drive'), stripDriveLabel: element('strip-drive-label'),
 		stripHullFill: element('strip-hull-fill'), stripHeatFill: element('strip-heat-fill'), stripRelay: element('strip-relay'),
-		strip: element('combat-strip'), weapons: element('fire-console'), radar: element('tactical-radar'), radarButton: element('toggle-radar'), pauseRadar: element('pause-radar'),
+		strip: element('combat-strip'), weapons: element('fire-console'), radar: element('tactical-radar'), radarButton: element('toggle-radar'), pauseRadar: element('pause-radar'), bayContinue: element('bay-continue'),
 	};
 	const touchDock = element('touch');
 	const touchDriveButton = element('touch-drive');
@@ -348,7 +348,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
-	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
+	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); bayLesson?.interrupt(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
 	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state && !bayLesson?.choice && !escapeFade; };
 	const infoButton = element('touch-info');
@@ -820,6 +820,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		transition(navigation.setScreen('playing'), function () {
 			loadEscapeScene(insideBay); syncScreen(); unlockSound();
 		});
+	};
+	const continueBayTrial = function (): boolean {
+		if (!playing() || !bayLesson?.continueTrial(state, inputMode)) return false;
+		resetInput(); lastHud = 0;
+		aimMode = defaultAimMode(); pointer = undefined;
+		aim = touchAimPoint(state.player, state.player.turret);
+		audio.cue('confirm'); canvas.focus({ preventScroll: true });
+		return true;
 	};
 	const beginEscapeFade = function () {
 		if (escapeFade) return;
@@ -1602,6 +1610,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		focusMenuControl(element('intro-advance'));
 	});
 	listen('escape-retry', startEscape);
+	listen('bay-continue', continueBayTrial);
 	listen('rig-bay-standard', function () { chooseBayPreference(false); });
 	listen('rig-bay-alternate', function () { chooseBayPreference(true); });
 	for (const id of ['intro-menu', 'rig-bay-menu', 'escape-result-menu']) listen(id, openGameMenu);
@@ -2019,6 +2028,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let rigCodeInput: string[] = [];
 	window.addEventListener('keydown', function (event) {
 		if (rigTestEnabled && event.target instanceof Element && event.target.closest('#rig-test-panel')) return;
+		if (event.code === 'Enter' && !event.repeat && continueBayTrial()) { event.preventDefault(); return; }
 		if (capture) rigCodeInput = [];
 		setInputMode('keyboard'); if (event.isTrusted) unlockSound();
 		if (capture) {
@@ -2111,7 +2121,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		menuPointer = undefined;
 		// Changing the couch layout between down and up can move a different row
 		// under the pointer. Let a tap finish against the layout the player saw.
-		if (device !== inputMode && control && menu() && event.button === 0) {
+		if (device !== inputMode && control && (menu() || control === ui.bayContinue) && event.button === 0) {
 			menuPointer = { id: event.pointerId, device, control }; return;
 		}
 		setInputMode(device);
@@ -2266,12 +2276,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		else delete container.dataset['trainingStage'];
 		const prompts = { ...profile.settings, device: inputMode, buttonLabel: function (index: number) { return controllerButtonLabel(controllerFamily, index); }, touch: inputMode === 'touch' };
 		const drillCopy = drill ? trainingCopy(drill, inputMode === 'gamepad', prompts) : undefined;
-		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts) : combatTask(state, {
+		const bayPractice = bayLesson?.practice(state, inputMode);
+		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
 			drill: drillCopy, practice,
 		});
 		ui.phase.textContent = task.title;
 		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : task.detail;
+		ui.bayContinue.hidden = !bayPractice?.canContinue || !playing();
+		const continuePrompt = ui.bayContinue.querySelector<HTMLElement>('.combat-prompt');
+		if (continuePrompt && !ui.bayContinue.hidden) render(inputMode === 'touch' ? nothing : renderGlyph(promptDevice(), 'confirm'), continuePrompt);
 		const extraKills = state.mission?.stage === 'extract' ? state.mission.warzone?.extraKills : undefined;
 		if (extraKills !== shownWarzoneKills) {
 			shownWarzoneKills = extraKills;
@@ -2514,6 +2528,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}
 		}
 		const combatInput = playing() && screenRevision === revisionAtFrame;
+		if (combatInput && pad.confirm && continueBayTrial()) return;
 		if (combatInput && pad.zoom) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
@@ -2638,11 +2653,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	combatRuntime.setControls(function () {
 		const input = runtimeInput.consume(makeInput());
 		if (!bayLesson) { bayStep = undefined; return input; }
-		const { x, y, angle, turret } = state.player;
+		const { turret } = state.player;
 		const manualAim = inputMode === 'touch' ? touchFacing.active()
 			: inputMode === 'gamepad' ? aimMode === 'gamepad' && Boolean(input.faceAim || input.turretTurn)
 				: aimMode === 'pointer' && pointer !== undefined;
-		bayStep = { before: { x, y, angle, turret }, shots: state.stats.shotsFired, damage: state.stats.damageDealt, stop: input.stop, manualAim, device: inputMode };
+		bayStep = {
+			time: state.time, turret, shots: state.stats.shotsFired, damage: state.stats.damageDealt,
+			drive: inputMode === 'touch' ? { ...touchDrive.readHeld(), stop: input.stop } : input,
+			aimX: inputMode === 'gamepad' && manualAim ? currentPad?.aimX ?? 0 : 0, manualAim, device: inputMode,
+		};
 		return bayLesson.prepare(input);
 	});
 	combatRuntime.setHooks({
@@ -2660,17 +2679,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (bayLesson && bayStep) {
 				const stage = bayLesson.stage;
 				if (bayLesson.finishStep(state, bayStep)) { beginEscapeFade(); return; }
-				if (stage !== bayLesson.stage) {
-					lastHud = 0; audio.cue('confirm');
-					if (stage === 'arcade' || bayLesson.stage === 'rotate' || bayLesson.stage === 'aim') {
-						// Start the other mapping from neutral so an old input never
-						// carries Arcade motion into a latched throttle or a turn.
-						state.player.throttle = 0; state.player.speed = 0; state.player.motorSpeed = 0;
-						aimMode = defaultAimMode(); pointer = undefined;
-						aim = touchAimPoint(state.player, state.player.turret);
-						resetInput();
-					}
-				}
+				if (stage !== bayLesson.stage) { lastHud = 0; audio.cue('confirm'); }
 			}
 			if (training && previousStage !== training.stage) {
 				audio.cue('confirm');

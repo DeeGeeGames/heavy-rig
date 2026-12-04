@@ -109,6 +109,7 @@ export const createTouchDrive = function () {
 		},
 		release: function (id: number) { if (id !== owner) return; owner = undefined; if (!cruise) stop(); },
 		read: function () { return { drive, turn }; },
+		readHeld: function () { return owner === undefined ? { drive: 0, turn: 0 } : { drive, turn }; },
 	};
 };
 
@@ -140,5 +141,5 @@ export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement,
 	for (const name of ['pointerup', 'lostpointercapture'] as const) button.addEventListener(name, release, { signal });
 	window.addEventListener('resize', reset, { signal });
 	signal.addEventListener('abort', reset, { once: true });
-	return { read: input.read, reset, stop };
+	return { read: input.read, readHeld: input.readHeld, reset, stop };
 };
