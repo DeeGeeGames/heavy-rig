@@ -6,6 +6,7 @@ import { createLowPolyParts, type LowPolyParts } from './low-poly-parts';
 import type { MechFeedback } from './mech-3d';
 import type { Point, Wreck } from './simulation';
 import { groundHeight, groundNormal } from './terrain-elevation';
+import { snapMechHeading } from './torso-arc';
 
 const gunPalette = { steel: '#a35d43', accent: '#e1aa5b', trim: '#9f9c8d', glass: '#ffb673' };
 const up = new Vector3(0, 1, 0);
@@ -92,7 +93,7 @@ export const createArtilleryEmplacement = function (entryPlanes?: Plane[]) {
 		get labelHeight(): number { return labelHeight; },
 		pose: function (gait: WalkerGait, heading: number, feedback?: MechFeedback) {
 			groundFoundation(base, feedback?.terrain, gait.body);
-			carriage.rotation.y = -heading;
+			carriage.rotation.y = -snapMechHeading(heading);
 			slide.position.x = -(feedback?.response?.mounts.get(0)?.distance ?? 0);
 			parts.solid.emissiveIntensity = Math.max(feedback?.hit ?? 0, feedback?.response?.flash ?? 0) * .8;
 			muzzle.getWorldPosition(muzzlePosition); root.worldToLocal(muzzlePosition);
@@ -127,7 +128,7 @@ export const createArtilleryWreckAssets = function () {
 				root: instance,
 				place: function (terrain: FieldTerrain | undefined, wreck: Wreck) {
 					instance.position.set(wreck.x, groundHeight(terrain, wreck), wreck.y);
-					groundFoundation(base, terrain, wreck); carriage.rotation.y = -wreck.angle;
+					groundFoundation(base, terrain, wreck); carriage.rotation.y = -snapMechHeading(wreck.angle);
 				},
 			};
 		},

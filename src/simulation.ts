@@ -47,7 +47,7 @@ export type EnemyKind = PresetEnemyKind | 'silo-turret';
 export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
 interface CatalogPilot extends Pick<RigBody, 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> { frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined }
-interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
+interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; flightBank?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
@@ -1561,6 +1561,19 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	pilot.speed = body.speed; pilot.motorSpeed = body.motorSpeed; pilot.throttle = body.throttle; pilot.brace = body.brace; pilot.designation = body.designation;
 };
 
+const steerEnemyHull = function (enemy: Unit, bearing: number, rate: number, dt: number) {
+	const heading = enemy.hullAngle ?? enemy.angle;
+	const turn = clamp(angleDelta(heading, bearing), -dt * rate, dt * rate);
+	enemy.hullAngle = heading + turn;
+	if (dt > 0 && (enemy.kind === 'helicopter' || enemy.kind === 'vtol')) {
+		// Five bank silhouettes: level, 6° and 12° either side. Sample the actual turn before yaw is rounded.
+		const speed = Math.abs(turn) / dt;
+		const degrees = speed < .06 ? 0 : speed < 1 ? 6 : 12;
+		enemy.flightBank = Math.sign(turn) * degrees * Math.PI / 180;
+	}
+	return enemy.hullAngle;
+};
+
 export const enemiesStep = function (state: CombatStateView, dt: number) {
 	const p = state.player;
 	const mission = state.mission;
@@ -1607,6 +1620,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			target, at: target === 'relay' && relay ? relay : rig, ...(order ? { squad: order } : {}), ...(enemy.tactics ? { tactics: enemy.tactics } : {}) };
 	}), ground, bounds, dt);
 	for (const enemy of enemies) {
+		if (dt > 0 && enemy.hp > 0 && enemy.flightBank) enemy.flightBank = 0;
 		if (enemy.kind === 'silo-turret') {
 			if (enemy.hp > 0) operateSilo(state, enemy, contacts, dt);
 			continue;
@@ -1671,11 +1685,10 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 				x: clamp(enemy.x + Math.cos(bearing) * stats.range, 35, bounds.width - 35),
 				y: clamp(enemy.y + Math.sin(bearing) * stats.range, 35, bounds.height - 35),
 			}, ENEMY_RADIUS) : bearing;
-			const heading = enemy.hullAngle ?? enemy.angle;
 			const turnRate = enemy.kind === 'tank' ? 0.5 : enemy.kind === 'siege' ? 0.65 : 2;
-			enemy.hullAngle = heading + clamp(angleDelta(heading, away), -dt * turnRate, dt * turnRate);
-			moveBody(enemy, Math.cos(enemy.hullAngle) * speed * dt, Math.sin(enemy.hullAngle) * speed * dt, bounds, navigable, ENEMY_RADIUS);
-			if (mech) enemy.angle = turnTorso(enemy.hullAngle, enemy.angle, enemy.angle, 0);
+			const heading = steerEnemyHull(enemy, away, turnRate, dt);
+			moveBody(enemy, Math.cos(heading) * speed * dt, Math.sin(heading) * speed * dt, bounds, navigable, ENEMY_RADIUS);
+			if (mech) enemy.angle = turnTorso(heading, enemy.angle, enemy.angle, 0);
 			continue;
 		}
 		const targetAngle = Math.atan2(target.y - enemy.y, target.x - enemy.x);
@@ -1702,9 +1715,8 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			}
 			moveBody(enemy, dx, dy, bounds, navigable, ENEMY_RADIUS);
 			if (Math.hypot(vx, vy) > 0.05) {
-				const heading = enemy.hullAngle ?? enemy.angle;
 				const bearing = navigable && dt > 0 ? Math.atan2(dy, dx) : Math.atan2(vy, vx);
-				enemy.hullAngle = heading + clamp(angleDelta(heading, bearing), -dt * 2, dt * 2);
+				steerEnemyHull(enemy, bearing, 2, dt);
 			}
 		} else if (tactic) {
 			// An in-range firing position behind a wall must keep advancing until
@@ -1998,7 +2010,8 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 			};
 		} else if (isVehicleKind(enemy.kind)) {
 			const vehicle: VehicleDefeat = { kind: enemy.kind, defeatedAt: state.time, origin: { x: enemy.x, y: enemy.y },
-				hullAngle: enemy.hullAngle ?? enemy.angle, spin: enemy.id % 2 === 0 ? 1 : -1 };
+				hullAngle: enemy.hullAngle ?? enemy.angle, spin: enemy.id % 2 === 0 ? 1 : -1,
+				...(enemy.flightBank ? { flightBank: enemy.flightBank } : {}) };
 			Object.assign(wreck, vehicleLanding(vehicle, state.mission?.map ?? ARENA, state.mission?.map.terrain), { vehicle });
 		}
 		leaveWreck(wreck, enemy);

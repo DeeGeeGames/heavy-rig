@@ -3,12 +3,13 @@ import { Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import { createMount, WEAPONS } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
 import { enemyVolume, isFixedEmplacement } from '../src/combat-spatial';
-import { createGait } from '../src/gait';
+import { createEnemyGait, createGait } from '../src/gait';
 import { createMech } from '../src/mech-3d';
 import { missionArtilleryCount, missionHostileCount } from '../src/missions';
 import { getDifficultyDefinition, WAVES } from '../src/operation';
 import { getMissionTier } from '../src/reputation';
-import { coolingStep, createMissionState, createState, distance, ENEMY_STATS, projectilesStep, step, weaponsStep, type Controls, type State, type Unit } from '../src/simulation';
+import { coolingStep, createMissionState, createState, deathsStep, distance, enemiesStep, enemyAimPoint, ENEMY_STATS, projectilesStep, step, weaponsStep, type Controls, type State, type Unit } from '../src/simulation';
+import { vehicleWreckPose } from '../src/vehicle-destruction';
 
 const kinds = ['helicopter', 'vtol', 'tank'] as const;
 const idle: Controls = { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 600 }, fire: [false, false, false, false], coolant: false };
@@ -107,6 +108,33 @@ test('tank frontal protection follows the hull even when the cannon faces the re
 	}
 });
 
+test('tank rounds leave the held barrel and converge between facings on either side of a turret step', function () {
+	const model = createMech('tank');
+	const hull = model.root.getObjectByName('hull'), turret = model.root.getObjectByName('turret'), bore = model.root.getObjectByName('weapon-muzzle');
+	if (!hull || !turret || !bore) throw new Error('Missing tank assemblies');
+	const radians = Math.PI / 180;
+	try {
+		for (const [hullAngle, aim, expectedHull, expectedTurret] of [[21, 7.2, 15, 0], [21, 7.8, 15, 15], [-10, 7.8, -15, 15]] as const) {
+			const state = createState(); const tank = vehicle(state, 'tank', 300);
+			tank.angle = aim * radians; tank.hullAngle = hullAngle * radians;
+			tank.x = state.player.x - 300 * Math.cos(tank.angle); tank.y = state.player.y - 300 * Math.sin(tank.angle);
+			enemiesStep(state, 1 / 60);
+			const shot = state.shots[0], target = enemyAimPoint(state, tank);
+			if (!shot?.origin || shot.vElevation === undefined || !target) throw new Error('Missing tank shot or target');
+			model.root.position.set(tank.x, 0, tank.y);
+			model.pose(createEnemyGait(tank), tank.angle, { recoil: 0, hit: 0, heat: 0, time: state.time, target });
+			expect(hull.rotation.y).toBeCloseTo(-expectedHull * radians);
+			expect(turret.rotation.y).toBeCloseTo(-expectedTurret * radians);
+			const axis = new Vector3(1, 0, 0).transformDirection(bore.matrixWorld);
+			expect(Math.atan2(axis.z, axis.x)).toBeCloseTo(expectedTurret * radians);
+			const exit = bore.getWorldPosition(new Vector3());
+			expect(exit.distanceTo(new Vector3(shot.origin.x, shot.origin.elevation, shot.origin.y))).toBeLessThan(1e-6);
+			const toTarget = new Vector3(target.x, target.elevation, target.y).sub(exit).normalize();
+			expect(toTarget.distanceTo(new Vector3(shot.vx, shot.vElevation, shot.vy).normalize())).toBeLessThan(1e-6);
+		}
+	} finally { model.dispose(); }
+});
+
 test('every player weapon can damage ground and air vehicles with guidance and elevated impact feedback intact', function () {
 	for (const kind of kinds) for (const weapon of WEAPONS) {
 		const state = createState({ starter: weapon.id }); const enemy = vehicle(state, kind, 150);
@@ -160,16 +188,31 @@ test('vehicle animations freeze with combat time, retain local muzzle anchors, a
 	}
 });
 
-test('VTOL tracking pods stay attached to their hull wings as the aircraft strafes across its aim', function () {
+test('VTOL tracking pods follow their wing sockets through a banked turn and the crash starts in the last flight pose', function () {
 	const model = createMech('vtol');
 	try {
-		for (const hull of [0, Math.PI / 2, Math.PI]) for (const aim of [0, -Math.PI / 2]) {
-			model.pose(createGait({ x: 0, y: 0, angle: hull }), aim);
+		for (const [heading, aim] of [[.12, 0], [Math.PI / 2, -Math.PI / 2], [Math.PI + .17, 0]] as const) {
+			const state = createState(), aircraft = vehicle(state, 'vtol');
+			aircraft.x = state.player.x - ENEMY_STATS.vtol.range * Math.cos(aim);
+			aircraft.y = state.player.y - ENEMY_STATS.vtol.range * Math.sin(aim);
+			aircraft.hullAngle = heading;
+			enemiesStep(state, 1 / 60);
+			const bank = aircraft.flightBank;
+			if (!bank) throw new Error('Expected a bank during the turn');
+			const gait = createEnemyGait(aircraft);
+			model.pose(gait, aircraft.angle);
+			const hull = model.root.getObjectByName('hull');
+			if (!hull) throw new Error('Missing VTOL hull');
+			expect(hull.rotation.x).toBeCloseTo(bank);
 			for (const [name, side] of [['left-missile-pod', -1], ['right-missile-pod', 1]] as const) {
 				const pod = model.root.getObjectByName(name); if (!pod) throw new Error('Missing VTOL pod');
-				const expected = new Vector3(3, -8, side * 19).applyAxisAngle(new Vector3(0, 1, 0), -hull); expected.y += 135;
-				expect(pod.getWorldPosition(new Vector3()).distanceTo(expected)).toBeLessThan(0.000001);
+				const socket = hull.localToWorld(new Vector3(3, -8, side * 19));
+				expect(pod.getWorldPosition(new Vector3()).distanceTo(socket)).toBeLessThan(1e-6);
 			}
+			aircraft.hp = 0; enemiesStep(state, 1 / 60); deathsStep(state);
+			const wreck = state.wrecks[0]; if (!wreck?.vehicle) throw new Error('Missing aircraft wreck');
+			const fall = vehicleWreckPose(wreck.vehicle, wreck, undefined, state.time);
+			expect(fall.roll).toBeCloseTo(bank); expect(fall.heading).toBeCloseTo(-hull.rotation.y);
 		}
 	} finally { model.dispose(); }
 });

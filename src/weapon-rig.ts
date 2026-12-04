@@ -6,13 +6,14 @@ import { getMechAssetBinding } from './mech-asset-registry';
 import type { PresetEnemyKind, Point } from './simulation';
 import { snapMechHeading } from './torso-arc';
 import { emplacementWeaponRig } from './artillery-emplacement-rig';
-import { VEHICLE_SCALE, vehicleElevation } from './vehicle-dimensions';
+import { VEHICLE_ALTITUDE, VEHICLE_SCALE, vehicleElevation } from './vehicle-dimensions';
 
 export interface SpatialPoint extends Point { elevation: number }
 export type MountDirections = ReadonlyMap<number, Readonly<SpatialPoint>>;
 export interface WeaponTraverse { readonly heading: number; readonly yaw: number; readonly down: number; readonly up: number }
 export interface WeaponBody extends Point {
 	angle?: number; hullAngle?: number;
+	flightBank?: number;
 	/** World height of the rig's feet. Model-space articulation defaults to zero. */
 	groundElevation?: number;
 	/** Rise per horizontal metre for free fire across uneven ground. */
@@ -22,7 +23,8 @@ export interface WeaponRig {
 	readonly muzzle: SpatialPoint;
 	readonly pivot: SpatialPoint;
 	readonly tubes: readonly SpatialPoint[];
-	readonly hullMounted?: boolean;
+	/** The airframe or independently traversing carriage that carries this socket. */
+	readonly steppedMount?: 'helicopter' | 'vtol' | 'turret';
 	readonly fixedPitch?: number;
 	readonly mechTorsoMounted?: boolean;
 }
@@ -87,15 +89,15 @@ export const getEnemyWeaponRig = function (kind: PresetEnemyKind, commander = fa
 	if (kind === 'artillery') return [emplacementWeaponRig];
 	if (kind === 'helicopter') {
 		const scale = VEHICLE_SCALE[kind], elevation = vehicleElevation(kind, -16);
-		return [{ ...mount(44 * scale, elevation, 0), pivot: { x: 15 * scale, y: 0, elevation }, hullMounted: true }];
+		return [{ ...mount(44 * scale, elevation, 0), pivot: { x: 15 * scale, y: 0, elevation }, steppedMount: kind }];
 	}
 	if (kind === 'tank') {
 		const scale = VEHICLE_SCALE[kind], elevation = vehicleElevation(kind, 36);
-		return [{ ...mount(57 * scale, elevation, 0), pivot: { x: 37 * scale, y: 0, elevation } }];
+		return [{ ...mount(57 * scale, elevation, 0), pivot: { x: 37 * scale, y: 0, elevation }, steppedMount: 'turret' }];
 	}
 	if (kind === 'vtol') {
 		const tubes = [-1, 1].flatMap(function (row) { return [-1, 1].map(function (column) { return { x: 0, y: column * 2.8, elevation: row * 2.8 }; }); });
-		return [-1, 1].map(function (side) { return { ...mount(18, 127, side * 19, tubes), pivot: { x: 3, y: side * 19, elevation: 127 }, hullMounted: true }; });
+		return [-1, 1].map(function (side) { return { ...mount(18, 127, side * 19, tubes), pivot: { x: 3, y: side * 19, elevation: 127 }, steppedMount: kind }; });
 	}
 	const size = kind === 'scout' ? 0.8 : kind === 'siege' ? 1.15 : 1;
 	const gunLength = kind === 'siege' ? 48 : kind === 'scout' ? 20 : 31;
@@ -115,16 +117,32 @@ export const getFiringDirection = function (origin: SpatialPoint, heading: numbe
 	return length > 0.000001 ? { x: dx / length, y: dy / length, elevation: dz / length } : { x: Math.cos(heading), y: Math.sin(heading), elevation: 0 };
 };
 const mountHeading = function (rig: WeaponRig, heading: number) {
-	return rig.mechTorsoMounted ? snapMechHeading(heading) : heading;
+	return rig.mechTorsoMounted || rig.steppedMount ? snapMechHeading(heading) : heading;
 };
 export const weaponPivot = function (rig: WeaponRig, body: WeaponBody, heading: number): SpatialPoint {
-	const bearing = rig.hullMounted ? body.hullAngle ?? body.angle ?? heading : mountHeading(rig, heading);
-	return { x: body.x + Math.cos(bearing) * rig.pivot.x - Math.sin(bearing) * rig.pivot.y, y: body.y + Math.sin(bearing) * rig.pivot.x + Math.cos(bearing) * rig.pivot.y, elevation: (body.groundElevation ?? 0) + rig.pivot.elevation };
+	const airframe = rig.steppedMount === 'helicopter' || rig.steppedMount === 'vtol' ? rig.steppedMount : undefined;
+	const bearing = mountHeading(rig, airframe ? body.hullAngle ?? body.angle ?? heading : heading);
+	let { y: lateral, elevation } = rig.pivot;
+	if (airframe && body.flightBank) {
+		const height = elevation - VEHICLE_ALTITUDE[airframe];
+		const cos = Math.cos(body.flightBank), sin = Math.sin(body.flightBank);
+		elevation = VEHICLE_ALTITUDE[airframe] + height * cos - lateral * sin;
+		lateral = height * sin + lateral * cos;
+	}
+	return { x: body.x + Math.cos(bearing) * rig.pivot.x - Math.sin(bearing) * lateral, y: body.y + Math.sin(bearing) * rig.pivot.x + Math.cos(bearing) * lateral, elevation: (body.groundElevation ?? 0) + elevation };
 };
-export const weaponDirection = function (rig: WeaponRig, body: WeaponBody, heading: number, target?: SpatialPoint): SpatialPoint {
-	if (rig.fixedPitch !== undefined) return forwardDirection(heading, Math.tan(rig.fixedPitch));
-	if (!target) return forwardDirection(mountHeading(rig, heading), body.aimSlope);
+const trackingDirection = function (rig: WeaponRig, body: WeaponBody, heading: number, target?: SpatialPoint): SpatialPoint {
+	if (rig.fixedPitch !== undefined) return forwardDirection(mountHeading(rig, heading), Math.tan(rig.fixedPitch));
+	if (!target) return forwardDirection(rig.mechTorsoMounted ? snapMechHeading(heading) : heading, body.aimSlope);
 	return convergeWeapon(weaponPivot(rig, body, heading), mountOffset(rig), heading, target);
+};
+export const barrelDirection = function (rig: WeaponRig, body: WeaponBody, heading: number, target?: SpatialPoint): SpatialPoint {
+	const direction = trackingDirection(rig, body, heading, target);
+	if (!rig.steppedMount || rig.fixedPitch !== undefined) return direction;
+	// Use the carriage's facing. Parallax at an off-center socket mustn't make its barrel jump a sector early.
+	const yaw = snapMechHeading(heading);
+	const horizontal = Math.hypot(direction.x, direction.y);
+	return { x: horizontal * Math.cos(yaw), y: horizontal * Math.sin(yaw), elevation: direction.elevation };
 };
 export const convergeWeapon = function (pivot: SpatialPoint, offset: SpatialPoint, heading: number, target: SpatialPoint): SpatialPoint {
 	// Gimbals converge toward targets ahead, without swiveling backward through the chassis.
@@ -151,7 +169,17 @@ export const mountOffset = function (rig: WeaponRig): SpatialPoint {
 	return { x: rig.muzzle.x - rig.pivot.x, y: rig.muzzle.y - rig.pivot.y, elevation: rig.muzzle.elevation - rig.pivot.elevation };
 };
 export const rigMuzzle = function (rig: WeaponRig, body: WeaponBody, heading: number, tubeIndex?: number, target?: SpatialPoint): SpatialPoint {
-	return rigMuzzleAlong(rig, body, heading, weaponDirection(rig, body, heading, target), tubeIndex);
+	return rigMuzzleAlong(rig, body, heading, barrelDirection(rig, body, heading, target), tubeIndex);
+};
+export const weaponDirection = function (rig: WeaponRig, body: WeaponBody, heading: number, target?: SpatialPoint): SpatialPoint {
+	if (rig.steppedMount && rig.fixedPitch === undefined && target) {
+		// Fire from the displayed facing toward the precise target. All tubes in a rack share that axis.
+		const center = rigMuzzle(rig, body, heading, undefined, target);
+		if ((target.x - center.x) * Math.cos(heading) + (target.y - center.y) * Math.sin(heading) > 0) {
+			return getFiringDirection(center, heading, target);
+		}
+	}
+	return trackingDirection(rig, body, heading, target);
 };
 const rigMuzzleAlong = function (rig: WeaponRig, body: WeaponBody, heading: number, direction: Readonly<SpatialPoint>, tubeIndex?: number): SpatialPoint {
 	const pivot = weaponPivot(rig, body, heading);
