@@ -2691,7 +2691,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				let faceAim = aimMode === 'gamepad' && stickAim;
 				if (aimMode === 'touch' || aimMode === 'target' && gamepadArcade) {
 					// Visibility gates picking, not retention. Feet follow the live lock.
-					const locked = touchTargeting.resolve(aimTargets);
+					const locked = touchTargeting.resolveCombat(state);
 					acquiredTargetId = locked?.id;
 					const trackedAim = locked?.point ?? (aimMode === 'touch' ? touchFacing.resolve(state.player) : undefined);
 					centerTorso = trackedAim === undefined;

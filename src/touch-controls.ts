@@ -58,6 +58,14 @@ export const createTouchTargeting = function () {
 			if (!contact) clear();
 			return contact;
 		},
+		resolveCombat: function (state: CombatStateView) {
+			if (id === undefined) return undefined;
+			// Several fixed steps can run after one input poll. A kill can
+			// remove a contact's entity before the next step samples aim.
+			const contact = playerCombatTargets(state).find(function (candidate) { return candidate.id === id; });
+			if (!contact) { clear(); return undefined; }
+			return { id: contact.id, point: { x: contact.body.x, y: contact.body.y } };
+		},
 	};
 };
 

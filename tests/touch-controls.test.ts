@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import ECSpresso from 'ecspresso';
+import { createCombatRuntime } from '../src/combat-runtime';
+import { createEscapeBay } from '../src/escape-bay';
 import { createTouchFacing, createTouchDrive, createTouchTargeting, visibleTouchContacts, type TouchContact } from '../src/touch-controls';
 import { createMissionState, type Point } from '../src/simulation';
 import { FACILITY_TARGET_ID } from '../src/missions';
@@ -131,4 +134,41 @@ test('touch tracking follows a live world contact and clears on retap or destruc
 	expect(targeting.resolve(worldContacts)).toBeUndefined();
 	live.point.hp = 20;
 	expect(targeting.resolve(worldContacts)).toBeUndefined();
+});
+
+test('combat lock clears when a tank dies between fixed steps in the same frame', async function () {
+	const combat = createCombatRuntime();
+	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
+	await world.initialize();
+	try {
+		const initial = createEscapeBay('kestrel');
+		initial.player.angle = initial.player.turret = 0;
+		const targetPoint = { x: initial.player.x + 100, y: initial.player.y };
+		const tank = { ...targetPoint, id: 41, angle: 0, hp: 1, maxHp: 1, cooldown: Infinity, heavy: true, kind: 'tank', unmanned: true, stationary: true } as const;
+		initial.enemies = [tank, { ...tank, id: 42, y: tank.y + 120 }];
+		const state = combat.attach(initial);
+		const targeting = createTouchTargeting();
+		targeting.track(tank.id);
+		const original = targeting.resolveCombat(state);
+		expect(original?.id).toBe(tank.id);
+		const samples: (number | undefined)[] = [];
+		combat.setControls(function () {
+			const tracked = targeting.resolveCombat(state);
+			samples.push(tracked?.id);
+			if (samples.length === 1) {
+				// Model lethal damage after sampling aim. The deaths system
+				// removes the target before the next fixed step in this frame.
+				const doomed = state.enemies.find(function (enemy) { return enemy.id === tank.id; });
+				if (!doomed) throw new Error('Expected the locked practice tank');
+				doomed.hp = 0;
+			}
+			return { drive: 0, turn: 0, stop: true, aim: tracked?.point ?? targetPoint, fire: [false, false, false, false], coolant: false };
+		});
+		combat.setEnabled(true);
+		world.update(1 / 12);
+		expect(state.enemies.map(function (enemy) { return enemy.id; })).toEqual([42]);
+		expect(samples[0]).toBe(tank.id);
+		expect(samples.at(-1)).toBeUndefined();
+		expect(original?.point).toEqual(targetPoint);
+	} finally { await world.dispose(); }
 });
