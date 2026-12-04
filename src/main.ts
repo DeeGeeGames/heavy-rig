@@ -25,7 +25,7 @@ import { createRuntimeNavigation, type RuntimeAuxiliary, type RuntimeBaseScreen 
 import { createRuntimeInput } from './runtime-input';
 import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDrive, touchAimPoint, visibleTouchContacts } from './touch-controls';
 import { mountTouchZoom } from './touch-zoom';
-import { mountMobileFullscreen } from './mobile-fullscreen';
+import { mountDisplayMode } from './display-mode';
 import { mountFullscreenViewport } from './fullscreen-viewport';
 import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, LABELS, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
@@ -187,9 +187,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const primaryPointer = window.matchMedia('(pointer: coarse)');
 	const portrait = window.matchMedia('(orientation: portrait)');
 	const hasTouch = function () { return coarsePointer.matches || navigator.maxTouchPoints > 0; };
-	const fullscreenButton = element('mobile-fullscreen');
-	if (!(fullscreenButton instanceof HTMLButtonElement)) throw new Error('Missing fullscreen button');
-	const mobileFullscreen = mountMobileFullscreen(container, fullscreenButton, element('fullscreen-status'), abort.signal);
+	const updateFullscreenShortcut = mountDisplayMode(container, desktop, abort.signal);
 	const ui = {
 		phase: element('phase'), status: element('status'), warzoneTally: element('warzone-tally'),
 		coolant: element('coolant-value'), message: element('message'),
@@ -2391,7 +2389,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const pad = padInput.read(pads, now, profile.settings.controller, !mapActive);
 		const rotateAim = profile.settings.torsoAim === 'rotate';
 		currentPad = pad;
-		mobileFullscreen.update(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
+		updateFullscreenShortcut(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
 		if (pad.lost) { controllerLost = true; setInputMode(primaryPointer.matches ? 'touch' : 'keyboard'); setPaused(true); }
 		feedback.update(pads.find(function (candidate) { return candidate?.index === pad.index; }) ?? undefined, playing() && profile.settings.vibration && inputMode === 'gamepad');
 		if (pad.claimed) {

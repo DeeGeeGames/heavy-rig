@@ -832,10 +832,15 @@ at the lower edges. The top strip shows hull, heat and drive beside Orders and P
 The objective shares its detail line with field messages and drill instructions.
 Orders shows each squadmate’s hull. Pause has the full drill briefing.
 
-The FULL button is available on touch-capable devices without a detected
-controller when the browser allows element fullscreen. It requests fullscreen
-on a tap and becomes EXIT while active. During combat, open Pause to reach it. Unsupported browsers and standalone
-home-screen launches omit it; a rejected request leaves a retry message.
+### Full screen
+
+Open **Settings → Display** from the title screen or Pause. On the web, use
+**Enter Full Screen** or **Exit Full Screen** when the browser supports it.
+Touch players can also use the **FULL** shortcut outside combat when no
+controller is connected.
+
+In the desktop build, **Display Mode** switches between **Windowed** and
+**Full Screen** and remembers your choice. **F11** switches the same mode.
 
 ## Presentation and audio
 
