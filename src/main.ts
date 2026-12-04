@@ -20,7 +20,7 @@ import { detectControllerFamily, controllerButtonLabel, renderControllerButton, 
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
-import { createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
+import { bayTanksRemaining, createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
 import { BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
 import { createDialogue, type Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
@@ -847,7 +847,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const queueBayBriefing = function (stage: BayStage | undefined) {
 		bayBriefing = isBayBriefingStage(stage) ? stage : undefined;
-		fieldDialogue = bayBriefing ? {
+		fieldDialogue = bayBriefing && bayBriefing !== 'overheat' ? {
 			sequence: createDialogue(BAY_BRIEFING_LINES[bayBriefing], 'manual'),
 			onComplete: function () { transition(navigation.showAuxiliary('rig-bay-briefing')); },
 		} : undefined;
@@ -968,8 +968,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const briefing = navigation.auxiliary === 'rig-bay-briefing' ? bayBriefing : undefined;
 		container.classList.toggle('bay-objective-focus', briefing === 'arcade');
 		if (!briefing) return;
-		const copy = bayBriefingCopy(briefing, escapePrompts());
+		const copy = bayBriefingCopy(briefing, escapePrompts(), bayLesson?.overheatSeen ?? false);
 		element('bay-briefing-title').textContent = copy.title;
+		element('bay-briefing-next').textContent = briefing === 'overheat' ? 'Resume' : 'Take controls';
 		render(html`
 			<dl class="bay-controls-summary">${copy.controls.map(function ({ action, input, detail }) {
 				return html`<div><dt>${action}</dt><dd><b>${input}</b><small>${detail}</small></dd></div>`;
@@ -980,6 +981,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const advanceBayBriefing = function () {
 		if (!bayBriefing || navigation.auxiliary !== 'rig-bay-briefing' || campaignConflict || contextLost) return;
+		if (bayBriefing === 'overheat') bayLesson?.resumeAfterOverheat(state);
 		bayBriefing = undefined;
 		closeAuxiliary();
 	};
@@ -2368,7 +2370,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const bayHeatDrill = isBayHeatStage(bayLesson?.stage);
 		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
 		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
-			heat: p.heat, overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
+			overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
+			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state),
 		}) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
 			drill: drillCopy, practice,
@@ -2376,8 +2379,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.phase.textContent = task.title;
 		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : task.detail;
 		if (bayHoldProgress) {
-			bayHoldProgress.hidden = !bayPractice?.direction || !playing();
-			bayHoldProgress.value = bayPractice?.direction?.progress ?? 0;
+			const progress = bayPractice?.direction?.progress ?? bayLesson?.holdProgress;
+			bayHoldProgress.hidden = progress === undefined || !playing();
+			bayHoldProgress.value = progress ?? 0;
 		}
 		ui.bayContinue.hidden = !bayPractice?.canContinue || !playing();
 		const continuePrompt = ui.bayContinue.querySelector<HTMLElement>('.combat-prompt');
@@ -2739,7 +2743,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: inputMode === 'gamepad' ? aimMode === 'gamepad' && Boolean(input.faceAim || input.turretTurn)
 				: aimMode === 'pointer' && pointer !== undefined;
 		bayStep = {
-			time: state.time, turret, shots: state.stats.shotsFired, damage: state.stats.damageDealt,
+			time: state.time, turret, shots: state.stats.shotsFired, fire: input.fire,
 			drive: inputMode === 'touch' ? { ...touchDrive.readHeld(), stop: input.stop } : input,
 			aimX: inputMode === 'gamepad' && manualAim ? currentPad?.aimX ?? 0 : 0, manualAim, device: inputMode,
 		};
@@ -2759,10 +2763,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			pending.clear();
 			if (bayLesson && bayStep) {
 				const stage = bayLesson.stage;
-				if (bayLesson.finishStep(state, bayStep)) { beginEscapeFade(); return; }
+				const result = bayLesson.finishStep(state, bayStep);
+				if (result === 'leave-bay') { beginEscapeFade(); return; }
+				if (result) {
+					queueBayBriefing(result);
+					resetInput();
+				}
 				if (stage !== bayLesson.stage) {
-					queueBayBriefing(bayLesson.stage);
-					if (bayBriefing) resetInput();
 					lastHud = 0; audio.cue('confirm');
 				}
 			}

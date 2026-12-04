@@ -28,6 +28,8 @@ export const createEscapeBay = function (frame: IntroFrame): State {
 };
 
 const placeVehicles = function (state: CombatStateView) {
+	// Shots from the empty-bay check must not hit targets as they appear.
+	state.shots = [];
 	state.enemies = BAY_PARKING.map(function (point) {
 		return {
 			...point, id: state.nextId++, kind: 'tank', heavy: true, stationary: true, unmanned: true,
@@ -35,18 +37,23 @@ const placeVehicles = function (state: CombatStateView) {
 		};
 	});
 };
+export const bayTanksRemaining = function (state: Pick<CombatStateView, 'enemies'>) {
+	return state.enemies.filter(function (enemy) { return enemy.kind === 'tank' && enemy.unmanned && enemy.hp > 0; }).length;
+};
 
 type TrialStage = 'arcade' | 'tank' | 'aim' | 'rotate';
-type BayHeatStage = 'sprint' | 'coolant' | 'recover';
-export type BayBriefingStage = TrialStage | 'fire' | 'sprint';
-export type BayStage = BayBriefingStage | BayHeatStage | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'hit' | 'exit';
+type BayHeatStage = 'overheat' | 'coolant' | 'recover';
+type BayDrillStage = TrialStage | 'fire' | 'sprint' | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'destroy' | 'exit';
+export type BayBriefingStage = TrialStage | 'fire' | 'sprint' | 'overheat';
+export type BayStage = BayDrillStage | BayHeatStage;
+type BayStepResult = 'leave-bay' | 'sprint' | 'overheat' | undefined;
 type BayChoice = 'legs' | 'torso';
 export type BayDevice = EscapePrompts['device'];
 export interface BayStep {
 	time: number;
 	turret: number;
 	shots: number;
-	damage: number;
+	fire: Controls['fire'];
 	drive: Pick<Controls, 'drive' | 'turn' | 'stop'>;
 	aimX: number;
 	manualAim: boolean;
@@ -62,8 +69,8 @@ const onStartPad = function (point: Point, start: Point) {
 const isTrial = function (stage: BayStage): stage is TrialStage {
 	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate';
 };
-export const isBayHeatStage = function (stage: BayStage | undefined): stage is BayHeatStage {
-	return stage === 'sprint' || stage === 'coolant' || stage === 'recover';
+export const isBayHeatStage = function (stage: BayStage | undefined) {
+	return stage === 'sprint' || stage === 'overheat' || stage === 'coolant' || stage === 'recover';
 };
 
 const driveDirections = ['forward', 'back', 'left', 'right'] as const;
@@ -76,6 +83,8 @@ const unavailable = function (stage: TrialStage, device: BayDevice) {
 	return stage === 'tank' && device === 'touch' || stage === 'rotate' && device !== 'gamepad';
 };
 export const BAY_HOLD_SECONDS = 1;
+export const BAY_FIRE_SECONDS = 2;
+export const BAY_SPRINT_SECONDS = 2;
 const DIRECTION_THRESHOLD = .55;
 export interface BayPractice {
 	direction: { action: TrialDirection; number: number; total: number; progress: number } | undefined;
@@ -85,15 +94,19 @@ export interface BayPractice {
 }
 
 export const createBayLesson = function () {
-	let stage: BayStage = 'arcade';
+	let stage: BayDrillStage = 'arcade';
+	let heatStage: BayHeatStage | undefined;
+	let overheatSeen = false, sprintCompleteOnRecovery = false;
 	let finishedWith: BayDevice | undefined, previousDevice: BayDevice | undefined;
 	let directionIndex = 0, heldFor = 0;
+	let firedInHold = false;
 	let swing = 0, manualHold = 0, stopped = false;
 	let nearestId: number | undefined;
 	const interrupt = function () {
 		heldFor = 0; swing = 0; manualHold = 0;
+		firedInHold = false;
 	};
-	const advance = function (next: BayStage) {
+	const advance = function (next: BayDrillStage) {
 		stage = next; stopped = false; finishedWith = undefined;
 		directionIndex = 0; interrupt();
 	};
@@ -120,15 +133,23 @@ export const createBayLesson = function () {
 	const openExit = function (state: CombatStateView) {
 		markPad(state, false);
 		if (state.mission) state.mission.bayExitOpen = true;
+		heatStage = undefined;
 		advance('exit');
 	};
-	const canSprint = function () { return isBayHeatStage(stage) || stage === 'exit'; };
-	const canFire = function () { return stage === 'fire' || stage === 'hit' || canSprint(); };
+	const canSprint = function () { return stage === 'sprint' || stage === 'exit'; };
+	const canFire = function () { return stage === 'fire' || stage === 'destroy' || canSprint(); };
 	return {
-		get stage(): BayStage { return stage; },
+		get stage(): BayStage { return heatStage ?? stage; },
 		get choice(): BayChoice | undefined { return stage === 'legs-choice' ? 'legs' : stage === 'torso-choice' ? 'torso' : undefined; },
 		get canFire() { return canFire(); },
 		get canSprint() { return canSprint(); },
+		get overheatSeen() { return overheatSeen; },
+		get holdProgress() {
+			if (heatStage) return undefined;
+			if (stage === 'fire') return Math.min(1, heldFor / BAY_FIRE_SECONDS);
+			if (stage === 'sprint' && overheatSeen) return Math.min(1, heldFor / BAY_SPRINT_SECONDS);
+			return undefined;
+		},
 		legs: function (saved: LegControls): LegControls {
 			return stage === 'arcade' ? 'arcade' : stage === 'tank' ? 'tank' : saved;
 		},
@@ -151,21 +172,41 @@ export const createBayLesson = function () {
 			return true;
 		},
 		skip: openExit,
-		target: function (action: 'nearest' | 'cycle', contact: number | undefined) {
-			if (contact === undefined) return;
-			if (stage === 'nearest' && action === 'nearest') { nearestId = contact; advance('next'); }
-			else if (stage === 'next' && action === 'cycle' && contact !== nearestId) advance('hit');
+		resumeAfterOverheat: function (state: CombatStateView) {
+			if (heatStage === 'overheat') heatStage = state.coolantCharges > 0 ? 'coolant' : 'recover';
 		},
-		finishStep: function (state: CombatStateView, step: BayStep): boolean {
+		target: function (action: 'nearest' | 'cycle', contact: number | undefined) {
+			if (heatStage || contact === undefined) return;
+			if (stage === 'nearest' && action === 'nearest') { nearestId = contact; advance('next'); }
+			else if (stage === 'next' && action === 'cycle' && contact !== nearestId) advance('destroy');
+		},
+		finishStep: function (state: CombatStateView, step: BayStep): BayStepResult {
 			const { player } = state;
 			const { device } = step;
-			if (stage === 'exit') return atExit(player);
+			if (stage === 'exit') return atExit(player) ? 'leave-bay' : undefined;
+			if (heatStage) {
+				if (heatStage === 'overheat') return;
+				if (!player.overheated) {
+					heatStage = undefined;
+					if (sprintCompleteOnRecovery) openExit(state);
+				} else if (heatStage === 'coolant' && (state.events.includes('coolant') || state.coolantCharges === 0)) {
+					heatStage = 'recover';
+				}
+				return;
+			}
+			if (!overheatSeen && state.events.includes('overheat')) {
+				overheatSeen = true;
+				sprintCompleteOnRecovery = stage === 'sprint' && Boolean(player.sprinting);
+				heatStage = 'overheat';
+				interrupt();
+				return 'overheat';
+			}
+			const dt = state.time - step.time;
 			if (isTrial(stage)) {
 				if (device !== previousDevice) { interrupt(); previousDevice = device; }
 				if (stage === 'tank' && device !== 'touch') stopped ||= step.drive.stop;
 				const notAvailable = unavailable(stage, device);
 				if (!finishedWith && !notAvailable) {
-					const dt = state.time - step.time;
 					const directions = directionsFor(stage, device);
 					const action = directions[directionIndex];
 					if (action) {
@@ -186,16 +227,22 @@ export const createBayLesson = function () {
 					} else interrupt();
 				}
 				markPad(state, finishedWith !== undefined || notAvailable);
-			} else if (stage === 'fire' && (state.stats.shotsFired > step.shots || state.beam)) {
-				placeVehicles(state); advance('nearest');
-			} else if (stage === 'hit' && state.stats.damageDealt > step.damage) advance('sprint');
-			else if (stage === 'sprint' && player.sprinting && player.overheated) advance('coolant');
-			else if (stage === 'coolant' && (state.events.includes('coolant') || state.coolantCharges === 0)) {
-				// Venting a full reactor does not always clear its lockout immediately.
-				if (player.overheated) advance('recover');
-				else openExit(state);
-			} else if (stage === 'recover' && !player.overheated) openExit(state);
-			return false;
+			} else if (stage === 'fire') {
+				const heldMount = state.loadout.some(function (mount, index) { return step.fire[mount.slot ?? index]; });
+				if (!heldMount) { interrupt(); return; }
+				heldFor += dt;
+				firedInHold ||= state.stats.shotsFired > step.shots || state.beam !== undefined;
+				if (heldFor >= BAY_FIRE_SECONDS - 1e-9 && firedInHold) {
+					placeVehicles(state); advance('nearest');
+				}
+			} else if (stage === 'destroy' && bayTanksRemaining(state) === 0) {
+				advance('sprint');
+				return 'sprint';
+			} else if (stage === 'sprint' && overheatSeen) {
+				heldFor = player.sprinting && !player.overheated ? heldFor + dt : 0;
+				if (heldFor >= BAY_SPRINT_SECONDS - 1e-9) openExit(state);
+			}
+			return undefined;
 		},
 		prepare: function (input: Controls): Controls {
 			return { ...input, sprint: canSprint() && Boolean(input.sprint), fire: canFire() ? input.fire : [false, false, false, false] };

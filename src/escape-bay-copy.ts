@@ -1,14 +1,17 @@
 import { combatKeyLabel, keyboardFireHint, padLabel, type Action, type ControllerBindings } from './bindings';
-import { HEAT_LOCK, HEAT_RECOVERY, type ReactorState } from './combat-resources';
-import { BAY_HOLD_SECONDS, type BayBriefingStage, type BayPractice, type BayStage, type TrialDirection } from './escape-bay';
+import { HEAT_LOCK, HEAT_RECOVERY } from './combat-resources';
+import { BAY_FIRE_SECONDS, BAY_HOLD_SECONDS, BAY_SPRINT_SECONDS, type BayBriefingStage, type BayPractice, type BayStage, type TrialDirection } from './escape-bay';
 import type { EscapePrompts } from './intro';
 import type { Settings } from './profile';
 
 type BayPrompts = EscapePrompts & Pick<Settings, 'keyboardSprintMode' | 'controllerSprintMode'>;
-interface BayHeatReadout extends ReactorState {
+interface BayReadout {
+	overheated: boolean;
 	coolantCharges: number;
 	sprinting: boolean;
 	sprintArmed: boolean;
+	overheatSeen: boolean;
+	tanksRemaining: number;
 }
 
 const controlLabels = function (prompts: BayPrompts) {
@@ -46,7 +49,7 @@ const driveEffect: Record<'arcade' | 'tank', Record<TrialDirection, string>> = {
 	tank: { forward: 'increase throttle', back: 'decrease throttle', left: 'steer the legs left', right: 'steer the legs right' },
 };
 
-export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practice: BayPractice | undefined, reactor: BayHeatReadout) {
+export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practice: BayPractice | undefined, readout: BayReadout) {
 	const { touch, gamepad, fire, closest, next, stop, key, sprint, startSprint, useVent } = controlLabels(prompts);
 	const direction = practice?.direction;
 	const hold = function (stick: 'left' | 'right') {
@@ -57,15 +60,20 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		const effect = stage === 'arcade' || stage === 'tank' ? driveEffect[stage][action] : stage === 'aim' ? `point the torso ${directionName[action]}` : `rotate the torso ${directionName[action]}`;
 		return `Hold ${control} for at least ${BAY_HOLD_SECONDS} second to ${effect}.`;
 	};
-	const fireCue = touch ? 'Hold FIRE. Tap mount chips to choose which weapons fire.' : `Hold ${fire} to fire a mount.`;
+	const fireCue = touch ? `Arm a mount, then hold FIRE for at least ${BAY_FIRE_SECONDS} seconds.`
+		: `Hold ${fire} for at least ${BAY_FIRE_SECONDS} seconds.`;
 	const stopCue = stop === 'unbound' ? 'Bind Stop in Settings to bring the throttle to neutral.' : `Press ${stop} to bring the throttle to neutral.`;
-	const sprintCue = reactor.overheated ? `Cool to ${HEAT_RECOVERY}% heat before trying to sprint.`
-		: reactor.sprinting ? `Keep sprinting to ${HEAT_LOCK}% heat. Weapons offline.`
-			: reactor.sprintArmed ? `Drive to sprint. Keep going to ${HEAT_LOCK}% heat.`
-				: sprint ? `${startSprint} Keep sprinting to ${HEAT_LOCK}% heat.` : startSprint;
-	const ventCue = reactor.overheated ? `${useVent}. Half speed. Sprint and weapons are locked.`
-		: reactor.heat <= 0 ? `Sprint or fire briefly to build heat. ${useVent} to vent.` : `${useVent} to cool the reactor.`;
-	const recoverCue = `${reactor.coolantCharges === 0 ? 'No coolant left. ' : ''}Cool to ${HEAT_RECOVERY}% heat to restore speed, sprint and weapons.`;
+	const sprintGoal = readout.overheatSeen ? `Sprint for ${BAY_SPRINT_SECONDS} seconds.` : `Keep sprinting to ${HEAT_LOCK}% heat.`;
+	const sprintCue = readout.overheated ? `Cool to ${HEAT_RECOVERY}% heat before trying to sprint.`
+		: readout.sprinting ? `${sprintGoal} Weapons offline.`
+			: readout.sprintArmed ? `Drive to sprint. ${sprintGoal}`
+				: sprint ? `${startSprint} ${sprintGoal}` : startSprint;
+	const ventCue = `${useVent} to cool faster, or wait for ${HEAT_RECOVERY}% heat.`;
+	const recoverCue = `${readout.coolantCharges === 0 ? 'No coolant left. ' : ''}Cool to ${HEAT_RECOVERY}% heat to restore speed, sprint and weapons.`;
+	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
+	const destroyCue = touch ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
+		: gamepad ? `Aim or track a tank, then hold ${fire}.` : `Aim at a tank and hold ${fire}.`;
+	const tankTip = !touch && prompts.legControls === 'tank' ? ' Steer the legs if the target is out of arc.' : '';
 	const copy: Record<BayStage, readonly [string, string]> = {
 		arcade: ['Arcade movement', hold('left')],
 		tank: ['Tank movement', hold('left')],
@@ -77,11 +85,11 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		fire: ['Fire a weapon', fireCue],
 		nearest: ['Acquire a target', `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
 		next: ['Switch targets', `Use ${next} with two tanks in view to switch to a different one.`],
-		hit: ['Hit a practice target', touch ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
-			: gamepad ? `${fireCue} Turn the legs toward the target if it is out of arc.` : `Aim at a tank and hold ${fire}.`],
-		sprint: ['Sprint to lockout', sprintCue],
+		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue}${tankTip}`],
+		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to lockout', sprintCue],
+		overheat: ['Reactor lockout', recoverCue],
 		coolant: ['Vent coolant', ventCue],
-		recover: ['Reactor lockout', recoverCue],
+		recover: ['Reactor cooling', recoverCue],
 		exit: ['Bay door open', 'Walk through the green bay door when you’re ready.'],
 	};
 	const [title, detail] = copy[stage];
@@ -96,7 +104,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 };
 
 export const isBayBriefingStage = function (stage: BayStage | undefined): stage is BayBriefingStage {
-	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate' || stage === 'fire' || stage === 'sprint';
+	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate' || stage === 'fire' || stage === 'sprint' || stage === 'overheat';
 };
 
 export const BAY_BRIEFING_LINES = {
@@ -118,13 +126,13 @@ export const BAY_BRIEFING_LINES = {
 	],
 	fire: [
 		"Sights are tracking. Let's see if the guns still work.",
-		"One clean hit. Don't waste the ammo.",
+		"A burst to start. Then I'll take out those tanks.",
 	],
 	sprint: [
 		"If they spot me outside, I'll need to move fast.",
-		'Better find out how much heat this rig can take.',
+		"Let's see how fast I can get these legs moving.",
 	],
-} as const satisfies Record<BayBriefingStage, readonly string[]>;
+} as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
 
 interface ControlRow {
 	action: string;
@@ -146,8 +154,8 @@ const torsoMovement = function (stage: 'aim' | 'rotate', prompts: EscapePrompts)
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
 
-export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPrompts): BriefingCopy {
-	const { touch, gamepad, fire, closest, next, stop, keys, sprint, holdSprint, vent } = controlLabels(prompts);
+export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPrompts, overheatSeen: boolean): BriefingCopy {
+	const { touch, gamepad, fire, closest, next, stop, keys, sprint, holdSprint, vent, useVent } = controlLabels(prompts);
 	switch (stage) {
 		case 'arcade': return {
 			title: 'Arcade Movement',
@@ -186,16 +194,21 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 				{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
 				{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
 			],
-			note: 'Hit one of the unmanned tanks. All weapons build heat in the same reactor.',
+			note: `Hold fire for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all.`,
 		};
 		case 'sprint': return {
-			title: 'Sprint and coolant',
+			title: 'Sprint',
+			controls: [{ action: 'Sprint', input: sprint ? `${sprint} (${holdSprint ? 'hold' : 'toggle'})` : 'Unbound', detail: sprint ? 'Drive to sprint. You move faster and build heat, but cannot fire while sprinting.' : 'Bind Sprint in Settings or switch to a controller or touch.' }],
+			note: overheatSeen ? `Try a ${BAY_SPRINT_SECONDS}-second sprint before leaving the bay.` : 'Watch the heat gauge. Sprint until the reactor overheats.',
+		};
+		case 'overheat': return {
+			title: 'Reactor lockout',
 			controls: [
-				{ action: 'Sprint', input: sprint ? `${sprint} (${holdSprint ? 'hold' : 'toggle'})` : 'Unbound', detail: sprint ? 'Drive to sprint. You move faster and build heat, but cannot fire while sprinting.' : 'Bind Sprint in Settings or switch to a controller or touch.' },
-				{ action: 'Lockout', input: `${HEAT_LOCK}% heat`, detail: `Top speed is halved. Sprint and weapons are disabled until heat falls to ${HEAT_RECOVERY}%.` },
-				{ action: 'Vent', input: vent, detail: 'Spend one coolant charge to shed heat quickly. Wait for the reactor if it is still locked.' },
+				{ action: 'Lockout', input: `${HEAT_LOCK}% heat`, detail: 'Top speed is halved. Sprint and weapons are disabled.' },
+				{ action: 'Vent', input: vent, detail: `${useVent} after resuming to spend one coolant charge and shed heat quickly.` },
+				{ action: 'Recover', input: `${HEAT_RECOVERY}% heat`, detail: 'Full speed, sprint and weapons return. You can also let the reactor cool on its own.' },
 			],
-			note: 'Watch the heat gauge. Sprint until lockout, vent coolant, then let the reactor recover.',
+			note: 'Sprinting and firing build heat in the same reactor.',
 		};
 	}
 };
