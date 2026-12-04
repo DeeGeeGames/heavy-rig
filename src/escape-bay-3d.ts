@@ -1,0 +1,146 @@
+import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import type { MissionMap, MissionRuntime } from './campaign-types';
+import { BAY_GATE_WIDTH, BAY_PARKING } from './escape-bay';
+import type { TerrainBakeSource } from './terrain-bake';
+
+type BayGate = NonNullable<MissionMap['rigBay']>;
+
+const makeBayKit = function () {
+	const cube = new BoxGeometry(1, 1, 1);
+	const steel = new MeshStandardMaterial({ color: '#415056', roughness: .86 });
+	const dark = new MeshStandardMaterial({ color: '#232e33', roughness: .94 });
+	const panel = new MeshStandardMaterial({ color: '#696e6b', roughness: .92 });
+	const brass = new MeshStandardMaterial({ color: '#b48045', roughness: .88 });
+	const lamp = new MeshBasicMaterial({ color: '#f6bb75' });
+	const green = new MeshBasicMaterial({ color: '#b5fbd0' });
+	const white = new MeshBasicMaterial({ color: '#d5e5e1' });
+	const box = function (group: Group, material: MeshStandardMaterial | MeshBasicMaterial, x: number, y: number, z: number, width: number, height: number, depth: number) {
+		const mesh = new Mesh(cube, material);
+		mesh.position.set(x, y + height / 2, z); mesh.scale.set(width, height, depth);
+		mesh.receiveShadow = true; mesh.castShadow = height >= 12; group.add(mesh);
+		return mesh;
+	};
+	return { box, steel, dark, panel, brass, lamp, green, white, dispose: function () {
+		cube.dispose();
+		for (const material of [steel, dark, panel, brass, lamp, green, white]) material.dispose();
+	} };
+};
+
+const buildGate = function (kit: ReturnType<typeof makeBayKit>, bay: BayGate) {
+	const { box, steel, dark, brass, lamp, green } = kit;
+	const root = new Group(); root.name = 'rig-bay-gate';
+	root.position.set(bay.gate.x, 0, bay.gate.y); root.rotation.y = Math.PI / 2 - bay.heading;
+	const half = BAY_GATE_WIDTH / 2;
+	for (const side of [-1, 1]) {
+		const x = side * (half + 13);
+		box(root, dark, x, 0, 0, 26, 123, 28);
+		box(root, brass, x, 0, 16, 13, 111, 5);
+		for (const y of [26, 52, 78]) box(root, dark, x, y, 20, 14, 7, 4);
+	}
+	box(root, steel, 0, 108, 0, BAY_GATE_WIDTH + 52, 22, 32);
+	box(root, dark, 0, 106, 18, BAY_GATE_WIDTH + 32, 6, 6);
+	box(root, steel, 0, 0, 10, BAY_GATE_WIDTH, 1, 30);
+	const shutter = new Group(); root.add(shutter);
+	box(shutter, dark, 0, 0, 0, BAY_GATE_WIDTH, 108, 7);
+	for (const y of [18, 37, 56, 75, 94]) box(shutter, steel, 0, y, 4, BAY_GATE_WIDTH - 4, 4, 3);
+	const warning = box(root, lamp, 0, 115, 18, 56, 6, 4);
+	const ready = box(root, green, 0, 115, 18, 56, 6, 4);
+	const lane = new Group(); root.add(lane);
+	for (const x of [-57, 57]) box(lane, green, x, 0.7, 40, 3, .3, 54);
+	box(lane, green, 0, 0.7, 56, 115, .3, 3);
+	const setOpen = function (open: boolean) {
+		shutter.visible = warning.visible = !open;
+		ready.visible = lane.visible = open;
+	};
+	setOpen(bay.kind === 'exterior');
+	return { root, setOpen };
+};
+
+export const createEscapeBayExterior = function (bay: BayGate) {
+	const kit = makeBayKit();
+	const gate = buildGate(kit, bay);
+	const { box, dark, panel, steel } = kit;
+	// An inset dark throat and the same portal trim connect the field to the bay.
+	box(gate.root, dark, 0, 0, -48, 192, 118, 24);
+	for (const x of [-118, 118]) box(gate.root, panel, x, 0, -41, 64, 110, 108);
+	box(gate.root, steel, 0, 125, -41, 291, 14, 112);
+	box(gate.root, steel, 0, 0, 42, 183, .35, 86);
+	return { root: gate.root, dispose: kit.dispose };
+};
+
+const paintBayFloor = function (map: MissionMap) {
+	if (typeof document === 'undefined') return undefined;
+	const canvas = document.createElement('canvas');
+	canvas.width = 1536; canvas.height = Math.round(canvas.width * map.height / map.width);
+	const ctx = canvas.getContext('2d');
+	if (!ctx) return undefined;
+	ctx.scale(canvas.width / map.width, canvas.height / map.height);
+	ctx.fillStyle = '#3d4648'; ctx.fillRect(0, 0, map.width, map.height);
+	for (let y = 0; y < map.height; y += 70) for (let x = 0; x < map.width; x += 76) {
+		ctx.fillStyle = (x + y) % 5 ? '#4b5353' : '#505857';
+		ctx.fillRect(x + 1, y + 1, 74, 68);
+	}
+	ctx.strokeStyle = '#a4875b'; ctx.lineWidth = 2;
+	ctx.strokeRect(40, 42, map.width - 80, map.height - 82);
+	const pad = function (x: number, y: number, width: number, height: number, label: string, color: string) {
+		ctx.fillStyle = '#343d3e'; ctx.fillRect(x - width / 2, y - height / 2, width, height);
+		ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(x - width / 2 + 4, y - height / 2 + 4, width - 8, height - 8);
+		ctx.setLineDash([6, 5]); ctx.strokeRect(x - width / 2 + 10, y - height / 2 + 10, width - 20, height - 20); ctx.setLineDash([]);
+		ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace'; ctx.fillStyle = color; ctx.fillText(label, x, y + height / 2 + 17);
+	};
+	pad(map.drop.x, map.drop.y, 132, 114, '01 / RIG SERVICE', '#c9bb8e');
+	for (const [index, point] of BAY_PARKING.entries()) pad(point.x, point.y, 79, 88, `PARK ${index + 1}`, '#96acaa');
+	const x = map.extraction.x;
+	ctx.strokeStyle = '#ae996b'; ctx.lineWidth = 3;
+	for (const side of [-1, 1]) {
+		ctx.beginPath(); ctx.moveTo(x + side * 60, 23); ctx.lineTo(x + side * 60, 163); ctx.stroke();
+	}
+	for (const y of [93, 118, 143]) {
+		ctx.beginPath(); ctx.moveTo(x - 19, y + 8); ctx.lineTo(x, y); ctx.lineTo(x + 19, y + 8); ctx.stroke();
+	}
+	ctx.fillStyle = '#beae89'; ctx.font = 'bold 17px monospace'; ctx.textAlign = 'center'; ctx.fillText('BAY EXIT', x, 188);
+	const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace;
+	return texture;
+};
+
+export const createEscapeBayInterior = function (initial: MissionRuntime, bay: BayGate) {
+	const { map } = initial;
+	const root = new Group(); root.name = 'rig-bay-interior';
+	const art = new Group(); root.add(art);
+	const kit = makeBayKit();
+	const { box, steel, dark, panel, brass, white } = kit;
+	const texture = paintBayFloor(map);
+	const surface = new MeshStandardMaterial({ color: texture ? '#ffffff' : '#4b5353', map: texture ?? null, roughness: .98 });
+	const slab = new Mesh(new PlaneGeometry(map.width, map.height), surface);
+	slab.position.set(map.width / 2, -.03, map.height / 2); slab.rotation.x = -Math.PI / 2;
+	slab.receiveShadow = true; slab.userData['inkGround'] = true; art.add(slab);
+	const gate = buildGate(kit, bay); root.add(gate.root);
+	// Cut the near walls down to curbs to keep the feet and exit aisle visible.
+	const addWall = function (alongX: boolean, center: number, length: number) {
+		box(art, panel, alongX ? center : 9, 0, alongX ? 9 : center, alongX ? length : 18, 114, alongX ? 18 : length);
+		box(art, steel, alongX ? center : 9, 114, alongX ? 9 : center, alongX ? length : 22, 10, alongX ? 22 : length);
+		for (let p = center - length / 2 + 31; p < center + length / 2 - 18; p += 72) {
+			box(art, dark, alongX ? p : 21, 0, alongX ? 21 : p, alongX ? 12 : 9, 113, alongX ? 9 : 12);
+			box(art, white, alongX ? p + 18 : 19, 82, alongX ? 19 : p + 18, alongX ? 23 : 3, 3, alongX ? 3 : 23);
+		}
+	};
+	addWall(false, map.height / 2, map.height);
+	const leftWall = bay.gate.x - BAY_GATE_WIDTH / 2;
+	const rightWall = bay.gate.x + BAY_GATE_WIDTH / 2;
+	addWall(true, leftWall / 2, leftWall);
+	addWall(true, (rightWall + map.width) / 2, map.width - rightWall);
+	box(art, dark, map.width / 2, -13.3, map.height / 2, map.width, 13, map.height);
+	box(art, steel, map.width - 5, 0, map.height / 2, 10, 8, map.height);
+	box(art, steel, map.width / 2, 0, map.height - 5, map.width, 8, 10);
+	box(art, brass, map.width - 12, 0, map.height / 2, 4, .6, map.height - 26);
+	box(art, brass, map.width / 2, 0, map.height - 12, map.width - 26, .6, 4);
+	const bakeSource: TerrainBakeSource = { art: [art], ground: slab };
+	return {
+		root, bakeSource, buildingCover: [], owner: initial,
+		update: function (mission: MissionRuntime) { gate.setOpen(Boolean(mission.bayExitOpen)); },
+		dispose: function () {
+			root.removeFromParent(); root.clear();
+			slab.geometry.dispose(); surface.dispose(); texture?.dispose(); kit.dispose();
+		},
+	};
+};

@@ -113,6 +113,11 @@ const searchNavigation = function (waypoint: SearchWaypoint): MissionNavigation 
 };
 export const missionNavigation = function (state: CombatStateView, enemies = fieldContacts(state), search = pendingSearchWaypoints(state)): MissionNavigation | undefined {
 	const mission = state.mission; if (!mission) return undefined;
+	if (mission.map.rigBay?.kind === 'interior') {
+		if (mission.bayExitOpen) return { point: mission.map.extraction, label: 'BAY EXIT', color: '#b9f5ca' };
+		if (enemies.length) return { point: mission.map.objective, label: 'MOTOR POOL', color: '#ffd199' };
+		return undefined;
+	}
 	if (mission.stage === 'extract') return { point: mission.map.extraction, label: 'EXTRACT', color: '#b9f5ca' };
 	if (mission.convoy) {
 		const dispatch = mission.map.convoyRoute?.[0] ?? mission.map.drop;
@@ -389,7 +394,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const defense = getEnemyDefense(state, selected);
 		const frame = selected.catalog ? getFrame(selected.catalog.frameId) : undefined;
 		const mount = selected.silo && selected.loadout?.[0];
-		const role = mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
+		const role = selected.unmanned ? 'UNMANNED TANK' : mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
 			: frame ? `${frame.chassisName} ${frame.variant}` : isPriorityTarget(state, selected) ? 'PRIORITY TARGET' : selected.kind === 'artillery' ? 'ARTILLERY EMPLACEMENT' : selected.kind === 'tank' ? 'TANK / FLANK ARMOR' : selected.kind === 'siege' ? defense.exposed ? 'SIEGE / EXPOSED' : 'SIEGE / FLANK ARMOR' : selected.kind.toUpperCase();
 		text(role, selected, elevation, '#ffe1aa', 10, reticle.labelOffset / scale);
 		text(`${Math.round(distance(selected, state.player))} M / ${getWeaponFeedback(state, selected, selected.id)}`, selected, elevation, reticle.locked ? '#ff6863' : solution.inRange ? '#ebc184' : '#98a8a7', 8, (reticle.labelOffset + minimumText + 7) / scale);
@@ -479,7 +484,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			detailed ? `${category.toUpperCase()} ${Math.round(distance(enemy, state.player))} M` : undefined);
 	}
 	for (const warning of inbound) marker(warning, '#d29b66');
-	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search, false, Boolean(mission?.map.commanderRoute)); };
+	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search, false, Boolean(mission?.map.commanderRoute || mission?.map.rigBay?.kind === 'interior')); };
 	const crossing = mission?.map.commanderRoute?.crossing;
 	if (mission?.stage === 'active' && crossing && crossing.time > commanderRouteTime(mission, state.time) && navigation?.point !== crossing) {
 		marker(crossing, '#d4c49b', `CROSSING ${Math.round(distance(crossing, state.player))} M`, false, true, true);
@@ -487,7 +492,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const transmitter = mission?.reserveFlight?.status === 'standby' ? mission.structure : undefined;
 	if (transmitter) marker(transmitter, '#f1b398', `TRANSMITTER ${Math.round(distance(transmitter, state.player))} M`, false, true);
 	if (navigation) drawNavigation(navigation);
-	else marker(relay, '#a3ddd0', 'UPLINK');
+	else if (showRelay) marker(relay, '#a3ddd0', 'UPLINK');
 	if (!transmitter && mission && mission.contract.kind !== 'assassination' && mission.contract.kind !== 'clearance') {
 		const waypoint = nearestSearch(state.player, search);
 		if (waypoint) drawNavigation(searchNavigation(waypoint));

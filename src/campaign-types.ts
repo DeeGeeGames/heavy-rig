@@ -64,6 +64,7 @@ export interface MissionMap {
 	extraction: Point;
 	sites: Point[];
 	landmarks: Landmark[];
+	rigBay?: { kind: 'interior' | 'exterior'; gate: Point; heading: number };
 	terrain?: FieldTerrain;
 	commanderRoute?: CommanderRoute;
 	convoyRoute?: readonly Point[];
@@ -88,6 +89,7 @@ export interface MissionRuntime {
 	commanderTransferDelay?: number;
 	intel?: BattlefieldIntel;
 	fog?: BattlefieldFog;
+	bayExitOpen?: true;
 	targetId: number | undefined;
 	progress: number;
 	required: number;

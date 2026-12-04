@@ -75,6 +75,15 @@
 		</div>
 		<footer class="rig-bay-exit" data-touch-menu-action><button id="rig-bay-menu" class="text-button">MENU</button></footer>
 	</section>
+	<section id="rig-bay-controls" class="modal compact action-menu menu-surface" role="dialog" aria-modal="true" aria-labelledby="rig-bay-controls-title" hidden>
+		<header class="dialog-heading"><span class="eyebrow">RIG BAY / CONTROL CHECK</span><h2 id="rig-bay-controls-title">Which drive mode?</h2></header>
+		<div class="dialog-body"><div class="menu-options">
+			<button id="rig-bay-standard" class="secondary"><b></b><small></small></button>
+			<button id="rig-bay-alternate" class="secondary"><b></b><small></small></button>
+			<p>You can change this in Settings at any time.</p>
+		</div></div>
+	</section>
+	<div id="escape-fade" hidden></div>
 	<section id="escape-result" class="modal compact menu-surface" hidden>
 		<header class="dialog-heading"><span class="eyebrow">RIG BAY / ESCAPE INTERRUPTED</span><h2>ONE MORE TRY.</h2></header>
 		<div class="dialog-body"><div data-dialog-topic="escape"><p data-dialog-text>The guards caught up. Try the escape again, or choose the other rig. Your company is untouched.</p></div></div>
@@ -131,7 +140,7 @@
 					<button id="title-situation" aria-label="Custom mission" aria-describedby="title-situation-detail"><b>Custom mission</b><small id="title-situation-detail">Set the mission and assemble a squad for a one-off sortie.</small></button>
 					<button id="title-guided" aria-label="Learn the controls" aria-describedby="title-guided-detail"><b>Learn the controls</b><small id="title-guided-detail">Start guided drills with preset equipment.</small></button>
 					<button id="title-training" aria-label="Test a loadout" aria-describedby="title-training-detail"><b>Test a loadout</b><small id="title-training-detail">Choose a rig and equipment to practice in the firing range.</small></button>
-					<button id="title-intro" aria-label="Replay escape" aria-describedby="title-escape-detail"><b>Replay escape</b><small id="title-escape-detail">Replay the Rig Bay escape with your company progress preserved.</small></button>
+					<button id="title-intro" aria-label="Replay escape" aria-describedby="title-escape-detail"><b>Replay escape</b><small id="title-escape-detail">Revisit the Rig Bay tutorial and escape with your company progress preserved.</small></button>
 				</div>
 			</div>
 		</div>
@@ -197,6 +206,7 @@
 			<button id="pause-settings" class="secondary">SETTINGS</button>
 			<button id="pause-controls" class="secondary">PILOT HANDBOOK</button>
 			<button id="sound" class="secondary" aria-pressed="false">Sound on</button>
+			<button id="skip-rig-bay" class="secondary" hidden>SKIP TUTORIAL</button>
 			<button id="reset" class="secondary" hidden>RESTART OPERATION</button>
 			<button id="leave" class="text-button menu-exit">LEAVE SORTIE…</button>
 		</div></div>
