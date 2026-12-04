@@ -127,12 +127,12 @@ test('failure and explicit abort allow a wrecked starter to repair and retry at 
 		expect(beginDeployment(accepted)).toBe(accepted);
 		const repaired = roundTrip(advanceDays(roundTrip(queueRepair(accepted, accepted.selectedFrame)), repairDays(0)));
 		expect(repaired.credits).toBe(0);
-		expect(repaired.repairDebt).toBe(6000);
+		expect(repaired.repairDebt).toBe(4000);
 		expect(beginDeployment(repaired).deployed?.integrity).toBe(100);
 		const cleared = roundTrip(settleContract(beginDeployment(repaired), true));
 		expect(cleared.lastResult).toMatchObject({ payout: 1875, repairRepayment: 468 });
 		expect(cleared.credits).toBe(1407);
-		expect(cleared.repairDebt).toBe(5532);
+		expect(cleared.repairDebt).toBe(3532);
 		expect(settleContract(cleared, true)).toBe(cleared);
 	}
 });

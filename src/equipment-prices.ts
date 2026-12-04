@@ -24,5 +24,5 @@ export const BARE_HULL_VALUES: Readonly<Record<FrameId, number>> = {
 	specter: 10300, 'specter-b': 11200, 'specter-c': 10800,
 };
 export const hullRepairCost = function (chassisPrice: number, integrity: number): number {
-	return Math.ceil(integrity === 0 ? chassisPrice * .75 : chassisPrice * (100 - integrity) / 200);
+	return Math.ceil(integrity === 0 ? chassisPrice / 2 : chassisPrice * (100 - integrity) * 3 / 1000);
 };

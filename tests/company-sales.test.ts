@@ -64,13 +64,13 @@ test('hull damage lowers the bare-hull payout while replacing the mounted weapon
 		if (rig.frameId === 'kestrel') return { ...rig, integrity: 70 };
 		return rig.frameId === 'morrow-saturation' ? { ...rig, integrity: 0 } : rig;
 	}) };
-	// The 70% Kestrel needs 1,200 CR in repairs on a 7,000 CR bare hull.
-	expect(quoteRigSale(worn, 'kestrel')?.price).toBe(2900);
+	// The 70% Kestrel needs 720 CR in repairs on a 7,000 CR bare hull.
+	expect(quoteRigSale(worn, 'kestrel')?.price).toBe(3140);
 	const refitted = advanceDays(queueRefit(worn, 'kestrel', ['machine-gun:t5', null]), 2);
 	expect(getOwnedMech(refitted)?.loadout).toEqual(['machine-gun:t5', null]);
-	expect(quoteRigSale(refitted, 'kestrel')?.price).toBe(2900);
+	expect(quoteRigSale(refitted, 'kestrel')?.price).toBe(3140);
 	const stripped = sellRig(refitted, 'kestrel');
-	expect(stripped.credits).toBe(refitted.credits + 2900);
+	expect(stripped.credits).toBe(refitted.credits + 3140);
 	expect(availableWeapons(stripped, 'machine-gun:t5')).toBe(1);
 	const wreck = sellRig(stripped, 'morrow-saturation');
 	expect(getOwnedMech(wreck, 'morrow-saturation')).toBeUndefined();
