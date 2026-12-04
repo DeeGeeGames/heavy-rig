@@ -2,6 +2,7 @@ import { BoxGeometry, BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, 
 import { ARENA, getEnemyDefense, type ArtilleryStrike, type Effect, type Point, type Shot, type CombatStateView, type Wreck } from './simulation';
 import { enemySpotted } from './battlefield-intel';
 import { mechScale } from './gait';
+import { snapMechHeading } from './torso-arc';
 import { createEnvironment } from './environment-3d';
 import { createEnemyDropshipViews } from './enemy-dropship-view';
 import { createMissionEnvironment } from './mission-environment';
@@ -366,7 +367,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const destroyedSilos = fallen.filter(function (wreck) { return wreck.kind === 'silo-turret'; });
 			sync(root, siloWrecks, destroyedSilos.length, createSiloWreck, function (view, index) {
 				const wreck = destroyedSilos[index];
-				if (wreck) { placeOnGround(view.root, terrain, wreck); view.remains.rotation.y = -wreck.angle; }
+				if (wreck) { placeOnGround(view.root, terrain, wreck); view.remains.rotation.y = -snapMechHeading(wreck.angle); }
 			});
 			sync(root, wrecks, scrapWrecks.length, function () {
 				const value = new Group(); value.name = 'wreck'; disc(value, shadow, 40).position.y = 0.04;

@@ -1,5 +1,6 @@
 import { terrainPointClear, type FieldTerrain } from './field-terrain';
 import { groundHeight } from './terrain-elevation';
+import { snapMechHeading } from './torso-arc';
 import type { Point } from './simulation';
 import { VEHICLE_ALTITUDE, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 
@@ -8,6 +9,7 @@ export interface VehicleDefeat {
 	defeatedAt: number;
 	origin: Point;
 	hullAngle: number;
+	flightBank?: number;
 	spin: number;
 }
 
@@ -49,7 +51,7 @@ export const vehicleWreckPose = function (defeat: VehicleDefeat, landing: Point,
 	const drift = 1 - (1 - progress) ** 1.55;
 	const x = mix(origin.x, landing.x, drift), y = mix(origin.y, landing.y, drift);
 	const ground = groundHeight(terrain, { x, y });
-	if (kind === 'tank') return { x, y, age, elevation: ground, heading: hullAngle, roll: 0, pitch: 0, damage: smooth(clamp(age / .35)), grounded: 1, settle, breakup };
+	if (kind === 'tank') return { x, y, age, elevation: ground, heading: snapMechHeading(hullAngle), roll: 0, pitch: 0, damage: smooth(clamp(age / .35)), grounded: 1, settle, breakup };
 	const helicopter = kind === 'helicopter';
 	// Aircraft settle onto their low skid or nacelle rather than
 	// sinking the lower assembly into the ground when they come down banked.
@@ -57,8 +59,8 @@ export const vehicleWreckPose = function (defeat: VehicleDefeat, landing: Point,
 	const start = groundHeight(terrain, origin) + VEHICLE_ALTITUDE[kind] + Math.sin(defeat.defeatedAt * 2.4) * 2.8;
 	const elevation = Math.max(ground + clearance, mix(start, groundHeight(terrain, landing) + clearance, progress ** 1.6));
 	const heading = hullAngle + spin * ((helicopter ? 7.6 : .85) * progress ** 1.28 + .15 * settle);
-	const roll = spin * (helicopter ? .87 * progress + .18 * Math.sin(progress * 2 * Math.PI) : 1.02 * progress ** .85);
-	return { x, y, age, elevation, heading, roll: roll - spin * .16 * settle, pitch: -.28 * progress + .38 * settle,
+	const roll = (defeat.flightBank ?? 0) * (1 - progress) + spin * (helicopter ? .87 * progress + .18 * Math.sin(progress * 2 * Math.PI) : 1.02 * progress ** .85);
+	return { x, y, age, elevation, heading: snapMechHeading(heading), roll: roll - spin * .16 * settle, pitch: -.28 * progress + .38 * settle,
 		damage: .28 * progress + .72 * smooth(clamp((age - impact + .09) / .24)), grounded: smooth(clamp((progress - .84) / .16)), settle, breakup };
 };
 

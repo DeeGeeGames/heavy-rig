@@ -4,7 +4,7 @@ import { FRAME_RIGS, STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 import { angleDelta, distance, type EnemyKind, type Point, type Unit, type CombatStateView } from './simulation';
 export { STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 
-interface Body extends Point { angle: number }
+interface Body extends Point { angle: number; flightBank?: number }
 export interface Foot extends Point { lift: number; angle: number }
 type FootIndex = 0 | 1;
 interface Swing { index: FootIndex; from: Foot; elapsed: number; duration: number; launchPitch?: number; direction?: number }
@@ -209,9 +209,12 @@ export const legJoints = function (body: Body, foot: Foot, index: FootIndex, siz
 	return solveLegToAnkle(body, ankleJoint(foot, size, pitch), index, size, rig);
 };
 
+const enemyGaitBody = function (enemy: Unit): Body {
+	return { x: enemy.x, y: enemy.y, angle: enemy.hullAngle ?? enemy.angle, ...(enemy.flightBank ? { flightBank: enemy.flightBank } : {}) };
+};
 export const createEnemyGait = function (enemy: Unit): WalkerGait {
 	const frame = enemy.catalog?.frameId;
-	return createGait({ x: enemy.x, y: enemy.y, angle: enemy.hullAngle ?? enemy.angle }, frame ? getFrame(frame).size : mechScale(enemy.kind), frame ? FRAME_RIGS[frame] : STANDARD_LEG_RIG);
+	return createGait(enemyGaitBody(enemy), frame ? getFrame(frame).size : mechScale(enemy.kind), frame ? FRAME_RIGS[frame] : STANDARD_LEG_RIG);
 };
 
 export const createGaits = function (state: CombatStateView): Gaits {
@@ -235,7 +238,7 @@ export const advanceGaits = function (gaits: Gaits, state: CombatStateView): Gai
 		})),
 		enemies: new Map(state.enemies.map(function (enemy) {
 			const size = mechScale(enemy.kind);
-			const body = { x: enemy.x, y: enemy.y, angle: enemy.hullAngle ?? enemy.angle };
+			const body = enemyGaitBody(enemy);
 			const previous = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);
 			if (enemy.catalog) {
 				const frame = getFrame(enemy.catalog.frameId);

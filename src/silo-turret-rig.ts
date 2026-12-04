@@ -23,7 +23,7 @@ export const siloWeaponRig = function (weapon: WeaponDefinition): WeaponRig {
 	const tubes = Array.from({ length: count }, function (_, index) {
 		return { x: 0, y: (index % columns - (columns - 1) / 2) * 8.5, elevation: (Math.floor(index / columns) - (rows - 1) / 2) * 8 };
 	});
-	const rig = { pivot, muzzle: { ...pivot, x: lengths[weapon.kind] }, tubes };
+	const rig: WeaponRig = { pivot, muzzle: { ...pivot, x: lengths[weapon.kind] }, tubes, steppedMount: 'turret' };
 	rigs.set(weapon.modelId, rig);
 	return rig;
 };

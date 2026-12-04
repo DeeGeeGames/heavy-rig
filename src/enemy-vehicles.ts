@@ -6,6 +6,7 @@ import { createMechResponseRig } from './mech-response';
 import { articulateWeapons } from './weapon-articulation';
 import { getEnemyWeaponRig } from './weapon-rig';
 import { groundNormal } from './terrain-elevation';
+import { snapMechHeading } from './torso-arc';
 import type { FieldTerrain } from './field-terrain';
 import { VEHICLE_FIRE_SECONDS, type VehicleDefeat, type VehicleWreckPose } from './vehicle-destruction';
 import { VEHICLE_ALTITUDE, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
@@ -161,14 +162,15 @@ export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wr
 			const time = feedback?.time ?? 0;
 			const flying = kind !== 'tank';
 			anatomy.position.y = VEHICLE_ALTITUDE[kind] + (flying ? Math.sin(time * 2.4) * 2.8 : 0);
-			hull.rotation.set(flying ? gait.motion.roll * .7 : 0, -gait.body.angle, flying ? gait.motion.pitch * .7 : 0);
+			const hullFacing = snapMechHeading(gait.body.angle);
+			hull.rotation.set(gait.body.flightBank ?? 0, -hullFacing, 0, 'YXZ');
 			if (!flying) {
 				const normal = groundNormal(feedback?.terrain, gait.body);
 				hull.quaternion.premultiply(suspension.setFromUnitVectors(up, vertex.set(normal.x, normal.elevation, normal.y)));
 			}
-			turret.rotation.y = -heading;
+			turret.rotation.y = -snapMechHeading(heading);
 			turret.position.copy(turretPosition);
-			if (kind === 'helicopter') turret.position.applyAxisAngle(up, -gait.body.angle);
+			if (kind === 'helicopter') turret.position.applyQuaternion(hull.quaternion);
 			poseWeapons?.(gait.body, heading, feedback?.target);
 			for (const rotor of rotors) rotor.part.rotation[rotor.axis] = time * rotor.rate;
 			for (const nacelle of nacelles) nacelle.rotation.z = -0.15 + Math.sin(time * 0.8) * 0.045;
@@ -202,7 +204,7 @@ export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wr
 			anatomy.rotation.set(pose.roll, -pose.heading, pose.pitch, 'YXZ');
 			const normal = groundNormal(terrain, pose);
 			anatomy.quaternion.premultiply(suspension.setFromUnitVectors(up, vertex.set(normal.x * pose.grounded, normal.elevation, normal.y * pose.grounded).normalize()));
-			const traverse = aim - defeat.hullAngle;
+			const traverse = snapMechHeading(aim) - snapMechHeading(defeat.hullAngle);
 			turret.rotation.y = kind === 'vtol' ? 0 : -Math.atan2(Math.sin(traverse), Math.cos(traverse)) + pose.damage * .22 * defeat.spin;
 			turret.rotation.z = kind === 'tank' ? -pose.damage * .18 : 0;
 			for (const rotor of rotors) {
