@@ -517,7 +517,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 					<article class="maintenance-frame" data-maintenance-frame=${mech.frameId}><div><b>${rigName(mech.frameId)}</b></div>${renderHullIntegrity(mech.integrity)}<p>${status}</p></article>
 					<button class="secondary" data-repair-frame=${mech.frameId} ?disabled=${!quote || Boolean(campaign.deployed)} @click=${function () { actions.repair(mech.frameId); }}>${rigName(mech.frameId)} · ${label}</button>
 				</div>`;
-			}), ...(terms.pricePercent === null ? [] : textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 25% of its chassis price before the local price adjustment. If no rig can deploy, Engineering can defer the balance on one recovery repair.')),
+			}), ...(terms.pricePercent === null ? [] : textItems('Choose a target hull. Each 20 points restored takes one day, rounded up. Recovering a wreck adds a one-time charge of 20% of its chassis price before the local price adjustment. If no rig can deploy, Engineering can defer the balance on one recovery repair.')),
 		], actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>` },
 	];
 };

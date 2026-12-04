@@ -175,13 +175,13 @@ hardware remain reserved during the job. Canceling restores availability of the
 incoming parts and keeps the original loadout; elapsed days are not refunded.
 
 Damage also persists. In Engineering or the Rig Bay, choose **Repair Options**
-and set a target hull percentage. Each point restored is worth 0.5% of the listed
+and set a target hull percentage. Each point restored is worth 0.3% of the listed
 chassis price. You pay the difference between the full-repair estimates at the
 current and target hull, so splitting a job costs the same in credits. Work takes **one day
 per 20 points restored, rounded up**. At standard prices, a Kestrel at 65% can reach
-75% for 400 CR in one day, or 100% for 1,400 CR in two days.
-Recovering a wreck adds a one-time charge of 25% of its chassis price, bringing
-a full rebuild to 75%. Engineering charges when the repair is queued and refunds
+75% for 240 CR in one day, or 100% for 840 CR in two days.
+Recovering a wreck adds a one-time charge of 20% of its chassis price, bringing
+a full rebuild to 50%. Engineering charges when the repair is queued and refunds
 that payment on cancellation. The hull reaches the selected target on the due day.
 
 When the local faction is willing to do business and no rig can deploy or return

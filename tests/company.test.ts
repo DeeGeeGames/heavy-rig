@@ -297,9 +297,9 @@ describe('Company ownership and workshop transactions', function () {
 		expect(repaired.inventory).toEqual(destroyed.inventory);
 	});
 
-	test('paid repairs charge missing integrity at the variant rate, but a wreck costs 75%, and only cancellation refunds the payment', function () {
+	test('paid repairs charge missing integrity at the variant rate, but a wreck costs 50%, and only cancellation refunds the payment', function () {
 		const company = withRigs(funded(), 'kestrel-b');
-		for (const [integrity, cost, days] of [[80, 900, 1], [0.5, 4478, 5], [0, 6750, 5]] as const) {
+		for (const [integrity, cost, days] of [[80, 540, 1], [0.5, 2687, 5], [0, 4500, 5]] as const) {
 			const damaged = { ...company, fleet: company.fleet.map(function (rig) {
 				return rig.frameId === 'kestrel-b' ? { ...rig, integrity } : rig;
 			}) };
@@ -317,16 +317,16 @@ describe('Company ownership and workshop transactions', function () {
 
 	test('a cash-limited company can cancel a partial repair or deploy at its saved target on the due day', function () {
 		const starter = createCampaign(23);
-		const worn = { ...starter, credits: 920, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 42.25 }; }) };
+		const worn = { ...starter, credits: 556, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 42.25 }; }) };
 		expect(queueRepair(worn, 'kestrel', 66)).toBe(worn);
 		const queued = roundTrip(queueRepair(worn, 'kestrel', 65));
 		expect(queued.credits).toBe(10);
-		expect(queued.workOrders[0]).toMatchObject({ targetIntegrity: 65, readyDay: worn.day + 2, payment: { cost: 910, paid: 910, deferred: 0 } });
+		expect(queued.workOrders[0]).toMatchObject({ targetIntegrity: 65, readyDay: worn.day + 2, payment: { cost: 546, paid: 546, deferred: 0 } });
 		const waiting = advanceDays(queued, 1);
 		expect(getOwnedMech(waiting)?.integrity).toBe(42.25);
 		expect(canDeploy(accept(waiting))).toBe(false);
 		const cancelled = cancelWorkOrder(waiting, 'kestrel');
-		expect(cancelled.credits).toBe(920);
+		expect(cancelled.credits).toBe(worn.credits);
 		expect(cancelled.fleet).toEqual(worn.fleet);
 		const ready = advanceDays(roundTrip(waiting), 1);
 		expect(ready.credits).toBe(10);
@@ -337,13 +337,13 @@ describe('Company ownership and workshop transactions', function () {
 		const starter = createCampaign(23);
 		const wreck = { ...starter, credits: 750, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 0 }; }) };
 		const queued = roundTrip(queueRepair(wreck, 'kestrel', 20));
-		expect(queued.workOrders[0]).toMatchObject({ readyDay: wreck.day + 1, payment: { cost: 2800, paid: 750, deferred: 2050 } });
+		expect(queued.workOrders[0]).toMatchObject({ readyDay: wreck.day + 1, payment: { cost: 2080, paid: 750, deferred: 1330 } });
 		expect(cancelWorkOrder(queued, 'kestrel')).toEqual(wreck);
 		const patched = advanceDays(queued, 1);
-		expect(patched.repairDebt).toBe(2050);
+		expect(patched.repairDebt).toBe(1330);
 		expect(getOwnedMech(patched)?.integrity).toBe(20);
-		expect(quoteRepair(patched, 'kestrel')?.cost).toBe(3200);
-		expect(quoteRepair(wreck, 'kestrel')?.cost).toBe(6000);
+		expect(quoteRepair(patched, 'kestrel')?.cost).toBe(1920);
+		expect(quoteRepair(wreck, 'kestrel')?.cost).toBe(4000);
 	});
 
 	test('splitting a repair preserves its total even on a chassis with a fractional credit rate', function () {
@@ -393,8 +393,8 @@ describe('Company ownership and workshop transactions', function () {
 		expect(queueRepair(queued, 'kestrel-b')).toBe(queued);
 		expect(cancelWorkOrder(queued, 'kestrel')).toEqual(stranded);
 		const repaired = advanceDays(queued, 5);
-		expect(repaired.repairDebt).toBe(5250);
-		expect(advanceDays(repaired, 1).repairDebt).toBe(5250);
+		expect(repaired.repairDebt).toBe(3250);
+		expect(advanceDays(repaired, 1).repairDebt).toBe(3250);
 	});
 
 	test('repair spending cannot strand the company in a quiet system with only a jump to more quiet systems', function () {
@@ -402,11 +402,11 @@ describe('Company ownership and workshop transactions', function () {
 		const arrived = answerDecision(travelTo(starter, 'system-0'));
 		expect(arrived.planetId).toBe('system-0');
 		expect(getContracts(arrived)).toHaveLength(0);
-		const company = { ...arrived, credits: 2250, fleet: arrived.fleet.map(function (rig) { return { ...rig, integrity: 50 }; }) };
+		const company = { ...arrived, credits: 1540, fleet: arrived.fleet.map(function (rig) { return { ...rig, integrity: 50 }; }) };
 		expect(queueRepair(company, 'kestrel')).toBe(company);
 		expect(queueRepair(company, 'kestrel', 94)).toBe(company);
-		expect(queueRepair(company, 'kestrel', 93).credits).toBe(530);
-		const fundedRepair = queueRepair({ ...company, credits: 2500 }, 'kestrel');
+		expect(queueRepair(company, 'kestrel', 93).credits).toBe(508);
+		const fundedRepair = queueRepair({ ...company, credits: 1700 }, 'kestrel');
 		expect(fundedRepair.credits).toBe(500);
 		const finished = answerDecision(advanceDays(fundedRepair, 3));
 		expect(PLANETS.some(function (world) {
