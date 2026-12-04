@@ -106,6 +106,43 @@ test('friendly Harrow allies stop to lob at range, and catalog Harrows commit ho
 	expect(state.player.hp).toBeCloseTo(100 - rigIntegrityDamage(state.frame, strike.damage) * getFrame(state.frame).incomingDamage);
 });
 
+test('heat lock halves the distance allied and hostile rigs drive under matching orders', function () {
+	const run = function (overheated: boolean) {
+		const state = createMissionState({ ...contract, kind: 'clearance' }, { map, squadmates: [kit('warden')] });
+		const wing = state.squadmates[0];
+		if (!wing) throw new Error('Missing wing');
+		const heat = overheated ? 100 : 0;
+		state.enemies = [];
+		Object.assign(wing, { x: 1000, y: 900, angle: 0, speed: 0, coolantCharges: 0, heat, overheated,
+			order: { kind: 'move', point: { x: 1600, y: 900 } } });
+		for (let tick = 0; tick < 150; tick++) squadmatesStep(state, dt);
+		const wingDistance = wing.x - 1000;
+		// Keep the player the closest contact for both retreat runs.
+		Object.assign(wing, { x: 500, y: 1200 });
+
+		const retreatDistance = function (kind: PresetEnemyKind, frameId?: FrameId) {
+			const enemy = hostile(90, { x: 1200, y: state.player.y }, kind, frameId);
+			delete enemy.stationary;
+			enemy.loadout = []; // Out of ammunition, so it withdraws whether hot or cold.
+			enemy.reactor = { heat, overheated };
+			state.enemies = [enemy];
+			for (let tick = 0; tick < 150; tick++) enemiesStep(state, dt);
+			return enemy.x - 1200;
+		};
+		return {
+			wing: wingDistance, catalog: retreatDistance('striker', 'warden'),
+			preset: retreatDistance('scout'), tank: retreatDistance('tank'),
+		};
+	};
+	const cold = run(false), hot = run(true);
+	for (const rig of ['wing', 'catalog', 'preset'] as const) {
+		expect(cold[rig]).toBeGreaterThan(20);
+		expect(hot[rig]).toBeCloseTo(cold[rig] / 2, 5);
+	}
+	expect(cold.tank).toBeGreaterThan(30);
+	expect(hot.tank).toBeCloseTo(cold.tank, 5);
+});
+
 test('an emplacement can fire at close range and its marked circle damages ground units on both sides', function () {
 	const state = createMissionState(contract, { frame: 'warden', map, squadmates: [kit('warden')] });
 	const wing = state.squadmates[0];

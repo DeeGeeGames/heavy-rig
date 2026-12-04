@@ -13,6 +13,7 @@ import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
 import { isFixedEmplacement, playerVolume, siloTargetElevation } from './combat-spatial';
 import { getFrame, type FrameId } from './frames';
+import { commanderRouteTime } from './commander-transfer';
 
 export interface ScreenRect { left: number; right: number; top: number; bottom: number }
 export const targetElevation = function (target: Point & { catalog?: { frameId: FrameId }; silo?: { deployment: number } }): number {
@@ -129,8 +130,9 @@ export const missionNavigation = function (state: CombatStateView, enemies = fie
 		: kind === 'clearance' ? closestPoint(state.player, enemies, function (enemy) { return enemy; }) : undefined;
 	const route = mission.map.commanderRoute;
 	if (route && !target) {
-		if (state.time < route.departure.time) return { point: route.departure, label: 'MOTOR POOL', color: '#ffd199' };
-		if (state.time < route.crossing.time) return { point: route.crossing, label: 'CROSSING', color: '#ffd199' };
+		const routeTime = commanderRouteTime(mission, state.time);
+		if (routeTime < route.departure.time) return { point: route.departure, label: 'MOTOR POOL', color: '#ffd199' };
+		if (routeTime < route.crossing.time) return { point: route.crossing, label: 'CROSSING', color: '#ffd199' };
 		return { point: route.destination, label: 'GARRISON', color: '#ffd199' };
 	}
 	const waypoint = kind === 'assassination' ? search.find(function (entry) { return entry.enemyIds.some(function (id) { return id === mission.targetId; }); })
@@ -476,7 +478,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	for (const warning of state.warnings) marker(warning, '#d29b66');
 	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search, false, Boolean(mission?.map.commanderRoute)); };
 	const crossing = mission?.map.commanderRoute?.crossing;
-	if (mission?.stage === 'active' && crossing && crossing.time > state.time && navigation?.point !== crossing) {
+	if (mission?.stage === 'active' && crossing && crossing.time > commanderRouteTime(mission, state.time) && navigation?.point !== crossing) {
 		marker(crossing, '#d4c49b', `CROSSING ${Math.round(distance(crossing, state.player))} M`, false, true, true);
 	}
 	const transmitter = mission?.reserveFlight?.status === 'standby' ? mission.structure : undefined;

@@ -66,3 +66,29 @@ test('command helicopters, tanks and rigs keep their crossing appointment under 
 		expect(state.outcome).toBe('won');
 	}
 });
+
+test('an overheated command rig drives its route at half speed and delays the crossing objective', function () {
+	const dt = 1 / 60;
+	const state = createSituationMission({ ...setup, tier: 7 }, 317, 'standard');
+	const mission = state.mission, route = mission?.map.commanderRoute;
+	const commander = state.enemies.find(function (unit) { return unit.id === mission?.targetId; });
+	if (!mission || !route || !commander?.reactor) throw new Error('Missing command rig transfer');
+	state.time = route.crossing.time - 1;
+	enemiesStep(state, dt);
+	const before = distance(commander, route.crossing);
+	commander.reactor.heat = 100;
+	commander.reactor.overheated = true;
+	for (let tick = 0; tick < 60; tick++) {
+		state.time += dt;
+		enemiesStep(state, dt);
+	}
+	expect(before - distance(commander, route.crossing)).toBeCloseTo(route.speed / 2);
+	expect(missionObjective(state)).toContain('Crossing in');
+	commander.reactor.heat = 35;
+	for (let tick = 0; tick < 33; tick++) {
+		state.time += dt;
+		enemiesStep(state, dt);
+	}
+	expect(commander.reactor.overheated).toBe(false);
+	expect(missionObjective(state)).toContain('Commander past crossing');
+});

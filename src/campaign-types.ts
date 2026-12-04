@@ -84,6 +84,7 @@ export interface MissionRuntime {
 	acquisitionTime?: number;
 	warzone?: WarzoneState;
 	defenseArrivalRadius?: number;
+	commanderTransferDelay?: number;
 	intel?: BattlefieldIntel;
 	targetId: number | undefined;
 	progress: number;

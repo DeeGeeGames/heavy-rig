@@ -32,7 +32,7 @@ import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withi
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { getFrame } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
-import { frameWeight, usableMount } from './combat-resources';
+import { frameWeight, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
@@ -44,7 +44,7 @@ import { advanceGaits, createGaits } from './gait';
 import { viewScale } from './projection-3d';
 import { missionNavigation, targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
-import { createSprintInput, SPRINT_SPEED_MULTIPLIER } from './sprint';
+import { createSprintInput } from './sprint';
 import { createGamepadInput, type PadInput } from './gamepad';
 import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
@@ -589,7 +589,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const frame = getFrame(state.frame);
 			const weight = frameWeight(state.frame, state.loadout);
 			const speedLimit = p.arcadeBacking || p.speed < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
-			const speed = `${Math.abs(p.speed).toFixed(0)} / ${(speedLimit * (p.sprinting && !p.overheated ? SPRINT_SPEED_MULTIPLIER : 1)).toFixed(0)} m/s`;
+			const speed = `${Math.abs(p.speed).toFixed(0)} / ${(speedLimit * rigSpeedMultiplier(p.overheated, p.sprinting)).toFixed(0)} m/s`;
 			const load = `${massLabel(weight.total)} / ${massLabel(weight.recommended)} REC · ${weight.modifier < .9999 ? 'OVERLOAD' : weight.modifier > 1.0001 ? 'LIGHT' : 'NOMINAL'}`;
 			element('pause-mission').textContent = [operation, ui.phase.textContent, detail, `${frame.chassisName} ${frame.variant}`, speed, load, ...squad].filter(Boolean).join(' · ');
 			updateRadar();
@@ -2272,7 +2272,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-fire-status').textContent = p.overheated || sprinting ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
-		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS' : p.overheated ? 'REACTOR LOCKOUT / VENT COOLANT OR CEASE FIRE' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL' : sprinting ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
+		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS' : p.overheated ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL' : sprinting ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
 		for (const action of ['target-nearest', 'target-next', 'coolant'] as const) {
 			const prompt = element(action).querySelector<HTMLElement>('.combat-prompt');
 			if (prompt) render(touchLayout ? '' : combatPrompt(action), prompt);

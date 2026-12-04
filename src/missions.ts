@@ -12,7 +12,7 @@ import { createBiomeLayout, type TerrainMap } from './biome-layout';
 import { createSpreadField } from './spread-field';
 import { spreadDistrictCount } from './mission-layout-policy';
 import { recoveryFlightPlan, RESERVE_HELICOPTERS, reserveFlightStatus } from './recovery-reserve';
-import { transferAirspaceClear, transferObjective } from './commander-transfer';
+import { commanderRouteTime, transferAirspaceClear, transferObjective } from './commander-transfer';
 import { defenseLandingFootings, extendDefenseField } from './defense-layout';
 import { compoundFor } from './mission-compounds';
 import { objectiveSitePlan, placeObjectiveSite } from './objective-sites';
@@ -660,7 +660,7 @@ export const missionObjective = function (state: CombatStateView): string {
 		return `Protect the relay · ${mission.progress}/${mission.required} hostiles eliminated`;
 	}
 	if (mission.contract.kind === 'demolition') return `Destroy the facility · ${Math.ceil(Math.max(0, mission.structure?.hp ?? 0) / (mission.structure?.maxHp ?? 1) * 100)}% integrity`;
-	if (mission.map.commanderRoute) return transferObjective(mission.map.commanderRoute, state.time);
+	if (mission.map.commanderRoute) return transferObjective(mission.map.commanderRoute, commanderRouteTime(mission, state.time));
 	if (mission.contract.kind === 'assassination') return `Hunt the marked ${commandTargetName(mission.contract)}`;
 	return `Clear all ${mission.map.sites.length} hostile sites · ${mission.progress}/${mission.required} eliminated`;
 };

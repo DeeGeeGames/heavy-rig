@@ -4,7 +4,7 @@ import { createMount, getWeapon } from '../src/arsenal';
 import { createBattlefieldIntel, pendingSearchWaypoints } from '../src/battlefield-intel';
 import { createCombatRuntime } from '../src/combat-runtime';
 import type { Contract } from '../src/campaign-types';
-import { defaultReserves } from '../src/combat-resources';
+import { defaultReserves, frameWeight } from '../src/combat-resources';
 import { createStarterLoadout } from '../src/hardpoints';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS } from '../src/missions';
 import { missionNavigation } from '../src/overlay';
@@ -467,7 +467,7 @@ test('rocket volleys stagger by 0.1 seconds, finish on release, and freeze durin
 	} finally { await world.dispose(); }
 });
 
-test('Sprint boosts commanded movement, cancels a volley and trips the normal reactor lockout', async function () {
+test('Sprint cancels a volley and boosts speed until reactor lockout halves it', async function () {
 	const initial = createState({ frame: 'maul' }); initial.spawnIn = 3600;
 	initial.loadout = [{ ...createMount('cluster-rockets'), slot: 0 }];
 	initial.player.throttle = 1;
@@ -504,10 +504,13 @@ test('Sprint boosts commanded movement, cancels a volley and trips the normal re
 		expect(state.player.sprinting).toBe(false);
 		expect(state.player.overheated).toBe(true);
 		expect(state.stats.shotsFired).toBe(shots);
-		controls = idle;
-		advance(240);
+		const normalSpeed = frameWeight(state.frame, state.loadout).speed;
+		expect(state.player.speed).toBeCloseTo(normalSpeed / 2, 0);
+		controls = { ...controls, sprint: false, fire: idle.fire };
+		advance(360);
 		expect(state.player.overheated).toBe(false);
 		expect(state.stats.overheats).toBe(1);
+		expect(state.player.speed).toBeCloseTo(normalSpeed, 0);
 	} finally { await world.dispose(); }
 });
 

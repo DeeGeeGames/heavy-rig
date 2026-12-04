@@ -1,9 +1,13 @@
 import { createMount, getWeapon, isReserve, type WeaponId, type WeaponMount } from './arsenal';
 import { getFrame, type FrameId } from './frames';
+import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 
 export interface ReactorState { heat: number; overheated: boolean }
 export const HEAT_LOCK = 100;
 export const HEAT_RECOVERY = 35;
+export const rigSpeedMultiplier = function (overheated: boolean, sprinting = false) {
+	return overheated ? 0.5 : sprinting ? SPRINT_SPEED_MULTIPLIER : 1;
+};
 export const defaultReserves = function (loadout: readonly (WeaponId | null)[]): number[] {
 	return loadout.map(function (weapon) { return weapon === null ? 0 : getWeapon(weapon).ammunition?.defaultLoad ?? 0; });
 };
