@@ -37,6 +37,37 @@
 #game:not([data-screen='playing']) #escape-fade { visibility: hidden; }
 #rig-bay-controls .secondary b { display: block; color: var(--paper); font: 700 22px/1.15 var(--display); }
 #rig-bay-controls .secondary small { display: block; margin-top: 4px; color: var(--muted); font: 13px/1.35 Arial, sans-serif; }
+#rig-bay-briefing .dialog-actions .primary { flex: 2; }
+.bay-dialogue, .bay-controls-summary { display: grid; gap: 6px; margin: 0; padding: 0; }
+#rig-bay-briefing .bay-controls-summary { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.bay-dialogue { list-style: none; }
+.bay-dialogue li, .bay-controls-summary > div {
+	display: grid; grid-template-columns: minmax(74px, 22%) minmax(0, 1fr); gap: 9px; align-items: start;
+	padding: 7px 9px; background: var(--hangar-ui-floor); border-inline-start: 2px solid var(--hangar-ui-rail);
+}
+.bay-dialogue .rig-reply { border-inline-start-color: var(--hangar-ui-amber); }
+.bay-dialogue b, .bay-controls-summary dt { color: var(--hangar-ui-amber); font: 11px/1.4 var(--mono); text-transform: uppercase; }
+.bay-dialogue p, .bay-controls-summary dd { margin: 0; font-size: 14px; line-height: 1.4; }
+.bay-controls-summary dd b, .bay-controls-summary dd small { display: block; }
+.bay-controls-summary dd small { color: var(--hangar-ui-muted); font: 13px/1.35 Arial, sans-serif; }
+.bay-briefing-note { margin: 8px 0 0; color: var(--hangar-ui-muted); font: 13px/1.4 var(--mono); }
+#game.bay-objective-focus #hud { position: absolute; inset: 0; z-index: 6; opacity: 1; }
+.bay-objective-focus #hud > :not(#combat-strip) { visibility: hidden; }
+.bay-objective-focus .strip-vitals, .bay-objective-focus .strip-actions { opacity: .42; }
+.bay-objective-focus .strip-task {
+	background: #26281e; outline: 2px solid var(--rig-amber); outline-offset: -2px;
+	box-shadow: 0 0 22px #e3b15d44;
+}
+#game.bay-objective-focus #rig-bay-briefing {
+	top: calc((100% + var(--bay-objective-bottom, 80px) - var(--dialog-bottom-gap, 70px)) / 2);
+	max-height: calc(100% - var(--bay-objective-bottom, 80px) - var(--dialog-bottom-gap, 70px) - 16px);
+}
+#bay-hold-progress {
+	appearance: none; width: 52px; height: 4px; align-self: center; border: 0; background: var(--rig-rule);
+}
+#bay-hold-progress::-webkit-progress-bar { background: var(--rig-rule); }
+#bay-hold-progress::-webkit-progress-value { background: var(--rig-amber); }
+#bay-hold-progress::-moz-progress-bar { background: var(--rig-amber); }
 #intro-menu { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
 #game[data-screen='launch'] .menu-controls { display: none; }
 #game[data-screen='launch'] .world-labels { opacity: 1; }

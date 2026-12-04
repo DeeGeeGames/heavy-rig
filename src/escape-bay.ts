@@ -1,4 +1,3 @@
-import { keyLabel, padLabel, type Action } from './bindings';
 import { createBorrowedRig, type EscapePrompts, type IntroFrame } from './intro';
 import type { LegControls, TorsoAim } from './profile';
 import { angleDelta, type CombatStateView, type Controls, type Point, type State } from './simulation';
@@ -38,7 +37,8 @@ const placeVehicles = function (state: CombatStateView) {
 };
 
 type TrialStage = 'arcade' | 'tank' | 'aim' | 'rotate';
-type BayStage = TrialStage | 'legs-choice' | 'torso-choice' | 'fire' | 'nearest' | 'next' | 'hit' | 'exit';
+export type BayBriefingStage = TrialStage | 'fire';
+export type BayStage = BayBriefingStage | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'hit' | 'exit';
 type BayChoice = 'legs' | 'torso';
 export type BayDevice = EscapePrompts['device'];
 export interface BayStep {
@@ -63,7 +63,7 @@ const isTrial = function (stage: BayStage): stage is TrialStage {
 };
 
 const driveDirections = ['forward', 'back', 'left', 'right'] as const;
-type TrialDirection = typeof driveDirections[number];
+export type TrialDirection = typeof driveDirections[number];
 const aimDirections = ['left', 'right'] as const;
 const directionsFor = function (stage: TrialStage, device: BayDevice): readonly TrialDirection[] {
 	return stage === 'arcade' || stage === 'tank' ? driveDirections : device === 'gamepad' ? aimDirections : [];
@@ -71,10 +71,10 @@ const directionsFor = function (stage: TrialStage, device: BayDevice): readonly 
 const unavailable = function (stage: TrialStage, device: BayDevice) {
 	return stage === 'tank' && device === 'touch' || stage === 'rotate' && device !== 'gamepad';
 };
-const HOLD_SECONDS = 1;
+export const BAY_HOLD_SECONDS = 1;
 const DIRECTION_THRESHOLD = .55;
-interface BayPractice {
-	remaining: readonly TrialDirection[];
+export interface BayPractice {
+	direction: { action: TrialDirection; number: number; total: number; progress: number } | undefined;
 	ready: boolean;
 	unavailable: boolean;
 	canContinue: boolean;
@@ -83,17 +83,15 @@ interface BayPractice {
 export const createBayLesson = function () {
 	let stage: BayStage = 'arcade';
 	let finishedWith: BayDevice | undefined, previousDevice: BayDevice | undefined;
+	let directionIndex = 0, heldFor = 0;
 	let swing = 0, manualHold = 0, stopped = false;
-	const held = { forward: 0, back: 0, left: 0, right: 0 };
-	const completed = new Set<TrialDirection>();
 	let nearestId: number | undefined;
 	const interrupt = function () {
-		for (const direction of driveDirections) held[direction] = 0;
-		swing = 0; manualHold = 0;
+		heldFor = 0; swing = 0; manualHold = 0;
 	};
 	const advance = function (next: BayStage) {
 		stage = next; stopped = false; finishedWith = undefined;
-		completed.clear(); interrupt();
+		directionIndex = 0; interrupt();
 	};
 	const markPad = function (state: CombatStateView, lit: boolean) {
 		if (!state.mission) return;
@@ -107,16 +105,13 @@ export const createBayLesson = function () {
 		const start = state.mission?.map.drop ?? START;
 		const player = state.player;
 		const parked = onStartPad(player, start) && Math.abs(player.throttle) < .02 && Math.abs(player.speed) < 5;
+		const directions = directionsFor(stage, device);
+		const action = ready ? undefined : directions[directionIndex];
 		return {
-			remaining: directionsFor(stage, device).filter(function (direction) { return !completed.has(direction); }),
+			direction: action ? { action, number: directionIndex + 1, total: directions.length, progress: heldFor / BAY_HOLD_SECONDS } : undefined,
 			ready, unavailable: notAvailable,
 			canContinue: ready && parked && (stage !== 'tank' || device === 'touch' || stopped),
 		};
-	};
-	const countHold = function (direction: TrialDirection, pressed: boolean, dt: number) {
-		if (completed.has(direction)) return;
-		held[direction] = pressed ? held[direction] + dt : 0;
-		if (held[direction] >= HOLD_SECONDS - 1e-9) completed.add(direction);
 	};
 	const openExit = function (state: CombatStateView) {
 		markPad(state, false);
@@ -165,22 +160,23 @@ export const createBayLesson = function () {
 				const notAvailable = unavailable(stage, device);
 				if (!finishedWith && !notAvailable) {
 					const dt = state.time - step.time;
-					if (stage === 'arcade' || stage === 'tank') {
-						const { drive, turn, stop } = step.drive;
-						countHold('forward', !stop && drive >= DIRECTION_THRESHOLD, dt);
-						countHold('back', !stop && drive <= -DIRECTION_THRESHOLD, dt);
-						countHold('left', !stop && turn <= -DIRECTION_THRESHOLD, dt);
-						countHold('right', !stop && turn >= DIRECTION_THRESHOLD, dt);
-						if (driveDirections.every(function (direction) { return completed.has(direction); })) finishedWith = device;
-					} else if (device === 'gamepad') {
-						countHold('left', step.aimX <= -DIRECTION_THRESHOLD, dt);
-						countHold('right', step.aimX >= DIRECTION_THRESHOLD, dt);
-						if (aimDirections.every(function (direction) { return completed.has(direction); })) finishedWith = device;
+					const directions = directionsFor(stage, device);
+					const action = directions[directionIndex];
+					if (action) {
+						const walking = stage === 'arcade' || stage === 'tank';
+						const steer = walking ? step.drive.turn : step.aimX;
+						const demand = { forward: step.drive.drive, back: -step.drive.drive, left: -steer, right: steer };
+						heldFor = demand[action] >= DIRECTION_THRESHOLD && (!walking || !step.drive.stop) ? heldFor + dt : 0;
+						// Do not bank input against directions the HUD hasn't asked for yet.
+						if (heldFor >= BAY_HOLD_SECONDS - 1e-9) {
+							directionIndex++; heldFor = 0;
+							if (directionIndex === directions.length) finishedWith = device;
+						}
 					} else if (step.manualAim) {
 						const moved = Math.abs(angleDelta(step.turret, player.turret));
 						swing += moved;
 						manualHold = swing >= Math.PI / 9 && moved < .005 ? manualHold + dt : 0;
-						if (manualHold >= HOLD_SECONDS - 1e-9) finishedWith = device;
+						if (manualHold >= BAY_HOLD_SECONDS - 1e-9) finishedWith = device;
 					} else interrupt();
 				}
 				markPad(state, finishedWith !== undefined || notAvailable);
@@ -193,49 +189,4 @@ export const createBayLesson = function () {
 			return { ...input, sprint: false, fire: canFire() ? input.fire : [false, false, false, false] };
 		},
 	};
-};
-
-export const bayPrompt = function (stage: BayStage, prompts: EscapePrompts, practice: BayPractice | undefined) {
-	const touch = prompts.device === 'touch';
-	const gamepad = prompts.device === 'gamepad';
-	const button = prompts.buttonLabel ?? padLabel;
-	const key = function (action: Action, unbound = 'bind this action in Settings') {
-		const keys = prompts.keyboard[action];
-		return keys[0] ? keyLabel(keys[0]) : unbound;
-	};
-	const movementKeys = function (...actions: Action[]) {
-		return actions.flatMap(function (action) { const binding = prompts.keyboard[action][0]; return binding ? [keyLabel(binding)] : []; }).join(' / ');
-	};
-	const arrows = { forward: '↑', back: '↓', left: '←', right: '→' };
-	const remaining = practice?.remaining ?? [];
-	const movement = gamepad || touch ? `Hold the left stick ${remaining.map(function (direction) { return arrows[direction]; }).join(' / ')}`
-		: `Hold ${remaining.map(function (direction) { return key(direction, `bind ${direction}`); }).join(' / ')}`;
-	const aim = `Hold the right stick ${remaining.map(function (direction) { return arrows[direction]; }).join(' / ')} for 1 s each.`;
-	const mounts = movementKeys('mount-0', 'mount-1');
-	const fire = touch ? 'Hold FIRE. Tap mount chips to choose which weapons fire.' : gamepad ? `Hold ${button(prompts.controller['mount-0'])} or ${button(prompts.controller['mount-1'])} to fire a mount.`
-		: mounts ? `Hold ${mounts}, or hold a weapon button.` : 'Hold a weapon button.';
-	const closest = touch ? 'NEAREST' : gamepad ? button(prompts.controller['target-nearest']) : prompts.keyboard['target-nearest'].length ? `${key('target-nearest')} or CLOSEST` : 'CLOSEST';
-	const next = touch ? 'NEXT' : gamepad ? button(prompts.controller['target-next']) : prompts.keyboard['target-next'].length ? `${key('target-next')} or NEXT` : 'NEXT';
-	const stop = gamepad ? `Press ${button(prompts.controller.stop)} to bring the throttle to neutral.`
-		: prompts.keyboard.stop.length ? `Press ${key('stop')} to bring the throttle to neutral.` : 'Bind Stop in Settings to bring the throttle to neutral.';
-	const copy: Record<BayStage, readonly [string, string]> = {
-		arcade: ['Arcade movement', `${movement} for 1 s each. Release to slow.`],
-		tank: ['Tank movement', `${movement} for 1 s each. Forward/back sets throttle, left/right steers. Release to cruise.`],
-		'legs-choice': ['Drive preference', 'Choose which movement style to keep.'],
-		aim: [gamepad ? 'Point aim' : 'Aim the torso', gamepad ? `${aim} The torso points toward the stick.`
-			: touch ? 'Tap the floor off to one side to turn the torso, then keep that aim for 1 s.' : 'Move the mouse to turn the torso, then keep aiming for 1 s.'],
-		rotate: ['Rotate aim', `${aim} Release to hold the angle.`],
-		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
-		fire: ['Fire a weapon', fire],
-		nearest: ['Acquire a target', `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
-		next: ['Switch targets', `Use ${next} with two tanks in view to switch to a different one.`],
-		hit: ['Hit a practice target', touch ? 'Tap a tank or use NEXT to track it, then hold FIRE.' : `${fire} Turn the legs toward the target if it is out of arc.`],
-		exit: ['Bay door open', 'Walk through the green bay door when you’re ready.'],
-	};
-	const [title, detail] = copy[stage];
-	const returnCue = practice?.unavailable ? `${stage === 'tank' ? 'Tank needs a keyboard or controller.' : 'Rotate needs a controller.'} ${practice.canContinue ? 'Continue to skip this trial.' : 'Park on the lit start pad to skip.'}`
-		: practice?.canContinue ? 'Continue when you’re ready.'
-			: stage === 'tank' && !touch ? `Return to the lit start pad. ${stop}`
-				: 'Return to the lit start pad and stop when you’re ready.';
-	return { title: `Rig Bay · ${title}`, detail: practice?.ready ? returnCue : detail };
 };

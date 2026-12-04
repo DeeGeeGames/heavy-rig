@@ -47,9 +47,15 @@ for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds 
 		hold(arcade, 50);
 		step();
 		hold(arcade, 59);
-		expect(practice()?.remaining).toEqual(['forward', 'back', 'left', 'right']);
+		expect(practice()?.direction?.action).toBe('forward');
 		step(arcade);
+		expect(practice()?.direction?.action).toBe('back');
+		// The diagonal holds must not bank credit for later turns.
 		hold({ ...walk({ x: 400, y: 500 }), drive: -1, turn: -1 });
+		expect(practice()?.direction).toMatchObject({ action: 'left', number: 3, total: 4, progress: 0 });
+		hold({ ...walk({ x: 400, y: 420 }), turn: -1 });
+		expect(practice()?.direction?.action).toBe('right');
+		hold({ ...walk({ x: 660, y: 420 }), turn: 1 });
 		expect(practice()?.ready).toBe(true);
 		expect(mission.bayReturnToPad).toBe(true);
 		expect(lesson.legs('tank')).toBe('arcade');
@@ -68,6 +74,8 @@ for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds 
 		step();
 		expect(state.player.throttle).toBe(throttle);
 		hold({ drive: -1, turn: -1 });
+		hold({ turn: -1 });
+		hold({ turn: 1 });
 		expect(practice()?.ready).toBe(true);
 		park();
 		expect(lesson.continueTrial(state, 'gamepad')).toBe(false);
@@ -92,7 +100,10 @@ for (const frame of INTRO_FRAMES) test(`${frame} advances only after full holds 
 		expect(lesson.stage).toBe('rotate');
 		expect(lesson.torso('point')).toBe('rotate');
 		hold({ turretTurn: 1, aim }, 60, 1);
+		expect(practice()?.direction).toMatchObject({ action: 'left', progress: 0 });
 		hold({ turretTurn: -1, aim }, 60, -1);
+		expect(practice()?.ready).toBe(false);
+		hold({ turretTurn: 1, aim }, 60, 1);
 		expect(lesson.stage).toBe('rotate');
 		expect(lesson.continueTrial(state, 'gamepad')).toBe(true);
 		expect(lesson.choice).toBe('torso');
