@@ -1,5 +1,5 @@
 import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
-import { mkdirSync, readdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gameAssetPath, gameScheme, gameUrl } from './game-url';
@@ -12,6 +12,14 @@ const profileOverride = app.commandLine.getSwitchValue('user-data-dir');
 const userData = profileOverride ? resolve(profileOverride) : join(app.getPath('appData'), 'heavy-rig');
 mkdirSync(userData, { recursive: true });
 app.setPath('userData', userData);
+const displayPreference = join(userData, 'display-mode');
+const preferredFullscreen = function () {
+	try {
+		const mode = readFileSync(displayPreference, 'utf8').trim();
+		if (mode === 'fullscreen' || mode === 'windowed') return mode === 'fullscreen';
+	} catch { /* An absent or unreadable preference leaves the launch defaults intact. */ }
+	return process.env['SteamDeck'] === '1';
+};
 
 protocol.registerSchemesAsPrivileged([{
 	scheme: gameScheme,
@@ -69,7 +77,7 @@ if (!app.requestSingleInstanceLock()) {
 			title: 'Heavy Rig',
 			icon: join(renderer, 'brand', 'heavy-rig.png'),
 			backgroundColor: '#181c1a',
-			fullscreen: process.argv.includes('--fullscreen') || process.env['SteamDeck'] === '1',
+			fullscreen: process.argv.includes('--fullscreen') || preferredFullscreen(),
 			show: false,
 			webPreferences: {
 				preload: join(appPath, 'preload.cjs'),
@@ -86,15 +94,39 @@ if (!app.requestSingleInstanceLock()) {
 		window.webContents.on('will-navigate', function (event, url) {
 			if (url !== gameUrl) event.preventDefault();
 		});
+		let requestedFullscreen: boolean | undefined;
+		const toggleFullscreen = function () {
+			requestedFullscreen = !window.isFullScreen();
+			window.setFullScreen(requestedFullscreen);
+		};
+		const fullscreenChanged = function (active: boolean) {
+			if (active === requestedFullscreen) {
+				requestedFullscreen = undefined;
+				try {
+					writeFileSync(displayPreference, active ? 'fullscreen' : 'windowed');
+				} catch (error) {
+					console.warn('Could not save Heavy Rig display mode.', error);
+				}
+			}
+			window.webContents.send('heavy-rig:fullscreen-changed', active);
+		};
+		window.on('enter-full-screen', function () { fullscreenChanged(true); });
+		window.on('leave-full-screen', function () { fullscreenChanged(false); });
 		window.webContents.on('before-input-event', function (event, input) {
 			if (input.key !== 'F11') return;
 			event.preventDefault();
-			if (input.type === 'keyDown' && !input.isAutoRepeat) window.setFullScreen(!window.isFullScreen());
+			if (input.type === 'keyDown' && !input.isAutoRepeat) toggleFullscreen();
 		});
-		const fromGame = function (event: Electron.IpcMainEvent) {
+		const fromGame = function (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) {
 			const frame = event.senderFrame;
 			return event.sender === window.webContents && frame?.parent === null && frame.url === gameUrl;
 		};
+		ipcMain.handle('heavy-rig:get-fullscreen', function (event) {
+			return fromGame(event) ? window.isFullScreen() : undefined;
+		});
+		ipcMain.on('heavy-rig:toggle-fullscreen', function (event) {
+			if (fromGame(event)) toggleFullscreen();
+		});
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
 		});
