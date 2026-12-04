@@ -3,6 +3,7 @@ import { getWeapon, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS } from './arsen
 import { groundHeight } from './terrain-elevation';
 import type { Beam, CombatStateView } from './simulation';
 import { cuttingBeamMaterial, cuttingImpactMaterial, cuttingOrbMaterial, CUTTER_SPARK_COUNT, CUTTER_SPARK_LIFETIME } from './cutting-laser-materials';
+import { createCombatSight, type CombatSight } from './combat-sight-3d';
 
 const sparkPhases = Array.from({ length: CUTTER_SPARK_COUNT }, function (_, i) {
 	return { lifetime: CUTTER_SPARK_LIFETIME * (0.5 + 0.5 * ((i * 0.618034) % 1)), offset: (i * 0.754878) % 1 };
@@ -55,10 +56,11 @@ const beamName = function (beam: Beam) {
 	return playerName(beam.slot);
 };
 
-export const createCuttingLasers = function () {
+export const createCuttingLasers = function (fieldSight?: CombatSight) {
 	const root = new Group();
+	const sight = fieldSight ?? createCombatSight();
 	const clock = { value: 0 };
-	const friendly = cuttingBeamMaterial(clock, false), hostile = cuttingBeamMaterial(clock, true);
+	const friendly = cuttingBeamMaterial(clock, false, sight), hostile = cuttingBeamMaterial(clock, true, sight);
 	const quad = new PlaneGeometry(1, 1);
 	const orbGeometry = new PlaneGeometry(136, 112);
 	const shaftGeometry = new PlaneGeometry(1, 1, 3, 1);
@@ -102,6 +104,7 @@ export const createCuttingLasers = function () {
 	return {
 		root,
 		update: function (state: CombatStateView, muzzles: readonly Vector3[]) {
+			if (!fieldSight) sight.update(state);
 			const reset = previous !== state || state.time < clock.value;
 			const previousTime = clock.value;
 			clock.value = state.time; previous = state;
@@ -115,7 +118,7 @@ export const createCuttingLasers = function () {
 				const { origin, direction: axis, elapsed } = ignition;
 				from.set(origin.x, origin.elevation, origin.y);
 				view.elapsed.value = elapsed;
-				view.orb.visible = elapsed < LASER_IGNITION_SECONDS;
+				view.orb.visible = elapsed < LASER_IGNITION_SECONDS && sight.visible(origin);
 				view.orb.position.copy(from);
 				view.orb.quaternion.setFromUnitVectors(up, direction.set(axis.x, axis.elevation, axis.y));
 				// Unfold the shaft over the final 42 ms of the charge. Only a live beam strikes a surface.
@@ -140,14 +143,15 @@ export const createCuttingLasers = function () {
 				}
 				to.set(beam.x, beam.elevation ?? groundHeight(state.mission?.map.terrain, beam) + 42, beam.y);
 				const length = placeShaft(view.shaft);
-				if (beam.contact ?? (length < getWeapon('laser').range - 0.5)) {
+				if ((beam.contact ?? (length < getWeapon('laser').range - 0.5)) && sight.visible(beam)) {
 					view.impact.strike(to, direction, previousTime);
 					view.impact.mesh.quaternion.copy(view.shaft.quaternion);
 				}
 			}
 			for (const [name, view] of views) {
 				// On release the hot spot stays at its last contact in world space.
-				view.impact.mesh.visible = state.time - view.impact.lastContact.value < CUTTER_SPARK_LIFETIME;
+				const hit = view.impact.mesh.position;
+				view.impact.mesh.visible = state.time - view.impact.lastContact.value < CUTTER_SPARK_LIFETIME && sight.contains(hit.x, hit.z);
 				view.group.visible = view.shaft.visible || view.orb.visible || view.impact.mesh.visible;
 				if (!view.player && !view.group.visible) { view.dispose(); views.delete(name); }
 			}

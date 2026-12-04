@@ -96,6 +96,8 @@ test('Hold Fire stops a live salvo and permits fire at only the designated conta
 	close.y += 140;
 	const originalCloseHp = close.hp;
 	const initialDistance = distance(wing, designated);
+	// The commander's sight supports the wing's approach from beyond weapon range.
+	state.player.x = designated.x - 400;
 	wing.order = { kind: 'attack', targetId: designated.id };
 	advanceSquad(state);
 	expect(wing.shotsFired).toBe(1);

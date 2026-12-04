@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, getWeapon } from '../src/arsenal';
+import { fogFreshness, fogLastSeenAt, pointInSquadSight } from '../src/battlefield-fog';
 import { createBattlefieldIntel, pendingSearchWaypoints } from '../src/battlefield-intel';
 import { createCombatRuntime } from '../src/combat-runtime';
 import type { Contract } from '../src/campaign-types';
@@ -32,7 +33,7 @@ const scenario = function () {
 	return state;
 };
 
-test('Clearance uses one waypoint per hidden group and retains living contacts after retreat', async function () {
+test('Clearance returns to its coarse search area when the squad loses contact with a patrol', async function () {
 	const initial = createSituationMission({ kind: 'clearance', planetId: 'meridian', tier: 1, frame: 'warden', wing: [] }, 15, 'standard');
 	const mission = initial.mission;
 	if (!mission) throw new Error('Missing Clearance field');
@@ -60,11 +61,20 @@ test('Clearance uses one waypoint per hidden group and retains living contacts a
 		expect(fieldContacts(state)).toEqual([near]);
 		expect(pendingSearchWaypoints(state)).toEqual([first, second]);
 		state.player.x = 1450;
+		const selected = { ...idle, aim: { x: near.x, y: near.y }, targetId: near.id };
+		combat.setControls(function () { return selected; });
 		world.update(1 / 60);
-		state.player.x = 1000;
+		expect(state.player.targetId).toBe(near.id);
 		expect(playerCombatTargets(state).map(function (target) { return target.id; })).toEqual([near.id, wingman.id]);
 		expect(pendingSearchWaypoints(state)).toEqual([second]);
 		expect(missionNavigation(state)?.point).toBe(near);
+		state.player.x = 1000;
+		expect(playerCombatTargets(state)).toHaveLength(0);
+		expect(fieldContacts(state)).toHaveLength(0);
+		expect(pendingSearchWaypoints(state)).toEqual([first, second]);
+		expect(missionNavigation(state)).toMatchObject({ point: first.point, search: true });
+		world.update(1 / 60);
+		expect(state.player.targetId).toBeUndefined();
 
 		near.hp = 0; wingman.hp = 0;
 		world.update(1 / 60);
@@ -74,6 +84,55 @@ test('Clearance uses one waypoint per hidden group and retains living contacts a
 		expect(pendingSearchWaypoints(state)).toHaveLength(0);
 		expect(missionNavigation(state)?.point).toBe(mission.map.extraction);
 		expect(pendingSearchWaypoints(combat.attach(initial))).toEqual([first, second]);
+	} finally { await world.dispose(); }
+});
+
+test('defense shares and remembers each living rig’s sight until the last observer leaves, with fresh fog on restart', async function () {
+	const initial = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 1, frame: 'warden', wing: [{ pilotId: 'kite', frame: 'specter' }] }, 123, 'standard');
+	const map = initial.mission?.map;
+	if (!map) throw new Error('Missing Defense field');
+	delete map.terrain;
+	initial.spawnIn = 3600;
+	// The near edge of this tile lies inside Pathfinder sight while its center
+	// lies outside. A precisely detected unit must stand on revealed ground.
+	const site = { x: 4097, y: 1024 }, lookout = { x: site.x - 1099, y: site.y };
+	const { world, combat, state } = await harness(initial);
+	try {
+		const fog = state.mission?.fog, mate = state.squadmates[0];
+		if (!fog || !mate) throw new Error('Missing squad fog');
+		expect(fogLastSeenAt(fog, state.player)).toBe(0);
+		expect(fogLastSeenAt(fog, site)).toBe(-1);
+		Object.assign(mate, lookout, { order: { kind: 'hold', point: lookout } });
+		world.update(1 / 60);
+		expect(pointInSquadSight(state, site)).toBe(true);
+		expect(fogLastSeenAt(fog, site)).toBeCloseTo(state.time, 6);
+
+		Object.assign(state.player, site);
+		world.update(1 / 60);
+		Object.assign(state.player, map.drop);
+		world.update(1 / 60);
+		const seen = fogLastSeenAt(fog, site);
+		expect(seen).toBeCloseTo(state.time, 6);
+		mate.hp = 0;
+		expect(pointInSquadSight(state, site)).toBe(false);
+		combat.setEnabled(false);
+		world.update(1 / 60);
+		expect(seen).toBeCloseTo(state.time, 6);
+		combat.setEnabled(true);
+		const ticks = function (count: number) { for (let tick = 0; tick < count; tick++) world.update(1 / 60); };
+		ticks(180);
+		expect(fogFreshness(seen, state.time)).toBeCloseTo(1, 6);
+		ticks(60);
+		expect(fogFreshness(seen, state.time)).toBeCloseTo(.5, 5);
+		ticks(60);
+		expect(fogFreshness(seen, state.time)).toBeCloseTo(0, 6);
+		expect(fogLastSeenAt(fog, site)).toBe(seen);
+		Object.assign(state.player, site);
+		world.update(1 / 60);
+		expect(fogFreshness(fogLastSeenAt(fog, site), state.time)).toBe(1);
+		const restarted = combat.attach(initial).mission?.fog;
+		if (!restarted) throw new Error('Missing restarted field');
+		expect(fogLastSeenAt(restarted, site)).toBe(-1);
 	} finally { await world.dispose(); }
 });
 

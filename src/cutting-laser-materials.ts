@@ -1,5 +1,6 @@
 import { AdditiveBlending, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Vector4 } from 'three';
 import { LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS } from './arsenal';
+import { combatSightFragment, type CombatSight } from './combat-sight-3d';
 
 // Both the shaft and the impact are oriented by the viewing direction. Their
 // profiles are in world units, so they scale with the rest of the battlefield.
@@ -100,15 +101,16 @@ export const cuttingOrbMaterial = function (elapsed: { value: number }, hostile:
 	});
 };
 
-export const cuttingBeamMaterial = function (clock: { value: number }, hostile: boolean) {
+export const cuttingBeamMaterial = function (clock: { value: number }, hostile: boolean, sight: CombatSight) {
 	return new ShaderMaterial({
 		...additive,
-		uniforms: { ...UniformsUtils.clone(UniformsLib.fog), clock, tint: { value: hostile ? new Vector3(0.96, 0.19, 0.065) : new Vector3(0.013, 0.84, 0.52) } },
+		uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ...sight.uniforms, clock, tint: { value: hostile ? new Vector3(0.96, 0.19, 0.065) : new Vector3(0.013, 0.84, 0.52) } },
 		vertexShader: `
 			#include <fog_pars_vertex>
 			${viewAxis}
 			varying vec2 beam;
 			varying float span;
+			varying vec2 sightPoint;
 			void main() {
 				vec3 start = (modelViewMatrix * vec4(0.0, -0.5, 0.0, 1.0)).xyz;
 				vec3 end = (modelViewMatrix * vec4(0.0, 0.5, 0.0, 1.0)).xyz;
@@ -117,6 +119,7 @@ export const cuttingBeamMaterial = function (clock: { value: number }, hostile: 
 				// Four vertex columns separate the caps from the actual segment.
 				// Each cap stays at its endpoint depth, including near end-on views.
 				float endColumn = step(0.5, uv.x);
+				sightPoint = (modelMatrix * vec4(0.0, endColumn - 0.5, 0.0, 1.0)).xz;
 				float padding = uv.x < 0.1 ? -16.0 : uv.x > 0.9 ? 16.0 : 0.0;
 				beam = vec2(endColumn * span + padding, (uv.y - 0.5) * 44.0);
 				vec2 positionXY = start.xy + axis * beam.x + vec2(-axis.y, axis.x) * beam.y;
@@ -128,11 +131,13 @@ export const cuttingBeamMaterial = function (clock: { value: number }, hostile: 
 		`,
 		fragmentShader: `
 			${lightProfile}
+			${combatSightFragment}
 			uniform float clock;
 			uniform vec3 tint;
 			varying vec2 beam;
 			varying float span;
 			void main() {
+				if (!inSquadSight()) discard;
 				float x = beam.x, y = beam.y;
 				float u = clamp(x / max(span, 0.0001), 0.0, 1.0);
 				float ripple = 0.5 + 0.5 * sin(x * 0.36 - clock * 27.0 + 1.1 * sin(x * 0.15 - clock * 13.0));

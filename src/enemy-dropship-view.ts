@@ -11,7 +11,8 @@ import { createDropship } from './launch-ships';
 import { createMech } from './mech-3d';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { missionMechFinish, SKIN_PALETTES, type MechFinish } from './mech-skin';
-import type { CombatStateView, Warning } from './simulation';
+import type { CombatStateView, Point, Warning } from './simulation';
+import { pointInSquadSight } from './battlefield-fog';
 import { groundHeight } from './terrain-elevation';
 
 const shipColors = function (finish: MechFinish) {
@@ -27,14 +28,16 @@ const createFlightView = function (parent: Group, flight: DropFlight, finish: Me
 	shadow.root.material.clippingPlanes = boundary;
 	parent.add(ship.root, shadow.root);
 	return {
-		update: function (time: number, terrain: FieldTerrain | undefined) {
+		update: function (time: number, terrain: FieldTerrain | undefined, inSight: (point: Point) => boolean) {
 			const pose = dropShipPose(flight, time, viewWidth);
 			if (pose.done) return false;
 			ship.root.position.set(pose.x, pose.elevation, pose.y);
+			ship.root.visible = inSight(pose);
 			ship.root.rotation.set(0, Math.PI / 2 - pose.heading, pose.bank, 'YXZ');
 			shadow.root.rotation.y = ship.root.rotation.y;
 			ship.setRamp(pose.ramp, pose.ramp); ship.setThrust(pose.thrust);
 			shadow.update(terrain, pose, Math.max(0, pose.elevation - groundHeight(terrain, pose)));
+			if (!ship.root.visible) shadow.root.visible = false;
 			return true;
 		},
 		dispose: function () { ship.root.removeFromParent(); ship.dispose(); shadow.dispose(); },
@@ -55,7 +58,7 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 	let authored: AuthoredPoseContext | undefined;
 	parent.add(model.root);
 	return {
-		update: function (time: number, pose: ReturnType<typeof dropRigPose>) {
+		update: function (time: number, pose: ReturnType<typeof dropRigPose>, visible: boolean) {
 			// Integrate on the combat clock so two render frames spanning the same
 			// footsteps show the same motion even when a display skips a tick.
 			while (previousTime < time) {
@@ -74,6 +77,7 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 			const sole = function (foot: Foot) { return { ...foot, lift: foot.lift + dropSurfaceHeight(drop, foot) - pose.elevation }; };
 			const legGait = { ...gait, feet: [sole(gait.feet[0]), sole(gait.feet[1])] as const };
 			model.root.position.set(pose.x, pose.elevation, pose.y);
+			model.root.visible = visible;
 			model.pose(gait, angle, { time, recoil: 0, heat: 0, hit: 0, legGait,
 				...(authored ? { authoredPose: authored } : {}), ...(slots ? { equippedSlots: slots } : {}) });
 		},
@@ -92,7 +96,7 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 		passengers.clear(); flights.clear();
 	};
 	return {
-		update: function (state: CombatStateView, warnings: readonly Warning[], boundary: Plane[]) {
+		update: function (state: CombatStateView, warnings: readonly Warning[], boundary: Plane[], inSight: (point: Point) => boolean = function (point) { return pointInSquadSight(state, point); }) {
 			if (owner !== state || state.time < previousTime) clear();
 			owner = state; previousTime = state.time;
 			for (const warning of warnings) {
@@ -107,7 +111,7 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 					view = createPassengerView(parent, warning, drop, finish, state.time);
 					passengers.set(warning, view);
 				}
-				view.update(state.time, pose);
+				view.update(state.time, pose, inSight(pose));
 			}
 			for (const [warning, view] of passengers) {
 				if (!warnings.includes(warning)) { view.dispose(); passengers.delete(warning); }
@@ -115,7 +119,7 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 			// The final passenger becomes a live combat entity as soon as it
 			// clears the ramp. The departing hull finishes its own flight path.
 			for (const [flight, view] of flights) {
-				if (!view.update(state.time, state.mission?.map.terrain)) { view.dispose(); flights.delete(flight); }
+				if (!view.update(state.time, state.mission?.map.terrain, inSight)) { view.dispose(); flights.delete(flight); }
 			}
 		},
 		dispose: function () { clear(); owner = undefined; },

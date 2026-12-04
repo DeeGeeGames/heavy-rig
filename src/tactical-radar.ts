@@ -1,14 +1,16 @@
 import { isFieldContact } from './enemy-perimeter';
 import { enemySpotted, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
+import { pointInSquadSight } from './battlefield-fog';
 import { FIELD_ROAD_MARKINGS } from './field-terrain-3d';
 import { isPriorityTarget, type missionStructures } from './missions';
-import { ARENA, ENEMY_STATS, type CombatStateView, type Point, type Unit } from './simulation';
+import { ARENA, ENEMY_STATS, type ArtilleryStrike, type CombatStateView, type Point, type Unit } from './simulation';
 import { drawTerrainContours } from './terrain-contours';
 import { groundHeight } from './terrain-elevation';
 import { terrainMapColors } from './terrain-map-colors';
 import { drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
 import { drawCommanderRoute } from './commander-transfer';
+import { drawTacticalMapFog } from './tactical-map-fog';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
@@ -21,9 +23,11 @@ interface RadarScene {
 	navigation: { point: Point; color: string } | undefined;
 	search: readonly SearchWaypoint[];
 	relay: Point | undefined;
+	warnings: readonly Point[];
+	strikes: readonly ArtilleryStrike[];
 }
 
-export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state: CombatStateView, aim: Point, couchMode: boolean, { enemies, structures, navigation, search, relay }: RadarScene) {
+export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state: CombatStateView, aim: Point, couchMode: boolean, { enemies, structures, navigation, search, relay, warnings, strikes }: RadarScene) {
 	const { canvas } = ctx;
 	const width = canvas.clientWidth;
 	const height = canvas.clientHeight;
@@ -45,6 +49,10 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 	ctx.strokeStyle = '#8fa39c30'; ctx.strokeRect(x + 6, y + 4, w - 12, h - 8);
 	ctx.font = `600 ${couchMode ? 14 : 11}px monospace`; ctx.textAlign = 'left'; ctx.fillStyle = '#c5d0bc'; ctx.fillText('TACTICAL', x + 9, y - 8);
 	ctx.textAlign = 'right'; ctx.fillStyle = '#829c99'; ctx.fillText('N ↑', x + w - 8, y - 8);
+	if (mission?.fog) {
+		ctx.fillStyle = '#1b302d';
+		ctx.fillRect(x, y, w, h);
+	}
 	ctx.strokeStyle = '#64847e22'; ctx.lineWidth = 7;
 	ctx.beginPath(); ctx.moveTo(x, y + h / 2); ctx.lineTo(x + w, y + h / 2); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w / 2, y + h); ctx.stroke();
 	ctx.strokeStyle = '#6c8b8433'; ctx.lineWidth = 1;
@@ -73,6 +81,7 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 		}
 		ctx.setLineDash([]);
 	}
+	if (mission) drawTacticalMapFog(ctx, mission, state.time, x, y, w, h);
 	if (relay) dot(relay, '#91c5b8', 4, true);
 	if (mission) {
 		if (mission.stage === 'active' && mission.map.commanderRoute) drawCommanderRoute(ctx, mission.map.commanderRoute, point);
@@ -85,11 +94,13 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 			dot(mission.map.extraction, '#b9f5ca', 4, true);
 		}
 		for (const { body } of structures) {
+			const operationColor = mission.reserveFlight ? '#f1b398' : '#ffd199';
+			const color = !pointInSquadSight(state, body) ? '#a5b6ac' : body.hp > 0 ? operationColor : '#829c99';
 			if (mission.reserveFlight) {
 				const at = point(body);
-				ctx.strokeStyle = body.hp > 0 ? '#f1b398' : '#829c99'; ctx.lineWidth = 1;
+				ctx.strokeStyle = color; ctx.lineWidth = 1;
 				ctx.strokeRect(at.x - 3, at.y - 3, 6, 6);
-			} else dot(body, body.hp > 0 ? '#ffd199' : '#829c99', 4, true);
+			} else dot(body, color, 4, true);
 		}
 		for (const site of mission.captureSites ?? []) dot(site, site.complete ? '#b9f5ca' : '#ffd199', 4, true);
 		dot(mission.map.drop, '#a5b6ac', 3, true);
@@ -112,8 +123,8 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 		else { ctx.strokeStyle = '#a8bcc0'; ctx.lineWidth = 1; ctx.strokeRect(at.x - 2, at.y - 2, 5, 5); }
 	}
 	for (const enemy of enemies) dot(enemy, isPriorityTarget(state, enemy) ? '#ffd6a7' : ENEMY_STATS[enemy.kind].elevation > 42 ? '#8fd6da' : '#f2a571', isPriorityTarget(state, enemy) ? 4 : enemy.heavy ? 3 : 2, ENEMY_STATS[enemy.kind].elevation > 42);
-	for (const warning of state.warnings) dot(warning, '#e5a46f', 4, true);
-	for (const strike of state.strikes) dot(strike, strike.friendly ? '#94ebe4' : '#ff8154', strike.radius / bounds.width * w, true);
+	for (const warning of warnings) dot(warning, '#e5a46f', 4, true);
+	for (const strike of strikes) dot(strike, strike.friendly ? '#94ebe4' : '#ff8154', strike.radius / bounds.width * w, true);
 	ctx.restore();
 	ctx.font = `${couchMode ? 14 : 11}px monospace`; ctx.textAlign = 'left'; ctx.fillStyle = '#91a9a3'; ctx.fillText(`${enemies.length.toString().padStart(2, '0')} CONTACTS`, x + 9, y + h + 15);
 	if (mission?.map.terrain?.elevation) {

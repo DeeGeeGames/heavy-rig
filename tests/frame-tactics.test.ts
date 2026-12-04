@@ -90,11 +90,14 @@ test('friendly Harrow allies stop to lob at range, and catalog Harrows commit ho
 	if (!wing) throw new Error('Missing wing');
 	Object.assign(wing, { x: 1000, y: 900, angle: 0, turret: 0, throttle: 0, speed: 0 });
 	const victim = hostile(90, { x: wing.x + 1100, y: wing.y });
+	const initialPlayer = { x: state.player.x, y: state.player.y };
+	Object.assign(state.player, { x: victim.x - 200, y: victim.y });
 	state.enemies = [victim];
 	for (let tick = 0; tick < 48; tick++) squadmatesStep(state, dt);
 	expect(wing.x).toBe(1000);
 	const allied = state.strikes[0];
 	expect(allied).toMatchObject({ x: victim.x, y: victim.y, friendly: true, squadmateId: 'wing' });
+	Object.assign(state.player, initialPlayer);
 	const enemy = hostile(91, { x: 400, y: state.player.y }, 'striker', 'harrow');
 	state.enemies = [enemy]; state.strikes = [];
 	for (let tick = 0; tick < 48; tick++) enemiesStep(state, dt);

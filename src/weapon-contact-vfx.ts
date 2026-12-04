@@ -184,7 +184,7 @@ export const createWeaponContactVfx = function () {
 	};
 	return {
 		root,
-		update: function (state: CombatStateView, effects: readonly Effect[] = state.effects) {
+		update: function (state: CombatStateView, effects: readonly Effect[] = state.effects, inSight?: (x: number, y: number) => boolean) {
 			terrain = state.mission?.map.terrain;
 			let changed = previous !== state || state.time < previousTime;
 			if (changed) {
@@ -196,7 +196,7 @@ export const createWeaponContactVfx = function () {
 				if (!cue || seen.has(cue)) continue;
 				seen.add(cue); emit(effect, cue); changed = true;
 			}
-			if (changed || state.time !== previousTime) for (const batch of batches) batch.update(state.time);
+			if (changed || state.time !== previousTime) for (const batch of batches) batch.update(state.time, inSight);
 			previous = state; previousTime = state.time;
 		},
 		dispose: function () { for (const batch of batches) batch.dispose(); root.removeFromParent(); previous = undefined; },

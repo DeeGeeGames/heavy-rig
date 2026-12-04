@@ -5,7 +5,8 @@ import { createMount } from '../src/arsenal';
 import { pendingSearchWaypoints, updateBattlefieldIntel } from '../src/battlefield-intel';
 import type { Contract } from '../src/campaign-types';
 import { missionNavigation, targetSolution } from '../src/overlay';
-import { FACILITY_TARGET_ID } from '../src/missions';
+import { stockPackage } from '../src/hardpoints';
+import { FACILITY_TARGET_ID, missionObjective } from '../src/missions';
 import { createMissionState, createState, step } from '../src/simulation';
 import { createWorldObjects } from '../src/world-3d';
 import { visibleTouchContacts } from '../src/touch-controls';
@@ -13,10 +14,14 @@ import { createMissionEnvironment } from '../src/mission-environment';
 
 const contract: Contract = { id: 'presentation-fixture', seed: 42, planetId: 'cinder', kind: 'demolition', employer: 'freeholds', opponent: 'combine', title: 'Test facility', briefing: 'Destroy the facility and extract.', reward: 100, favor: 8, hostility: 5, tier: 1, requiredReputation: -100 };
 
-test('Priority Target navigation follows a search area, not the unseen command vehicle', function () {
-	const state = createMissionState({ ...contract, kind: 'assassination', fieldLayout: 'spread-sites' });
+test('Priority Target navigation and touch targeting follow shared squad sight between searches', function () {
+	const state = createMissionState({ ...contract, kind: 'assassination', fieldLayout: 'spread-sites' }, {
+		squadmates: [{ pilotId: 'kite', callsign: 'Kite', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, ...stockPackage('kestrel') }],
+	});
 	const target = state.enemies.find(function (enemy) { return enemy.id === state.mission?.targetId; });
-	if (!target) throw new Error('Missing command vehicle');
+	const mate = state.squadmates[0];
+	if (!target || !mate) throw new Error('Missing command vehicle encounter');
+	state.enemies = [target];
 	const waypoint = pendingSearchWaypoints(state).find(function (entry) { return entry.enemyIds.includes(target.id); });
 	if (!waypoint) throw new Error('Missing search area');
 	const targetsOnScreen = function () { return visibleTouchContacts(state, function () { return { x: 100, y: 100 }; }, 400, 400, []); };
@@ -27,25 +32,46 @@ test('Priority Target navigation follows a search area, not the unseen command v
 	Object.assign(state.player, waypoint.point);
 	updateBattlefieldIntel(state);
 	const corrected = missionNavigation(state);
-	expect(corrected?.search).toBe(true);
-	expect(corrected?.point).not.toEqual(waypoint.point);
+	if (!corrected) throw new Error('Missing corrected search area');
+	expect(corrected.search).toBe(true);
+	expect(corrected.point).not.toEqual(waypoint.point);
 	state.player.x = target.x; state.player.y = target.y;
 	updateBattlefieldIntel(state);
+	expect(missionNavigation(state)).toMatchObject({ point: target, label: 'PRIORITY' });
+	state.player.x += 400;
 	target.x = x; target.y = y;
+	updateBattlefieldIntel(state);
+	expect(missionNavigation(state)).toMatchObject({ point: corrected.point, search: true });
+	expect(targetsOnScreen().some(function (entry) { return entry.id === target.id; })).toBe(false);
+	Object.assign(state.player, corrected.point);
+	updateBattlefieldIntel(state);
+	const searched = missionNavigation(state);
+	if (!searched) throw new Error('Missing new search area for the lost commander');
+	expect(searched.search).toBe(true);
+	expect(Math.hypot(searched.point.x - x, searched.point.y - y)).toBeLessThan(100);
+	target.x -= 200;
+	updateBattlefieldIntel(state);
+	expect(missionNavigation(state)?.point).toEqual(searched.point);
+	mate.x = x; mate.y = y;
+	updateBattlefieldIntel(state);
 	expect(missionNavigation(state)).toMatchObject({ point: target, label: 'PRIORITY' });
 	expect(targetsOnScreen().find(function (entry) { return entry.id === target.id; })?.label).toBe('PRIORITY TARGET');
 });
 
-test('mission rendering follows facility destruction and extraction, reuses a live map, and disposes replaced terrain once', function () {
-	const scene = new Scene(); const world = createWorldObjects(scene); const state = createMissionState(contract);
-	const mission = state.mission; if (!mission?.structure) throw new Error('Missing demolition mission');
+test('facility art retains the squad’s last observation until reacquired and releases replaced terrain once', function () {
+	const scene = new Scene(); const world = createWorldObjects(scene);
+	const state = createMissionState(contract, { squadmates: [{ pilotId: 'kite', callsign: 'Kite', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, ...stockPackage('kestrel') }] });
+	const mission = state.mission, mate = state.squadmates[0];
+	if (!mission?.structure || !mate) throw new Error('Missing demolition mission');
 	try {
+		mate.x = mission.structure.x; mate.y = mission.structure.y;
 		world.update(state);
 		const terrain = scene.getObjectByName('mission-terrain'); if (!terrain) throw new Error('Missing terrain');
 		expect(scene.getObjectByName('legacy-terrain')?.visible).toBe(false);
 		expect(scene.getObjectByName('relay')?.visible).toBe(false);
 		expect(scene.getObjectByName('facility-intact')?.visible).toBe(true);
 		expect(scene.getObjectByName('facility-rubble')?.visible).toBe(false);
+		expect(missionObjective(state)).toContain('100% integrity');
 		expect(scene.getObjectByName('extraction-zone')?.visible).toBe(false);
 		const assets = new Set<BufferGeometry | Material>(); const disposed = new Map<BufferGeometry | Material, number>();
 		terrain.traverse(function (object) {
@@ -54,7 +80,14 @@ test('mission rendering follows facility destruction and extraction, reuses a li
 			for (const surface of Array.isArray(object.material) ? object.material : [object.material]) assets.add(surface);
 		});
 		for (const asset of assets) asset.addEventListener('dispose', function () { disposed.set(asset, (disposed.get(asset) ?? 0) + 1); });
+		mate.x = state.player.x; mate.y = state.player.y;
+		mission.structure.hp *= .5;
+		expect(missionObjective(state)).toBe('Destroy the facility');
 		mission.structure.hp = 0; mission.stage = 'extract';
+		world.update(state);
+		expect(scene.getObjectByName('facility-intact')?.visible).toBe(true);
+		expect(scene.getObjectByName('facility-rubble')?.visible).toBe(false);
+		mate.x = mission.structure.x; mate.y = mission.structure.y;
 		world.update(state);
 		expect(scene.getObjectByName('mission-terrain')).toBe(terrain);
 		expect(scene.getObjectByName('facility-intact')?.visible).toBe(false);

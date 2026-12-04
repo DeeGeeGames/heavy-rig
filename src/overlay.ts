@@ -1,6 +1,7 @@
 import { BASTION_PLATE_HALF_ARC, SPECTER_MARK_SECONDS, hasBastionPlate, mortarInRange, mortarProfile } from './frame-tactics';
 import { ARTILLERY_TARGETING_SECONDS } from './artillery';
 import { pendingSearchWaypoints, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
+import { pointInSquadSight } from './battlefield-fog';
 import type { OrthographicCamera } from 'three';
 import { inFiringArc } from './torso-arc';
 import { getWeapon, withinWeaponRange } from './arsenal';
@@ -138,6 +139,7 @@ export const missionNavigation = function (state: CombatStateView, enemies = fie
 	const waypoint = kind === 'assassination' ? search.find(function (entry) { return entry.enemyIds.some(function (id) { return id === mission.targetId; }); })
 		: kind === 'clearance' ? nearestSearch(state.player, search) : undefined;
 	if (waypoint && (!target || kind === 'clearance' && distance(waypoint.point, state.player) < distance(target, state.player))) return searchNavigation(waypoint);
+	if (mission.fog && !target && (kind === 'assassination' || kind === 'clearance')) return { point: mission.map.objective, label: 'SEARCH AREA', color: SEARCH_COLOR };
 	return { point: target ?? mission.structure ?? mission.map.objective, label: mission.contract.kind === 'defend' ? 'DEFEND' : mission.contract.kind === 'demolition' ? 'FACILITY' : mission.contract.kind === 'assassination' ? 'PRIORITY' : 'HOSTILE', color: mission.contract.kind === 'defend' ? '#a3ddd0' : '#ffd199' };
 };
 
@@ -293,13 +295,14 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		return { locked, guided, labelOffset: radius + minimumText + 6 };
 	};
 	const structures = missionStructures(mission);
-	const selectedStructure = structures.find(function (target) { return target.body.hp > 0 && target.id === state.player.targetId; });
+	const selectedStructure = structures.find(function (target) { return target.id === state.player.targetId && target.body.hp > 0 && pointInSquadSight(state, target.body); });
 	const selectedFacility = selectedStructure?.body;
 	const selected = enemies.find(function (enemy) { return enemy.hp > 0 && enemy.id === state.player.targetId; });
 	const selectedSize = (selected?.commander ? 90 : 74) * scale;
 	const selectedReticle = selected ? drawTargetReticle(selected, selected.id, indicatorElevation(selected), selectedSize, selectedSize) : undefined;
 	const facilityReticle = selectedFacility && selectedStructure ? drawTargetReticle(selectedFacility, selectedStructure.id, 45, 130 * scale, 110 * scale) : undefined;
 	for (const [index, { id, body: facility }] of structures.entries()) {
+		if (!pointInSquadSight(state, facility)) continue;
 		const siteName = missionFacilityName(mission, id)?.toUpperCase();
 		const silhouetteHeight = mission?.contract.reserveFlight || siteName && mission?.contract.kind === 'raid' && id === -4 ? 144 : 124;
 		const labelHeight = id === selectedStructure?.id && facilityReticle?.guided ? Math.max(silhouetteHeight, 45 + facilityReticle.labelOffset / scale) : silhouetteHeight;
@@ -324,7 +327,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 				: `SECURING PICKUP ${remaining.toFixed(1)}s · HOLD POSITION`;
 		text(label, mission.map.extraction, 40, '#b9f5ca', 12);
 	}
-	const inbound = state.warnings;
+	const inbound = state.warnings.filter(function (warning) { return pointInSquadSight(state, warning); });
 	for (const warning of showInfo ? inbound : []) {
 		const flight = warning.drop?.flight;
 		const group = flight ? inbound.filter(function (w) { return w.drop?.flight === flight; }) : [warning];
@@ -338,7 +341,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const center = wing ? { x: (warning.x + wing.x) / 2, y: (warning.y + wing.y) / 2 } : warning;
 		text(warning.commander ? 'COMMAND SIGNAL' : `${flight ? 'DROPSHIP' : 'INBOUND'} ${roster}`, center, 10, '#f3bd80', 10, -20);
 	}
-	const strikes = state.strikes;
+	const strikes = state.strikes.filter(function (strike) { return strike.friendly || pointInSquadSight(state, strike); });
 	for (const enemy of enemies) {
 		const defense = getEnemyDefense(state, enemy);
 		const vehicle = enemy.kind === 'tank' || enemy.kind === 'helicopter' || enemy.kind === 'vtol' || isFixedEmplacement(enemy.kind);
@@ -475,7 +478,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		marker(enemy, detailed ? '#94ebe4' : isPriorityTarget(state, enemy) ? '#ffd3a3' : '#eead7c',
 			detailed ? `${category.toUpperCase()} ${Math.round(distance(enemy, state.player))} M` : undefined);
 	}
-	for (const warning of state.warnings) marker(warning, '#d29b66');
+	for (const warning of inbound) marker(warning, '#d29b66');
 	const drawNavigation = function (entry: MissionNavigation) { marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, entry.search, false, Boolean(mission?.map.commanderRoute)); };
 	const crossing = mission?.map.commanderRoute?.crossing;
 	if (mission?.stage === 'active' && crossing && crossing.time > commanderRouteTime(mission, state.time) && navigation?.point !== crossing) {
@@ -500,7 +503,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	}
 	drawArtilleryTargeting(ctx, state.enemies, { x: ground.x, y: ground.y + Math.max(24, 32 * scale) }, width, height, minimumText, options);
 	if (options.radar && !options.radar.canvas.hidden) {
-		drawTacticalRadar(options.radar, state, aim, Boolean(options.couchMode), { enemies, structures, search, navigation: navigation?.search ? undefined : navigation, relay: showRelay ? relay : undefined });
+		drawTacticalRadar(options.radar, state, aim, Boolean(options.couchMode), { enemies, structures, search, navigation: navigation?.search ? undefined : navigation, relay: showRelay ? relay : undefined, warnings: inbound, strikes });
 	}
 	ctx.restore();
 };

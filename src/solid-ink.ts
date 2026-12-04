@@ -13,6 +13,10 @@ const vertexShader = 'varying vec2 at; void main() { at=uv; gl_Position=vec4(pos
 const gridVertexShader = 'varying vec2 at; uniform vec2 rasterUVSize; void main() { at=uv*rasterUVSize; gl_Position=vec4(position.xy,0.,1.); }';
 
 type ViewCamera = OrthographicCamera | PerspectiveCamera;
+export interface InkFrameDepth {
+	texture: DepthTexture;
+	displayToTexture: Vector4;
+}
 interface InkFrame {
 	anchor?: Vector3;
 	cell?: number;
@@ -70,6 +74,7 @@ const createPipeline = function (renderer: WebGLRenderer) {
 	let verifiedWidth = 0, verifiedHeight = 0;
 
 	return {
+		frameDepth: { texture: source.depthTexture, displayToTexture: uniforms.displayToRaster.value },
 		render: function (scene: Scene, camera: ViewCamera, width: number, height: number, { anchor, cell = 1.5, minimumCell = cell, lighterHousing = true, terrain }: InkFrame) {
 			camera.updateWorldMatrix(true, false);
 			if (anchor) projectedAnchor.copy(anchor).project(camera);
@@ -211,6 +216,7 @@ const createPipeline = function (renderer: WebGLRenderer) {
 // attachment format is unavailable or when allocation/rendering fails.
 export const createSolidInk = function (renderer: WebGLRenderer) {
 	let pipeline: ReturnType<typeof createPipeline> | undefined;
+	let frameDepth: InkFrameDepth | undefined;
 	try {
 		if (renderer.extensions.has('EXT_color_buffer_float')) pipeline = createPipeline(renderer);
 		else console.warn('Solid ink requires floating-point render targets. Using native rendering.');
@@ -218,10 +224,16 @@ export const createSolidInk = function (renderer: WebGLRenderer) {
 	let disposed = false;
 	return {
 		get available() { return pipeline !== undefined; },
+		get frameDepth() { return frameDepth; },
 		render: function (scene: Scene, camera: ViewCamera, widthCSS: number, heightCSS: number, frame: InkFrame = {}) {
+			frameDepth = undefined;
 			if (disposed || !Number.isFinite(widthCSS) || !Number.isFinite(heightCSS) || widthCSS <= 0 || heightCSS <= 0) return true;
 			if (pipeline && (scene.background === null || scene.background instanceof Color) && !scene.overrideMaterial) {
-				try { pipeline.render(scene, camera, widthCSS, heightCSS, frame); return true; }
+				try {
+					pipeline.render(scene, camera, widthCSS, heightCSS, frame);
+					frameDepth = pipeline.frameDepth;
+					return true;
+				}
 				catch (error: unknown) {
 					if (frame.terrain) {
 						console.warn('Baked terrain draw failed. Using screen-space terrain.', error);
