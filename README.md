@@ -405,8 +405,9 @@ each owned rig's fitted weapons in place.
 | Convoy escort | Reach dispatch to release three freight haulers. Get at least two to the landing yard, then extract. |
 
 On a **Priority target · commander transfer** posting, the field survey marks the
-motor pool, crossing and receiving garrison. The commander moves on the briefed
-schedule. Intercept it on the route or fight it at the garrison after it arrives.
+motor pool, crossing and receiving garrison. Reactor lockout can delay a command
+rig beyond the briefed schedule. Intercept it on the route or fight it at the
+garrison after it arrives.
 
 On **Convoy escort**, the haulers follow the surveyed freight road independently
 once you reach dispatch. You can scout ahead while a wingmate follows a hauler
@@ -778,9 +779,10 @@ mapped movement keys accelerate the rig in the chosen screen direction while its
 legs turn to follow. Push the stick farther for more speed. Reversing input
 bleeds off momentum before the rig gains speed the other way. Release to slow.
 Sprint raises commanded speed by 50% and adds reactor heat while driving.
-Weapons are disabled during the boost. Sprint can overheat the reactor at 100%,
-then requires a fresh input once the reactor cools to 35% or below. Stop or pause
-cancels Sprint. Set Hold or Toggle independently for keyboard and controller in
+Weapons are disabled during the boost. At 100% heat, reactor lockout halves
+normal drive speed for player, allied, and enemy rigs. Weapons and Sprint stay
+offline until heat drops to 35% or below. Sprint then requires a fresh input.
+Stop or pause cancels Sprint. Set Hold or Toggle independently for keyboard and controller in
 **Settings → Controls**. Sprint does not change the underlying movement mode.
 **Controller Torso Aim** selects **Rotate** or **Point** (default). In Rotate,
 push the right stick left or right to turn the torso. Release it to hold the

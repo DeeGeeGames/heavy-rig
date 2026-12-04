@@ -12,6 +12,7 @@ import { standingBuildingCover, type BuildingCover } from './player-cover-contou
 import { PERIMETER_RIDGE_HEIGHT } from './scenery-flight';
 import { createMissionPerimeter } from './mission-perimeter';
 import { createOreCrane } from './ore-crane';
+import { commanderRouteTime } from './commander-transfer';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
@@ -302,14 +303,15 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
 	return {
 		root, bakeSource, buildingCover,
-		update: function (mission: MissionRuntime, time: number) {
+		update: function (mission: MissionRuntime, time: number, combatTime: number) {
 			if (disposed) return;
 			field?.rotors?.update(time);
 			const ready = mission.stage === 'extract';
 			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition' || Boolean(mission.convoy?.released) || Boolean(map.commanderRoute));
 			if (map.commanderRoute && transferCrossing && transferDeparture) {
-				transferCrossing.visible = !ready && time < map.commanderRoute.crossing.time;
-				transferDeparture.visible = !ready && time < map.commanderRoute.departure.time;
+				const routeTime = commanderRouteTime(mission, combatTime);
+				transferCrossing.visible = !ready && routeTime < map.commanderRoute.crossing.time;
+				transferDeparture.visible = !ready && routeTime < map.commanderRoute.departure.time;
 			}
 			extraction.value.scale.setScalar(1 + Math.sin(time * 2) * 0.015);
 			progress.visible = mission.extractTime > 0;

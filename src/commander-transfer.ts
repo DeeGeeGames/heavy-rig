@@ -1,4 +1,5 @@
 import type { MissionTier } from './reputation';
+import type { MissionRuntime } from './campaign-types';
 import { terrainPathClear, type TerrainObstacle } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import type { Point, Unit } from './simulation';
@@ -20,6 +21,10 @@ export interface CommanderRoute {
 	readonly stops: readonly ScheduledPoint[];
 	readonly speed: number;
 }
+
+export const commanderRouteTime = function (mission: MissionRuntime, time: number) {
+	return time - (mission.commanderTransferDelay ?? 0);
+};
 
 export const planCommanderTransfer = function (tier: MissionTier, depot: Point, bend: Point, nearBank: Point, farBank: Point, garrison: Point): CommanderRoute {
 	const speed = tier === 1 ? 95 : tier === 2 ? 32 : tier <= 4 ? 80 : tier <= 6 ? 64 : 52;
@@ -60,20 +65,20 @@ export const transferAirspaceClear = function (route: CommanderRoute, obstacle: 
 	});
 };
 
-export const moveTransferringCommander = function (enemy: Unit, route: CommanderRoute, time: number) {
+export const moveTransferringCommander = function (enemy: Unit, route: CommanderRoute, time: number, speedMultiplier: number) {
 	const at = transferPosition(route, time);
 	enemy.x = at.x; enemy.y = at.y; enemy.hullAngle = at.heading;
 	if (!enemy.engaged) enemy.angle = at.heading;
 	if (enemy.catalog) {
-		enemy.catalog.speed = at.speed; enemy.catalog.motorSpeed = at.speed;
+		enemy.catalog.speed = at.speed * speedMultiplier; enemy.catalog.motorSpeed = enemy.catalog.speed;
 		enemy.catalog.throttle = at.speed > 0 ? 1 : 0;
 	}
 };
 
 export const transferObjective = function (route: CommanderRoute, time: number) {
 	if (time < route.departure.time) return `Intercept the commander · Motor pool departure in ${Math.ceil(route.departure.time - time)}s`;
-	if (time < route.crossing.time) return `Commander in transit · Crossing in ${Math.ceil(route.crossing.time - time)}s`;
-	if (time < route.destination.time) return `Commander past crossing · Garrison in ${Math.ceil(route.destination.time - time)}s`;
+	if (time < route.crossing.time) return `Commander in transit · Crossing in ~${Math.ceil(route.crossing.time - time)}s`;
+	if (time < route.destination.time) return `Commander past crossing · Garrison in ~${Math.ceil(route.destination.time - time)}s`;
 	return 'Commander reached garrison · Destroy the priority target';
 };
 
