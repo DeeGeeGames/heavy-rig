@@ -59,6 +59,19 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(remapped.indicatorInfo).toBe(false);
 		expect(remapped.fire[0]).toBe(true);
 	});
+	test('D-pad combat shortcuts fire once per press and respect neutral gating and custom assignments', function () {
+		const input = claimedInput();
+		expect(input.read([pad([12])], 16)).toMatchObject({ tacticalMap: true, squadOrders: false, direction: 'up' });
+		expect(input.read([pad([12])], 450)).toMatchObject({ tacticalMap: false, direction: 'up' });
+		input.requireNeutral();
+		expect(input.read([pad([13])], 464)).toMatchObject({ squadOrders: false, direction: undefined });
+		input.read([pad()], 480);
+		expect(input.read([pad([13])], 496)).toMatchObject({ tacticalMap: false, squadOrders: true, direction: 'down' });
+		expect(input.read([pad([13])], 512).squadOrders).toBe(false);
+		const bindings = { ...defaultController(), 'mount-0': 12, coolant: 13 };
+		expect(input.read([pad([12])], 528, bindings)).toMatchObject({ tacticalMap: false, fire: [true, false, false, false], direction: 'up' });
+		expect(input.read([pad([13])], 544, bindings)).toMatchObject({ squadOrders: false, coolant: true, direction: 'down' });
+	});
 	test('native gamepads with an empty mapping use standard button and axis indices', function () {
 		const input = createGamepadInput();
 		const raw = function (buttons: number[] = [], axes = [0, 0, 0, 0, 0, 0]): GamepadSnapshot {
@@ -77,10 +90,10 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(active.confirm).toBe(true); expect(active.back).toBe(true); expect(active.pause).toBe(true); expect(active.direction).toBe('up');
 		expect(active.stop).toBe(true); expect(active.zoom).toBe(false);
 		expect(active.fire).toEqual([true, true, true, true]); expect(active.coolant).toBe(true);
-		expect(active.drive).toBe(1); expect(active.turn).toBe(1); expect(active.aimX).toBe(1); expect(active.aimY).toBe(-1);
-		for (const [button, direction, drive, turn] of [[13, 'down', -1, 0], [14, 'left', 0, -1], [15, 'right', 0, 1]] as const) {
+		expect(active.drive).toBe(0); expect(active.turn).toBe(0); expect(active.aimX).toBe(1); expect(active.aimY).toBe(-1);
+		for (const [button, direction] of [[13, 'down'], [14, 'left'], [15, 'right']] as const) {
 			const move = input.read([raw([button])], 80);
-			expect(move.direction).toBe(direction); expect(move.drive).toBe(drive); expect(move.turn).toBe(turn);
+			expect(move.direction).toBe(direction); expect(move.drive).toBe(0); expect(move.turn).toBe(0);
 		}
 		input.requireNeutral();
 		expect(input.read([raw([7])], 96).fire[0]).toBe(false);
