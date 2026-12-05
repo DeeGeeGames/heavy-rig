@@ -30,7 +30,7 @@ import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDr
 import { mountTouchZoom } from './touch-zoom';
 import { mountDisplayMode } from './display-mode';
 import { mountFullscreenViewport } from './fullscreen-viewport';
-import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, LABELS, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
+import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, DPAD_UP, LABELS, VIEW_BUTTON, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { getFrame } from './frames';
@@ -283,6 +283,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); let gaits = createGaits(state); let muted = false;
 	let sortieEnding: { owner: typeof state; kind: 'fall' | 'pickup'; startedAt: number; elapsed: number; reveal?: (now: number) => void } | undefined;
 	const radarViewport = window.matchMedia('(width > 700px) and (height > 520px)');
+	const radarLabel = element('radar-label');
+	const radarShortcut = element('radar-shortcut');
+	const ordersShortcut = element('orders-shortcut');
 	let radarOwner: typeof state | undefined;
 	const radarAvailable = function () {
 		return radarViewport.matches && !container.classList.contains('touch-enabled') && state.outcome === 'playing' && sortieEnding?.owner !== state;
@@ -294,7 +297,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.radarButton.hidden = !available;
 		ui.radarButton.setAttribute('aria-expanded', String(open));
 		ui.radar.hidden = !open;
-		if (available && navigation.screen === 'playing') ui.radarButton.textContent = `${String(fieldContacts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`;
+		if (available && navigation.screen === 'playing') radarLabel.textContent = `${String(fieldContacts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`;
 		if (open && navigation.screen === 'playing') {
 			const room = ui.weapons.getBoundingClientRect().top - ui.strip.getBoundingClientRect().bottom - 6;
 			ui.radar.style.maxHeight = `${Math.max(0, Math.floor(room))}px`;
@@ -1032,10 +1035,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		closeAuxiliary();
 	};
 	const openSquadOrders = function () {
-		if (navigation.auxiliary || campaignConflict || contextLost || !canIssueSquadOrders()) return;
+		if (navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !canIssueSquadOrders()) return false;
 		auxiliaryOpeners.set('squad-orders', element('pause-squad-orders'));
 		silenceAudio();
 		transition(navigation.openSquadOrders());
+		return true;
 	};
 	const backFromSquadOrders = function () {
 		if (navigation.auxiliary === 'squad-orders' && !navigation.transitioning && !squadOrders.cancelPick()) closeAuxiliary();
@@ -2482,6 +2486,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
+		const occupied = Object.values(profile.settings.controller);
+		for (const [button, node] of [[DPAD_UP, radarShortcut], [VIEW_BUTTON, ordersShortcut]] as const) {
+			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button) : nothing, node);
+		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
 			: p.overheated && !bayHeatDrill ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
 				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
@@ -2636,6 +2644,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		const combatInput = playing() && screenRevision === revisionAtFrame;
 		if (combatInput && pad.confirm && continueBayTrial()) return;
+		if (combatInput && pad.squadOrders && openSquadOrders()) return;
+		if (combatInput && pad.tacticalMap) toggleRadar();
 		if (combatInput && pad.zoom) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
 		// Apply zoom and drift before all mouse, touch and controller ground picking.

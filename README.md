@@ -474,8 +474,9 @@ contacts disappear as soon as the whole squad loses sight. Briefed objectives
 and search areas remain available for navigation.
 The radar and squad orders map show terrain contours at 40-metre intervals
 alongside obstacles and routes. On larger keyboard and controller layouts, select
-the contact count or choose **Show tactical map** in Pause to open the radar. It
-also shows the elevation under your rig.
+the contact count or choose **Show tactical map** in Pause to open the radar.
+On controller, D-pad up also toggles it during play. The radar shows the elevation
+under your rig.
 Simulator → Custom mission offers all eight mission types in each biome.
 The commander transfer, Warzone and reserve flight variants can be selected directly.
 New Defense postings and Situation Sim Defense use a roughly 4.4 km approach to
@@ -736,10 +737,10 @@ to those indices.
 
 | Action | Keyboard / mouse | Standard gamepad | Touch |
 | --- | --- | --- | --- |
-| Drive up/down in Arcade or adjust throttle in Tank | W/S or up/down | D-pad or left stick up/down | Drag left stick up/down |
+| Drive up/down in Arcade or adjust throttle in Tank | W/S or up/down | Left stick up/down | Drag left stick up/down |
 | Neutral; momentum decays | X | A / Cross / Switch B | STOP |
 | Sprint | Left Shift (hold) | L3 / left stick press (toggle) | SPRINT (toggle) |
-| Move sideways in Arcade or turn in Tank | A/D or left/right | D-pad or left stick left/right | Drag left stick left/right |
+| Move sideways in Arcade or turn in Tank | A/D or left/right | Left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
 | Fire mount 1 | Left mouse / hold 1 or Space | RT / R2 | Arm mount 1; hold FIRE |
@@ -750,8 +751,13 @@ to those indices.
 | Pause / resume | Escape | Menu | Pause |
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
-| Battlefield labels | I by default | Select / View when free of a combat binding | Info |
+| Battlefield labels | I by default | D-pad down | Info |
+| Toggle tactical map | Click the contact count or use Pause | D-pad up on supported layouts | — |
+| Open squad orders | Click Orders or use Pause | Select / View with a surviving squadmate | Orders |
 | Menus | Arrows or Tab / Shift+Tab to move, Enter to select, Escape to go back | D-pad or left stick to move, south face button to select, east face button to go back | Tap a control or choice |
+
+D-pad left and right have no default combat actions. Custom combat bindings take
+precedence over the tactical map, battlefield labels, and squad orders shortcuts.
 
 Hold any combination of firing controls to combine weapons. Empty mounts do
 nothing. The mouse thumb binding uses browser button 3; keys provide all four
@@ -781,7 +787,7 @@ vibration depends on browser and controller support.
 
 **Settings → Controls** saves leg controls and controller torso aim independently.
 **Leg Controls** selects **Tank** or **Arcade** (default). Tank uses left/right
-to steer and up/down to adjust persistent throttle. In Arcade, the D-pad, left stick, or
+to steer and up/down to adjust persistent throttle. In Arcade, the left stick or
 mapped movement keys accelerate the rig in the chosen screen direction. Push the stick
 farther for more speed. Reversing input bleeds off momentum before the rig gains speed
 the other way. Release to slow.

@@ -162,14 +162,14 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 	switch (stage) {
 		case 'arcade': return {
 			title: 'Arcade Movement',
-			controls: [{ action: 'Walk', input: touch ? 'Left stick' : gamepad ? 'Left stick or D-pad' : keys('forward', 'back', 'left', 'right'), detail: 'Walk in that screen direction. Release to slow.' }],
+			controls: [{ action: 'Walk', input: touch || gamepad ? 'Left stick' : keys('forward', 'back', 'left', 'right'), detail: 'Walk in that screen direction. Release to slow.' }],
 			note: 'The highlighted bar at the top shows your current objective. It changes after each check.',
 		};
 		case 'tank': return {
 			title: 'Tank Movement',
 			controls: touch ? [] : [
-				{ action: 'Throttle', input: gamepad ? 'Left stick up/down or D-pad' : keys('forward', 'back'), detail: 'Raise or lower throttle. Release to cruise.' },
-				{ action: 'Steer', input: gamepad ? 'Left stick left/right or D-pad' : keys('left', 'right'), detail: 'Turn the legs without changing throttle.' },
+				{ action: 'Throttle', input: gamepad ? 'Left stick up/down' : keys('forward', 'back'), detail: 'Raise or lower throttle. Release to cruise.' },
+				{ action: 'Steer', input: gamepad ? 'Left stick left/right' : keys('left', 'right'), detail: 'Turn the legs without changing throttle.' },
 				{ action: 'Stop', input: stop, detail: 'Bring the throttle to neutral.' },
 			],
 			note: touch ? 'Tank drive needs a keyboard or controller. You can skip this trial from the start pad.' : 'Follow each prompt, then park on the start pad to choose a drive mode.',

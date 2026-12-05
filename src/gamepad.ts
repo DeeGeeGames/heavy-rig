@@ -1,9 +1,8 @@
-import { defaultController, INDICATOR_INFO_BUTTON, type ControllerBindings } from './bindings';
+import { defaultController, DPAD_DOWN, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
 import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
 export const MENU_BUTTON = 9;
-const VIEW_BUTTON = 8;
 const STICK_CLAIM_THRESHOLD = .6;
 const STICK_RELEASE_THRESHOLD = .25;
 export interface PadInput {
@@ -30,6 +29,8 @@ export interface PadInput {
 	targetNearest: boolean;
 	targetNext: boolean;
 	indicatorInfo: boolean;
+	tacticalMap: boolean;
+	squadOrders: boolean;
 	pause: boolean;
 	confirm: boolean;
 	back: boolean;
@@ -134,7 +135,7 @@ export const createGamepadInput = function () {
 		const claimed = incoming !== undefined;
 		const tookOver = claimed && owner !== undefined;
 		const before = sample?.before?.buttons;
-	const claimBefore = sample?.before?.claimButtons;
+		const claimBefore = sample?.before?.claimButtons;
 		const menuBefore = sample?.before?.menuButtons;
 		// Apply fresh input immediately on a live swap, but don't inherit controls
 		// that were down before the new pad took over (for example a held trigger).
@@ -148,9 +149,7 @@ export const createGamepadInput = function () {
 		const pressed = function (button: number) { return buttons.has(button); };
 		const menuPressed = function (button: number) { return sample?.menuButtons.has(button) ?? false; };
 		const edge = function (button: number) { return menuReady && menuBefore !== undefined && menuPressed(button) && !menuBefore.has(button); };
-		const up = pressed(12); const down = pressed(13); const left = pressed(14); const right = pressed(15);
-		const drive = -y || Number(up) - Number(down);
-		const turn = x || Number(right) - Number(left);
+		const up = pressed(DPAD_UP); const down = pressed(DPAD_DOWN); const left = pressed(14); const right = pressed(15);
 		const axes = [x, y, aimX, aimY];
 		// Compare against the last meaningful sample, allowing a slow stick move
 		// to accumulate without letting a held control steal keyboard prompts.
@@ -162,7 +161,7 @@ export const createGamepadInput = function () {
 		else if (claimed || before === undefined || axesChanged || axes.every(function (value) { return value === 0; })) promptAxes = axes;
 		const movementNeutral = x === 0 && y === 0 && aimX === 0 && aimY === 0 && !up && !down && !left && !right;
 		const boundButtons = Object.values(bindings);
-		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON);
+		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(VIEW_BUTTON);
 		if (sample && !blockedClaim && neutral) gameplayReady = true;
 		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, VIEW_BUTTON, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
@@ -173,10 +172,11 @@ export const createGamepadInput = function () {
 		navigation = direction;
 		const ready = gameplayReady;
 		const combatEdge = function (button: number) { return ready && before !== undefined && pressed(button) && !before.has(button); };
+		const auxiliaryEdge = function (button: number) { return !boundButtons.includes(button) && combatEdge(button); };
 		const result: PadInput = {
 			connected: Boolean(sample), available: connected.length > 0, lost, claimed, tookOver,
 			activity: Boolean(sample) && (claimed || buttons.size > 0 || x !== 0 || y !== 0 || aimX !== 0 || aimY !== 0), promptActivity, ready, index: sample?.pad.index, id: sample?.pad.id,
-			drive: ready ? drive : 0, turn: ready ? turn : 0,
+			drive: ready ? 0 - y : 0, turn: ready ? x : 0,
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
 			fire: [ready && pressed(bindings['mount-0']), ready && pressed(bindings['mount-1']), ready && pressed(bindings['mount-2']), ready && pressed(bindings['mount-3'])],
 			coolant: ready && pressed(bindings.coolant), stop: ready && pressed(bindings.stop),
@@ -185,7 +185,8 @@ export const createGamepadInput = function () {
 			zoom: combatEdge(bindings.zoom),
 			targetNearest: combatEdge(bindings['target-nearest']),
 			targetNext: combatEdge(bindings['target-next']),
-			indicatorInfo: !boundButtons.includes(INDICATOR_INFO_BUTTON) && combatEdge(INDICATOR_INFO_BUTTON),
+			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
+			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
 			pause: edge(MENU_BUTTON), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,
