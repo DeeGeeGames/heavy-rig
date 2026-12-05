@@ -430,8 +430,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const titleDeck = element('title-deck');
 	const titlePicker = element('title-picker');
-	const titleBrand = element('title-brand');
 	const alphaInterstitial = element('alpha-interstitial');
+	const startupCover = element('startup-cover');
+	const startupLoader = element('startup-loader');
 	let alphaNoticePending = !sessionOnly;
 	type TitleGroup = 'company' | 'simulator';
 	let titleGroup: TitleGroup | undefined;
@@ -580,9 +581,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const screenSurface = function () {
 		const screen = navigation.auxiliary ?? navigation.screen;
+		if (screen === 'title' && alphaNoticePending) return 'alpha-interstitial';
 		return screen === 'dialogue' ? 'intro' : screen;
 	};
 	const menu = function () {
+		if (!startupCover.hidden) return undefined;
 		if (choicePicker.root) return choicePicker.root;
 		if (navigation.auxiliary) return element(screenSurface());
 		if (navigation.screen === 'title') return alphaNoticePending ? alphaInterstitial : titleGroup ? titlePicker : titleDeck;
@@ -633,9 +636,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
 		const surface = screenSurface();
-		for (const id of ['title', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = id === surface;
-			node.hidden = !visible; node.inert = !visible;
+			node.hidden = !visible; node.inert = !visible || !startupCover.hidden;
 		}
 		if (navigation.screen !== 'rig-bay') clearRigPreviews();
 		const modal = navigation.screen !== 'playing' || Boolean(navigation.auxiliary);
@@ -646,12 +649,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		renderBayBriefing();
 		if (!ordersWasOpen && !squadOrdersRoot.hidden) squadOrders.open(state);
 		else if (ordersWasOpen && squadOrdersRoot.hidden) squadOrders.close();
-		if (navigation.screen === 'title') {
-			alphaInterstitial.hidden = !alphaNoticePending;
-			titleBrand.hidden = alphaNoticePending;
-			titleDeck.hidden = alphaNoticePending;
-			refreshTitleCompany();
-		}
+		if (surface === 'title') refreshTitleCompany();
 		updateMenuHint();
 		element('hud').inert = modal; canvas.inert = modal;
 		resetInput(); lastHud = 0;
@@ -674,6 +672,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (root?.classList.contains('workspace')) focusWorkspace(root);
 		else focusMenuControl(initial ?? canvas);
 		updateMenuHint(); updateDialogLayout();
+	};
+	const setStartupCovered = function (covered: boolean) {
+		startupCover.hidden = !covered;
+		element('mobile-fullscreen').inert = covered;
+	};
+	const fadeStartup = async function (node: HTMLElement, direction: 'in' | 'out') {
+		node.dataset['fade'] = direction;
+		await Promise.allSettled(node.getAnimations().map(function (animation) { return animation.finished; }));
+	};
+	const revealStartupScreen = async function () {
+		syncScreen(false);
+		await fadeStartup(startupCover, 'out');
+		if (abort.signal.aborted) return;
+		setStartupCovered(false);
+		delete startupCover.dataset['fade'];
+		syncScreen();
 	};
 	let stopped = false;
 	const transition = function (operation: Promise<void>, after: () => void = syncScreen) {
@@ -1560,10 +1574,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		setPaused(navigation.screen === 'playing');
 	};
 	const listen = function (id: string, callback: () => void) { element(id).addEventListener('click', function () { if (!navigation.transitioning) callback(); }, listenerOptions); };
-	listen('alpha-continue', function () {
-		if (!alphaNoticePending) return;
+	listen('alpha-continue', async function () {
+		if (!alphaNoticePending || !startupCover.hidden) return;
+		alphaInterstitial.inert = true;
+		setStartupCovered(true);
+		await fadeStartup(startupCover, 'in');
+		if (abort.signal.aborted) return;
 		alphaNoticePending = false;
-		syncScreen();
+		await revealStartupScreen();
 	});
 	for (const group of ['company', 'simulator'] as const) {
 		listen(`title-${group}`, function () {
@@ -2121,6 +2139,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const rigCode = ['ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
 	let rigCodeInput: string[] = [];
 	window.addEventListener('keydown', function (event) {
+		if (!startupCover.hidden) return;
 		if (rigTestEnabled && event.target instanceof Element && event.target.closest('#rig-test-panel')) return;
 		if (event.code === 'Enter' && !event.repeat && continueBayTrial()) { event.preventDefault(); return; }
 		if (capture) rigCodeInput = [];
@@ -2923,6 +2942,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	updateSettings(); updateDifficulty(); refreshCampaign();
 	if (desktop) unlockSound();
+	if (sessionOnly) {
+		startupLoader.hidden = true;
+		setStartupCovered(false);
+	}
 	if (rigTestEnabled) {
 		const rigTest = mountRigTest(container, profile.settings, function (initial, arcadeMouse) {
 			training = undefined; escape = false;
@@ -2938,7 +2961,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		onCleanup(rigTest);
 	} else if (trialSeed !== undefined) showFieldTrial(trialSeed);
 	else if (reserveTrialSeed !== undefined) showSituationSetup();
-	else syncScreen();
+	else if (startupCover.hidden) syncScreen();
+	else {
+		await fadeStartup(startupLoader, 'out');
+		startupLoader.hidden = true;
+		await revealStartupScreen();
+	}
 	frame = requestAnimationFrame(tick);
 	return function () {
 		if (stopped) return; stopped = true;
