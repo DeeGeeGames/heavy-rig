@@ -12,9 +12,9 @@ studio name at 20–24 CSS pixels.
 without the Frontier Company subtitle. Generated with built-in imagegen and selected
 by the owner on 2026-11-09. Original export: 1254 × 1254 RGBA PNG.
 
-The title screen scales this transparent source without altering its artwork.
 `heavy-rig-startup.webp` is a 320 × 320 derivative of the same logo for the
-loading screen, sized to arrive quickly before the game finishes booting.
+browser loading and title screens. Sharing it avoids a separate logo download.
+The original PNG remains the desktop app icon.
 
 ## Meridian Dusk
 
