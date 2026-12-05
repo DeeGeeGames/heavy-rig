@@ -40,7 +40,8 @@ for (const match of game.matchAll(/<link rel="stylesheet" href="\.\/([^"]+)">/g)
 	}
 	game = game.replace(match[0], function () { return `<style>${css}</style>`; });
 }
-game = game.replace('src="./public/brand/heavy-rig.png"', `src="data:image/png;base64,${Buffer.from(await Bun.file(join(root, 'public/brand/heavy-rig.png')).arrayBuffer()).toString('base64')}"`);
+const logo = 'public/brand/heavy-rig-startup.webp';
+game = game.replaceAll(`src="./${logo}"`, `src="data:image/webp;base64,${Buffer.from(await Bun.file(join(root, logo)).arrayBuffer()).toString('base64')}"`);
 const gameEntry = '<script type="module" src="./src/game-assets.ts"></script>';
 if (!game.includes(gameEntry)) throw new Error('Expected the full game bootstrap script');
 const [gameScript, playableAssets, patterns] = await Promise.all([
