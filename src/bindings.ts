@@ -47,4 +47,19 @@ export const parseController = function (value: unknown): ControllerBindings {
 	return result;
 };
 export const keyLabel = function (code: string) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Mouse/, 'Mouse '); };
+const combatKeyNames: Readonly<Partial<Record<string, string>>> = {
+	Mouse0: 'left mouse button', Mouse1: 'middle mouse button', Mouse2: 'right mouse button',
+	Mouse3: 'mouse button 4', Mouse4: 'mouse button 5', ShiftLeft: 'Left Shift', ShiftRight: 'Right Shift',
+};
+export const combatKeyLabel = function (code: string) { return combatKeyNames[code] ?? keyLabel(code); };
+export const keyboardFireHint = function (keyboard: KeyboardBindings) {
+	const labels = (['mount-0', 'mount-1'] as const).flatMap(function (action) {
+		const bindings = keyboard[action].filter(function (code) {
+			return ACTIONS.find(function (other) { return keyboard[other].includes(code); }) === action;
+		});
+		const binding = bindings.find(function (code) { return code.startsWith('Mouse'); }) ?? bindings[0];
+		return binding ? [combatKeyLabel(binding)] : [];
+	});
+	return labels.join(' or ') || 'a weapon button';
+};
 export const padLabel = function (button: number) { return ['A / ×', 'B / ○', 'X / □', 'Y / △', 'LB / L1', 'RB / R1', 'LT / L2', 'RT / R2', 'Back / Share', 'Start / Options', 'Left stick press', 'Right stick press', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Guide', 'Touchpad'][button] ?? `Button ${button}`; };

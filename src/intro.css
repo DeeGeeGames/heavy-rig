@@ -6,8 +6,16 @@
 	place-items: center;
 	padding: 8%;
 	color: var(--hangar-ui-paper);
+}
+#game[data-screen='intro'] .intro-screen {
 	background: radial-gradient(ellipse at center, #29251f, #151514 64%);
 }
+/* Leave the rig visible and keep the text clear of the bottom actions. */
+#game[data-screen='dialogue'] .intro-screen {
+	align-items: end;
+	padding-bottom: calc(max(14px, env(safe-area-inset-bottom)) + 58px);
+}
+#game[data-screen='dialogue'] #intro-line { padding-block: clamp(12px, 3dvh, 28px); }
 .intro-screen p, #intro-begin {
 	position: relative;
 	width: min(720px, 100%);
@@ -32,12 +40,42 @@
 #intro-begin small { display: block; margin-top: 10px; color: var(--hangar-ui-muted); font: 12px/1.5 var(--mono); letter-spacing: 0; }
 #intro-begin:is(:hover, :focus) { color: var(--hangar-ui-ink); background: var(--hangar-ui-amber); }
 #intro-begin:is(:hover, :focus) small { color: inherit; }
-#game[data-screen='intro'] .menu-controls { display: none; }
+#game:is([data-screen='intro'], [data-screen='dialogue']) .menu-controls { display: none; }
 #escape-fade { position: absolute; inset: 0; z-index: 30; background: #000; }
 #game:not([data-screen='playing']) #escape-fade { visibility: hidden; }
 #rig-bay-controls .secondary b { display: block; color: var(--paper); font: 700 22px/1.15 var(--display); }
 #rig-bay-controls .secondary small { display: block; margin-top: 4px; color: var(--muted); font: 13px/1.35 Arial, sans-serif; }
+#rig-bay-briefing .dialog-actions .primary { flex: 2; }
+.bay-controls-summary { display: grid; gap: 6px; margin: 0; padding: 0; }
+#rig-bay-briefing .bay-controls-summary { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.bay-controls-summary > div {
+	display: grid; grid-template-columns: minmax(74px, 22%) minmax(0, 1fr); gap: 9px; align-items: start;
+	padding: 7px 9px; background: var(--hangar-ui-floor); border-inline-start: 2px solid var(--hangar-ui-rail);
+}
+.bay-controls-summary dt { color: var(--hangar-ui-amber); font: 11px/1.4 var(--mono); text-transform: uppercase; }
+.bay-controls-summary dd { margin: 0; font-size: 14px; line-height: 1.4; }
+.bay-controls-summary dd b, .bay-controls-summary dd small { display: block; }
+.bay-controls-summary dd small { color: var(--hangar-ui-muted); font: 13px/1.35 Arial, sans-serif; }
+.bay-briefing-note { margin: 8px 0 0; color: var(--hangar-ui-muted); font: 13px/1.4 var(--mono); }
+#game.bay-objective-focus #hud { position: absolute; inset: 0; z-index: 6; opacity: 1; }
+.bay-objective-focus #hud > :not(#combat-strip) { visibility: hidden; }
+.bay-objective-focus .strip-vitals, .bay-objective-focus .strip-actions { opacity: .42; }
+.bay-objective-focus .strip-task {
+	background: #26281e; outline: 2px solid var(--rig-amber); outline-offset: -2px;
+	box-shadow: 0 0 22px #e3b15d44;
+}
+#game.bay-objective-focus #rig-bay-briefing {
+	top: calc((100% + var(--bay-objective-bottom, 80px) - var(--dialog-bottom-gap, 70px)) / 2);
+	max-height: calc(100% - var(--bay-objective-bottom, 80px) - var(--dialog-bottom-gap, 70px) - 16px);
+}
+#bay-hold-progress {
+	appearance: none; width: 52px; height: 4px; align-self: center; border: 0; background: var(--rig-rule);
+}
+#bay-hold-progress::-webkit-progress-bar { background: var(--rig-rule); }
+#bay-hold-progress::-webkit-progress-value { background: var(--rig-amber); }
+#bay-hold-progress::-moz-progress-bar { background: var(--rig-amber); }
 #intro-menu { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); }
+#game[data-screen='dialogue'] #intro-menu { display: block; }
 #game[data-screen='launch'] .menu-controls { display: none; }
 #game[data-screen='launch'] .world-labels { opacity: 1; }
 :is(#launch, #intro-advance) { position: absolute; z-index: 3; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); }

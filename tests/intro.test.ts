@@ -3,8 +3,9 @@ import ECSpresso from 'ecspresso';
 import { acceptContract, createCampaign, getContracts, getTransmission, parseCampaign, parseSavedCompany } from '../src/campaign';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { beginDeployment } from '../src/company';
+import { createDialogue, narrativeFrame } from '../src/dialogue';
 import { stockPackage } from '../src/hardpoints';
-import { completeEscape, createEscape, INTRO_FRAMES, INTRO_LINES, narrativeFrame } from '../src/intro';
+import { completeEscape, createEscape, INTRO_FRAMES, INTRO_LINES } from '../src/intro';
 import { distance } from '../src/simulation';
 
 test('narrative finishes typing before its full hold and fade, then starts the next line empty', function () {
@@ -17,6 +18,16 @@ test('narrative finishes typing before its full hold and fade, then starts the n
 	expect(narrativeFrame(INTRO_LINES, typedAt + 3)).toMatchObject({ index: 1, text: '', opacity: 1 });
 	const duration = INTRO_LINES.reduce(function (sum, line) { return sum + line.length / 10 + 3; }, 0);
 	expect(narrativeFrame(INTRO_LINES, duration + 0.01).done).toBe(true);
+});
+
+test('manual dialogue holds each line until the player advances it', function () {
+	const dialogue = createDialogue(['Borrowed rig.', 'Borrowed time.'], 'manual');
+	expect(dialogue.update(1, false).view.text).toBe('Borrowed r');
+	expect(dialogue.update(0, true).view).toMatchObject({ text: 'Borrowed rig.', action: 'NEXT LINE' });
+	expect(dialogue.update(60, false).view).toMatchObject({ text: 'Borrowed rig.', opacity: 1, done: false });
+	expect(dialogue.update(0, true).view).toMatchObject({ index: 1, text: '', action: 'REVEAL TEXT' });
+	expect(dialogue.update(60, false).view).toMatchObject({ text: 'Borrowed time.', opacity: 1, done: false, action: 'CONTINUE' });
+	expect(dialogue.update(0, true).view.done).toBe(true);
 });
 
 test('current companies preserve escape completion and earlier campaign versions are ignored', function () {

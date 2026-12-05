@@ -1,4 +1,4 @@
-import { keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
+import { keyboardFireHint, keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
 import type { Campaign } from './campaign';
 import { createBattlefieldFog, updateBattlefieldFog } from './battlefield-fog';
 import { loadedMounts } from './combat-resources';
@@ -26,25 +26,6 @@ export const completeEscape = function (campaign: Campaign, frame: IntroFrame): 
 	// Only the story campaign is guaranteed to still have its provisional fleet.
 	if (campaign.mode !== 'campaign') return { ...campaign, introComplete: true };
 	return { ...campaign, ...createCompany(frame), introComplete: true };
-};
-
-// Each line owns its typing, full-text hold, and fade. Carry surplus frame time
-// through line boundaries so a slow frame cannot shorten the next line's hold.
-export const narrativeFrame = function (lines: readonly string[], elapsed: number) {
-	elapsed = Math.max(0, elapsed);
-	let start = 0;
-	for (const [index, line] of lines.entries()) {
-		const typing = line.length / 10;
-		const end = start + (typing + 2 + 1);
-		const remaining = elapsed - start;
-		if (elapsed < end) return {
-			index, text: line.slice(0, Math.min(line.length, Math.floor((remaining + 1e-8) * 10))),
-			opacity: Math.max(0, Math.min(1, 1 - (remaining - typing - 2))),
-			typedAt: start + typing, end, done: false as const,
-		};
-		start = end;
-	}
-	return { index: lines.length, text: '', opacity: 0, done: true as const };
 };
 
 export const createBorrowedRig = function (frame: IntroFrame): State {
@@ -119,7 +100,7 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts): st
 			: `${arcade ? 'Movement keys choose your direction.' : `${key('left')} / ${key('right')} turn your legs.`} ${key('stop')} stops.`;
 	const aim = prompts.device === 'touch' ? 'Tap a guard to track it, or use NEXT. Arm mount chips, then hold FIRE.'
 		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'point' ? 'Point the right stick to aim.' : 'Right stick left/right turns your torso.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
-			: `${arcade ? 'Mouse aim turns your legs toward the cursor. Move sideways or back away without turning away.' : 'Mouse aims independently of your legs.'} Hold ${key('mount-0')} to fire.`;
+			: `${arcade ? 'Mouse aim turns your legs toward the cursor. Move sideways or back away without turning away.' : 'Mouse aims independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
 	const coolant = prompts.device === 'touch' ? 'VENT' : prompts.device === 'gamepad' ? button(prompts.controller.coolant) : key('coolant');
 	if (time < 7) return `ALARMS ARE UP. Head southeast to the green evacuation point. ${drive}`;
 	if (time < 9) return '';

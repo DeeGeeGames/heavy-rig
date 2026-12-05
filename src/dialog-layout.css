@@ -38,7 +38,7 @@
 	background: var(--hangar-ui-floor);
 	border-color: var(--hangar-ui-rail);
 }
-#game:is([data-screen='title'], [data-screen='intro'], [data-screen='rig-bay'], [data-screen='launch'], :has(> .modal:not([hidden]))) #mobile-fullscreen {
+#game:is([data-screen='title'], [data-screen='intro'], [data-screen='dialogue'], [data-screen='rig-bay'], [data-screen='launch'], :has(> .modal:not([hidden]))) #mobile-fullscreen {
 	color: var(--hangar-ui-paper);
 	background: var(--hangar-ui-floor);
 	border-color: var(--hangar-ui-edge);

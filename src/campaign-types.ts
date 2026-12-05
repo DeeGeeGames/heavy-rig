@@ -89,6 +89,7 @@ export interface MissionRuntime {
 	commanderTransferDelay?: number;
 	intel?: BattlefieldIntel;
 	fog?: BattlefieldFog;
+	bayReturnToPad?: true;
 	bayExitOpen?: true;
 	targetId: number | undefined;
 	progress: number;

@@ -34,8 +34,9 @@
 				<div><small id="strip-drive-label">Drive</small><b id="strip-drive"></b></div>
 				<button id="coolant" data-control="coolant" title="Vent coolant">VENT <strong id="coolant-value">×2</strong><span class="combat-prompt"></span></button>
 			</div>
-			<div class="strip-task"><b id="phase"></b><span id="status"></span><span id="message" role="status"></span><strong id="strip-relay" hidden></strong><div id="warzone-tally" hidden></div></div>
+			<div class="strip-task"><b id="phase"></b><span id="status"></span><progress id="bay-hold-progress" max="1" value="0" hidden>Hold progress</progress><span id="message" role="status"></span><strong id="strip-relay" hidden></strong><div id="warzone-tally" hidden></div></div>
 			<div class="strip-actions">
+				<button id="bay-continue" type="button" hidden>Continue <span class="combat-prompt"></span></button>
 				<button id="open-squad-orders" aria-label="Squad orders" hidden>Orders</button>
 				<button id="toggle-radar" aria-controls="tactical-radar" aria-expanded="false" hidden>Contacts</button>
 				<button id="pause">Pause <span id="pause-prompt" class="combat-prompt"></span></button>
@@ -74,6 +75,14 @@
 			<button id="intro-specter" class="rig-choice" aria-label="Take Specter"><span class="rig-preview"><canvas aria-hidden="true"></canvas><span class="rig-preview-status">SPECTER / PREVIEW UNAVAILABLE</span></span><span class="eyebrow">19 / PATHFINDER</span><strong>SPECTER</strong><span class="rig-spec">43 TONS · LASER AND MACHINE GUN</span><span>Its survey sensor spots guards early. Use the extra warning to steer clear on the way out.</span><span class="rig-action">TAKE SPECTER →</span></button>
 		</div>
 		<footer class="rig-bay-exit" data-touch-menu-action><button id="rig-bay-menu" class="text-button">MENU</button></footer>
+	</section>
+	<section id="rig-bay-briefing" class="modal compact action-menu menu-surface" data-dialog-scroll role="dialog" aria-modal="true" aria-labelledby="bay-briefing-title" hidden>
+		<header class="dialog-heading"><span class="eyebrow">RIG BAY / CONTROL SUMMARY</span><h2 id="bay-briefing-title">Arcade Movement</h2></header>
+		<div id="bay-briefing-copy" class="dialog-body"></div>
+		<footer class="dialog-actions">
+			<button id="bay-briefing-next" class="primary" type="button" data-menu-initial>Take controls</button>
+			<button id="bay-briefing-pause" class="secondary" type="button">Pause</button>
+		</footer>
 	</section>
 	<section id="rig-bay-controls" class="modal compact action-menu menu-surface" role="dialog" aria-modal="true" aria-labelledby="rig-bay-controls-title" hidden>
 		<header class="dialog-heading"><span class="eyebrow">RIG BAY / CONTROL CHECK</span><h2 id="rig-bay-controls-title">Which drive mode?</h2></header>

@@ -1,60 +1,163 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
+import { HEAT_LOCK, HEAT_RECOVERY, usableMount } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
-import { createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
-import { createEscape, INTRO_FRAMES } from '../src/intro';
-import { angleDelta, distance, playerCombatTargets, type Controls } from '../src/simulation';
+import { BAY_PARKING, bayTanksRemaining, createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
+import { createEscape } from '../src/intro';
+import { distance, playerCombatTargets, type Controls } from '../src/simulation';
 
-for (const frame of INTRO_FRAMES) test(`${frame} can fire its first mount, hit an inert tank, and exit the bay without settling a mission`, async function () {
+const scenarios = [
+	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: true },
+	{ frame: 'specter', weaponOverheat: true, hasCoolant: true },
+	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: false },
+] as const;
+for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qualifies through ${weaponOverheat ? 'weapon' : 'sprint'} lockout ${hasCoolant ? 'with' : 'without'} coolant`, async function () {
 	const combat = createCombatRuntime();
 	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
 	await world.initialize();
 	try {
 		const state = combat.attach(createEscapeBay(frame));
 		const lesson = createBayLesson();
-		const exit = state.mission?.map.extraction;
-		if (!exit) throw new Error('The authored tutorial needs a bay exit');
+		const mission = state.mission;
+		if (!mission) throw new Error('The authored tutorial needs a start pad and bay exit');
+		const start = mission.map.drop, exit = mission.map.extraction;
 		const neutral: Controls = { aim: { x: 100, y: 100 }, drive: 0, turn: 0, stop: false, fire: [false, false, false, false], coolant: false };
 		let crossed = false;
-		const step = function (input: Partial<Controls> = {}, manualAim = false) {
-			const { x, y, angle, turret } = state.player;
-			const before: BayStep = { before: { x, y, angle, turret }, shots: state.stats.shotsFired, damage: state.stats.damageDealt, stop: input.stop === true, manualAim, device: 'gamepad' };
-			combat.setControls(function () { return lesson.prepare({ ...neutral, ...input }); });
+		let interruptions = 0;
+		let raw = neutral, stickAim = 0;
+		let before: BayStep | undefined;
+		combat.setControls(function () {
+			before = { time: state.time, turret: state.player.turret, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: stickAim !== 0, device: 'gamepad' };
+			return lesson.prepare(raw);
+		});
+		combat.setHooks({ afterStep: function () {
+			if (!before) return;
+			const result = lesson.finishStep(state, before);
+			if (result === 'leave-bay') crossed = true;
+			if (result === 'overheat') {
+				interruptions++;
+				combat.setEnabled(false);
+			}
+		} });
+		const step = function (input: Partial<Controls> = {}, aimX = 0) {
+			raw = { ...neutral, ...input };
+			stickAim = aimX;
 			world.update(1 / 60);
-			crossed ||= lesson.finishStep(state, before);
 		};
 		const walk = function (at: { x: number; y: number }): Partial<Controls> {
 			return { aim: at, throttleTarget: 1, heading: Math.atan2(at.y - state.player.y, at.x - state.player.x) };
+		};
+		const hold = function (input: Partial<Controls>, ticks = 60, aimX = 0) {
+			for (let tick = 0; tick < ticks; tick++) step(input, aimX);
+		};
+		const practice = function () { return lesson.practice(state, 'gamepad'); };
+		const park = function (offset = 0) {
+			state.player.x = start.x + offset;
+			state.player.y = start.y;
+			state.player.speed = 0;
+			state.player.motorSpeed = 0;
+			state.player.throttle = 0;
 		};
 		combat.setEnabled(true);
 		expect(lesson.legs('tank')).toBe('arcade');
 		expect(playerCombatTargets(state)).toHaveLength(0);
 		step({ fire: [true, false, false, false] });
 		expect(state.stats.shotsFired).toBe(0);
-		for (let tick = 0; tick < 110 && lesson.stage === 'arcade'; tick++) step(walk({ x: 660, y: 400 }));
+		const arcade = { ...walk({ x: 660, y: 400 }), drive: 1, turn: 1 };
+		hold(arcade, 50);
+		step();
+		hold(arcade, 59);
+		expect(practice()?.direction?.action).toBe('forward');
+		step(arcade);
+		expect(practice()?.direction?.action).toBe('back');
+		// The diagonal holds must not bank credit for later turns.
+		hold({ ...walk({ x: 400, y: 500 }), drive: -1, turn: -1 });
+		expect(practice()?.direction).toMatchObject({ action: 'left', number: 3, total: 4, progress: 0 });
+		hold({ ...walk({ x: 400, y: 420 }), turn: -1 });
+		expect(practice()?.direction?.action).toBe('right');
+		hold({ ...walk({ x: 660, y: 420 }), turn: 1 });
+		expect(practice()?.ready).toBe(true);
+		expect(mission.bayReturnToPad).toBe(true);
+		expect(lesson.legs('tank')).toBe('arcade');
+		park(90);
+		expect(lesson.continueTrial(state, 'gamepad')).toBe(false);
+		park();
+		hold({ stop: true, throttleTarget: 0 }, 90);
+		expect(lesson.stage).toBe('arcade');
+		expect(practice()?.canContinue).toBe(true);
+		expect(lesson.continueTrial(state, 'gamepad')).toBe(true);
 		expect(lesson.stage).toBe('tank');
+		expect(mission.bayReturnToPad).toBeUndefined();
 		expect(lesson.legs('arcade')).toBe('tank');
-		for (let tick = 0; tick < 160 && lesson.stage === 'tank'; tick++) step({ drive: 1, turn: 1 });
-		expect(lesson.stage).toBe('stop');
+		hold({ drive: 1, turn: 1 });
 		const throttle = state.player.throttle;
 		step();
 		expect(state.player.throttle).toBe(throttle);
+		hold({ drive: -1, turn: -1 });
+		hold({ turn: -1 });
+		hold({ turn: 1 });
+		expect(practice()?.ready).toBe(true);
+		park();
+		expect(lesson.continueTrial(state, 'gamepad')).toBe(false);
 		step({ stop: true });
-		for (let tick = 0; tick < 160 && lesson.stage === 'stop'; tick++) step();
+		expect(lesson.stage).toBe('tank');
+		expect(lesson.continueTrial(state, 'gamepad')).toBe(true);
 		expect(lesson.choice).toBe('legs');
 		lesson.choose();
 		expect(lesson.torso('rotate')).toBe('point');
 		const aimAngle = state.player.angle - Math.PI / 3;
 		const aim = { x: state.player.x + 300 * Math.cos(aimAngle), y: state.player.y + 300 * Math.sin(aimAngle) };
-		for (let tick = 0; tick < 150 && lesson.stage === 'aim'; tick++) step({ aim, faceAim: true }, true);
+		hold({ aim, faceAim: true }, 60, -.9);
+		hold({ aim, faceAim: true }, 35, .9);
+		lesson.interrupt();
+		hold({ aim, faceAim: true }, 35, .9);
+		expect(practice()?.ready).toBe(false);
+		hold({ aim, faceAim: true }, 25, .9);
+		expect(practice()?.canContinue).toBe(true);
+		expect(lesson.torso('rotate')).toBe('point');
+		// A mouse click on Continue must retain the controller comparison that just qualified.
+		expect(lesson.continueTrial(state, 'keyboard')).toBe(true);
 		expect(lesson.stage).toBe('rotate');
 		expect(lesson.torso('point')).toBe('rotate');
-		for (let tick = 0; tick < 150 && lesson.stage === 'rotate'; tick++) step({ turretTurn: 1, aim }, true);
+		hold({ turretTurn: 1, aim }, 60, 1);
+		expect(practice()?.direction).toMatchObject({ action: 'left', progress: 0 });
+		hold({ turretTurn: -1, aim }, 60, -1);
+		expect(practice()?.ready).toBe(false);
+		hold({ turretTurn: 1, aim }, 60, 1);
+		expect(lesson.stage).toBe('rotate');
+		expect(lesson.continueTrial(state, 'gamepad')).toBe(true);
 		expect(lesson.choice).toBe('torso');
 		lesson.choose();
-		const firing: Partial<Controls> = { aim, fire: [true, false, false, false] };
-		for (let tick = 0; tick < 90 && lesson.stage === 'fire'; tick++) step(firing);
+		const downrange = { x: state.player.x + Math.cos(state.player.angle) * 300, y: state.player.y + Math.sin(state.player.angle) * 300 };
+		const firing = { aim: downrange, fire: [true, false, false, false] } satisfies Partial<Controls>;
+		const secondTrigger = { aim: downrange, fire: [false, true, false, false] } satisfies Partial<Controls>;
+		hold({ aim: downrange, fire: [false, false, true, false] }, 120);
+		expect(lesson.holdProgress).toBe(0);
+		hold(firing, 60);
+		hold(secondTrigger, 60);
+		expect(lesson.stage).toBe('fire');
+		expect(bayTanksRemaining(state)).toBe(0);
+		step();
+		expect(lesson.holdProgress).toBe(0);
+		if (frame === 'kestrel' && hasCoolant) {
+			const secondMount = state.loadout[1];
+			if (!secondMount) throw new Error('Hold attribution needs two equipped mounts');
+			secondMount.cooldown = 3;
+			hold(secondTrigger, 119);
+			const shots = state.stats.shotsFired;
+			step({ aim: downrange, fire: [true, true, false, false] });
+			expect(state.stats.shotsFired).toBeGreaterThan(shots);
+			expect(lesson.stage).toBe('fire');
+			secondMount.cooldown = 0;
+			step();
+		}
+		hold(firing, 119);
+		expect(lesson.stage).toBe('fire');
+		expect(bayTanksRemaining(state)).toBe(0);
+		step(firing);
 		expect(lesson.stage).toBe('nearest');
+		expect(bayTanksRemaining(state)).toBe(BAY_PARKING.length);
+		expect(state.shots).toHaveLength(0);
 		const [first, second] = playerCombatTargets(state);
 		if (first?.kind !== 'enemy' || second?.kind !== 'enemy') throw new Error('Target selection needs multiple real combat contacts');
 		lesson.target('cycle', second.id);
@@ -63,21 +166,94 @@ for (const frame of INTRO_FRAMES) test(`${frame} can fire its first mount, hit a
 		lesson.target('cycle', first.id);
 		expect(lesson.stage).toBe('next');
 		lesson.target('cycle', second.id);
-		expect(lesson.stage).toBe('hit');
-		const tank = second.body;
-		const tankPosition = { x: tank.x, y: tank.y };
-		const bearing = Math.atan2(tank.y - state.player.y, tank.x - state.player.x);
-		for (let tick = 0; tick < 330 && lesson.stage === 'hit'; tick++) step({
-			aim: tankPosition, targetId: tank.id, throttleTarget: 0, heading: bearing,
-			turn: Math.sign(angleDelta(state.player.angle, bearing)), fire: [true, false, false, false],
-		});
+		expect(lesson.stage).toBe('destroy');
+		if (frame === 'kestrel' && hasCoolant) {
+			const tanks = state.enemies.map(function (tank) { return { id: tank.id, hp: tank.hp }; });
+			for (const mount of state.loadout) mount.rounds = 0;
+			step();
+			expect(state.loadout.every(usableMount)).toBe(true);
+			expect(lesson.stage).toBe('destroy');
+			expect(state.enemies.map(function (tank) { return { id: tank.id, hp: tank.hp }; })).toEqual(tanks);
+		}
+		const handleLockout = function () {
+			expect(interruptions).toBe(1);
+			expect(state.player.overheated).toBe(true);
+			expect(state.player.heat).toBe(HEAT_LOCK);
+			expect(mission.bayExitOpen).toBeUndefined();
+			const frozenTime = state.time;
+			const frozenDamage = state.stats.damageDealt;
+			world.update(.24);
+			expect(state.time).toBe(frozenTime);
+			expect(state.stats.damageDealt).toBe(frozenDamage);
+			expect(state.player.heat).toBe(HEAT_LOCK);
+			lesson.resumeAfterOverheat(state);
+			expect(lesson.stage).toBe(hasCoolant ? 'coolant' : 'recover');
+			combat.setEnabled(true);
+			if (hasCoolant) {
+				step({ stop: true, coolant: true });
+				expect(state.coolantCharges).toBe(1);
+				expect(state.player.heat).toBeLessThan(HEAT_LOCK / 2);
+				expect(lesson.stage).toBe('recover');
+			}
+			expect(state.player.overheated).toBe(true);
+			expect(mission.bayExitOpen).toBeUndefined();
+			for (let tick = 0; tick < 430 && state.player.overheated; tick++) step({ stop: true });
+			expect(state.player.overheated).toBe(false);
+			expect(state.player.heat).toBeLessThanOrEqual(HEAT_RECOVERY);
+		};
+		let sawPartialDestruction = false;
+		const drillStage = function () { return lesson.stage; };
+		for (let tick = 0; tick < 3000 && drillStage() === 'destroy'; tick++) {
+			const [tank] = state.enemies.slice().sort(function (a, b) { return distance(a, state.player) - distance(b, state.player); });
+			if (!tank) throw new Error('The destruction drill needs a live tank');
+			const separation = { x: tank.x - state.player.x, y: tank.y - state.player.y };
+			step({ aim: tank, targetId: tank.id, throttleTarget: 0, heading: Math.atan2(separation.y, separation.x), fire: [true, true, false, false] });
+			if (drillStage() === 'overheat') {
+				expect(weaponOverheat).toBe(true);
+				const remaining = bayTanksRemaining(state);
+				handleLockout();
+				expect(lesson.stage).toBe('destroy');
+				// Once the card is dismissed, rounds already in flight can still land.
+				expect(bayTanksRemaining(state)).toBeLessThanOrEqual(remaining);
+			}
+			const remaining = bayTanksRemaining(state);
+			if (remaining > 0 && remaining < BAY_PARKING.length) {
+				expect(lesson.stage).toBe('destroy');
+				sawPartialDestruction = true;
+			}
+		}
+		expect(lesson.stage).toBe('sprint');
+		expect(mission.bayExitOpen).toBeUndefined();
+		expect(sawPartialDestruction).toBe(true);
+		expect(bayTanksRemaining(state)).toBe(0);
+		expect(state.wrecks.filter(function (wreck) { return wreck.kind === 'tank'; })).toHaveLength(BAY_PARKING.length);
+		expect(interruptions).toBe(weaponOverheat ? 1 : 0);
+		if (weaponOverheat) expect(state.stats.overheats).toBeGreaterThan(1);
+		if (!hasCoolant) state.coolantCharges = 0;
+		// Let a hot rig build two uninterrupted seconds of sprint without a second lockout.
+		for (let tick = 0; tick < 430 && state.player.heat > HEAT_RECOVERY; tick++) step({ stop: true });
+		step({ stop: true, throttleTarget: 0, sprint: true });
+		expect(state.player.sprinting).toBe(false);
+		expect(lesson.stage).toBe('sprint');
+		const sprinting = { ...walk({ x: 840, y: 630 }), sprint: true, fire: firing.fire };
+		const beforeSprint = { x: state.player.x, y: state.player.y, shots: state.stats.shotsFired };
+		let firedBeam = false;
+		for (let tick = 0; tick < 360 && lesson.stage === 'sprint'; tick++) {
+			step(sprinting);
+			firedBeam ||= state.beam !== undefined;
+		}
+		expect(distance(state.player, beforeSprint)).toBeGreaterThan(100);
+		expect(state.stats.shotsFired).toBe(beforeSprint.shots);
+		expect(firedBeam).toBe(false);
+		if (!weaponOverheat) {
+			expect(lesson.stage).toBe('overheat');
+			handleLockout();
+		}
+		expect(interruptions).toBe(1);
 		expect(lesson.stage).toBe('exit');
-		expect(state.mission?.bayExitOpen).toBe(true);
-		expect(state.stats.damageDealt).toBeGreaterThan(0);
-		expect(tank.hp).toBeLessThan(tank.maxHp);
-		for (let tick = 0; tick < 240; tick++) step({ stop: true, aim: tankPosition });
-		expect(distance(tank, tankPosition)).toBe(0);
-		expect(tank.engaged).toBeUndefined();
+		expect(state.player.overheated).toBe(false);
+		expect(mission.bayExitOpen).toBe(true);
+		for (let tick = 0; tick < 240; tick++) step({ stop: true });
 		expect(state.stats.damageTaken).toBe(0);
 		expect(state.shots.some(function (shot) { return shot.owner !== undefined; })).toBe(false);
 		expect(crossed).toBe(false);

@@ -131,6 +131,8 @@
 .strip-actions button:hover { background: var(--rig-steel); }
 #hud .strip-actions #open-squad-orders { border-inline-start: 2px solid var(--rig-amber); }
 .strip-actions #toggle-radar { color: var(--cyan); }
+.strip-actions #bay-continue { background: #b9f5ca; color: #182820; white-space: nowrap; }
+.strip-actions #bay-continue:is(:hover, :focus-visible) { background: #dcffe5; }
 #tactical-radar { position: absolute; inset: calc(100% + 3px) max(8px, env(safe-area-inset-right)) auto auto; width: 176px; height: 165px; pointer-events: auto; }
 .couch-ui #tactical-radar { width: 210px; height: 185px; }
 .couch-ui .strip-actions button { min-height: 44px; font-size: 20px; }

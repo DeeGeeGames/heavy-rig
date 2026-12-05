@@ -58,6 +58,14 @@ export const createTouchTargeting = function () {
 			if (!contact) clear();
 			return contact;
 		},
+		resolveCombat: function (state: CombatStateView) {
+			if (id === undefined) return undefined;
+			// Several fixed steps can run after one input poll. A kill can
+			// remove a contact's entity before the next step samples aim.
+			const contact = playerCombatTargets(state).find(function (candidate) { return candidate.id === id; });
+			if (!contact) { clear(); return undefined; }
+			return { id: contact.id, point: { x: contact.body.x, y: contact.body.y } };
+		},
 	};
 };
 
@@ -109,6 +117,7 @@ export const createTouchDrive = function () {
 		},
 		release: function (id: number) { if (id !== owner) return; owner = undefined; if (!cruise) stop(); },
 		read: function () { return { drive, turn }; },
+		readHeld: function () { return owner === undefined ? { drive: 0, turn: 0 } : { drive, turn }; },
 	};
 };
 
@@ -140,5 +149,5 @@ export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement,
 	for (const name of ['pointerup', 'lostpointercapture'] as const) button.addEventListener(name, release, { signal });
 	window.addEventListener('resize', reset, { signal });
 	signal.addEventListener('abort', reset, { once: true });
-	return { read: input.read, reset, stop };
+	return { read: input.read, readHeld: input.readHeld, reset, stop };
 };
