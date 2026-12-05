@@ -39,6 +39,7 @@ import { vehicleLanding, type VehicleDefeat } from './vehicle-destruction';
 import { isVehicleKind, VEHICLE_TARGET_ELEVATION } from './vehicle-dimensions';
 
 export interface Point { x: number; y: number }
+interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point> }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
 export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: number; direction: SpatialPoint; elapsed: number }
@@ -117,7 +118,7 @@ export interface CombatStateView {
 	authoredPose?: AuthoredPoseContext | undefined;
 	mission?: MissionRuntime;
 	frame: FrameId; difficulty: Difficulty; phase: 'combat'; loadout: WeaponMount[]; seed: number; stats: CombatStats; strikes: CombatCollection<ArtilleryStrike>;
-	player: RigBody & { travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined };
+	player: RigBody & { travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
 	squadmates: readonly Squadmate[];
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
@@ -855,6 +856,7 @@ export const coolingStep = function (state: CombatStateView, input: Controls, dt
 
 export const movementStep = function (state: CombatStateView, input: Controls, dt: number) {
 	const p = state.player;
+	const { x, y } = p;
 	const advancePose = getMechAssetBinding(state.frame)?.advancePose;
 	const before = state.authoredPose ?? advancePose?.(undefined, p, state.time - dt, state.mission?.map.terrain);
 	const frame = getFrame(state.frame);
@@ -867,6 +869,8 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		p.sprinting = Boolean(input.sprint && !input.stop && !p.overheated && Math.abs(demand) > .001);
 		return rigSpeedMultiplier(p.overheated, p.sprinting);
 	};
+	let targetHeading: number;
+	let targetSpeed: number;
 	if (input.throttleTarget === undefined) {
 		p.arcadeBacking = undefined;
 		if (p.travelAngle !== undefined) {
@@ -877,7 +881,9 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		}
 		p.angle += turn;
 		p.throttle = input.stop ? 0 : clamp(p.throttle + input.drive * throttleChange, -1, 1);
-		advanceDrive(p, p.throttle * (p.throttle < 0 ? frame.reverseSpeed : frame.speed) * weight.modifier * speedMultiplier(p.throttle), frame.acceleration, dt, bounds, terrain);
+		targetHeading = p.angle;
+		targetSpeed = p.throttle * (p.throttle < 0 ? frame.reverseSpeed : frame.speed) * weight.modifier * speedMultiplier(p.throttle);
+		advanceDrive(p, targetSpeed, frame.acceleration, dt, bounds, terrain);
 	} else {
 		const demand = clamp(input.throttleTarget, 0, 1);
 		// A neutral touch input during a Simulation reverse cruise lets the signed setting decay.
@@ -896,7 +902,9 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		else if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(heading, backingBearing)) > (p.arcadeBacking ? recoverArc : TORSO_LIMIT);
 		else if (Math.abs(p.speed) < 0.5) p.arcadeBacking = false;
 		const maxSpeed = p.arcadeBacking || p.throttle < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
-		advanceArcadeDrive(p, heading, Math.abs(p.throttle) * maxSpeed * speedMultiplier(demand), frame.acceleration, dt, bounds, terrain);
+		targetHeading = heading ?? p.travelAngle ?? (p.angle + (p.speed < 0 ? Math.PI : 0));
+		targetSpeed = Math.abs(p.throttle) * maxSpeed * speedMultiplier(demand);
+		advanceArcadeDrive(p, heading, targetSpeed, frame.acceleration, dt, bounds, terrain);
 		p.motorSpeed = undefined;
 		if (mouse) {
 			if (mouseBearing !== undefined) p.angle += clamp(angleDelta(p.angle, mouseBearing), -dt * frame.turnRate, dt * frame.turnRate);
@@ -911,6 +919,12 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 			p.angle += clamp(legDelta, -dt * frame.turnRate, dt * frame.turnRate);
 		}
 	}
+	// Measure ground travel after collision resolution, separately from the
+	// target set by the drive. Hull and torso facing need not match either.
+	if (dt > 0) p.driveVectors = {
+		actual: { x: (p.x - x) / dt, y: (p.y - y) / dt },
+		target: { x: Math.cos(targetHeading) * targetSpeed, y: Math.sin(targetHeading) * targetSpeed },
+	};
 	if (p.sprinting) {
 		p.heat = Math.min(HEAT_LOCK, p.heat + SPRINT_HEAT_PER_SECOND * dt);
 		if (p.heat >= HEAT_LOCK) {

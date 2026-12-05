@@ -10,7 +10,7 @@ import { createStarterLoadout } from '../src/hardpoints';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS } from '../src/missions';
 import { missionNavigation } from '../src/overlay';
 import { RIG_DEFEAT_SECONDS } from '../src/rig-defeat-timing';
-import { combatTargets, createMissionState, createState, distance, playerCombatTargets, step, type CombatStateView, type Controls, type SquadmateOptions, type Unit } from '../src/simulation';
+import { ARENA, combatTargets, createMissionState, createState, distance, playerCombatTargets, step, type CombatStateView, type Controls, type SquadmateOptions, type Unit } from '../src/simulation';
 import { fieldContacts } from '../src/tactical-radar';
 import { createTraining, stepTraining } from '../src/training';
 import { createSituationMission } from '../src/situation-sim';
@@ -32,6 +32,34 @@ const scenario = function () {
 	state.shots.push({ x: 900, y: 650, vx: 0, vy: -4000, life: 1, kind: 'ppc', target: undefined, damage: 38, hitIds: [] });
 	return state;
 };
+
+test('drive telemetry separates blocked Tank motion and Arcade travel from the throttle target and hull', async function () {
+	const initial = createState();
+	initial.spawnIn = Infinity;
+	Object.assign(initial.player, { x: ARENA.width - 40, angle: 0, throttle: 1, speed: 80 });
+	const { world, combat, state } = await harness(initial);
+	const dt = 1 / 60;
+	try {
+		for (let i = 0; i < 10; i++) world.update(dt);
+		const blocked = state.player.driveVectors;
+		if (!blocked) throw new Error('Missing Tank drive vectors');
+		expect(blocked.actual).toEqual({ x: 0, y: 0 });
+		expect(blocked.target.x).toBeCloseTo(frameWeight(state.frame, state.loadout).speed);
+
+		const startY = state.player.y;
+		combat.setControls(function () { return { ...idle, throttleTarget: 1, heading: Math.PI / 2 }; });
+		world.update(dt);
+		const turning = state.player.driveVectors;
+		if (!turning) throw new Error('Missing Arcade drive vectors');
+		expect(state.player.angle).toBeLessThan(Math.PI / 4);
+		expect(turning.target.x).toBeCloseTo(0);
+		expect(turning.target.y).toBeGreaterThan(0);
+		expect(turning.actual.x).toBe(0);
+		expect(turning.actual.y).toBeCloseTo((state.player.y - startY) / dt);
+		expect(turning.actual.y).toBeGreaterThan(0);
+		expect(turning.actual.y).toBeLessThan(turning.target.y);
+	} finally { await world.dispose(); }
+});
 
 test('Clearance returns to its coarse search area when the squad loses contact with a patrol', async function () {
 	const initial = createSituationMission({ kind: 'clearance', planetId: 'meridian', tier: 1, frame: 'warden', wing: [] }, 15, 'standard');

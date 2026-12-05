@@ -30,6 +30,7 @@ import { createMechCadences } from './mech-cadence';
 import type { AuthoredGait } from './authored-run';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { createFiringArc } from './firing-arc-3d';
+import { createDriveVectors } from './drive-vectors-3d';
 import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
 import { createLaunchFlight, type LaunchTransports } from './launch-flight';
@@ -143,6 +144,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		sun.shadow.normalBias = 2; sun.shadow.bias = -0.0003; scene.add(sun, sun.target);
 		const fill = new DirectionalLight('#a3d1d8', 1.05); scene.add(fill, fill.target);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
+		const driveVectors = createDriveVectors(scene); allocated.push(driveVectors.dispose);
 		const reticleGeometry = new RingGeometry(17, 18.5, 48).rotateX(-Math.PI / 2); allocated.push(function () { reticleGeometry.dispose(); });
 		const reticleMaterial = new MeshBasicMaterial({ color: '#d8f2de', transparent: true, opacity: 0.85, depthWrite: false }); allocated.push(function () { reticleMaterial.dispose(); });
 		const reticle = new Mesh(reticleGeometry, reticleMaterial); scene.add(reticle);
@@ -424,7 +426,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			},
 			stepMechCadence: cadence.advance,
 			setSkin: function (id: LiveryPresetId) { playerSkin = getLiveryPreset(id).finish; },
-			prepare: function (state: CombatStateView, aim: Point, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number) {
+			prepare: function (state: CombatStateView, aim: Point, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number, showIndicatorInfo = false) {
 				if (disposed || !views || !combat || width <= 0 || height <= 0) { overlay = undefined; return; }
 				if (launchOwner && launchOwner !== state) releaseLaunch();
 				if (pickup && (pickup.owner !== state || pickupElapsed === undefined)) releasePickup();
@@ -555,6 +557,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
+				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
 				reticle.visible = barrel.visible = state.player.hp > 0 && !attract && !landing;
 				reticle.position.set(aim.x, groundHeight(terrain, aim) + .25, aim.y);
 				barrel.position.set(state.player.x, playerGround + .25, state.player.y);

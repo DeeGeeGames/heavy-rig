@@ -2897,7 +2897,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const elapsed = advanceSortieEnding(dt);
 			const pickupElapsed = sortieEnding?.kind === 'pickup' ? elapsed : undefined;
 			const defeatElapsed = sortieEnding?.kind === 'fall' ? elapsed : 0;
-			presentation.prepare(state, aim, gaits, false, hudObstructions, inputMode === 'gamepad' || profile.settings.couchUI, false, defeatElapsed, pickupElapsed);
+			presentation.prepare(state, aim, gaits, false, hudObstructions, inputMode === 'gamepad' || profile.settings.couchUI, false, defeatElapsed, pickupElapsed, indicatorInfo);
 			if (navigation.screen === 'launch') return;
 			const contacts = touchContacts();
 			const touchTracking = aimMode === 'touch' && acquiredTargetId !== undefined;

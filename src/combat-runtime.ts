@@ -17,7 +17,7 @@ export interface CombatComponents {
 	squadmate: Squadmate;
 	position: Point;
 	heading: { angle: number };
-	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting'>;
+	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting' | 'driveVectors'>;
 	aim: { brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
 	health: { hp: number; maxHp: number };
 	reactor: Reactor;
@@ -215,6 +215,7 @@ export const createCombatRuntime = function () {
 					get angle() { return component(playerEntity.id, 'heading').angle; }, set angle(value) { writeField(playerEntity.id, 'heading', 'angle', value); },
 					get throttle() { return component(playerEntity.id, 'drive').throttle; }, set throttle(value) { writeField(playerEntity.id, 'drive', 'throttle', value); },
 					get speed() { return component(playerEntity.id, 'drive').speed; }, set speed(value) { writeField(playerEntity.id, 'drive', 'speed', value); },
+					get driveVectors() { return component(playerEntity.id, 'drive').driveVectors; }, set driveVectors(value) { writeField(playerEntity.id, 'drive', 'driveVectors', value); },
 					get motorSpeed() { return component(playerEntity.id, 'drive').motorSpeed; }, set motorSpeed(value) { writeField(playerEntity.id, 'drive', 'motorSpeed', value); },
 					get travelAngle() { return component(playerEntity.id, 'drive').travelAngle; }, set travelAngle(value) { writeField(playerEntity.id, 'drive', 'travelAngle', value); },
 					get sprinting() { return component(playerEntity.id, 'drive').sprinting; }, set sprinting(value) { writeField(playerEntity.id, 'drive', 'sprinting', value); },
