@@ -205,6 +205,19 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		input.read([pad(), deck()], 68);
 		expect(input.read([pad(), deck([7])], 84)).toMatchObject({ index: 1, ready: true, fire: [true, false, false, false] });
 	});
+	test('a newly exposed external pad in slot zero claims on its first digital press without using it', function () {
+		const input = createGamepadInput();
+		const deck = function (buttons: number[] = []) { return pad(buttons, undefined, 1, 'Steam Deck'); };
+		input.read([null, deck([0])], 0);
+		input.read([null, deck()], 16);
+		input.read([null, deck([6])], 32);
+		const claim = input.read([pad([0, 7]), deck([6])], 48);
+		expect(claim).toMatchObject({ index: 0, tookOver: true, confirm: false, ready: false, fire: [false, false, false, false] });
+		expect(input.read([pad([7]), deck()], 64).fire).toEqual([false, false, false, false]);
+		input.read([pad(), deck()], 80);
+		expect(input.read([pad([0]), deck()], 96)).toMatchObject({ index: 0, ready: true, confirm: true });
+		expect(input.read([pad(), deck([13])], 112)).toMatchObject({ index: 1, tookOver: true, direction: 'down' });
+	});
 	test('a gradually squeezed trigger switches and fires at the combat threshold', function () {
 		const input = claimedInput();
 		const deck = function (value: number) {

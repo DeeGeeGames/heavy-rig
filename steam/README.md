@@ -132,10 +132,15 @@ Steam's internal action data or alter controller routing.
 In Gaming Mode, start with the built-in controls and play from the title
 through the Starmap, a sortie, and Quit without using touch or a keyboard.
 Repeat after sleep and the Steam overlay. Dock with an external wireless pad,
-let it take control, and undock while it stays connected. At the title screen
-or in Pause, hold the Deck's Menu button, then release it before confirming or
-resuming with a fresh press. Also disconnect the active pad mid-sortie and
-verify it pauses without driving or firing on the replacement pad's claim.
+press a face button to take control without changing the Steam controller
+order, and switch back using a button on the Deck. Repeat with the external
+pad in each Steam slot and undock while it stays connected. If a pad first
+appears when its button is pressed, that press only claims control. Release
+it before pressing again to confirm or resume. If one slot still does not
+respond, compare the raw gamepad inputs in the log before and after reordering
+to see whether Steam is delivering the external pad's input. Also disconnect
+the active pad mid-sortie and verify it pauses without driving or firing on the
+replacement pad's claim.
 Check the displayed glyphs against the active controller with the default
 layout. Capture undocking in a separate fresh launch if needed and repeat
 separately with the precision layout. Note the installed Build
