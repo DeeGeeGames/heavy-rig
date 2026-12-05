@@ -1,4 +1,4 @@
-import { defaultController, DPAD_DOWN, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
+import { defaultController, DPAD_DOWN, DPAD_LEFT, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
 import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
@@ -30,6 +30,7 @@ export interface PadInput {
 	targetNext: boolean;
 	indicatorInfo: boolean;
 	tacticalMap: boolean;
+	throttleDecayPressed: boolean;
 	squadOrders: boolean;
 	pause: boolean;
 	confirm: boolean;
@@ -156,7 +157,7 @@ export const createGamepadInput = function () {
 		const pressed = function (button: number) { return buttons.has(button); };
 		const menuPressed = function (button: number) { return sample?.menuButtons.has(button) ?? false; };
 		const edge = function (button: number) { return menuReady && menuBefore !== undefined && menuPressed(button) && !menuBefore.has(button); };
-		const up = pressed(DPAD_UP); const down = pressed(DPAD_DOWN); const left = pressed(14); const right = pressed(15);
+		const up = pressed(DPAD_UP); const down = pressed(DPAD_DOWN); const left = pressed(DPAD_LEFT); const right = pressed(15);
 		const axes = [x, y, aimX, aimY];
 		// Compare against the last meaningful sample, allowing a slow stick move
 		// to accumulate without letting a held control steal keyboard prompts.
@@ -194,6 +195,7 @@ export const createGamepadInput = function () {
 			targetNext: combatEdge(bindings['target-next']),
 			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
 			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
+			throttleDecayPressed: auxiliaryEdge(DPAD_LEFT),
 			pause: edge(MENU_BUTTON), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,

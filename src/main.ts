@@ -48,6 +48,7 @@ import { viewScale } from './projection-3d';
 import { missionNavigation, targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
 import { createSprintInput } from './sprint';
+import { createArcadeThrottle } from './arcade-throttle';
 import { createGamepadInput, type PadInput } from './gamepad';
 import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
@@ -138,6 +139,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const padInput = createGamepadInput();
 	const sprint = createSprintInput();
+	const arcadeThrottle = createArcadeThrottle();
 	onCleanup(padInput.reset);
 	const feedback = createControllerFeedback();
 	onCleanup(feedback.dispose);
@@ -368,7 +370,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
-	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); bayLesson?.interrupt(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
+	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); arcadeThrottle.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); bayLesson?.interrupt(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
 	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state && !fieldDialogue && !bayBriefing && !bayLesson?.choice && !escapeFade; };
 	const infoButton = element('touch-info');
@@ -385,7 +387,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clearTouchFacing();
 	}, listenerOptions);
 	const touchZoom = mountTouchZoom(element('zoom-hold'), element('zoom-panel'), element('zoom-value'), element('zoom-track'), portrait, abort.signal, playing, presentation);
-	const touchDrive = mountTouchDrive(element('touch-drive'), element('touch-drive-knob'), abort.signal, playing, element('touch-cruise'));
+	const touchDrive = mountTouchDrive(element('touch-drive'), element('touch-drive-knob'), abort.signal, playing, element('touch-decay'));
 	const touchSprint = element('touch-sprint');
 	touchSprint.addEventListener('click', function () {
 		if (playing()) pending.add('touch-sprint');
@@ -535,7 +537,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const touchLayout = value === 'touch' || value === 'keyboard' && profile.settings.touchControls;
 		if (container.classList.contains('touch-enabled') === touchLayout && inputMode === value && container.dataset['input'] === value && container.dataset['promptDevice'] === promptDevice() && container.classList.contains('couch-ui') === (value === 'gamepad' || profile.settings.couchUI)) return;
 		if (!touchLayout) touchZoom.reset();
-		if (inputMode !== value) sprint.cancel();
+		if (inputMode !== value) { sprint.cancel(); arcadeThrottle.reset(); }
 		if (inputMode === 'gamepad' && value !== 'gamepad' && menu()) {
 			padInput.requireNeutral();
 			clearTerritoryReticle(element('starmap'));
@@ -2430,7 +2432,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.stripRelay.hidden = !showRelay;
 		if (showRelay) ui.stripRelay.textContent = `Relay ${Math.max(0, Math.ceil(state.relay))}%`;
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
-		ui.stripDriveLabel.textContent = !touchLayout && sprintStatus === 'ARMED' ? 'Sprint armed' : 'Drive';
+		const sprintArmed = !touchLayout && sprintStatus === 'ARMED';
+		ui.stripDriveLabel.textContent = arcadeThrottle.decay ? sprintArmed ? 'Sprint armed' : 'Drive' : sprintArmed ? 'Decay off · Sprint armed' : 'Decay off';
 		touchSprint.setAttribute('aria-pressed', String(sprint.requested));
 		touchSprint.toggleAttribute('disabled', p.overheated || bayLesson?.canSprint === false);
 		const touchSprintStatus = touchSprint.querySelector('small');
@@ -2595,7 +2598,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		feedback.update(pads.find(function (candidate) { return candidate?.index === pad.index; }) ?? undefined, playing() && profile.settings.vibration && inputMode === 'gamepad');
 		if (pad.claimed) {
 			controllerLost = false;
-			if (pad.tookOver) { sprint.cancel(); lastHud = 0; }
+			if (pad.tookOver) { sprint.cancel(); arcadeThrottle.reset(); lastHud = 0; }
 			else audio.cue('confirm');
 		}
 		if (pad.promptActivity && focused && !document.hidden) {
@@ -2655,12 +2658,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.targetNext) selectTarget('cycle');
 			const arcade = (bayLesson?.legs(profile.settings.legControls) ?? profile.settings.legControls) === 'arcade' || inputMode === 'touch';
 			const gamepadArcade = inputMode === 'gamepad' && arcade;
+			if (!gamepadArcade) arcadeThrottle.reset();
+			const stop = active('stop') || pad.stop;
+			const padDrive = gamepadArcade ? arcadeThrottle.sample(pad, stop, pad.throttleDecayPressed) : pad;
+			if (gamepadArcade && pad.throttleDecayPressed) lastHud = 0;
 			const keyboardSprintPressed = pending.delete('sprint');
 			const touchSprintPressed = pending.delete('touch-sprint');
 			const keyboardSprintHeld = [...keys].some(function (code) { return keyboardAction(code) === 'sprint'; })
 				|| [...mouseButtons].some(function (button) { return keyboardAction(`Mouse${button}`) === 'sprint'; });
 			const wasRequested = sprint.requested;
-			const sprintBlocked = bayLesson?.canSprint === false || state.player.overheated || active('stop') || pad.stop;
+			const sprintBlocked = bayLesson?.canSprint === false || state.player.overheated || stop;
 			if (inputMode === 'gamepad') sprint.sample(profile.settings.controllerSprintMode, pad.sprintHeld, pad.sprintPressed, sprintBlocked);
 			else if (inputMode === 'touch') sprint.sample('toggle', false, touchSprintPressed, sprintBlocked);
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
@@ -2739,8 +2746,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (active('stop') || pad.stop) touchDrive.stop();
 				const touch = touchDrive.read();
 				const touchFire = container.classList.contains('touch-enabled') && active('touch-fire');
-				const x = Math.max(-1, Math.min(1, Number(active('right')) - Number(active('left')) + pad.turn + touch.turn));
-				const y = Math.max(-1, Math.min(1, Number(active('back')) - Number(active('forward')) - pad.drive - touch.drive));
+				const x = Math.max(-1, Math.min(1, Number(active('right')) - Number(active('left')) + padDrive.turn + touch.turn));
+				const y = Math.max(-1, Math.min(1, Number(active('back')) - Number(active('forward')) - padDrive.drive - touch.drive));
 				const length = Math.hypot(x, y);
 				const origin = presentation.toScreen(state.player);
 				const destination = arcade && length > 0 ? presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 }) : undefined;

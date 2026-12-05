@@ -754,12 +754,13 @@ to those indices.
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
 | Battlefield labels | I by default | D-pad down | Info |
+| Toggle Arcade throttle decay | — | D-pad left | DECAY |
 | Toggle tactical map | Click the contact count or use Pause | D-pad up on supported layouts | — |
 | Open squad orders | Click Orders or use Pause | Select / View with a surviving squadmate | Orders |
 | Menus | Arrows or Tab / Shift+Tab to move, Enter to select, Escape to go back | D-pad or left stick to move, south face button to select, east face button to go back | Tap a control or choice |
 
-D-pad left and right have no default combat actions. Custom combat bindings take
-precedence over the tactical map, battlefield labels, and squad orders shortcuts.
+D-pad right has no default combat action. Custom combat bindings take precedence
+over the tactical map, battlefield labels, throttle decay, and squad orders shortcuts.
 
 Hold any combination of firing controls to combine weapons. Empty mounts do
 nothing. The mouse thumb binding uses browser button 3; keys provide all four
@@ -793,6 +794,14 @@ to steer and up/down to adjust persistent throttle. In Arcade, the left stick or
 mapped movement keys accelerate the rig in the chosen screen direction. Push the stick
 farther for more speed. Reversing input bleeds off momentum before the rig gains speed
 the other way. Release to slow.
+
+On controller in Arcade, D-pad left toggles throttle decay. Decay starts on and
+turns back on after pausing or switching input devices. With decay off, the rig
+holds the highest speed command reached since turning decay off or pressing Stop.
+A fresh stick push can change direction without lowering the speed command.
+Press Stop (A / Cross / Switch B by default) to clear the speed, then center the
+stick before setting a new speed. Stop leaves the decay setting unchanged.
+
 With free mouse aim in Arcade, the legs turn toward the cursor, even while stopped.
 Movement keys still control travel direction, so you can strafe or retreat while
 keeping a target in view. Retreating uses the usual reverse speed limit. Moving the
@@ -815,11 +824,11 @@ to take back manual aim.
 Each chassis keeps its leg and torso rotation speeds. Mouse aiming works
 in either mode, including while moving or firing with a controller. The touch
 stick always uses Arcade movement, with its own aiming controls.
-Enabling CRUISE holds the touch stick’s last direction and speed setting on release.
+Turning off DECAY holds the touch stick’s last direction and speed setting on release.
 
-Pause preserves throttle and
-clears held inputs; deployment starts in neutral. Focus loss, hidden pages,
-controller disconnection, and WebGL context loss pause and silence combat.
+Pause preserves Tank throttle and clears held inputs. Deployment starts in neutral.
+Focus loss, hidden pages, controller disconnection, and WebGL context loss pause
+and silence combat.
 Recovery requires explicit resume.
 
 Keyboard/mouse and controller share a direct-fire cockpit. The top strip shows
@@ -836,10 +845,11 @@ and controller use hides it. Narrow windows alone do not enable touch controls.
 
 Touch combat uses two thumbs: the left stick sets heading and speed;
 the right FIRE trigger fires the armed mount chips. Releasing the drive stick
-slows the rig to zero. CRUISE retains the stick position after release; adjust
-the stick to change course or speed. Turning Cruise off restores release-to-slow;
-STOP centers the stick while leaving Cruise enabled. Pause, focus loss, resize,
-and input-mode changes clear Cruise. Releasing FIRE ceases new shots.
+slows the rig to zero. With DECAY off, the touch stick retains its last position
+after release. Adjust the stick to change course or speed. Turning DECAY on
+restores release-to-slow. STOP centers the stick without changing DECAY.
+Pause, focus loss, resize, and input-mode changes restore DECAY to on.
+Releasing FIRE ceases new shots.
 Tap a visible hostile (including aircraft or a facility) to track its position with the existing turret turn rate.
 NEAREST selects the closest visible, unobscured contact to the rig. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.

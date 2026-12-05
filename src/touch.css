@@ -18,11 +18,11 @@
 .touch-left { left: 8px; top: calc(50% - 12px); }.touch-right { right: 8px; top: calc(50% - 12px); }
 #touch-drive-knob { position: absolute; left: calc(50% - 23px); top: calc(50% - 23px); width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(#62665b, #343a35); border: 1px solid #b8bbac; box-shadow: inset 0 0 0 4px #14171560; pointer-events: none; }
 #touch-drive-knob::after { content: ''; position: absolute; inset: 18px; background: var(--rig-amber); border-radius: 1px; }
-.touch-enabled :is(#touch-stop, #touch-cruise, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) { position: absolute; width: 54px; height: 54px; min-height: 54px; border-radius: 50%; padding: 0; display: grid; align-content: center; gap: 3px; font: 15px/1 var(--display); background: var(--rig-panel); border-color: var(--rig-edge); }
-.touch-enabled #touch-cruise { right: 5px; top: 24px; border-color: #b28853; }
+.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) { position: absolute; width: 54px; height: 54px; min-height: 54px; border-radius: 50%; padding: 0; display: grid; align-content: center; gap: 3px; font: 15px/1 var(--display); background: var(--rig-panel); border-color: var(--rig-edge); }
+.touch-enabled #touch-decay { right: 5px; top: 24px; border-color: #b28853; }
 .touch-enabled #touch-sprint { right: 5px; top: 83px; border-color: var(--rig-amber); }
-:is(#touch-cruise, #touch-sprint)[aria-pressed="true"] { background: var(--rig-amber); color: var(--rig-ink); box-shadow: inset 0 0 0 3px #774d29aa; }
-.touch-enabled #touch :is(#touch-cruise, #touch-sprint)[aria-pressed="true"] small { color: var(--rig-ink); }
+:is(#touch-decay[aria-pressed="false"], #touch-sprint[aria-pressed="true"]) { background: var(--rig-amber); color: var(--rig-ink); box-shadow: inset 0 0 0 3px #774d29aa; }
+.touch-enabled #touch :is(#touch-decay[aria-pressed="false"], #touch-sprint[aria-pressed="true"]) small { color: var(--rig-ink); }
 .touch-enabled #touch-stop { right: 5px; bottom: 8px; border-color: var(--danger); color: #ffb09a; }
 #touch small { display: block; font: 8px var(--mono); color: var(--rig-label); }
 .touch-enabled #touch-fire {
@@ -114,8 +114,8 @@
 	.touch-enabled #touch-stop { right: 0; bottom: 0; width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-coolant { left: auto; right: 0; bottom: 0; width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-info { left: 34px; top: auto; bottom: 2px; }
-	.touch-enabled :is(#touch-stop, #touch-cruise, #touch-sprint) { top: auto; bottom: 0; width: 44px; height: 44px; min-height: 44px; font-size: 13px; }
-	.touch-enabled #touch-cruise { left: 0; right: auto; }
+	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint) { top: auto; bottom: 0; width: 44px; height: 44px; min-height: 44px; font-size: 13px; }
+	.touch-enabled #touch-decay { left: 0; right: auto; }
 	.touch-enabled #touch-sprint { left: 47px; right: auto; }
 	.touch-enabled #touch-nearest { left: -28px; top: 0; width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-next { left: -28px; top: 50px; width: 48px; height: 48px; min-height: 48px; }
@@ -125,8 +125,8 @@
 }
 @media (orientation: landscape) {
 	.touch-drive-cluster, .touch-fire-cluster { bottom: max(10px, env(safe-area-inset-bottom)); height: 149px; }
-	.touch-enabled :is(#touch-stop, #touch-cruise, #touch-sprint) { width: 48px; height: 48px; min-height: 48px; font-size: 13px; }
-	.touch-enabled #touch-cruise { top: 2px; }
+	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint) { width: 48px; height: 48px; min-height: 48px; font-size: 13px; }
+	.touch-enabled #touch-decay { top: 2px; }
 	.touch-enabled #touch-sprint { top: 51px; }
 	.touch-enabled #touch-drive, .touch-enabled #touch-fire { width: 112px; height: 112px; top: 16px; }
 	.touch-enabled :is(#touch-nearest, #touch-next, #touch-coolant) { width: 48px; height: 48px; min-height: 48px; }
@@ -198,11 +198,11 @@
 	.touch-enabled #touch-drive span { font-size: 16px; }
 	.touch-enabled #touch-drive-knob { width: 36px; height: 36px; left: calc(50% - 18px); top: calc(50% - 18px); }
 	.touch-enabled #touch-drive-knob::after { inset: 13px; }
-	.touch-enabled :is(#touch-stop, #touch-cruise, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) {
+	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) {
 		position: relative; inset: auto; width: 100%; height: 44px; min-height: 44px;
 		border-radius: 5px; font-size: 13px;
 	}
-	.touch-enabled #touch-cruise { grid-area: 1 / 2; }
+	.touch-enabled #touch-decay { grid-area: 1 / 2; }
 	.touch-enabled #touch-sprint { grid-area: 1 / 3; }
 	.touch-enabled #touch-nearest { grid-area: 1 / 4; }
 	.touch-enabled #touch-next { grid-area: 1 / 5; }
@@ -237,10 +237,10 @@
 	.touch-enabled #touch-fire { grid-column: 7; font-size: 24px; }
 	.touch-enabled #touch-drive-knob { width: 32px; height: 32px; left: calc(50% - 16px); top: calc(50% - 16px); }
 	.touch-enabled #touch-drive-knob::after { inset: 12px; }
-	.touch-enabled :is(#touch-cruise, #touch-sprint, #touch-stop, #touch-nearest, #touch-next, #touch-coolant) {
+	.touch-enabled :is(#touch-decay, #touch-sprint, #touch-stop, #touch-nearest, #touch-next, #touch-coolant) {
 		position: relative; inset: auto; grid-row: 1; width: 100%; height: 44px; min-height: 44px; border-radius: 4px; font-size: 12px;
 	}
-	.touch-enabled #touch-cruise { grid-column: 2; }
+	.touch-enabled #touch-decay { grid-column: 2; }
 	.touch-enabled #touch-sprint { grid-area: 2 / 3; }
 	.touch-enabled #touch-stop { grid-column: 3; }
 	.touch-enabled #touch-nearest { grid-column: 4; }

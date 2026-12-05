@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
 import { addOperationRecord, defaultSettings, parseProfile } from '../src/profile';
 import { createSprintInput } from '../src/sprint';
+import { createArcadeThrottle } from '../src/arcade-throttle';
 import { createControllerFeedback } from '../src/controller-feedback';
-import { defaultController, VIEW_BUTTON } from '../src/bindings';
+import { defaultController, DPAD_LEFT, VIEW_BUTTON } from '../src/bindings';
 
 const pad = function (pressed: number[] = [], axes = [0, 0, 0, 0], index = 0, id = `Controller ${index}`): GamepadSnapshot {
 	return { axes, buttons: Array.from({ length: 17 }, function (_, at) { return { pressed: pressed.includes(at), touched: pressed.includes(at), value: pressed.includes(at) ? 1 : 0 }; }), connected: true, index, id, mapping: 'standard' };
@@ -24,6 +25,37 @@ class NativeGamepadSnapshot implements GamepadSnapshot {
 	get mapping() { return this.snapshot.mapping; }
 }
 describe('Heavy Rig player preferences and input boundaries', function () {
+	test('Arcade controller throttle holds the peak across release and requires a fresh stroke after Stop', function () {
+		const input = claimedInput();
+		const throttle = createArcadeThrottle();
+		let now = 16;
+		const sample = function (buttons: number[] = [], x = 0, y = 0) {
+			const read = input.read([pad(buttons, [x, y, 0, 0])], now);
+			now += 16;
+			return throttle.sample(read, read.stop, read.throttleDecayPressed);
+		};
+		expect(sample([], 0, -0.59).drive).toBeCloseTo(0.5);
+		expect(sample().drive).toBe(0);
+		expect(sample([DPAD_LEFT]).drive).toBe(0);
+		expect(sample([DPAD_LEFT], 0, -0.59).drive).toBeCloseTo(0.5);
+		expect(sample([], 0, -0.37).drive).toBeCloseTo(0.5);
+		expect(sample().drive).toBeCloseTo(0.5);
+		expect(sample([], 0.426).turn).toBeCloseTo(0.5);
+		expect(sample([]).turn).toBeCloseTo(0.5);
+		expect(sample([], 0, -1).drive).toBe(1);
+		expect(sample([], 0, 0.426).drive).toBe(-1);
+		expect(sample([], 0, -1).drive).toBe(1);
+		expect(sample().drive).toBe(1);
+		expect(sample([0], 0, -1).drive).toBe(0);
+		expect(sample([], 0, -1).drive).toBe(0);
+		expect(sample().drive).toBe(0);
+		expect(sample([], 0, -0.59).drive).toBeCloseTo(0.5);
+		expect(sample().drive).toBeCloseTo(0.5);
+		expect(sample([DPAD_LEFT]).drive).toBe(0);
+		expect(sample([], 0, -1).drive).toBe(1);
+		expect(sample().drive).toBe(0);
+	});
+
 	test('L3 supports Hold and Toggle without rearming from a press held through lockout', function () {
 		const input = claimedInput();
 		const sprint = createSprintInput();
@@ -68,9 +100,10 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		input.read([pad()], 480);
 		expect(input.read([pad([13])], 496)).toMatchObject({ tacticalMap: false, indicatorInfo: true, squadOrders: false, direction: 'down' });
 		expect(input.read([pad([13])], 512).indicatorInfo).toBe(false);
-		const bindings = { ...defaultController(), 'mount-0': 12, coolant: 13 };
+		const bindings = { ...defaultController(), 'mount-0': 12, coolant: 13, zoom: DPAD_LEFT };
 		expect(input.read([pad([12])], 528, bindings)).toMatchObject({ tacticalMap: false, fire: [true, false, false, false], direction: 'up' });
 		expect(input.read([pad([13])], 544, bindings)).toMatchObject({ indicatorInfo: false, coolant: true, direction: 'down' });
+		expect(input.read([pad([DPAD_LEFT])], 560, bindings)).toMatchObject({ throttleDecayPressed: false, zoom: true, direction: 'left' });
 	});
 	test('native gamepads with an empty mapping use standard button and axis indices', function () {
 		const input = createGamepadInput();

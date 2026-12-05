@@ -99,14 +99,14 @@ export const createTouchFacing = function () {
 
 export const createTouchDrive = function () {
 	let owner: number | undefined;
-	let drive = 0; let turn = 0; let cruise = false;
+	let drive = 0; let turn = 0; let decay = true;
 	const stop = function () { owner = undefined; drive = 0; turn = 0; };
-	const reset = function () { stop(); cruise = false; };
+	const reset = function () { stop(); decay = true; };
 	return {
 		reset, stop,
 		cancel: function (id: number) { if (id === owner) reset(); },
-		isCruising: function () { return cruise; },
-		toggleCruise: function () { cruise = !cruise; if (!cruise && owner === undefined) stop(); },
+		get decay() { return decay; },
+		toggleDecay: function () { decay = !decay; if (decay && owner === undefined) stop(); },
 		start: function (id: number) { if (owner !== undefined) return false; owner = id; return true; },
 		move: function (id: number, x: number, y: number) {
 			if (id !== owner) return;
@@ -115,24 +115,24 @@ export const createTouchDrive = function () {
 			turn = length > 0 ? x / length * demand : 0;
 			drive = length > 0 ? -y / length * demand : 0;
 		},
-		release: function (id: number) { if (id !== owner) return; owner = undefined; if (!cruise) stop(); },
+		release: function (id: number) { if (id !== owner) return; owner = undefined; if (decay) stop(); },
 		read: function () { return { drive, turn }; },
 		readHeld: function () { return owner === undefined ? { drive: 0, turn: 0 } : { drive, turn }; },
 	};
 };
 
-export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, cruiseButton: HTMLElement) {
+export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, decayButton: HTMLElement) {
 	const input = createTouchDrive();
 	const refresh = function () {
 		const value = input.read();
 		knob.style.transform = `translate(${value.turn * 30}px, ${-value.drive * 30}px)`;
-		cruiseButton.setAttribute('aria-pressed', String(input.isCruising()));
-		const status = cruiseButton.querySelector('small');
-		if (status) status.textContent = input.isCruising() ? 'ON' : 'OFF';
+		decayButton.setAttribute('aria-pressed', String(input.decay));
+		const status = decayButton.querySelector('small');
+		if (status) status.textContent = input.decay ? 'ON' : 'OFF';
 	};
 	const reset = function () { input.reset(); refresh(); };
 	const stop = function () { input.stop(); refresh(); };
-	cruiseButton.addEventListener('click', function () { if (!enabled()) return; input.toggleCruise(); refresh(); }, { signal });
+	decayButton.addEventListener('click', function () { if (!enabled()) return; input.toggleDecay(); refresh(); }, { signal });
 	const move = function (event: PointerEvent) {
 		const rect = button.getBoundingClientRect(); const radius = rect.width / 2;
 		const x = (event.clientX - rect.left - radius) / radius; const y = (event.clientY - rect.top - rect.height / 2) / radius;

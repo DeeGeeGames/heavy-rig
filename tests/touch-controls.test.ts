@@ -87,25 +87,25 @@ test('nearest and next use current world distance with wraparound and stable tie
 	targeting.nearest([], origin); expect(targeting.resolve(contacts)).toBeUndefined();
 });
 
-test('cruise retains demand after release, supports adjustment, and stop prevents resuming stale movement', function () {
+test('disabling throttle decay retains demand after release, supports adjustment, and stop prevents resuming stale movement', function () {
 	const stick = createTouchDrive(); stick.start(1); stick.move(1, .6, -.8);
-	stick.toggleCruise(); const held = stick.read();
+	stick.toggleDecay(); const held = stick.read();
 	expect(stick.readHeld()).toEqual(held);
 	stick.release(1); expect(stick.read()).toEqual(held);
 	expect(stick.readHeld()).toEqual({ drive: 0, turn: 0 });
 	stick.release(2); expect(stick.read()).toEqual(held);
 	stick.start(2); stick.move(2, -1, 0); stick.release(2); expect(stick.read().turn).toBe(-1); expect(stick.read().drive).toBeCloseTo(0);
-	stick.stop(); expect(stick.read()).toEqual({ turn: 0, drive: 0 }); expect(stick.isCruising()).toBe(true);
+	stick.stop(); expect(stick.read()).toEqual({ turn: 0, drive: 0 }); expect(stick.decay).toBe(false);
 	stick.move(2, 0, -1); expect(stick.read()).toEqual({ turn: 0, drive: 0 });
-	stick.start(3); stick.move(3, 0, -1); stick.release(3); stick.toggleCruise(); expect(stick.read()).toEqual({ turn: 0, drive: 0 });
-	stick.start(4); stick.move(4, 0, -1); stick.toggleCruise(); stick.reset();
-	expect(stick.isCruising()).toBe(false); expect(stick.read()).toEqual({ turn: 0, drive: 0 });
+	stick.start(3); stick.move(3, 0, -1); stick.release(3); stick.toggleDecay(); expect(stick.read()).toEqual({ turn: 0, drive: 0 });
+	stick.start(4); stick.move(4, 0, -1); stick.toggleDecay(); stick.reset();
+	expect(stick.decay).toBe(true); expect(stick.read()).toEqual({ turn: 0, drive: 0 });
 });
 
-test('only the owning pointer can cancel Cruise while driving', function () {
-	const stick = createTouchDrive(); stick.start(1); stick.move(1, 0, -1); stick.toggleCruise();
-	stick.cancel(2); expect(stick.isCruising()).toBe(true); expect(stick.read().drive).toBe(1);
-	stick.cancel(1); expect(stick.isCruising()).toBe(false); expect(stick.read()).toEqual({ drive: 0, turn: 0 });
+test('only the owning pointer can reset throttle decay while driving', function () {
+	const stick = createTouchDrive(); stick.start(1); stick.move(1, 0, -1); stick.toggleDecay();
+	stick.cancel(2); expect(stick.decay).toBe(false); expect(stick.read().drive).toBe(1);
+	stick.cancel(1); expect(stick.decay).toBe(true); expect(stick.read()).toEqual({ drive: 0, turn: 0 });
 });
 
 test('touch free aim holds a heading through translation until explicitly cleared', function () {
