@@ -159,6 +159,7 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 	let disposed = false;
 	return {
 		root,
+		feet: legs.map(function (leg) { return leg.contact; }),
 		get rocketMuzzles(): readonly (readonly Vector3[])[] { return rocketMuzzles; },
 		get muzzles(): readonly Vector3[] { return muzzles; },
 		get exhaust(): Vector3 | undefined { return hardware.vents.length > 0 ? exhaust : undefined; },

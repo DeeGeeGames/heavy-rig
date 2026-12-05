@@ -77,8 +77,18 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 		try {
 			next.pose(createGait({ x: 0, y: 0, angle: 0 }, getFrame(frameId).size, FRAME_RIGS[frameId]), 0,
 				{ recoil: 0, hit: 0, heat: 0, time: 0, ...(equippedSlots ? { equippedSlots } : {}) });
-			bounds.setFromObject(next.root);
-			if (drawLift) next.root.position.y += HANGAR_DECK_HEIGHT / HANGAR_RIG_SCALE - bounds.min.y;
+			if (drawLift) {
+				// Gameplay origins can sit off-center from the planted stance.
+				// Align the feet in the neutral pose, before parenting to the rotating deck.
+				next.root.updateMatrixWorld(true);
+				bounds.makeEmpty();
+				for (const foot of next.feet ?? []) bounds.expandByObject(foot, true);
+				if (bounds.isEmpty()) bounds.setFromObject(next.root);
+				bounds.getCenter(center);
+				next.root.position.x -= center.x;
+				next.root.position.y += HANGAR_DECK_HEIGHT / HANGAR_RIG_SCALE - bounds.min.y;
+				next.root.position.z -= center.z;
+			} else bounds.setFromObject(next.root);
 		}
 		catch (error: unknown) { next.dispose(); throw error; }
 		model?.dispose();

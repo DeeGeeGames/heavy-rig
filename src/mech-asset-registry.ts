@@ -1,4 +1,4 @@
-import type { Group, Vector3 } from 'three';
+import type { Group, Object3D, Vector3 } from 'three';
 import type { FrameId } from './frames';
 import type { WalkerGait } from './gait';
 import { getHardpoints } from './hardpoints';
@@ -11,6 +11,7 @@ import type { CollapseSite, FallenRigPose } from './rig-collapse';
 
 export interface MechAssetModel {
 	readonly root: Group;
+	readonly feet?: readonly Object3D[];
 	readonly rocketMuzzles: readonly (readonly Vector3[])[];
 	readonly muzzles: readonly Vector3[];
 	readonly exhaust: Vector3 | undefined;
