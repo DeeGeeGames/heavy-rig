@@ -1,9 +1,8 @@
-import { defaultController, INDICATOR_INFO_BUTTON, DPAD_DOWN, DPAD_UP, type ControllerBindings } from './bindings';
+import { defaultController, DPAD_DOWN, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
 import type { FireInputs } from './arsenal';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
 export const MENU_BUTTON = 9;
-const VIEW_BUTTON = 8;
 const STICK_CLAIM_THRESHOLD = .6;
 const STICK_RELEASE_THRESHOLD = .25;
 export interface PadInput {
@@ -162,7 +161,7 @@ export const createGamepadInput = function () {
 		else if (claimed || before === undefined || axesChanged || axes.every(function (value) { return value === 0; })) promptAxes = axes;
 		const movementNeutral = x === 0 && y === 0 && aimX === 0 && aimY === 0 && !up && !down && !left && !right;
 		const boundButtons = Object.values(bindings);
-		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(INDICATOR_INFO_BUTTON);
+		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(VIEW_BUTTON);
 		if (sample && !blockedClaim && neutral) gameplayReady = true;
 		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, VIEW_BUTTON, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
@@ -186,8 +185,8 @@ export const createGamepadInput = function () {
 			zoom: combatEdge(bindings.zoom),
 			targetNearest: combatEdge(bindings['target-nearest']),
 			targetNext: combatEdge(bindings['target-next']),
-			indicatorInfo: auxiliaryEdge(INDICATOR_INFO_BUTTON),
-			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(DPAD_DOWN),
+			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
+			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
 			pause: edge(MENU_BUTTON), confirm: edge(0), back: edge(1), navigate,
 			department: edge(4) === edge(5) ? 0 : edge(4) ? -1 : 1,
 			page: edge(6) === edge(7) ? 0 : edge(6) ? -1 : 1,

@@ -30,7 +30,7 @@ import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDr
 import { mountTouchZoom } from './touch-zoom';
 import { mountDisplayMode } from './display-mode';
 import { mountFullscreenViewport } from './fullscreen-viewport';
-import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, LABELS, DPAD_DOWN, DPAD_UP, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
+import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, DPAD_UP, LABELS, VIEW_BUTTON, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
 import { getFrame } from './frames';
@@ -2487,7 +2487,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
 		const occupied = Object.values(profile.settings.controller);
-		for (const [button, node] of [[DPAD_UP, radarShortcut], [DPAD_DOWN, ordersShortcut]] as const) {
+		for (const [button, node] of [[DPAD_UP, radarShortcut], [VIEW_BUTTON, ordersShortcut]] as const) {
 			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button) : nothing, node);
 		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
