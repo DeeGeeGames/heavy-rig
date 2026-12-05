@@ -389,6 +389,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		};
 		return {
 			root, muzzles, rocketMuzzles,
+			feet: legs.map(function (leg) { return leg.foot; }),
 			get exhaust() { return undefined; },
 			get labelHeight() { return labelHeight; },
 			pose,
