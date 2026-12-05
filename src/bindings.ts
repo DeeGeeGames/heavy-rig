@@ -9,6 +9,7 @@ export const defaultKeyboard = function (): KeyboardBindings { return { forward:
 export const VIEW_BUTTON = 8;
 export const DPAD_UP = 12;
 export const DPAD_DOWN = 13;
+export const DPAD_LEFT = 14;
 export const defaultController = function (): ControllerBindings { return { stop: 0, sprint: 10, zoom: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 }; };
 export const validKey = function (value: unknown): value is string { return typeof value === 'string' && /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|F[1-9]|F1[0-2]|Numpad[0-9]|Mouse[0-4]|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote)$/.test(value) && !['Escape', 'Enter'].includes(value); };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
