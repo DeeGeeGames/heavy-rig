@@ -727,7 +727,9 @@ or review an accepted contract's loadout.
 Press any button to register a connected controller. Release it and press
 A / cross / Nintendo B to confirm. To switch between connected controllers,
 press a button or deliberately move a stick on the one you want to use.
-Plugging in a controller or leaving an input held does not switch control.
+Plugging in an idle controller does not switch control. If the browser first
+detects a controller on a button press, release it before pressing again to
+act in the game.
 Losing the active controller pauses combat. Use a replacement and explicitly resume.
 Release the controller inputs after menu transitions to arm combat controls.
 

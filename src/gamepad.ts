@@ -71,6 +71,10 @@ const newPress = function (buttons: ReadonlySet<number>, before: ReadonlySet<num
 const stickMagnitude = function (pad: GamepadSnapshot, axis: number) {
 	return Math.hypot(deadZone(pad.axes[axis] ?? 0, 0), deadZone(pad.axes[axis + 1] ?? 0, 0));
 };
+const hasDigitalPress = function (buttons: ReadonlySet<number>) {
+	// Do not treat analog trigger values reported on connection as a button press.
+	return [...buttons].some(function (button) { return button !== 6 && button !== 7; });
+};
 interface PadHistory {
 	buttons: ReadonlySet<number>;
 	menuButtons: ReadonlySet<number>;
@@ -125,9 +129,12 @@ export const createGamepadInput = function () {
 		// Same-poll inputs have no reliable order. Keep the current pad if it also
 		// generated an edge. An idle pad's first sample only sets its baseline.
 		if (!lost && !suspended && !sample?.fresh) {
-			sample = samples.find(function (candidate) { return candidate.fresh; }) ?? sample;
-			// The browser may first expose a pad with its activation button held.
-			if (!sample && !hasClaimed) sample = samples.find(function (candidate) { return !candidate.before && candidate.buttons.size > 0; });
+			// The browser can first expose a pad on the press that activates it.
+			// Prefer observed edges, but let a first digital press claim a live handoff.
+			const firstPress = samples.find(function (candidate) {
+				return !candidate.before && (owner !== undefined ? hasDigitalPress(candidate.buttons) : !hasClaimed && candidate.buttons.size > 0);
+			});
+			sample = samples.find(function (candidate) { return candidate.fresh; }) ?? firstPress ?? sample;
 		}
 		const x = deadZone(sample?.pad.axes[0] ?? 0); const y = deadZone(sample?.pad.axes[1] ?? 0);
 		const aimX = deadZone(sample?.pad.axes[2] ?? 0); const aimY = deadZone(sample?.pad.axes[3] ?? 0);
