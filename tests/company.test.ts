@@ -8,7 +8,7 @@ import { createStarterLoadout, stockReserve } from '../src/hardpoints';
 import { defaultReserves, frameWeight, loadedMounts } from '../src/combat-resources';
 import { createMissionState } from '../src/simulation';
 import { abandonContract, acceptContract, createCampaign, forecastArrival, getContracts, PLANETS, parseCampaign, parseSavedCompany, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, monthlyUpkeepBreakdown, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
+import { advanceDays, applyRigCheat, assignPilot, assignRig, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploy, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, MAX_INVENTORY, monthlyUpkeepBreakdown, queueRefit, queueRepair, quoteRepair, selectFrame, sellRig, sellWeapon, setAmmunition, stageMountWeapon, unlockAllRigs, WEAPON_PRICES } from '../src/company';
 import { dismissPilot, getRecruitOffers, hirePilot } from '../src/pilots';
 import { getJumpRoute, getSystemIntel, tripDays } from '../src/universe';
 import { transportSeats } from '../src/transports';
@@ -622,10 +622,11 @@ test('newly granted rigs carry equipment at company tier and account for each fi
 });
 
 test('a chassis purchase refuses the complete package atomically when a duplicate stock weapon would overflow', function () {
-	const posting = { ...createCampaign(0), companyReputation: 10_000, credits: 80_000 };
+	const posting = { ...createCampaign(25), companyReputation: 10_000, credits: 80_000 };
 	const packageLoadout = getFrameOffer(posting, 'maul-b').loadout;
+	expect(new Set(packageLoadout).size).toBeLessThan(packageLoadout.length);
 	const inventory = { ...posting.inventory };
-	for (const id of packageLoadout) inventory[id] = 1000;
+	for (const id of packageLoadout) inventory[id] = MAX_INVENTORY - 1;
 	const company = { ...posting, inventory };
 	const before = JSON.stringify(company);
 	expect(buyFrame(company, 'maul-b')).toBe(company);

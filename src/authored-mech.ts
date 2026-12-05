@@ -61,6 +61,7 @@ interface AuthoredDescriptor {
 	readonly height: number;
 	readonly weapons: readonly AuthoredWeaponSpec[];
 	readonly locomotion?: AuthoredLocomotionOptions;
+	readonly stepBobScale?: number;
 	readonly tubeMapping?: readonly string[];
 	readonly launcherExitPrefix?: string;
 }
@@ -184,8 +185,9 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		return { muzzle: named(probe.scene, spec.muzzle).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso), tubes: launcherExits(spec).map(function (name) { return named(probe.scene, name).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso); }) };
 	});
 	const nativeBasis = new Matrix4().compose(new Vector3(-origin.z * scale, -sourceBounds.min.y * scale, origin.x * scale), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2), new Vector3(scale, scale, scale));
-	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul';
-	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, keepTorsoLevel);
+	const blackstep = descriptor.chassis === 'blackstep';
+	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul' || blackstep;
+	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, { keepTorsoLevel, stepBobScale: descriptor.stepBobScale ?? 0 });
 	// The pixel Kestrel's reshaped shoes need a slightly shorter stance to clear
 	// the ground together for a full bound at light-load speed.
 	const profile = descriptor.locomotion;
@@ -280,20 +282,23 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			const mount = named(scene, spec.group);
 			const muzzle = named(scene, spec.muzzle);
 			const exits = launcherExits(spec).map(function (name) { return named(scene, name); });
+			const cartridge = mount.children.filter(function (child) { return !child.name.startsWith('connection_'); });
+			const receiver = mount.children.filter(function (child) { return child.name.startsWith('connection_') && child.userData['aimWithCartridge'] === true; });
 			const socket = laserSockets[slot];
-			if (!socket) return { mount, muzzle, exits };
+			if (!socket) return { mount, muzzle, exits, cartridge, receiver };
 			// Move the cartridge about the measured socket origin. Fixed collars and
-			// chassis-side brackets keep their neutral transforms.
+			// chassis-side brackets keep their neutral transforms. A shared moving
+			// receiver follows its fitted insert, but stays present on an empty arm.
 			const gimbal = new Group(); gimbal.name = `laser-gimbal-${slot}`;
-			gimbal.add(...mount.children.filter(function (child) { return !child.name.startsWith('connection_'); }));
+			gimbal.add(...cartridge, ...receiver);
 			mount.add(gimbal);
-			return { mount, muzzle, exits, gimbal, rest: socket.rest };
+			return { mount, muzzle, exits, cartridge, receiver, gimbal, rest: socket.rest };
 		});
 		const muzzles = weapons.map(function () { return new Vector3(); });
 		const responseRig = createMechResponseRig(root, torso, weapons.map(function (weapon) { return weapon.mount; }));
 		const rocketMuzzles = weapons.map(function (weapon) { return weapon.exits.map(function () { return new Vector3(); }); });
 		const legs = (['left', 'right'] as const).map(function (side) { return { thigh: named(scene, `rig_leg_${side}_thigh`), shin: named(scene, `rig_leg_${side}_shin`), foot: named(scene, `rig_leg_${side}_foot`) }; });
-		const sampleLegPose = createLegPoseSampling(legs.flatMap(function (leg) { return [leg.thigh, leg.shin, leg.foot]; }));
+		const sampleLegPose = blackstep ? undefined : createLegPoseSampling(legs.flatMap(function (leg) { return [leg.thigh, leg.shin, leg.foot]; }));
 		const y = new Vector3(0, 1, 0); const yaw = new Quaternion(); const inverse = new Matrix4();
 		const aimRotation = new Quaternion(); const socketRotation = new Quaternion(); const rootRotation = new Quaternion();
 		const aimAngles = new Euler(0, 0, 0, 'YXZ');
@@ -325,14 +330,23 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			const hullAngle = snapMechHeading(planted.body.angle);
 			hull.rotation.y = -hullAngle;
 			torso.quaternion.premultiply(yaw.setFromAxisAngle(y, hullAngle - snapMechHeading(heading)));
-			for (const solved of locomotion.solve(feedback?.legGait ?? planted, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
+			// Blackstep's long shins exaggerate slipping when a local pose is
+			// held against a moving pelvis. Sample walk swing targets, but
+			// re-solve contacts live, using current targets for runs and reverse.
+			const sampled = feedback?.legGait;
+			const solveGait = blackstep && (planted.running || sampled?.running || context.selected === 'backward') ? planted : sampled ?? planted;
+			for (const solved of locomotion.solve(solveGait, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
 				const leg = legs[solved.index]; if (!leg) throw new Error('Missing authored leg');
 				leg.thigh.quaternion.copy(solved.thigh); leg.shin.quaternion.copy(solved.shin); leg.foot.quaternion.copy(solved.foot);
 			}
-			sampleLegPose(feedback?.legGait, groundHeight(feedback?.terrain, gait.body));
+			sampleLegPose?.(sampled, groundHeight(feedback?.terrain, gait.body));
 			// Empty authored equipment slots hide only the interchangeable assembly.
 			// Mount brackets remain torso-owned, and simulation retains slot anchors.
-			for (const [slot, weapon] of weapons.entries()) weapon.mount.visible = feedback?.equippedSlots === undefined || feedback.equippedSlots.includes(slot);
+			for (const [slot, weapon] of weapons.entries()) {
+				const fitted = feedback?.equippedSlots === undefined || feedback.equippedSlots.includes(slot);
+				weapon.mount.visible = fitted || weapon.receiver.length > 0;
+				if (weapon.receiver.length) for (const part of weapon.cartridge) part.visible = fitted;
+			}
 			// B/C remove the entire shoulder cartridge. Carry its cap color on
 			// the fixed cheek on each side whose cartridge is currently absent.
 			emptyShoulders?.set(weapons[2]?.mount.visible === false ? 1 : 0, weapons[3]?.mount.visible === false ? 1 : 0);
@@ -341,7 +355,8 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			root.getWorldQuaternion(rootRotation);
 			for (const [slot, weapon] of weapons.entries()) {
 				if (weapon.gimbal && weapon.rest) {
-					const direction = feedback?.mountDirections?.get(slot);
+					const fitted = feedback?.equippedSlots === undefined || feedback.equippedSlots.includes(slot);
+					const direction = fitted ? feedback?.mountDirections?.get(slot) : undefined;
 					if (direction) {
 						aimAngles.set(0, -Math.atan2(direction.y, direction.x), Math.atan2(direction.elevation, Math.hypot(direction.x, direction.y)));
 						aimRotation.setFromEuler(aimAngles);
@@ -440,8 +455,13 @@ const classicDescriptors = { warden: wardenDescriptor, kestrel: kestrelDescripto
 const isClassic = function (chassis: ChassisId): chassis is keyof typeof classicDescriptors {
 	return chassis === 'warden' || chassis === 'kestrel' || chassis === 'maul';
 };
-const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87 } as const;
+const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132 } as const;
 const kitDescriptor = function (chassis: keyof typeof kitHeights, weapons: readonly CartridgeSocket[]): AuthoredDescriptor {
+	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], stepBobScale: .36, locomotion: {
+		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkLiftScale: .63,
+		run: { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.06, stanceFraction: .47, referenceSpeed: 78,
+			enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: .9, bodyPitch: 0, bodyRoll: .017, footPitch: .11 },
+	} };
 	const heavy = chassis === 'harrow' || chassis === 'bastion' || chassis === 'morrow';
 	return { chassis, weapons, height: kitHeights[chassis], locomotion: {
 		walkStride: heavy ? .50 : .58, walkExtension: heavy ? .16 : .22, stableKneeBend: true, walkLiftScale: heavy ? .64 : .88,

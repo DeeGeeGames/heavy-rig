@@ -36,6 +36,10 @@ const energy = function (side: 'left' | 'right', location: string, maxSize: Weap
 const ACCELERATOR = hardpoint('left-accelerator', 'Left accelerator arm', 'energy', 'medium');
 const DORSAL_LAUNCHER = hardpoint('dorsal-launcher', 'Compact dorsal launcher', 'launcher', 'small');
 const LINE_HARDPOINTS: readonly Hardpoint[] = [gun('left'), gun('right'), launcher('left', 'shoulder pod'), launcher('right', 'shoulder pod')];
+const BLACKSTEP_ROOF = fixedHardpoint('roof', 'Roof autocannon', 'autocannon');
+const blackstepHardpoints = function (left: WeaponModelId, right: WeaponModelId): readonly Hardpoint[] {
+	return [BLACKSTEP_ROOF, fixedHardpoint('left-arm', 'Left forearm', left), fixedHardpoint('right-arm', 'Right forearm', right)];
+};
 const FRAME_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
 	warden: LINE_HARDPOINTS,
 	'warden-b': [gun('left'), gun('right'), energy('left', 'shoulder bank'), energy('right', 'shoulder bank')],
@@ -68,6 +72,9 @@ const FRAME_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
 	specter: [energy('left', 'survey emitter', 'small'), gun('right', 'small')],
 	'specter-b': [gun('left', 'small'), gun('right', 'small')],
 	'specter-c': [energy('left', 'precision emitter', 'small'), launcher('right', 'compact pod', 'small')],
+	blackstep: blackstepHardpoints('ppc', 'ppc'),
+	'blackstep-b': blackstepHardpoints('cluster-rockets-6', 'cluster-rockets-6'),
+	'blackstep-c': blackstepHardpoints('laser', 'machine-gun'),
 };
 const SCOUT_HARDPOINTS: readonly Hardpoint[] = [gun('left', 'small'), gun('right', 'small')];
 const SIEGE_HARDPOINTS: readonly Hardpoint[] = [...LINE_HARDPOINTS, fixedHardpoint('dorsal-artillery', 'Dorsal artillery', 'autocannon')];
@@ -129,6 +136,9 @@ const STOCK_LOADOUTS: Readonly<Record<FrameId, readonly WeaponModelId[]>> = {
 	specter: ['laser', 'machine-gun'],
 	'specter-b': ['machine-gun', 'machine-gun'],
 	'specter-c': ['laser', 'stream-missiles'],
+	blackstep: ['autocannon', 'ppc', 'ppc'],
+	'blackstep-b': ['autocannon', 'cluster-rockets-6', 'cluster-rockets-6'],
+	'blackstep-c': ['autocannon', 'laser', 'machine-gun'],
 };
 export const createStarterLoadout = function (frame: FrameId): WeaponId[] { return [...STOCK_LOADOUTS[frame]]; };
 

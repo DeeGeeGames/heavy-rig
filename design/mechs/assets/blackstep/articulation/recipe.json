@@ -1,0 +1,199 @@
+{
+  "chassis": "blackstep",
+  "inputs": {
+    "raw": {
+      "path": "design/mechs/assets/blackstep/generated-source/source.glb",
+      "sha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906"
+    },
+    "inventory": {
+      "path": "design/mechs/assets/blackstep/articulation/source-inventory.json.gz",
+      "sha256": "405b4b3f99e65dcb65113b0cd29c2a0c5821f4b699a869476776deacfd8dd586"
+    },
+    "ownership": {
+      "path": "design/mechs/assets/blackstep/articulation/source-ownership.json",
+      "sha256": "6a2470766a689da5f571673a817ca773e9e3a27bd4ae7f730bc804c88640ef9b"
+    }
+  },
+  "arms": {
+    "inboardX": 0.252,
+    "backY": 0.04,
+    "cutZ": 0.653,
+    "pivot": [
+      0.347,
+      -0.046,
+      0.578
+    ],
+    "muzzle": [
+      0.35,
+      -0.383,
+      0.549
+    ]
+  },
+  "roof": {
+    "halfWidth": 0.123,
+    "cutZ": 0.895,
+    "backY": 0.258,
+    "pivot": [
+      0,
+      0.04,
+      0.928
+    ],
+    "muzzle": [
+      0,
+      -0.489,
+      0.938
+    ],
+    "profile": [
+      [
+        -0.53,
+        0.895
+      ],
+      [
+        -0.055,
+        0.899
+      ],
+      [
+        0.148,
+        0.902
+      ],
+      [
+        0.209,
+        0.913
+      ],
+      [
+        0.258,
+        0.916
+      ],
+      [
+        0.258,
+        1.08
+      ],
+      [
+        -0.53,
+        1.08
+      ]
+    ]
+  },
+  "legs": {
+    "inboardX": 0.057,
+    "medialSlope": 0.108,
+    "sideProfile": [
+      [
+        -0.6,
+        -0.05
+      ],
+      [
+        0.57,
+        -0.05
+      ],
+      [
+        0.57,
+        0.579
+      ],
+      [
+        0.42,
+        0.619
+      ],
+      [
+        0.22,
+        0.619
+      ],
+      [
+        0.205,
+        0.643
+      ],
+      [
+        0.195,
+        0.675
+      ],
+      [
+        0.181,
+        0.714
+      ],
+      [
+        0.147,
+        0.726
+      ],
+      [
+        0.085,
+        0.726
+      ],
+      [
+        0.055,
+        0.713
+      ],
+      [
+        0.026,
+        0.682
+      ],
+      [
+        0.01,
+        0.5
+      ],
+      [
+        -0.06,
+        0.5
+      ],
+      [
+        -0.1,
+        0.37
+      ],
+      [
+        -0.6,
+        0.37
+      ]
+    ],
+    "hip": [
+      0.192,
+      0.109,
+      0.629
+    ],
+    "knee": [
+      0.204,
+      0.275,
+      0.458
+    ],
+    "ankle": [
+      0.24,
+      0.006,
+      0.158
+    ],
+    "kneeCutOffset": 0.069,
+    "ankleCutZ": 0.168,
+    "ankleCutSlope": 0.31,
+    "kneeLimitZ": 0.474,
+    "kneeFrontY": 0.158,
+    "kneeFrontLimitZ": 0.432
+  },
+  "waist": {
+    "cutZ": 0.626,
+    "pelvisPivot": [
+      0,
+      0.094,
+      0.586
+    ],
+    "torsoPivot": [
+      0,
+      0.094,
+      0.626
+    ],
+    "cutMin": [
+      -0.155,
+      -0.106,
+      0.31
+    ],
+    "cutMax": [
+      0.155,
+      0.232,
+      0.626
+    ]
+  },
+  "poseScope": "Articulation test only; not a game motion, materials, clearance or production checkpoint.",
+  "clearance": {
+    "yawBearingRadius": 0.082,
+    "waistRelief": 0.002,
+    "tinyAnkleOffcutMaxExtent": 0.0025,
+    "preservedRoofBore": true,
+    "recoveredShellConstruction": "Closed trim islands share the corresponding limb rigid transform. Retain coplanar mating surfaces in the articulation prototype; consolidate in the game derivative."
+  }
+}

@@ -53,20 +53,21 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 	const finish = kind || supportsMechSkin(frame) ? skin : 'original';
 	if (authored) return authored.create(finish);
 	const definition = getFrame(frame); const chassis = definition.chassisId; const size = kind ? mechScale(kind) : definition.size;
+	const blackstep = !kind && chassis === 'blackstep';
 	const rig = kind ? STANDARD_LEG_RIG : FRAME_RIGS[frame]; const suspension = kind ? 1 : definition.suspension;
 	const root = new Group(); root.name = kind ? `${commander ? 'commander' : kind}-frame` : `${frame}-frame`;
 	const anatomy = new Group(); anatomy.name = 'anatomy'; anatomy.scale.setScalar(size); root.add(anatomy);
 	const enemyColors = { scout: '#9c6f4e', striker: '#8d5350', siege: '#6b5f60' };
-	const frameColors = { warden: '#738986', kestrel: '#597a73', maul: '#896650', longbow: '#6b6b89', morrow: '#6a7961', rook: '#667a8a', bastion: '#408885', harrow: '#995c40', specter: '#537b76' };
+	const frameColors = { warden: '#738986', kestrel: '#597a73', maul: '#896650', longbow: '#6b6b89', morrow: '#6a7961', rook: '#667a8a', bastion: '#408885', harrow: '#995c40', specter: '#537b76', blackstep: '#827d56' };
 	const camouflage = typeof finish === 'string' && finish !== 'original' ? SKIN_PALETTES[finish] : undefined;
 	const solidPaint = typeof finish === 'object' ? finish : undefined;
 	const base = solidPaint ? { steel: '#6c7376', accent: '#738086', trim: '#adb7b2' } : {
 		steel: camouflage?.primary[1] ?? (commander ? '#772f2d' : kind ? enemyColors[kind] : frameColors[chassis]),
 		accent: camouflage?.secondary[1] ?? (commander ? '#bdb6a0' : kind ? '#aa7454' : definition.color),
-		trim: camouflage?.secondary[1] ?? (kind ? '#c3b6a0' : '#c8cec0'),
+		trim: camouflage?.secondary[1] ?? (blackstep ? definition.color : kind ? '#c3b6a0' : '#c8cec0'),
 	};
 	const podPaint = camoPodPaint(kind ? undefined : chassis, finish);
-	const parts = createLowPolyParts({ ...base, glass: kind ? '#ffae7e' : '#9fe5e7' }, solidPaint, podPaint?.secondary);
+	const parts = createLowPolyParts({ ...base, glass: blackstep ? '#ffbc42' : kind ? '#ffae7e' : '#9fe5e7' }, solidPaint, podPaint?.secondary);
 	const { group, housing, cylinder, steel, dark, trim, accent, piston, armor } = parts;
 	const hull = group(anatomy, 'hull'); const turret = group(anatomy, 'turret');
 	cylinder(hull, 'waist-bearing', rig.hipWidth, 8, dark, rig.hipForward, rig.hipHeight - 2, 0);
@@ -77,7 +78,7 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 	// Roll about the forward axis before pitching so suspension cannot rotate the displayed heading.
 	turret.rotation.order = 'YZX';
 	const slender = !kind && (chassis === 'kestrel' || chassis === 'longbow' || chassis === 'specter');
-	const broad = !kind && (chassis === 'maul' || chassis === 'morrow' || chassis === 'harrow' || chassis === 'bastion');
+	const broad = blackstep || !kind && (chassis === 'maul' || chassis === 'morrow' || chassis === 'harrow' || chassis === 'bastion');
 	const legArmor = function (parent: Group, name: string, length: number, upper: boolean, lateral: number) {
 		const assembly = group(parent, name); const width = slender ? 4.7 : broad ? 8.5 : 7;
 		cylinder(assembly, 'load-bearing-strut', slender ? 2.3 : 3.3, length, dark, 0, 0, 0);
@@ -85,7 +86,11 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 		const vertices = [{ y: length * 0.38, x: 0, depth: upper ? 5.5 : 4.5, width: width * 0.8 }, { y: length * 0.05, x: 2, depth: broad ? 9.5 : slender ? 5.5 : 8, width }, { y: -length * 0.38, x: 1, depth: 4, width: width * 0.65 }].flatMap(function (section) {
 			return cross.map(function ([x, z]) { return new Vector3(section.x + x * section.depth, section.y, z * section.width); });
 		});
-		parts.mesh(assembly, 'tapered-leg-armor', parts.own(new ConvexGeometry(vertices)), armor(steel, 'leg', lateral));
+		parts.mesh(assembly, 'tapered-leg-armor', parts.own(new ConvexGeometry(vertices)), blackstep && upper ? dark : armor(steel, 'leg', lateral));
+		if (blackstep && !upper) housing(assembly, 'shin-cover', [
+			{ x: 5.9, y: -length * 0.17, height: length * 0.15, width: width * 0.76 },
+			{ x: 11, y: -length * 0.12, height: length * 0.11, width: width * 0.71 },
+		], armor(trim, 'leg', lateral));
 		return assembly;
 	};
 	const legs = ([0, 1] as const).map(function (index) {
@@ -95,20 +100,26 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 		const joint = function (name: string, radius: number) {
 			const value = group(leg, name); const breadth = slender ? 12 : broad ? 21 : 18;
 			cylinder(value, 'joint-hub', radius, breadth, dark, 0, 0, 0, 'z');
-			for (const side of [-1, 1]) cylinder(value, 'joint-cap', radius * 0.75, 1.4, trim, 0, 0, side * (breadth / 2 + 0.6), 'z');
+			for (const side of [-1, 1]) {
+				cylinder(value, 'joint-cap', radius * 0.75, 1.4, blackstep ? dark : trim, 0, 0, side * (breadth / 2 + 0.6), 'z');
+				if (blackstep) cylinder(value, 'joint-collar', radius * 0.92, 1.3, steel, 0, 0, side * (breadth / 2 - 0.15), 'z');
+			}
 			return value;
 		};
-		const hip = joint('hip', slender ? 5 : 6.5); const knee = joint('knee', slender ? 5 : broad ? 7.5 : 6.7); const ankle = joint('ankle', slender ? 3.9 : 4.9);
+		const hip = joint('hip', blackstep ? 9.8 : slender ? 5 : 6.5); const knee = joint('knee', slender ? 5 : broad ? 7.5 : 6.7); const ankle = joint('ankle', slender ? 3.9 : 4.9);
 		const sleeve = group(leg, 'hydraulic-sleeve'); cylinder(sleeve, 'sleeve', 2.6, 1, dark, 0, 0, 0);
 		const rod = group(leg, 'hydraulic-rod'); cylinder(rod, 'rod', 1.55, 1, piston, 0, 0, 0);
-		const contact = group(leg, 'planted-foot'); const foot = group(contact, 'ankle-roll'); const width = broad ? 12 : slender ? 6 : 9;
+		const contact = group(leg, 'planted-foot'); const foot = group(contact, 'ankle-roll'); const width = blackstep ? 15 : broad ? 12 : slender ? 6 : 9;
 		const articulated = rig.kneeDirection === -1;
 		housing(foot, 'sole', [{ x: -16, y: 2.3, height: 2.3, width: width * 0.78 }, { x: -9, y: 3.3, height: 3.3, width: width + 1 }, { x: articulated ? 8 : 15, y: 2.8, height: 2.8, width }], dark);
 		const footArmor = armor(steel, 'leg', lateral); const toeArmor = armor(trim, 'leg', lateral);
 		housing(foot, 'instep', [{ x: -13, y: 6, height: 2.3, width: width * 0.65 }, { x: -4, y: 8.2, height: 5, width: width * 0.88 }, { x: articulated ? 6 : 14, y: 4.7, height: 2.6, width: width * 0.88 }], footArmor);
 		const toes = articulated ? group(foot, 'toe-hinge') : foot;
 		if (articulated) toes.position.set(8, 3, 0);
-		if (!kind && chassis === 'maul') housing(foot, 'solid-boot-cap', [{ x: 9, y: 3.5, height: 3.4, width }, { x: 21, y: 3.1, height: 3, width }, { x: 26, y: 1.8, height: 1.7, width: width * 0.88 }], toeArmor);
+		if (blackstep) {
+			housing(foot, 'armored-heel', [{ x: -15.7, y: 3.5, height: 3.3, width: width * 0.8 }, { x: -11, y: 4.9, height: 4.7, width }, { x: -3, y: 4.8, height: 4.6, width: width * 0.94 }], dark);
+			housing(toes, 'armored-toe', [{ x: 0, y: 1.7, height: 4.7, width: width * 0.88 }, { x: 12, y: 1, height: 4, width }, { x: 18, y: -1.2, height: 1.8, width: width * 0.89 }], footArmor);
+		} else if (!kind && chassis === 'maul') housing(foot, 'solid-boot-cap', [{ x: 9, y: 3.5, height: 3.4, width }, { x: 21, y: 3.1, height: 3, width }, { x: 26, y: 1.8, height: 1.7, width: width * 0.88 }], toeArmor);
 		else for (const side of [-1, 1]) housing(toes, 'split-toe', [{ x: 9 - toes.position.x, y: 3.5 - toes.position.y, height: 3.4, width: width * 0.46 }, { x: 21 - toes.position.x, y: 3.1 - toes.position.y, height: 3, width: width * 0.46 }, { x: 26 - toes.position.x, y: 1.8 - toes.position.y, height: 1.7, width: width * 0.4 }], toeArmor, side * width * 0.59);
 		if (articulated) cylinder(foot, 'toe-bearing', 2, width * 1.9, dark, 8, 3, 0, 'z');
 		if (!kind && chassis === 'kestrel') housing(foot, 'rear-talon', [{ x: -27, y: 1.5, height: 1.4, width: 2 }, { x: -12, y: 4, height: 3, width: 3 }], footArmor);

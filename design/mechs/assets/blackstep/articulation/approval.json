@@ -1,0 +1,17 @@
+{
+  "status": "owner-approved-neutral-articulation",
+  "candidate": {
+    "path": "design/mechs/assets/blackstep/articulation/blackstep-a-rig.glb",
+    "sha256": "c3f36441b8915fdf97050a0c55a331dd571a297e949ead83b249713625e05f66"
+  },
+  "ownerArticulationApproval": {
+    "quote": "Yes, I proved this rig.",
+    "recordedAt": "2026-12-05T00:29:21.428238+00:00",
+    "sha256": "c3f36441b8915fdf97050a0c55a331dd571a297e949ead83b249713625e05f66",
+    "scope": "Exact neutral shared chassis and bounded articulation approved for B/C derivation. Full yaw clearance, materials, gameplay feel and production acceptance remain separate."
+  },
+  "source": {
+    "path": "design/mechs/assets/blackstep/generated-source/source.glb",
+    "sha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906"
+  }
+}

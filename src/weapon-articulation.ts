@@ -10,7 +10,7 @@ export const defeatWeaponJoints = function (chassis: ChassisId, mounts: readonly
 	const guns: { pivot: Object3D; muzzle: Object3D }[] = [];
 	const pods: Object3D[] = [];
 	for (const [slot, mount] of mounts.entries()) {
-		const arm = slot < 2 && chassis !== 'bastion' && chassis !== 'morrow' && (chassis !== 'harrow' || slot === 1);
+		const arm = chassis === 'blackstep' ? slot > 0 : slot < 2 && chassis !== 'bastion' && chassis !== 'morrow' && (chassis !== 'harrow' || slot === 1);
 		if (arm) guns.push(mount);
 		else pods.push(mount.pivot);
 	}

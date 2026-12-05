@@ -14,9 +14,9 @@ const accept = function (campaign: Campaign): Campaign {
 	return acceptContract(campaign, contract.id);
 };
 
-test('all nine playable chassis each offer three distinct variants with legal starter equipment', function () {
-	expect(PLAYABLE_FRAMES).toHaveLength(27);
-	expect(new Set(PLAYABLE_FRAMES.map(function (frame) { return frame.id; })).size).toBe(27);
+test('all ten playable chassis each offer three distinct variants with legal starter equipment', function () {
+	expect(PLAYABLE_FRAMES).toHaveLength(30);
+	expect(new Set(PLAYABLE_FRAMES.map(function (frame) { return frame.id; })).size).toBe(30);
 	for (const chassisId of CHASSIS_IDS) {
 		const variants = PLAYABLE_FRAMES.filter(function (frame) { return frame.chassisId === chassisId; });
 		expect(variants.map(function (frame) { return frame.variant; })).toEqual(['A', 'B', 'C']);
@@ -30,6 +30,20 @@ test('all nine playable chassis each offer three distinct variants with legal st
 	}
 	expect(isFrameId('kestrel-a')).toBe(false);
 	expect(isFrameId('rook-d')).toBe(false);
+});
+
+test('Blackstep variants keep the roof and both forearms model-locked across equipment tiers', function () {
+	const fits = [
+		['blackstep', ['autocannon', 'ppc', 'ppc'], ['machine-gun', 'laser', 'laser']],
+		['blackstep-b', ['autocannon', 'cluster-rockets-6', 'cluster-rockets-6'], ['machine-gun', 'cluster-missiles-6', 'stream-rockets-6']],
+		['blackstep-c', ['autocannon', 'laser', 'machine-gun'], ['machine-gun', 'ppc', 'autocannon']],
+	] as const;
+	for (const [frame, stock, rejected] of fits) {
+		expect(getHardpoints(frame).map(function (mount) { return mount.id; })).toEqual(['roof', 'left-arm', 'right-arm']);
+		expect(createStarterLoadout(frame)).toEqual([...stock]);
+		for (const [slot, weapon] of stock.entries()) expect(canEquipWeapon(frame, slot, `${weapon}:t1`)).toBe(true);
+		for (const [slot, weapon] of rejected.entries()) expect(canEquipWeapon(frame, slot, weapon)).toBe(false);
+	}
 });
 
 test('compact mounts enforce their equipment limits while full banks support the intended families', function () {

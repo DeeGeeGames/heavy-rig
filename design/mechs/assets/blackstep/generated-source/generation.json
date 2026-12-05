@@ -1,0 +1,37 @@
+{
+  "status": "owner-approved-source-shape",
+  "source": {
+    "path": "design/mechs/assets/blackstep/generated-source/source.glb",
+    "sha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906"
+  },
+  "approval": {
+    "quote": "Yes",
+    "recordedAt": "2026-12-05T00:07:13.338342+00:00",
+    "sourceSha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906",
+    "scope": "Exact raw Blackstep A source shape accepted for local cleanup and rigging. No motion, runtime, variant, or publication acceptance."
+  },
+  "provider": "Tripo Studio",
+  "model": "H3.5 Preview",
+  "mode": "one private geometry-only multi-view generation",
+  "polycountTarget": 200000,
+  "creditsSpent": 30,
+  "views": {
+    "front": {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/front.png",
+      "sha256": "69d058fe36dc3dd215953a8bc5f19c5ccf17909ef94d1bd68f8e3c6845fac056"
+    },
+    "back": {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/back.png",
+      "sha256": "f22e1c410c70862ba9e73f7c15a1b75dc8e779fb74210b26055e00cf262caa4a"
+    },
+    "own-left": {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-left.png",
+      "sha256": "70b7e73cded45868f51d39d2be51ef3d4a257908fd3c0b53ef501b27ef436ef4"
+    },
+    "own-right": {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-right.png",
+      "sha256": "25e61a971a8a5fe800f091ecae4d160e696080a349e7c0188a326200d596f3f9"
+    }
+  },
+  "jobId": "2912c7bf-963b-40dd-9d7c-4db4211b2b9f"
+}

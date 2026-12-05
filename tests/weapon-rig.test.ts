@@ -27,15 +27,18 @@ test('every player mount and pod tube shares combat geometry through target elev
 			for (const target of targets) {
 				model.pose(gait, heading, { recoil: 1, hit: 0, heat: 40, time: 2, ...(target ? { target } : {}) });
 				for (const [slot, rig] of getPlayerWeaponRig(frame.id).entries()) {
-					assertPosition(model.muzzles[slot], getPlayerMuzzle(frame.id, slot, body, heading, undefined, target), body);
+					const muzzle = getPlayerMuzzle(frame.id, slot, body, heading, undefined, target);
+					assertPosition(model.muzzles[slot], muzzle, body);
 					for (const index of rig.tubes.keys()) assertPosition(model.rocketMuzzles[slot]?.[index], getPlayerMuzzle(frame.id, slot, body, heading, index, target), body);
 					const gimbal = model.root.getObjectByName(`weapon-gimbal-${slot}`); if (!gimbal) throw new Error('Missing weapon articulation');
 					const actual = new Vector3(1, 0, 0).transformDirection(gimbal.matrixWorld);
 					const pivot = weaponPivot(rig, body, heading);
-					const barrel = getFiringDirection(pivot, snapMechHeading(heading), target);
+					// Offset hinges still put the visible bore, not the pivot, on the target ray.
+					const barrel = getFiringDirection(target ? muzzle : pivot, snapMechHeading(heading), target);
 					expect(actual.distanceTo(new Vector3(barrel.x, barrel.elevation, barrel.y))).toBeLessThan(0.000001);
-					const aim = getPlayerFiringDirection(frame.id, slot, body, heading, getPlayerMuzzle(frame.id, slot, body, heading, undefined, target), target);
-					expect(aim).toEqual(getFiringDirection(pivot, heading, target));
+					const aim = getPlayerFiringDirection(frame.id, slot, body, heading, muzzle, target);
+					const ray = getFiringDirection(muzzle, heading, target);
+					expect(new Vector3(aim.x, aim.elevation, aim.y).distanceTo(new Vector3(ray.x, ray.elevation, ray.y))).toBeLessThan(0.000001);
 				}
 			}
 		} finally { model.dispose(); }

@@ -1,0 +1,52 @@
+{
+  "attachments": [
+    {
+      "role": "primary leg geometry: unpainted tabletop mech",
+      "imageSha256": "a6229a23dd9d2fb3c8bb048259a0a91f53fa104576b49da4e52f13de1d99ebaa",
+      "source": "Owner-provided reference image, not redistributed."
+    },
+    {
+      "role": "secondary leg geometry: blue illustrated mech",
+      "imageSha256": "e282fcf8a16d66a11d8d89b160627f9047cc4886cbc745d99f45a68b2b2a2b93",
+      "source": "Owner-provided reference image, not redistributed."
+    },
+    {
+      "role": "leg armor mass and footprint only: hangar render",
+      "imageSha256": "e8c3d0949d3dde0f1e04296ae39e7080c3fcfb2c0b2cdeeed2051d2eb10c2346",
+      "source": "Owner-provided reference image, not redistributed."
+    },
+    {
+      "role": "finish-reference",
+      "image": "design/mechs/assets/playable-a-lineup.png",
+      "imageSha256": "d1594b6a860989d5757897caa311ef81837bc5a0b9162c589818985d0a42c1b6"
+    },
+    {
+      "role": "style-reference sheet",
+      "imageSha256": "a00e01b3d7be3207899d2deddaee5cc3dd5e59f92ad26a362086283bd36f578e",
+      "sources": [
+        {
+          "role": "style-reference",
+          "chassisId": "warden",
+          "baselineId": "warden-v1-candidate-01",
+          "image": "design/mechs/chassis/warden/concept/a/image.png",
+          "imageSha256": "ab40ced7dad57b56db416246b80bcbbbc76bf0b95251d78b48edd73816f526b3"
+        },
+        {
+          "role": "style-reference",
+          "chassisId": "kestrel",
+          "baselineId": "kestrel-a-baseline-v4",
+          "image": "design/mechs/chassis/kestrel/concept/a/kestrel-a.png",
+          "imageSha256": "4620b2dbfbaa5e1490782b652ee1090ae469681738dbdc1e777830fa659510e4"
+        },
+        {
+          "role": "style-reference",
+          "chassisId": "maul",
+          "baselineId": "maul-four-mount-baseline",
+          "image": "design/mechs/chassis/maul/concept/four-mount-baseline/breacher.png",
+          "imageSha256": "40fd841fe852a2fab44dd6a17f583f3fab182dd0a1d8c5b39f0d10f7d72328e0"
+        }
+      ],
+      "layout": "Warden, Kestrel, Maul from left to right."
+    }
+  ]
+}
