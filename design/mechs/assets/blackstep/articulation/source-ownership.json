@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "sourceSha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906",
+  "inventorySha256": "dab5122774b74a72fc583a76167d8dfec9d2ed0c0153a120624d4f2a95c80c4c",
+  "approval": {
+    "status": "approved",
+    "evidence": "Single inspected fused component belongs entirely to this exact Blackstep A source repair input. Owner source-shape acceptance recorded separately; this is technical input ownership only."
+  },
+  "groups": [
+    "blackstep-fused-repair-input"
+  ],
+  "assignments": {
+    "mesh:0/component:0": "blackstep-fused-repair-input"
+  }
+}

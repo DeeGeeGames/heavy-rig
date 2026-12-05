@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "status": "owner-approved-for-play",
+  "chassisId": "blackstep",
+  "scope": "Shared body and fitted variants approved in the production preview.",
+  "sourceApproval": "design/mechs/assets/blackstep/fitted/approval.json",
+  "inputs": {
+    "A": {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-a.glb",
+      "bytes": 5027480,
+      "sha256": "6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4"
+    },
+    "B": {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-b.glb",
+      "bytes": 5032996,
+      "sha256": "c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f"
+    },
+    "C": {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-c.glb",
+      "bytes": 5029676,
+      "sha256": "c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50"
+    }
+  },
+  "builder": "scripts/mech-design/build-blackstep-kit.mjs",
+  "runtime": {
+    "base": {
+      "path": "public/assets/mechs/blackstep/pixel.glb",
+      "bytes": 1855632,
+      "sha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f"
+    },
+    "alternateCartridges": {
+      "path": "public/assets/mechs/blackstep/variants.glb",
+      "bytes": 379108,
+      "sha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
+    }
+  },
+  "variants": {
+    "blackstep": {
+      "triangles": 55056,
+      "materialSections": 16
+    },
+    "blackstep-b": {
+      "triangles": 55008,
+      "materialSections": 14
+    },
+    "blackstep-c": {
+      "triangles": 53724,
+      "materialSections": 15
+    }
+  },
+  "localReceiverRelief": {
+    "asset": {
+      "path": "design/mechs/assets/blackstep/runtime-receiver/relief.glb",
+      "bytes": 331484,
+      "sha256": "02822773285b9e10e0cfe5a2295a042800ccb01624bf042291b045ab63d4a9ea"
+    },
+    "recipe": "design/mechs/assets/blackstep/runtime-receiver/recipe.json"
+  },
+  "fieldPaint": "Olive uses the existing moss ramp. Sand and the approved fitted source swatches are unchanged.",
+  "approval": {
+    "quote": "Approved.",
+    "recordedAt": "2026-12-05T01:37:15+00:00",
+    "scope": "The playable Blackstep A, B and C preview with the final olive-and-sand finish, forearm relief and step-driven upper-body bob.",
+    "preview": {
+      "route": "/index.html?rig-test=blackstep",
+      "htmlSha256": "4446c3e3e8aa155f61bff6cd89a8383bbcb38778cb2d4434f4ecb30e1aaa7b00",
+      "scriptSha256": "b8c07e15c4521b166ac0fd9aa8451036783762ee0768101dfc6de9df9ba1d2f4"
+    }
+  }
+}

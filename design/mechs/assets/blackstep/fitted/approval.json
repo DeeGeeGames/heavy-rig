@@ -1,0 +1,66 @@
+{
+  "status": "owner-approved-fitted-art-for-playable-preview",
+  "articulation": {
+    "path": "design/mechs/assets/blackstep/articulation/blackstep-a-rig.glb",
+    "sha256": "c3f36441b8915fdf97050a0c55a331dd571a297e949ead83b249713625e05f66"
+  },
+  "palette": {
+    "quote": "Approved.",
+    "recordedAt": "2026-12-05T00:44:53.300470+00:00",
+    "scope": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet."
+  },
+  "fits": {
+    "A": {
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-a.glb",
+        "sha256": "6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "ppc",
+        "right-arm": "ppc"
+      },
+      "approval": {
+        "quote": "Approved.",
+        "recordedAt": "2026-12-05T00:44:53.300470+00:00",
+        "scope": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet.",
+        "sha256": "6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4"
+      }
+    },
+    "B": {
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-b.glb",
+        "sha256": "c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "cluster-rockets-6",
+        "right-arm": "cluster-rockets-6"
+      },
+      "approval": {
+        "quote": "Approved.",
+        "recordedAt": "2026-12-05T00:44:53.300470+00:00",
+        "scope": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet.",
+        "sha256": "c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f"
+      }
+    },
+    "C": {
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-c.glb",
+        "sha256": "c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "laser",
+        "right-arm": "machine-gun"
+      },
+      "approval": {
+        "quote": "Approved.",
+        "recordedAt": "2026-12-05T00:44:53.300470+00:00",
+        "scope": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet.",
+        "sha256": "c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50"
+      }
+    }
+  },
+  "sharedBodyFingerprint": "72ab11ed407bb1d0d2f5ee9b17f5ad945067002317d2be6e67766914651cf4aa"
+}

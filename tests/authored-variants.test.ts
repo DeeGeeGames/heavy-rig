@@ -4,6 +4,7 @@ import { createMount, getWeapon, type FireInputs } from '../src/arsenal';
 import { authoredMuzzleError, loadPlayableMechFamily, playableMechUrl } from '../src/authored-mech';
 import { createGait } from '../src/gait';
 import { canEquipWeapon, getHardpoints } from '../src/hardpoints';
+import { createContactCadence } from '../src/mech-cadence';
 import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
@@ -16,6 +17,10 @@ const chassisMeshes = function (node: Object3D) {
 		if (part.name.startsWith('rig_mount_') || part.name.startsWith('fitting_')) return [];
 		return part instanceof Mesh ? [part] : part.children.flatMap(collect);
 	});
+};
+
+const socketReceiver = function (node: Object3D): boolean {
+	return node.name.startsWith('connection_') && node.userData['aimWithCartridge'] === true;
 };
 
 test('playable B/C cartridges fit their approved body and use their physical firing exits', async function () {
@@ -50,10 +55,19 @@ test('playable B/C cartridges fit their approved body and use their physical fir
 					expect(authoredMuzzleError(model, rig, gait, heading, undefined, context, frame)).toBeLessThan(1e-7);
 					model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context, equippedSlots: [] });
 					const fitted: string[] = [];
+					const receivers: string[] = [];
 					model.root.traverseVisible(function (part) {
-						if (part.name.startsWith('rig_mount_') && part.children.length) fitted.push(part.name);
+						if (socketReceiver(part)) receivers.push(part.name);
+						if (!(part instanceof Mesh)) return;
+						let owner: Object3D | null = part;
+						while (owner && !owner.name.startsWith('rig_mount_')) {
+							if (socketReceiver(owner)) return;
+							owner = owner.parent;
+						}
+						if (owner) fitted.push(owner.name);
 					});
 					expect(fitted).toEqual([]);
+					if (chassis === 'blackstep') expect(receivers).toHaveLength(2);
 					const shared = chassisMeshes(base.root);
 					expect(shared.length).toBeGreaterThan(6);
 					expect(chassisMeshes(model.root)).toHaveLength(shared.length);
@@ -71,6 +85,73 @@ test('playable B/C cartridges fit their approved body and use their physical fir
 			}
 		}
 	} finally { load.mockRestore(); }
+});
+
+test('Blackstep bobs through walking, running and reverse without sliding its feet or offsetting muzzle effects', async function () {
+	const load = spyOn(FileLoader.prototype, 'loadAsync').mockImplementation(async function (url: string) {
+		return Bun.file(new URL(url.replace('./assets/', '../public/assets/'), import.meta.url)).arrayBuffer();
+	});
+	const factories = await loadPlayableMechFamily('blackstep', playableMechUrl('blackstep')).finally(function () { load.mockRestore(); });
+	try {
+		const factory = factories.find(function (candidate) { return candidate.frame === 'blackstep-b'; });
+		if (!factory) throw new Error('Missing authored Blackstep B');
+		const uninstall = factory.install();
+		const model = factory.create();
+		try {
+			const cadence = createContactCadence();
+			const torso = model.root.getObjectByName('rig_torso');
+			if (!torso) throw new Error('Missing Blackstep torso');
+			const feet = (['left', 'right'] as const).map(function (side) {
+				const node = model.root.getObjectByName(`rig_leg_${side}_foot`);
+				if (!node) throw new Error(`Missing Blackstep ${side} foot`);
+				return node;
+			});
+			const positions = feet.map(function () { return new Vector3(); });
+			const phases = new Set<string>();
+			let body = { x: 260, y: 290, angle: .2 };
+			let context = factory.advancePose(undefined, body, 0);
+			model.pose(createGait(body), body.angle, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context });
+			const upright = new Vector3();
+			const standingHeight = torso.getWorldPosition(upright).y;
+			const rise = { walk: 0, run: 0, reverse: 0 };
+			let maxSlide = 0;
+			let maxMuzzleError = 0;
+			for (let tick = 1; tick <= 540; tick++) {
+				const old = context.gait;
+				const speed = tick <= 140 ? 36 : tick <= 280 ? 78 : tick <= 420 ? -31 : 0;
+				const angle = body.angle + (speed === 0 ? 0 : .9 / 60);
+				body = { x: body.x + Math.cos(angle) * speed / 60, y: body.y + Math.sin(angle) * speed / 60, angle };
+				context = factory.advancePose(context, body, tick / 60);
+				const gait = context.gait;
+				if (!gait) throw new Error('Missing Blackstep contacts');
+				cadence.advance(gait, context.time);
+				const legGait = cadence.visualGait(gait);
+				model.root.position.set(body.x, 0, body.y);
+				const heading = angle - .9;
+				model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: context.time, authoredPose: context, legGait });
+				const phase = gait.running ? 'run' : speed < 0 ? 'reverse' : 'walk';
+				if (speed !== 0) rise[phase] = Math.max(rise[phase], torso.getWorldPosition(upright).y - standingHeight);
+				maxMuzzleError = Math.max(maxMuzzleError, authoredMuzzleError(model, factory.weaponRigs, gait, heading, undefined, context, factory.frame));
+				for (const [index, foot] of feet.entries()) {
+					const contact = gait.feet[index], prior = old?.feet[index], position = positions[index];
+					if (!contact || !position) throw new Error('Incomplete Blackstep foot state');
+					const current = foot.getWorldPosition(new Vector3());
+					if (tick > 1 && prior && prior.lift === 0 && contact.lift === 0 && prior.x === contact.x && prior.y === contact.y && prior.angle === contact.angle) {
+						if (legGait !== gait && speed !== 0) phases.add(phase);
+						maxSlide = Math.max(maxSlide, position.distanceTo(current));
+					}
+					position.copy(current);
+				}
+			}
+			expect(phases).toEqual(new Set(['walk', 'run', 'reverse']));
+			expect(rise.walk).toBeGreaterThan(1.8);
+			expect(rise.run).toBeGreaterThan(1.5);
+			expect(rise.reverse).toBeGreaterThan(1.8);
+			expect(torso.getWorldPosition(upright).y).toBeCloseTo(standingHeight, 4);
+			expect(maxSlide).toBeLessThan(1e-5);
+			expect(maxMuzzleError).toBeLessThan(1e-6);
+		} finally { model.dispose(); uninstall(); }
+	} finally { for (const factory of factories) factory.dispose(); }
 });
 
 test('every playable authored ARC socket holds its pivot and moves the physical muzzle with the retargeting beam', async function () {
@@ -102,6 +183,7 @@ test('every playable authored ARC socket holds its pivot and moves the physical 
 					try {
 						const gimbal = model.root.getObjectByName(`laser-gimbal-${slot}`);
 						if (!gimbal) throw new Error(`Missing ${frame}/${slot} gimbal`);
+						if (frame === 'blackstep-c') expect(gimbal.children.filter(socketReceiver)).toHaveLength(1);
 						const poses = [];
 						holdTriggers(state, aimAt(tank), 30);
 						for (const [tick, target] of [tank, air, ...Array<Unit>(28).fill(air)].entries()) {

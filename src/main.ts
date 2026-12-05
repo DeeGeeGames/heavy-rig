@@ -143,6 +143,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	onCleanup(feedback.dispose);
 	const profile = readProfile();
 	const trialParams = new URLSearchParams(location.search);
+	const rigTrialFrame = trialParams.get('rig-test');
+	// Show the approved base paint in the Blackstep handling preview without
+	// changing the company or the player's saved livery.
+	if (rigTrialFrame === 'blackstep' || rigTrialFrame === 'blackstep-b' || rigTrialFrame === 'blackstep-c') profile.settings.mechSkin = 'original';
 	const defensePacing = !rigTestEnabled && trialParams.has('defense-pacing');
 	let trialSeed = rigTestEnabled ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
 	const reserveTrialSeed = !rigTestEnabled && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;

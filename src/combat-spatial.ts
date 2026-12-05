@@ -36,7 +36,7 @@ export const enemyVolume = function (enemy: Unit, terrain?: FieldTerrain): HitVo
 };
 export const playerVolume = function (point: Point, frame: FrameId, terrain?: FieldTerrain): HitVolume {
 	const { chassisId, size } = getFrame(frame);
-	const height = chassisId === 'longbow' ? 145 : chassisId === 'maul' || chassisId === 'rook' ? 125 : 90;
+	const height = chassisId === 'longbow' ? 145 : chassisId === 'maul' || chassisId === 'rook' ? 125 : chassisId === 'blackstep' ? 116 : 90;
 	const halfHeight = height * size / 2;
 	return { x: point.x, y: point.y, elevation: groundHeight(terrain, point) + halfHeight, halfHeight, radius: RIG_RADIUS };
 };

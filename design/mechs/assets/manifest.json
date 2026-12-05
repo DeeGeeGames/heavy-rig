@@ -59,6 +59,11 @@
       "specter": "design/mechs/chassis/specter/design.json"
     }
   },
+  "blackstep": {
+    "status": "owner-approved-for-play",
+    "chassis": "design/mechs/chassis/blackstep/design.json",
+    "package": "design/mechs/assets/blackstep/runtime-kit.json"
+  },
   "files": [
     {
       "path": "design/mechs/assets/kestrel/articulation-base/approval.json",
@@ -2314,6 +2319,186 @@
       "path": "public/assets/mechs/specter/variants.glb",
       "bytes": 75244,
       "sha256": "6830406a6a79afab6fb31e639c31ad8b07e1ab018ea457a8caf04cf3b55d4e92"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/README.md",
+      "bytes": 3232,
+      "sha256": "7327f2f1181eb5957eff8e6f09caa7d69ab384e41d84229a048b9a1f00c5fa9c"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/approval.json",
+      "bytes": 808,
+      "sha256": "c68a78757c4e501aab64eaecc719271c1ae8f0589e94c3c6e2c6877c1d56e79a"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/blackstep-a-rig.glb",
+      "bytes": 4134732,
+      "sha256": "c3f36441b8915fdf97050a0c55a331dd571a297e949ead83b249713625e05f66"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/recipe.json",
+      "bytes": 3235,
+      "sha256": "3324bffbc28a9aca475bf26648a6a55879ed74943aaf68b565378020dd24e0ac"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/rig-contract.json",
+      "bytes": 3768,
+      "sha256": "613c13b4686ad8fe473918a098c9c487443d36e543b4ce667a8539c0e51f4f57"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/source-inventory.json.gz",
+      "bytes": 683919,
+      "sha256": "405b4b3f99e65dcb65113b0cd29c2a0c5821f4b699a869476776deacfd8dd586"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/articulation/source-ownership.json",
+      "bytes": 588,
+      "sha256": "6a2470766a689da5f571673a817ca773e9e3a27bd4ae7f730bc804c88640ef9b"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/fitted/approval.json",
+      "bytes": 2851,
+      "sha256": "679bb8d3ac3b89a096f92a945e912e43eba4a97548676f5bee562268f93e6132"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/fitted/assembly.json",
+      "bytes": 35993,
+      "sha256": "b9a958548b4fb81129158e466da87822b8f64023ba61f2c7c589a9495ff6ff1f"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-a.glb",
+      "bytes": 5027480,
+      "sha256": "6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-b.glb",
+      "bytes": 5032996,
+      "sha256": "c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/fitted/blackstep-c.glb",
+      "bytes": 5029676,
+      "sha256": "c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/generated-source/generation.json",
+      "bytes": 1501,
+      "sha256": "6d1f6cef45d30b403f7b5c1677130f218c227d69419e80f831e0941dbea8277b"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/generated-source/source.glb",
+      "bytes": 4546968,
+      "sha256": "14b13d2b6c6e6d0e45bf0c15af41f130f73ae1dd578b4f00db69825958568906"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/runtime-kit.json",
+      "bytes": 2494,
+      "sha256": "e96806e1556c1a682173a8da892451c54ede91ef38b1f103f082a94488dcd7eb"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/runtime-receiver/recipe.json",
+      "bytes": 3047,
+      "sha256": "6fb37692e08df3b6f5c4206ea8440b2a2c30b0642ca376dfb7cd5fd6b2d93b44"
+    },
+    {
+      "path": "design/mechs/assets/blackstep/runtime-receiver/relief.glb",
+      "bytes": 331484,
+      "sha256": "02822773285b9e10e0cfe5a2295a042800ccb01624bf042291b045ab63d4a9ea"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/approval.json",
+      "bytes": 381,
+      "sha256": "fbd75a05c476749462df730686c5b24d99365223051cf0705c72232fe14c293b"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/attachments.json",
+      "bytes": 2087,
+      "sha256": "fa8c2c1adf6154e5846e7898352d041547646e5a4394d163deb6b997a11bdcfe"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/exploration-request.json",
+      "bytes": 2697,
+      "sha256": "00b03d41a480c0638d4337b0b81e1abb0ec0dfa88731ec38591df16e18750662"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/image.png",
+      "bytes": 1260537,
+      "sha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/prompt.txt",
+      "bytes": 3394,
+      "sha256": "f3b5db0175687b55f280942d575ac55a248d2f72f2dea4e0223915b12a68b422"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/concept/a/request.json",
+      "bytes": 2564,
+      "sha256": "57f9d6b5f9b6cd1130d83ae98c1c2324be1d864f50080814ccbef8e3ec37c1cf"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/design.json",
+      "bytes": 4821,
+      "sha256": "dfc46287e4cc48c5c409fb93df8415e38e581f81a85b7b0f2e007c3c37cb0f92"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/back-prompt.txt",
+      "bytes": 3649,
+      "sha256": "c7117dd94269ceed0fa13f28367f128d5d44d599722353cf5b1763e12558690f"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/back.png",
+      "bytes": 1205951,
+      "sha256": "f22e1c410c70862ba9e73f7c15a1b75dc8e779fb74210b26055e00cf262caa4a"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/exploration-request.json",
+      "bytes": 2697,
+      "sha256": "00b03d41a480c0638d4337b0b81e1abb0ec0dfa88731ec38591df16e18750662"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/front-prompt.txt",
+      "bytes": 3148,
+      "sha256": "7d4c62d48ad5ced3c3e830647dbc9bb357363aed9fa373144036cf6890798cd0"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/front.png",
+      "bytes": 1257839,
+      "sha256": "69d058fe36dc3dd215953a8bc5f19c5ccf17909ef94d1bd68f8e3c6845fac056"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/manifest.json",
+      "bytes": 3642,
+      "sha256": "6f8812baaafb219707f8544a253be0ee86f398bbac369075ae703d95eadd0811"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-left-prompt.txt",
+      "bytes": 2573,
+      "sha256": "e54b94afbbf0c94ffa482d0b00b7e4a37688a648ea72b5edba9ce46b3cbb504b"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-left.png",
+      "bytes": 1235847,
+      "sha256": "70b7e73cded45868f51d39d2be51ef3d4a257908fd3c0b53ef501b27ef436ef4"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-right-prompt.txt",
+      "bytes": 2660,
+      "sha256": "85a17a7428a2ed033473f59b5bf11c573c656ade3dd08ab9926922dd74e1dbd0"
+    },
+    {
+      "path": "design/mechs/chassis/blackstep/turnaround/a/own-right.png",
+      "bytes": 1198311,
+      "sha256": "25e61a971a8a5fe800f091ecae4d160e696080a349e7c0188a326200d596f3f9"
+    },
+    {
+      "path": "public/assets/mechs/blackstep/pixel.glb",
+      "bytes": 1855632,
+      "sha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f"
+    },
+    {
+      "path": "public/assets/mechs/blackstep/variants.glb",
+      "bytes": 379108,
+      "sha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
     }
   ]
 }

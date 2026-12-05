@@ -1,0 +1,12 @@
+{
+  "status": "owner-approved-concept",
+  "image": {
+    "path": "design/mechs/chassis/blackstep/concept/a/image.png",
+    "sha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66"
+  },
+  "decision": {
+    "approvedAt": "2026-12-04T23:12:04.455Z",
+    "quote": "This is good.",
+    "scope": "Exact 3/4 concept only, before the parent conversation rewind."
+  }
+}

@@ -87,6 +87,11 @@ jobs:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
       - run: bun scripts/mech-design/verify-game-ready.mjs
+      - name: Rebuild the Blackstep body and cartridges and verify their bytes
+        run: |
+          bun scripts/mech-design/build-blackstep-kit.mjs --out design/mechs/generated/ci-blackstep-kit
+          cmp design/mechs/generated/ci-blackstep-kit/pixel.glb public/assets/mechs/blackstep/pixel.glb
+          cmp design/mechs/generated/ci-blackstep-kit/variants.glb public/assets/mechs/blackstep/variants.glb
 
   steam-packages:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.STEAM_INTERNAL_TEST_ENABLED == 'true'

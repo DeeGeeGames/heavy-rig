@@ -1,0 +1,172 @@
+{
+  "groups": [
+    {
+      "name": "rig_mount_left-arm",
+      "parent": "rig_torso",
+      "pivot": [
+        0.347,
+        -0.046,
+        0.578
+      ]
+    },
+    {
+      "name": "rig_mount_right-arm",
+      "parent": "rig_torso",
+      "pivot": [
+        -0.347,
+        -0.046,
+        0.578
+      ]
+    },
+    {
+      "name": "rig_mount_roof",
+      "parent": "rig_torso",
+      "pivot": [
+        0,
+        0.04,
+        0.928
+      ]
+    },
+    {
+      "name": "rig_leg_left_thigh",
+      "parent": "rig_pelvis",
+      "pivot": [
+        0.192,
+        0.109,
+        0.629
+      ]
+    },
+    {
+      "name": "rig_leg_left_shin",
+      "parent": "rig_leg_left_thigh",
+      "pivot": [
+        0.20399999618530273,
+        0.2750000059604645,
+        0.4580000042915344
+      ]
+    },
+    {
+      "name": "rig_leg_left_foot",
+      "parent": "rig_leg_left_shin",
+      "pivot": [
+        0.23999999463558197,
+        0.006000000052154064,
+        0.15800000727176666
+      ]
+    },
+    {
+      "name": "rig_leg_right_thigh",
+      "parent": "rig_pelvis",
+      "pivot": [
+        -0.192,
+        0.109,
+        0.629
+      ]
+    },
+    {
+      "name": "rig_leg_right_shin",
+      "parent": "rig_leg_right_thigh",
+      "pivot": [
+        -0.20399999618530273,
+        0.2750000059604645,
+        0.4580000042915344
+      ]
+    },
+    {
+      "name": "rig_leg_right_foot",
+      "parent": "rig_leg_right_shin",
+      "pivot": [
+        -0.23999999463558197,
+        0.006000000052154064,
+        0.15800000727176666
+      ]
+    },
+    {
+      "name": "rig_pelvis",
+      "parent": null,
+      "pivot": [
+        0,
+        0.094,
+        0.586
+      ]
+    },
+    {
+      "name": "rig_torso",
+      "parent": "rig_pelvis",
+      "pivot": [
+        0,
+        0.094,
+        0.626
+      ]
+    }
+  ],
+  "meshGroups": {
+    "blackstep_mount_left-arm": "rig_mount_left-arm",
+    "blackstep_mount_right-arm": "rig_mount_right-arm",
+    "blackstep_mount_roof": "rig_mount_roof",
+    "blackstep_leg_left_thigh": "rig_leg_left_thigh",
+    "blackstep_leg_left_shin": "rig_leg_left_shin",
+    "blackstep_leg_left_foot": "rig_leg_left_foot",
+    "blackstep_leg_right_thigh": "rig_leg_right_thigh",
+    "blackstep_leg_right_shin": "rig_leg_right_shin",
+    "blackstep_leg_right_foot": "rig_leg_right_foot",
+    "blackstep_pelvis": "rig_pelvis",
+    "blackstep_torso": "rig_torso",
+    "blackstep_waist_bearing": "rig_pelvis",
+    "blackstep_leg_left_thigh_trim_0": "rig_leg_left_thigh",
+    "blackstep_leg_right_thigh_trim_1": "rig_leg_right_thigh",
+    "blackstep_leg_left_thigh_trim_2": "rig_leg_left_thigh",
+    "blackstep_leg_right_thigh_trim_3": "rig_leg_right_thigh",
+    "blackstep_leg_left_thigh_trim_4": "rig_leg_left_thigh",
+    "blackstep_leg_right_thigh_trim_5": "rig_leg_right_thigh",
+    "blackstep_leg_left_shin_trim_6": "rig_leg_left_shin",
+    "blackstep_leg_left_thigh_trim_7": "rig_leg_left_thigh",
+    "blackstep_leg_right_shin_trim_8": "rig_leg_right_shin",
+    "blackstep_leg_right_thigh_trim_9": "rig_leg_right_thigh"
+  },
+  "anchors": [
+    {
+      "name": "muzzle_left-arm",
+      "parent": "rig_mount_left-arm",
+      "worldPosition": [
+        0.35,
+        -0.383,
+        0.549
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "muzzle_right-arm",
+      "parent": "rig_mount_right-arm",
+      "worldPosition": [
+        -0.35,
+        -0.383,
+        0.549
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "name": "muzzle_roof",
+      "parent": "rig_mount_roof",
+      "worldPosition": [
+        0,
+        -0.489,
+        0.938
+      ],
+      "direction": [
+        0,
+        -1,
+        0
+      ]
+    }
+  ],
+  "axis": "Blender +Z up and -Y forward"
+}

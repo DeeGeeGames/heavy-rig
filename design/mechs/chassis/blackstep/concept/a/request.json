@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "mode": "baseline",
+  "variantId": "blackstep",
+  "background": "White",
+  "details": "Rough silhouette blockout. Use broad clay-like faceted shapes, little surface detail, deep olive-drab and dark graphite with pale sand face panels and a small amber glazing accent. Heavy mass without tall astronaut-like shoulders. A deep three-quarter view toward the side end of the specified angle range, sightline near hip height, with both arm weapons and leg outlines separated. Forward on screen-left. Entire vehicle with clear white margin. Only the broad heavy torso, reversed thighs and three-weapon arrangement are Marauder-inspired. No preexisting model identity or logos. A new original low-slung assault walker called Blackstep A. A broad squat flattened trapezoid hull, like a hard-sided bridge laid over the hips, with a short flat-edged projecting nose. Two deep side cheeks flare out toward the REAR, creating a broad stern and a slight prow overbite. Recessed split ivory slit glazing tucked under the forward brow. No humanoid head. The roof is low, with exactly one horizontal forward roof cannon rising from an integrated central spine. Give it a slim long exposed barrel with one enlarged squared tip. Low elbow blocks and two long boxlike arm weapons on mechanical side pivots, hanging just outside the hull on each side; narrow octagonal particle emitters, no hands. Separate arms and legs with visible air, and make feet long, low and broad with continuous flat soles. Place the hips high under the rear half of the hull, with a short visible waist bearing. Nonnegotiable upper-leg geometry: BOTH thighs, meaning the very first solid links out of the hip pivots, angle down and REARWARD immediately. Each thigh terminates directly in one external knee hinge noticeably behind that hip. Each shin angles down and FORWARD from the knee straight to the ankle. Two main links per leg, with a single rear-pointing kink at the knee. No forward-pointing thigh, front knee, intermediate bend, or additional hock. Both legs have this same geometry. The near leg must expose the entire hip pivot, backward upper segment, round knee behind the hip, forward shin, and foot. If the nose faces screen-left in the chosen angle, hip to knee angles down-right and knee to ankle down-left on both legs. Do not put oversized armor over the pivots.",
+  "loadout": [
+    {
+      "weaponId": "autocannon",
+      "rounds": 0
+    },
+    {
+      "weaponId": "ppc",
+      "rounds": 0
+    },
+    {
+      "weaponId": "ppc",
+      "rounds": 0
+    }
+  ]
+}

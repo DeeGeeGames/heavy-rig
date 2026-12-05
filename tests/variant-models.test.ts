@@ -13,6 +13,7 @@ const indexedExitCounts: Partial<Record<FrameId, readonly number[]>> = {
 	morrow: [4, 4],
 	'morrow-saturation': [6, 6],
 	'morrow-pursuer': [2, 2],
+	'blackstep-b': [0, 6, 6],
 };
 
 for (const frame of FRAMES) test(`${frame.name} preserves physical slot identity through aiming, recoil, and disposal`, function () {
@@ -47,10 +48,15 @@ for (const frame of FRAMES) test(`${frame.name} preserves physical slot identity
 				for (const tube of tubes) expect(bounds.containsPoint(tube)).toBe(true);
 			} else expect(tubes).toHaveLength(0);
 		}
-		// Harrow has a centerline mortar and right guard gun, not two side guns.
-		if (frame.chassisId === 'harrow') expect(rest[0]?.z).toBeCloseTo(0, 8);
-		else expect(rest[0]?.z).toBeLessThan(0);
-		if (hardpoints.length > 1) expect(rest[1]?.z).toBeGreaterThan(0);
+		if (frame.chassisId === 'blackstep') {
+			expect(rest[0]?.z).toBeCloseTo(0, 8);
+			expect(rest[1]?.z).toBeLessThan(0);
+			expect(rest[2]?.z).toBeGreaterThan(0);
+		} else {
+			if (frame.chassisId === 'harrow') expect(rest[0]?.z).toBeCloseTo(0, 8);
+			else expect(rest[0]?.z).toBeLessThan(0);
+			if (hardpoints.length > 1) expect(rest[1]?.z).toBeGreaterThan(0);
+		}
 		if (frame.chassisId === 'rook') expect(rest[2]?.z).toBeCloseTo(0, 8);
 		const aim: SpatialPoint = { x: 400, y: 360, elevation: 130 }; const heading = Math.PI / 4;
 		model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: 0, target: aim });

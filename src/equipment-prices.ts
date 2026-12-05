@@ -22,6 +22,7 @@ export const BARE_HULL_VALUES: Readonly<Record<FrameId, number>> = {
 	bastion: 14100, 'bastion-b': 12800, 'bastion-c': 14450,
 	harrow: 15150, 'harrow-b': 15650, 'harrow-c': 16250,
 	specter: 10300, 'specter-b': 11200, 'specter-c': 10800,
+	blackstep: 12250, 'blackstep-b': 8850, 'blackstep-c': 13750,
 };
 export const hullRepairCost = function (chassisPrice: number, integrity: number): number {
 	return Math.ceil(integrity === 0 ? chassisPrice / 2 : chassisPrice * (100 - integrity) * 3 / 1000);

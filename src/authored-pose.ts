@@ -49,7 +49,7 @@ const prepareTrack = function (source: KeyframeTrack) {
 
 // Capture immutable source curves and rest transforms once. Sampling never reads
 // a render graph: the same numeric upper-body pose drives visuals and combat.
-export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4, keepTorsoLevel: boolean) {
+export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4, { keepTorsoLevel, stepBobScale = 0 }: { keepTorsoLevel: boolean; stepBobScale?: number }) {
 	const nativeScale = new Vector3().setFromMatrixScale(basis).y;
 	const chain: Object3D[] = []; let current: Object3D | null = torso;
 	while (current) { chain.unshift(current); current = current.parent; }
@@ -63,8 +63,13 @@ export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: r
 			const position = rest.position.clone(); const quaternion = rest.quaternion.clone(); const scale = rest.scale.clone();
 			if (context?.gait) {
 				const { lift, pitch, roll } = context.gait.motion;
-				const pelvisOffset = lift * 0.3 / nativeScale + (context.pelvisDrop ?? 0);
-				if (rest.originalName === 'rig_pelvis') position.y += pelvisOffset;
+				if (rest.originalName === 'rig_pelvis') {
+					// Add rise during weight transfer while keeping the torso seated
+					// on the waist. The leg solver still owns the planted contacts.
+					const [left, right] = context.gait.feet;
+					const bob = stepBobScale * Math.max(left.lift, right.lift);
+					position.y += (lift * 0.3 + bob) / nativeScale + (context.pelvisDrop ?? 0);
+				}
 				if (rest.originalName === 'rig_torso') {
 					// The torso inherits vertical suspension from the pelvis. Shift
 					// across the hull (native -X) before applying independent aim.

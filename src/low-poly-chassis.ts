@@ -4,7 +4,7 @@ import { getHardpoints } from './hardpoints';
 import type { WeaponFamily } from './arsenal';
 import type { LowPolyParts } from './low-poly-parts';
 import type { EnemyKind } from './simulation';
-import { fallbackIndexedExits, type SpatialPoint } from './weapon-rig';
+import { blackstepFallbackMount, fallbackIndexedExits, type SpatialPoint } from './weapon-rig';
 
 // Armor sections describe actual slopes and clipped silhouettes. All positions
 // are in chassis units; the production adapter owns scale and articulation.
@@ -331,6 +331,76 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			else if (dorsal) gun(z, y, 54, exits ? 3.35 : 7.2, 14, exits);
 			else gun(z, y, 30, 2.7, 14);
 		}
+	} else if (chassis === 'blackstep') {
+		housing(turret, 'armored-hull', [
+			{ x: -45, y: 88, height: 10, width: 24 }, { x: -32, y: 88, height: 15, width: 34 },
+			{ x: 10, y: 85, height: 17, width: 35 }, { x: 34, y: 83, height: 12, width: 25 },
+			{ x: 60, y: 82, height: 8, width: 15 },
+		], hullPlate);
+		housing(turret, 'prow-chin', [
+			{ x: 24, y: 74, height: 7, width: 23 }, { x: 42, y: 76, height: 9, width: 21 },
+			{ x: 62, y: 77, height: 5, width: 15 },
+		], hullPlate);
+		housing(turret, 'visor-pocket', [{ x: 49, y: 87, height: 5.5, width: 18 }, { x: 60.8, y: 84.5, height: 4.6, width: 14 }], recess);
+		for (const z of [-8.5, 0, 8.5]) {
+			housing(turret, 'amber-viewport', [{ x: 55.6, y: 87, height: 2.8, width: 3.4 }, { x: 61.4, y: 85, height: 2.4, width: 3.15 }], glass, z);
+		}
+		housing(turret, 'visor-brow', [{ x: 14, y: 98, height: 3.3, width: 24 }, { x: 42, y: 92.5, height: 2.3, width: 23 }, { x: 62, y: 89.6, height: 1.5, width: 16 }], hullPlate);
+
+		const roof = group(turret, 'roof-autocannon');
+		const { muzzle: roofMuzzle, pivot: roofPivot } = blackstepFallbackMount(frame, 0);
+		casting(turret, 'roof-socket', roofPivot.x, 100, 0, 25, 7, 22, dark);
+		casting(roof, 'roof-receiver', 3, roofPivot.elevation, 0, 31, 16, 23, hullPlate);
+		cylinder(roof, 'roof-barrel-seat', 5.1, 11, dark, 18, roofMuzzle.elevation, 0, 'x');
+		const barrel = group(roof, 'roof-recoil-slide');
+		slides.push(barrel);
+		cylinder(barrel, 'roof-barrel', 2.55, 48, dark, 39, roofMuzzle.elevation, 0, 'x');
+		casting(barrel, 'roof-muzzle-collar', 62, roofMuzzle.elevation, 0, 10, 7.8, 7.8, dark);
+		aperture(barrel, 'roof-bore', roofMuzzle.x - 0.6, roofMuzzle.elevation, 0, 2.15, 0.6);
+		muzzles.push(anchor(roof, 'weapon-muzzle', roofMuzzle.x, roofMuzzle.elevation, 0));
+
+		for (const slot of [1, 2]) {
+			const side = slot === 1 ? -1 : 1;
+			const { muzzle: { x, elevation: y, y: z }, pivot, tubes } = blackstepFallbackMount(frame, slot);
+			const shoulder = armor(steel, 'shoulder', z);
+			casting(turret, 'outboard-shoulder', -21, 91, side * 28, 42, 22, 18, shoulder);
+			casting(turret, 'shoulder-strake', -35, 84, side * 34, 13, 25, 8, hullTrim);
+			casting(turret, 'arm-support', 5, 73, side * 34, 28, 18, 16, dark);
+			cylinder(turret, 'arm-bearing', 7.2, 8, dark, pivot.x, pivot.elevation, pivot.y, 'z');
+			housing(turret, 'side-radiator', [{ x: -17, y: 90, height: 5, width: 1.15 }, { x: -2, y: 90, height: 5, width: 1.15 }], recess, side * 37);
+			for (const height of [87, 90, 93]) housing(turret, 'side-louver', [{ x: -16, y: height, height: 0.55, width: 0.65 }, { x: -3, y: height, height: 0.55, width: 0.65 }], dark, side * 38.25);
+			housing(turret, 'prow-cheek', [{ x: 22, y: 79, height: 7, width: 2 }, { x: 35, y: 77, height: 6.5, width: 4.6 }, { x: 52, y: 78, height: 4.3, width: 2.5 }], hullTrim, side * 21);
+			vent(-43, 83, side * 15, 3);
+
+			const family = familyAt(slot);
+			const arm = group(turret, side < 0 ? 'left-forearm' : 'right-forearm');
+			const face = x - (family === 'ballistic' ? 6.5 : 0.75);
+			const belt = family === 'launcher' ? 1.68 : 0;
+			housing(arm, 'forearm-casing', [
+				{ x: 12, y: pivot.elevation, height: 6.5, width: 7.2 }, { x: 29, y: y + 1.2, height: 10, width: 10 },
+				{ x: face - 3, y: y + belt, height: 10.5, width: 10 }, { x: face - 0.3, y: y + belt, height: 8.6, width: 8.8 },
+			], armor(dark, 'arm', z), z);
+			casting(arm, 'forearm-cap', 35, y + 10.2, z, 22, 3.6, 17, armor(trim, 'arm', z));
+			const muzzle = anchor(arm, 'weapon-muzzle', x, y, z);
+			if (family === 'launcher') {
+				for (const exit of tubes) {
+					launchTube(arm, face + exit.x, y + exit.elevation, z + exit.y, 1.05, 0.4);
+					anchor(muzzle, 'rocket-tube', exit.x, exit.elevation, exit.y);
+				}
+			} else if (family === 'ballistic') {
+				for (const [vertical, lateral] of [[0, 0], [-4.1, -2.4], [-4.1, 2.4]] as const) {
+					cylinder(arm, 'machine-gun-barrel', 1.55, 8.4, dark, x - 4.8, y + vertical, z + lateral, 'x');
+					aperture(arm, 'machine-gun-bore', x - 0.6, y + vertical, z + lateral, 0.96, 0.45);
+				}
+			} else if (frame === 'blackstep-c') {
+				aperture(arm, 'laser-recess', face, y, z, 4.9, 1);
+				cylinder(arm, 'laser-lens', 2.65, 0.45, glass, x - 0.38, y, z, 'x');
+			} else {
+				casting(arm, 'particle-recess', face, y, z, 1.4, 13, 13, recess);
+				casting(arm, 'particle-window', x - 0.3, y, z, 0.44, 5.7, 7, glass);
+			}
+			muzzles.push(muzzle);
+		}
 	} else {
 		// Rook: a compact forward cockpit over two low arms, with a single
 		// central dorsal pod. Its narrow waist and forward knees separate its
@@ -352,7 +422,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 		compactLauncher(0, 104, -12);
 		aerial(-22, 91, -19, 19);
 	}
-	// Slot order is left gun, right gun, left pod, right pod, dorsal gun.
+	// Warden-style assemblies interleave their two pods ahead of the dorsal gun.
 	if (pods.length > 0) muzzles.splice(2, 0, ...pods);
 	const assemblies = muzzles.map(function (muzzle) {
 		const part = muzzle.parent; if (!(part instanceof Group)) throw new Error('Weapon muzzle must belong to an articulated assembly');

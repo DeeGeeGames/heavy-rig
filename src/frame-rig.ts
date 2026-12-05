@@ -24,6 +24,7 @@ const CHASSIS_RIGS: Readonly<Record<ChassisId, LegRig>> = {
 	bastion: { hipHeight: 68, hipForward: -4, hipWidth: 23, upper: 29, lower: 30, kneeDirection: 1 },
 	harrow: { hipHeight: 44, hipForward: -5, hipWidth: 25, upper: 28, lower: 32, kneeDirection: -1 },
 	specter: { hipHeight: 77, hipForward: -2, hipWidth: 15, upper: 32, lower: 36, kneeDirection: 1 },
+	blackstep: { hipHeight: 73, hipForward: -2, hipWidth: 22, upper: 27, lower: 52, kneeDirection: -1, footForward: 15.5, footWidth: 27 },
 };
 
 // Variant equipment changes the upper assembly, not the chassis leg geometry.
@@ -39,4 +40,5 @@ export const FRAME_RIGS: Readonly<Record<FrameId, LegRig>> = {
 	bastion: CHASSIS_RIGS.bastion, 'bastion-b': CHASSIS_RIGS.bastion, 'bastion-c': CHASSIS_RIGS.bastion,
 	harrow: CHASSIS_RIGS.harrow, 'harrow-b': CHASSIS_RIGS.harrow, 'harrow-c': CHASSIS_RIGS.harrow,
 	specter: CHASSIS_RIGS.specter, 'specter-b': CHASSIS_RIGS.specter, 'specter-c': CHASSIS_RIGS.specter,
+	blackstep: CHASSIS_RIGS.blackstep, 'blackstep-b': CHASSIS_RIGS.blackstep, 'blackstep-c': CHASSIS_RIGS.blackstep,
 };

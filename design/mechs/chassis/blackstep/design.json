@@ -1,0 +1,95 @@
+{
+  "chassisId": "blackstep",
+  "activeBaseline": "blackstep-a-reversed-link",
+  "baselines": [
+    {
+      "id": "blackstep-a-reversed-link",
+      "status": "approved",
+      "image": "design/mechs/chassis/blackstep/concept/a/image.png",
+      "imageSha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66",
+      "request": "design/mechs/chassis/blackstep/concept/a/request.json",
+      "requestSha256": "57f9d6b5f9b6cd1130d83ae98c1c2324be1d864f50080814ccbef8e3ec37c1cf",
+      "prompt": "design/mechs/chassis/blackstep/concept/a/prompt.txt",
+      "promptSha256": "f3b5db0175687b55f280942d575ac55a248d2f72f2dea4e0223915b12a68b422",
+      "contractSignature": "6e5bfa5e998a9e1f1a37744ad3475794d828932f4023425f8abe7b17167ae9e8",
+      "explorationRequest": "design/mechs/chassis/blackstep/concept/a/exploration-request.json",
+      "attachments": "design/mechs/chassis/blackstep/concept/a/attachments.json",
+      "approvalRecord": "design/mechs/chassis/blackstep/concept/a/approval.json",
+      "approval": "Owner selected this exact concept before turnaround generation on 2026-12-04."
+    }
+  ],
+  "turnarounds": [
+    {
+      "id": "blackstep-a-matched-views",
+      "variantId": "blackstep",
+      "manifest": "design/mechs/chassis/blackstep/turnaround/a/manifest.json"
+    }
+  ],
+  "activeTurnaround": "blackstep-a-matched-views",
+  "variants": [
+    {
+      "variantId": "blackstep",
+      "revision": "blackstep-a-fitted",
+      "status": "approved",
+      "baselineId": "blackstep-a-reversed-link",
+      "baselineImageSha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66",
+      "contractSignature": "6e5bfa5e998a9e1f1a37744ad3475794d828932f4023425f8abe7b17167ae9e8",
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-a.glb",
+        "sha256": "6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "ppc",
+        "right-arm": "ppc"
+      },
+      "assembly": "design/mechs/assets/blackstep/fitted/assembly.json",
+      "method": "Assembled from the same articulated Blackstep A body with interchangeable cartridges.",
+      "approvalRecord": "design/mechs/assets/blackstep/fitted/approval.json",
+      "approval": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet."
+    },
+    {
+      "variantId": "blackstep-b",
+      "revision": "blackstep-b-fitted",
+      "status": "approved",
+      "baselineId": "blackstep-a-reversed-link",
+      "baselineImageSha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66",
+      "contractSignature": "6e5bfa5e998a9e1f1a37744ad3475794d828932f4023425f8abe7b17167ae9e8",
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-b.glb",
+        "sha256": "c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "cluster-rockets-6",
+        "right-arm": "cluster-rockets-6"
+      },
+      "assembly": "design/mechs/assets/blackstep/fitted/assembly.json",
+      "method": "Assembled from the same articulated Blackstep A body with interchangeable cartridges.",
+      "approvalRecord": "design/mechs/assets/blackstep/fitted/approval.json",
+      "approval": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet."
+    },
+    {
+      "variantId": "blackstep-c",
+      "revision": "blackstep-c-fitted",
+      "status": "approved",
+      "baselineId": "blackstep-a-reversed-link",
+      "baselineImageSha256": "aa68a878368411b31af1fc1a0d7f4c0a7a36db63d1761366b6bcb2a602c69a66",
+      "contractSignature": "6e5bfa5e998a9e1f1a37744ad3475794d828932f4023425f8abe7b17167ae9e8",
+      "asset": {
+        "path": "design/mechs/assets/blackstep/fitted/blackstep-c.glb",
+        "sha256": "c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50"
+      },
+      "loadout": {
+        "roof": "autocannon",
+        "left-arm": "laser",
+        "right-arm": "machine-gun"
+      },
+      "assembly": "design/mechs/assets/blackstep/fitted/assembly.json",
+      "method": "Assembled from the same articulated Blackstep A body with interchangeable cartridges.",
+      "approvalRecord": "design/mechs/assets/blackstep/fitted/approval.json",
+      "approval": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet."
+    }
+  ],
+  "activeGameDerivative": "design/mechs/assets/blackstep/runtime-kit.json"
+}

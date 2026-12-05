@@ -48,7 +48,18 @@ export const fallbackIndexedExits = function (frame: FrameId, slot: number): rea
 	if (frame === 'morrow' || frame === 'morrow-pursuer') return [-6.5, 6.5].flatMap(function (y) {
 		return (frame === 'morrow' ? [0, 8] : [0]).map(function (elevation) { return { x: 0, y, elevation }; });
 	});
+	if (frame === 'blackstep-b' && (slot === 1 || slot === 2)) return [0, 3.36].flatMap(function (elevation) {
+		return [3.27, 0, -3.27].map(function (y) { return { x: 0, y, elevation }; });
+	});
 	return undefined;
+};
+export const blackstepFallbackMount = function (frame: FrameId, slot: number): WeaponRig {
+	if (slot === 0) return { muzzle: { x: 67.5, elevation: 108.6, y: 0 }, pivot: { x: 6.25, elevation: 107.45, y: 0 }, tubes: [] };
+	const side = slot === 1 ? -1 : 1;
+	const pivot = { x: 16.2, elevation: 66.9, y: side * 40.2 };
+	if (frame === 'blackstep-b') return { muzzle: { x: 54.4, elevation: 63, y: side * 40.2 }, pivot, tubes: fallbackIndexedExits(frame, slot) ?? [] };
+	if (frame === 'blackstep-c') return { muzzle: { x: side < 0 ? 54.8 : 59.9, elevation: side < 0 ? 64.7 : 66.6, y: side * 40.2 }, pivot, tubes: [] };
+	return { muzzle: { x: 55.2, elevation: 63.6, y: side * 40.5 }, pivot, tubes: [] };
 };
 const scaleMechRig = function (rig: WeaponRig, size: number, rise = 0): WeaponRig {
 	const scale = function (point: SpatialPoint): SpatialPoint { return { x: point.x * size, y: point.y * size, elevation: (point.elevation + rise) * size }; };
@@ -80,6 +91,7 @@ export const getPlayerWeaponRig = function (frame: FrameId): readonly WeaponRig[
 				return family === 'launcher' ? mount(25.3, height, z, exits ?? compactTubes) : mount(family === 'energy' ? 36.2 : mortar ? 46.7 : 34.7, height, z, exits);
 			}
 			case 'rook': return slot === 2 ? mount(3.3, 104, 0, compactTubes) : mount(family === 'ballistic' ? 48.2 : 47.2, 53, side * 29);
+			case 'blackstep': return blackstepFallbackMount(frame, slot);
 		}
 	});
 	const result = rigs.map(function (rig) { return scaleMechRig(rig, definition.size, FRAME_RIGS[frame].torsoRise ?? 0); });

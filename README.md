@@ -511,7 +511,7 @@ forfeits the mission payout, and settles the committed day.
 
 ## Frames and variants
 
-The rig roster has 27 separately fitted variants across nine chassis. The
+The rig roster has 30 separately fitted variants across ten chassis. The
 Simulator offers all of them; the Market rotates four early on and six from
 company rank 3. The starting selection draws from chassis priced up to 11,400 CR.
 At ranks 3 and 6 the base-price ceiling rises to 12,600 and 13,800 CR, and at
@@ -540,6 +540,7 @@ and refitted elsewhere.
 | Bastion | Bulwark · twin AC/38 | Gatekeeper · ARC and Hailstorm/4 | Sentinel · AC/38 and Needle/2 |
 | Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Siegebreaker · anti-facility mortar |
 | Specter | Pathfinder · survey, ARC and Rattler | Disruptor · jammer and twin Rattlers | Designator · marking optics, ARC and Needle/2 |
+| Blackstep | Linebreaker · roof AC/38 and twin Tempests | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC and right Rattler |
 
 All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. In a stock package, Harrier carries 220 guided rounds and Overwatch carries 240.
 
@@ -905,7 +906,7 @@ Each family shares a rigid gait and sockets for its variant weapons. Weapon and
 cooling effects follow their posed anchors. Hostile walkers and vehicles have
 their own models.
 
-`models-preview.html` shows all 27 playable models and seven hostiles with
+`models-preview.html` shows all 30 playable models and seven hostiles with
 walk, reverse, turn, independent aim, firing, playback and orbit controls.
 **Circle walk** repeats the silhouette test with two torso sweeps per lap.
 `warden-preview.html` opens the Warden A study. The standalone equivalents
@@ -1071,10 +1072,12 @@ Run `bun run test:rigs` to build and serve a dedicated playground on port 3003,
 bound to all network interfaces. Open `http://localhost:3003/` or use the host's
 LAN address from another device. The script stays running until Ctrl+C.
 
-Choose any of the 27 playable frame variants, set leg controls and controller torso aim
+Choose any of the 30 playable frame variants, set leg controls and controller torso aim
 independently, and pick starter, fully loaded, or empty mounts. Switching a choice or pressing Reset starts a
 fresh run. Collapse the test panel for more battlefield space. Compare acceleration,
 coasting, braking, reversing, hull turning, independent aim, and firing while moving.
+Open `?rig-test=blackstep`, `?rig-test=blackstep-b`, or `?rig-test=blackstep-c`
+to start with that variant's stock fit and original paint. The test does not save progress or settings.
 Live readings show mass, speed, throttle, headings, and heat. This uses the mission
 input and fixed-step combat runtime, with enemy waves disabled. Ammo and heat retain
 their normal behavior until reset. Campaign and preference saves are disabled in

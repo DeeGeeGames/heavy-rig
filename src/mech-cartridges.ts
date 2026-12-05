@@ -42,7 +42,7 @@ export const fitMechCartridges = function (frame: FrameId, base: Group, modules?
 		if (!socket) throw new Error(`Missing ${frame} socket ${slot}`);
 		const fitted = socket.getObjectByName(id);
 		if (!fitted && variant === 'a') throw new Error(`Missing stock ${frame} cartridge ${id}`);
-		if (!fitted) socket.clear();
+		if (!fitted) for (const child of [...socket.children]) if (!child.name.startsWith('connection_')) socket.remove(child);
 		const part = fitted ?? attach(socket, id);
 		const count: unknown = part.userData['tubeCount'];
 		const launcher = mount.family === 'launcher';
