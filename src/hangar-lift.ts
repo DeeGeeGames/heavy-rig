@@ -3,6 +3,17 @@ import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 // Dimensions, camera and deck hardware from the Wayfarer service-lift set.
 // Project at the artwork's native resolution so its pixel grid stays aligned.
 const WIDTH = 248, HEIGHT = 200;
+// One transform for the deck artwork, the animated table and gameplay-sized rigs.
+export const HANGAR_RIG_SCALE = .038;
+export const HANGAR_DECK_HEIGHT = .18;
+export const configureHangarCamera = function (camera: PerspectiveCamera, scale = 1) {
+	camera.aspect = WIDTH / HEIGHT;
+	camera.filmGauge = 36;
+	camera.setFocalLength(46);
+	camera.position.set(7.65, 5.3, 12.4).multiplyScalar(scale);
+	camera.lookAt(0, 2.85 * scale, 0);
+	camera.updateMatrixWorld();
+};
 const stripe = function (x: number, z: number, angle: number, length: number, width: number, height: number) {
 	const alongX = Math.cos(angle), alongZ = Math.sin(angle);
 	return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(function ([end, side]) {
@@ -17,12 +28,7 @@ export const createHangarLift = function (canvas: HTMLCanvasElement) {
 	canvas.width = WIDTH;
 	canvas.height = HEIGHT;
 	const camera = new PerspectiveCamera();
-	camera.aspect = WIDTH / HEIGHT;
-	camera.filmGauge = 36;
-	camera.setFocalLength(46);
-	camera.position.set(7.65, 5.3, 12.4);
-	camera.lookAt(0, 2.85, 0);
-	camera.updateMatrixWorld();
+	configureHangarCamera(camera);
 	const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
 	const rotation = new Matrix4(), transform = new Matrix4(), point = new Vector3();
 

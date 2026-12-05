@@ -3,7 +3,7 @@ import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
 import { createGait } from './gait';
 import { createMech } from './mech-3d';
-import { createHangarLift } from './hangar-lift';
+import { configureHangarCamera, createHangarLift, HANGAR_DECK_HEIGHT, HANGAR_RIG_SCALE } from './hangar-lift';
 import { createSolidInk } from './solid-ink';
 import { getLiveryPreset, supportsMechSkin, type LiveryPresetId } from './mech-skin';
 
@@ -21,6 +21,9 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 	const marker = canvas.parentElement?.querySelector<HTMLElement>('.mount-pin');
 	const liftCanvas = canvas.parentElement?.querySelector<HTMLCanvasElement>('.hangar-lift');
 	const drawLift = liftCanvas && createHangarLift(liftCanvas);
+	const thumbnailCanvas = drawLift ? document.createElement('canvas') : undefined;
+	const thumbnailInk = thumbnailCanvas?.getContext('2d');
+	const liftAnchor = new Vector3(0, 2.65 / HANGAR_RIG_SCALE, 0);
 	let shownSlot: number | null = null;
 	let model: ReturnType<typeof createMech> | undefined;
 	let selectedFrame: FrameId | undefined;
@@ -75,6 +78,7 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 			next.pose(createGait({ x: 0, y: 0, angle: 0 }, getFrame(frameId).size, FRAME_RIGS[frameId]), 0,
 				{ recoil: 0, hit: 0, heat: 0, time: 0, ...(equippedSlots ? { equippedSlots } : {}) });
 			bounds.setFromObject(next.root);
+			if (drawLift) next.root.position.y += HANGAR_DECK_HEIGHT / HANGAR_RIG_SCALE - bounds.min.y;
 		}
 		catch (error: unknown) { next.dispose(); throw error; }
 		model?.dispose();
@@ -144,6 +148,29 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 
 	return {
 		setFrame,
+		thumbnail: function () {
+			if (!thumbnailCanvas || !thumbnailInk || !model || lost || failed || disposed) return;
+			const yaw = turntable.rotation.y;
+			try {
+				configureHangarCamera(camera, 1 / HANGAR_RIG_SCALE);
+				turntable.rotation.y = 0;
+				renderer.setSize(124, 100, false);
+				renderer.shadowMap.needsUpdate = true;
+				ink.render(scene, camera, 124, 100, { anchor: liftAnchor, cell: 1 });
+				// Shared crop keeps visible size meaningful even at roster scale.
+				thumbnailCanvas.width = 74;
+				thumbnailCanvas.height = 82;
+				thumbnailInk.drawImage(canvas, 25, 9, 74, 82, 0, 0, 74, 82);
+				return thumbnailCanvas.toDataURL();
+			} catch (error: unknown) {
+				console.warn('Rig thumbnail unavailable', error);
+				return undefined;
+			} finally {
+				turntable.rotation.y = yaw;
+				invalidated = true;
+				renderer.shadowMap.needsUpdate = true;
+			}
+		},
 		render: function (slot: number | null = null, yaw?: number) {
 			if (disposed || lost || failed || !canvas.isConnected) return;
 			const w = canvas.clientWidth;
@@ -159,15 +186,15 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 					const rasterWidth = Math.max(1, Math.round(w * scale));
 					const rasterHeight = Math.max(1, Math.round(h * scale));
 					renderer.setSize(rasterWidth, rasterHeight, false);
-					camera.aspect = w / h;
-					frameCamera(yaw !== undefined);
+					if (drawLift) configureHangarCamera(camera, 1 / HANGAR_RIG_SCALE);
+					else { camera.aspect = w / h; frameCamera(yaw !== undefined); }
 				}
 				if (turned) {
 					turntable.rotation.y = yaw ?? 0;
 					renderer.shadowMap.needsUpdate = true;
 				}
 				if (reframe || turned) {
-					ink.render(scene, camera, canvas.width, canvas.height, { anchor: center, cell: 1.15 });
+					ink.render(scene, camera, canvas.width, canvas.height, { anchor: drawLift ? liftAnchor : center, cell: 1.15 });
 					drawLift?.(turntable.rotation.y);
 					invalidated = false;
 					canvas.dataset['hangarState'] = 'rendered';
