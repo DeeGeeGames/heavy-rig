@@ -1,7 +1,7 @@
 import { definePlugin, type ScreenConfiguratorFn, type ScreenDefinition, type ScreenResource } from 'ecspresso';
 import type { ShipScreen } from './company-ui';
 
-export type RuntimeBaseScreen = ShipScreen | 'title' | 'intro' | 'rig-bay' | 'escape-result' | 'jump' | 'launch' | 'playing' | 'pause-panel' | 'result' | 'training-setup' | 'training-result' | 'situation-setup' | 'situation-result' | 'field-trial';
+export type RuntimeBaseScreen = ShipScreen | 'title' | 'intro' | 'rig-bay' | 'escape-result' | 'jump' | 'launch' | 'playing' | 'pause-panel' | 'result' | 'training-setup' | 'training-result' | 'situation-setup' | 'situation-team' | 'situation-result' | 'field-trial';
 export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'company-event' | 'save-conflict' | 'squad-orders' | 'rig-bay-controls' | 'rig-bay-briefing' | 'dialogue';
 export type RuntimeScreen = RuntimeBaseScreen | RuntimeAuxiliary | 'training';
 type RuntimeScreens = Record<RuntimeScreen, ScreenDefinition>;
@@ -47,6 +47,7 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 		.add('result', definition)
 		.add('training-result', definition)
 		.add('situation-setup', definition)
+		.add('situation-team', definition)
 		.add('situation-result', definition)
 		.add('field-trial', definition)
 		.add('game-menu', definition)

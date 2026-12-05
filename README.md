@@ -46,7 +46,7 @@ and explosions animate against a 416 × 234 pixel-art landscape. Choose **New
 Campaign** for the escape or **New Career** to start aboard the Wayfarer. With
 a saved company, the main action continues your last company. **Companies**
 lets you switch between Campaign and Career, start either one again, and back
-up or restore each company. **Simulator** contains Situation Sim, Frame Training,
+up or restore each company. **Simulator** contains Instant Action, Frame Training,
 and Replay Escape. The arrow keys or Tab move between actions and Enter selects.
 Controller and touch prompts follow the active input device. Aboard ship,
 the top-left menu icon or **Start / Menu** opens the Game Menu. Its first
@@ -123,7 +123,7 @@ explicitly abort it. Interrupted sorties restart with their committed crews stil
 Crew-only days resolve immediately at commitment. The
 debrief reports every result and links damaged rigs to Engineering.
 
-Playable contracts, Situation Sim and the Cinder field trial open aboard the
+Playable contracts, Instant Action and the Cinder field trial open aboard the
 dropship in the Wayfarer’s hangar. The Wayfarer stays in orbit while the
 dropship banks toward the planet, passes through cloud and flies over the
 mission’s landing site. The rigs board
@@ -426,7 +426,7 @@ transmitter. Destroy the transmitter before the download finishes to keep the
 flight grounded. A squadmate can take the transmitter using **Attack Target**
 while another rig recovers the data. If the alarm goes out, the helicopters fly
 toward pickup. You can still extract under fire for the full posted reward.
-In **Simulator → Custom mission**, choose **Recovery · reserve flight** to try
+In **Simulator → Instant Action**, choose **Recovery · reserve flight** to try
 both routes. Changing rigs in setup keeps the surveyed field. Opening
 `?reserve-flight=317` starts that Galeward field with a Kestrel and Kite.
 
@@ -477,9 +477,12 @@ alongside obstacles and routes. On larger keyboard and controller layouts, selec
 the contact count or choose **Show tactical map** in Pause to open the radar.
 On controller, D-pad up also toggles it during play. The radar shows the elevation
 under your rig.
-Simulator → Custom mission offers all eight mission types in each biome.
+Simulator → Instant Action offers all eight mission types in each biome.
+Configure the mission first, then inspect and assign the commander’s rig and
+up to three squadmates before deploying. Back returns to the mission without
+clearing either setup step. Instant Action does not advance company progress.
 The commander transfer, Warzone and reserve flight variants can be selected directly.
-New Defense postings and Situation Sim Defense use a roughly 4.4 km approach to
+New Defense postings and Instant Action Defense use a roughly 4.4 km approach to
 one relay. Entering its 600 m perimeter starts a nine-second dispatch countdown.
 Sections then deploy on alternating approaches every 52 seconds. Hostile transports land at a
 distance, unload their rigs by ramp, and lift away while those rigs advance.

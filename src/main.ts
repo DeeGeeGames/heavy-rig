@@ -33,7 +33,7 @@ import { mountFullscreenViewport } from './fullscreen-viewport';
 import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, DPAD_UP, LABELS, VIEW_BUTTON, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
 import { canEquipWeapon, getHardpoints } from './hardpoints';
-import { getFrame } from './frames';
+import { getFrame, type FrameId } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
@@ -102,7 +102,7 @@ const inputElement = function (id: string): HTMLInputElement {
 const formatTime = function (time: number) { return `${Math.floor(time / 60)}:${Math.floor(time % 60).toString().padStart(2, '0')}`; };
 const usesMenuScore = function (screen: RuntimeBaseScreen) {
 	return screen === 'title' || screen === 'jump' || isShipScreen(screen)
-		|| screen === 'training-setup' || screen === 'training-result' || screen === 'situation-setup';
+		|| screen === 'training-setup' || screen === 'training-result' || screen === 'situation-setup' || screen === 'situation-team';
 };
 const isEscapeSetup = function (screen: RuntimeBaseScreen) {
 	return screen === 'intro' || screen === 'rig-bay' || screen === 'escape-result';
@@ -252,7 +252,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		screenRevision++; padInput.requireNeutral(); updateMenuHint();
 	});
 	const trainingSetup = mountTrainingSetup(element('training-fit'), choicePicker);
-	const situationSetup = mountSituationSetup(element('situation-fit'), choicePicker, reserveTrialSeed);
+	const situationSetup = mountSituationSetup(element('situation-fit'), element('situation-team-fit'), choicePicker, reserveTrialSeed);
 	let situationSim: { settings: Settings; storageStatus: string; run?: { seed: number; difficulty: Difficulty } } | undefined;
 	let training: Training | undefined;
 	let escape = false;
@@ -349,8 +349,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let lastMenuTarget: HTMLElement | undefined;
 	const hangar = createHangarPreviewSlot();
 	const hangarRotation = mountHangarRotation(element('mechbay'), abort.signal);
+	const teamHangar = createHangarPreviewSlot();
+	const teamRotation = mountHangarRotation(element('situation-team'), abort.signal);
 	const marketPreview = createHangarPreviewSlot();
 	onCleanup(hangar.clear);
+	onCleanup(teamHangar.clear);
 	onCleanup(marketPreview.clear);
 	const rigPreviews = new Map<IntroFrame, ReturnType<typeof createHangarPreview>>();
 	const clearRigPreviews = function () { for (const view of rigPreviews.values()) view.dispose(); rigPreviews.clear(); };
@@ -370,7 +373,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const facingMarker = element('touch-facing-marker');
 	const trackingMarker = element('touch-lock-marker');
 	const clearTouchFacing = function () { touchFacing.clear(); touchAimPointer = undefined; facingMarker.hidden = true; };
-	const resetInput = function () { hangarRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); arcadeThrottle.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); bayLesson?.interrupt(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
+	const resetInput = function () { hangarRotation.release(); teamRotation.release(); touchZoom.reset(); acquiredTargetId = undefined; touchDrive.reset(); arcadeThrottle.reset(); sprint.cancel(); touchTargeting.clear(); clearTouchFacing(); trackingMarker.hidden = true; keys.clear(); pending.clear(); held.clear(); mouseButtons.clear(); runtimeInput.clear(); bayLesson?.interrupt(); combatRuntime.setEnabled(false); padInput.requireNeutral(); void feedback.stop(); };
 	const battlefieldActive = function () { return !navigation.transitioning && navigation.screen === 'playing' && !navigation.auxiliary && !campaignConflict && !contextLost && !document.hidden && focused; };
 	const playing = function () { return battlefieldActive() && sortieEnding?.owner !== state && !fieldDialogue && !bayBriefing && !bayLesson?.choice && !escapeFade; };
 	const infoButton = element('touch-info');
@@ -516,7 +519,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const detailBack = shipDetailBack();
 		const menuShortcut = canOpenGameMenu() && !isShipScreen(navigation.screen);
 		const canGoBack = choicePicker.root || (navigation.auxiliary ? navigation.auxiliary !== 'save-conflict' && !(navigation.auxiliary === 'company-event' && campaign.events?.pending)
-			: root === titlePicker || detailBack || ['pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-result'].includes(navigation.screen));
+			: root === titlePicker || detailBack || ['pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result'].includes(navigation.screen));
 		const backLabel = choicePicker.root || capture || pickingOrder || navigation.auxiliary === 'confirm' ? 'Cancel'
 			: navigation.auxiliary === 'rig-bay-briefing' || navigation.auxiliary === 'dialogue' ? 'Pause' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : 'Back';
 		render(html`
@@ -611,11 +614,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const finishingSortie = sortieEnding?.owner === state && sortieEnding.reveal !== undefined;
 		element('skip-rig-bay').hidden = !bayLesson || bayLesson.stage === 'exit';
 		element('reset').hidden = finishingSortie || !training && !escape && !situationSim;
-		element('reset').textContent = bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART SIMULATION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
+		element('reset').textContent = bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART INSTANT ACTION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
 		element('pause-training-loadout').hidden = !training;
 		element('pause-squad-orders').hidden = !canIssueSquadOrders();
 		element('leave').hidden = finishingSortie;
-		element('leave').textContent = situationSim ? 'LEAVE SIMULATION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
+		element('leave').textContent = situationSim ? 'LEAVE INSTANT ACTION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
 		element('training-deploy').hidden = !companies.openForPlay || !campaign.active && !campaign.operations?.length;
 		element('training-briefing').textContent = trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP';
 		if (navigation.screen === 'pause-panel') {
@@ -641,11 +644,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
 		const surface = screenSurface();
-		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'bridge', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'deploy', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = id === surface;
 			node.hidden = !visible; node.inert = !visible || !startupCover.hidden;
 		}
 		if (navigation.screen !== 'rig-bay') clearRigPreviews();
+		situationSetup.showInspection(navigation.screen === 'situation-team');
+		teamHangar.releaseDetached();
 		const modal = navigation.screen !== 'playing' || Boolean(navigation.auxiliary);
 		if (modal) touchZoom.reset();
 		container.classList.toggle('training-active', Boolean(training && !practice));
@@ -782,12 +787,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			situationSetup.open();
 			situationSim = { settings: profile.settings, storageStatus: element('storage-status').textContent ?? '' };
 			profile.settings = structuredClone(profile.settings);
-			element('storage-status').textContent = 'Preference changes apply only while Custom mission is open.';
+			element('storage-status').textContent = 'Preference changes apply only while Instant Action is open.';
 		}
 		resetAudioForMenuEntry(); transition(navigation.setScreen('situation-setup'));
 	};
 	const startSituation = function (replay = false) {
-		if (!situationSim || contextLost) return;
+		if (!situationSim || contextLost || navigation.transitioning || !replay && navigation.screen !== 'situation-team') return;
 		const run = replay && situationSim.run ? situationSim.run : {
 			seed: situationSetup.surveyedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0, difficulty: profile.settings.difficulty,
 		};
@@ -1570,6 +1575,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'jump') { finishJump(); return; }
 		if (navigation.screen === 'training-setup' || navigation.screen === 'training-result') { leaveTraining(); return; }
 		if (navigation.screen === 'situation-setup') { leaveSituation(); return; }
+		if (navigation.screen === 'situation-team') { showSituationSetup(); return; }
 		if (navigation.screen === 'situation-result') { showSituationSetup(); return; }
 		const detailBack = shipDetailBack();
 		if (detailBack) { detailBack(); return; }
@@ -1697,6 +1703,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}, 'RESTORE BACKUP', `Restore the day ${backup.company.day} ${name} company from this file?${save.company ? ' This replaces the day ' + save.company.day + ' ' + name + ' company on this device.' : ''}`, `RESTORE ${name.toUpperCase()}?`);
 	}, listenerOptions);
 	listen('title-situation', showSituationSetup);
+	listen('situation-next', function () {
+		if (navigation.screen === 'situation-setup' && !navigation.transitioning) transition(navigation.setScreen('situation-team'));
+	});
+	listen('situation-mission-step', back);
+	listen('situation-team-back', back);
 	listen('situation-launch', function () { startSituation(); });
 	listen('situation-back', leaveSituation);
 	listen('situation-replay', function () { startSituation(true); });
@@ -1784,14 +1795,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		setPaused(false);
 	});
 	listen('reset', function () {
-		if (situationSim) confirm(function () { startSituation(true); }, 'RESTART SIMULATION', 'Start this situation again with fresh rigs and the same terrain.', 'RESTART THIS SIMULATION?');
+		if (situationSim) confirm(function () { startSituation(true); }, 'RESTART INSTANT ACTION', 'Start this sortie again with fresh rigs and the same terrain.', 'RESTART THIS SORTIE?');
 		else if (bayLesson) confirm(function () { startEscape(true); }, 'RESTART TUTORIAL', 'Run through the Rig Bay controls again. Saved preferences stay in place.', 'RESTART THE TUTORIAL?');
 		else if (escape) confirm(startEscape, 'RESTART ESCAPE');
 		else if (training?.stage === 'range') startTraining(trainingSetup());
 		else if (training) confirm(startTraining, 'RESTART DRILLS');
 	});
 	listen('leave', function () {
-		if (situationSim) confirm(showSituationSetup, 'RETURN TO SIM SETUP', 'The current run ends. Your mission and squad selections are kept for the next deployment.', 'LEAVE THIS SIMULATION?');
+		if (situationSim) confirm(showSituationSetup, 'RETURN TO INSTANT ACTION SETUP', 'The current run ends. Your mission and squad selections are kept for the next deployment.', 'LEAVE THIS SORTIE?');
 		else if (trialSeed !== undefined) showFieldTrial(trialSeed);
 		else if (escape) confirm(leaveEscape, 'RETURN TO TITLE', 'The escape can be restarted from the title screen. Company progress is untouched.', 'LEAVE THE ESCAPE?');
 		else if (state.mission && !training && campaign.deployed) showAuxiliary('leave-sortie');
@@ -2631,8 +2642,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.page && stepMenu(root, 'page', pad.page)) return;
 			if (pad.help && companyNavigationReady()) { showAuxiliary('handbook'); return; }
 			if (pad.discard && companyNavigationReady() && hasRefitDraft()) { discardDraft(); return; }
-			const turningRig = root.id === 'mechbay' && Math.abs(pad.menuRightX) > Math.abs(pad.scroll);
-			if (turningRig) hangarRotation.turnWithStick(pad.menuRightX, dt);
+			const rotation = root.id === 'mechbay' ? hangarRotation : root.id === 'situation-team' && situationSetup.inspectedFrame ? teamRotation : undefined;
+			const turningRig = rotation && Math.abs(pad.menuRightX) > Math.abs(pad.scroll);
+			if (turningRig) rotation.turnWithStick(pad.menuRightX, dt);
 			if (pad.direction) directMenu(root, pad.direction);
 			else {
 				if (mapActive) moveTerritoryReticle(root, pad.menuX, pad.menuY, pad.scroll, dt);
@@ -2935,6 +2947,30 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? 0);
 				view?.setFrame(rigFrameId(aboard().selectedFrame), editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
 				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null, hangarRotation.yaw);
+			}
+		}
+		if (navigation.screen === 'situation-team' && !navigation.auxiliary && !choicePicker.root && focused && !document.hidden) {
+			teamHangar.releaseDetached();
+			const modelCanvas = element('situation-team').querySelector<HTMLCanvasElement>('[data-hangar-frame]');
+			const frame = situationSetup.inspectedFrame;
+			if (modelCanvas && modelCanvas.clientWidth && modelCanvas.clientHeight && isFrameId(frame)) {
+				const view = teamHangar.forCanvas(modelCanvas);
+				if (view) {
+					const skin = profile.settings.mechSkin;
+					const setStockFrame = function (id: FrameId) {
+						// Instant Action stocks every mount on the chosen variant.
+						view.setFrame(id, undefined, skin);
+					};
+					const portraits = situationSetup.thumbnailFrames.flatMap(function (id) {
+						setStockFrame(id);
+						const image = view.thumbnail();
+						// Remember an unavailable portrait too, so a graphics error does not recur every frame.
+						return [[id, image ?? ''] as const];
+					});
+					situationSetup.setThumbnails(portraits);
+					setStockFrame(frame);
+					view.render(null, teamRotation.yaw);
+				}
 			}
 		}
 		if (navigation.screen === 'market' && !navigation.auxiliary && focused && !document.hidden) {

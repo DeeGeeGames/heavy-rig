@@ -1,9 +1,10 @@
-import { html, render } from 'lit-html';
+import { html, nothing, render } from 'lit-html';
 import { MISSION_KINDS, PLANETS } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type MissionKind } from './campaign-types';
 import { STAGED_DEFENSE_BRIEFING } from './defense-layout';
 import type { ChoicePicker } from './choice-picker';
-import { PLAYABLE_FRAMES } from './frames';
+import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
+import { renderHangarStage } from './hangar-stage-ui';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
 import { situationContract, type SituationSetup } from './situation-sim';
@@ -27,12 +28,15 @@ const locations = PLANETS.filter(function (world) {
 const tiers = MISSION_TIERS.map(function ({ tier, name }) { return { value: tier, label: `${tier} · ${name}` }; });
 const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id, label: name }; });
 
-export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
+export const mountSituationSetup = function (root: HTMLElement, team: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
 	let fieldSeed = trialSeed ?? 0;
 	const trial = trialSeed !== undefined;
 	const initialMission = missions.find(function (option) { return option.value === (trial ? 'reserve-recovery' : 'defend'); });
 	if (!initialMission) throw new Error('Missing default simulator mission');
 	let mission = initialMission;
+	let activeSlot = 0;
+	let inspectionVisible = false;
+	const thumbnails = new Map<FrameId, string>();
 	let setup: Pick<SituationSetup, 'planetId' | 'tier' | 'frame' | 'wing'> = {
 		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: trial ? 'kestrel' : 'warden',
 		wing: Array.from({ length: SQUAD_SIZE - 1 }, function (_, slot) {
@@ -44,6 +48,7 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 	const update = function (changes: Partial<typeof setup>) {
 		setup = { ...setup, ...changes };
 		refresh();
+		refreshTeam();
 	};
 	const updateSlot = function (slot: number, changes: Partial<SituationSetup['wing'][number]>) {
 		update({ wing: setup.wing.map(function (member, index) { return index === slot ? { ...member, ...changes } : member; }) });
@@ -55,7 +60,7 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 				<div class="situation-conditions">
 					${picker.field('situation-mission', 'Mission type', mission.value, missions, function (choice) {
 						const option = missions.find(function (item) { return item.value === choice; });
-						if (option) { mission = option; refresh(); }
+						if (option) { mission = option; refresh(); refreshTeam(); }
 					})}
 					${picker.field('situation-location', 'Location', setup.planetId, locations, function (planetId) { update({ planetId }); })}
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
@@ -63,30 +68,94 @@ export const mountSituationSetup = function (root: HTMLElement, picker: ChoicePi
 				<p class="situation-briefing">${contract.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
 				${showSurvey() ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
 			</div>
-			<div class="situation-lineup">
-				${picker.field('situation-player', 'Player rig', setup.frame, frames, function (frame) { update({ frame }); })}
-				${setup.wing.map(function (member, slot) {
-					const number = slot + 1;
-					const pilots = [{ value: null, label: 'Empty slot' }, ...RECRUIT_IDS.map(function (id) {
-						const { callsign, specialty } = getPilot(id);
-						return { value: id, label: `${callsign} · ${specialty}`, disabled: setup.wing.some(function (other, index) { return other.pilotId === id && index !== slot; }) };
-					})];
-					return html`<div class="situation-seat">
-						${picker.field(`situation-pilot-${number}`, `Squadmate ${number} pilot`, member.pilotId, pilots, function (pilotId) { updateSlot(slot, { pilotId }); })}
-						${member.pilotId ? picker.field(`situation-rig-${number}`, `Squadmate ${number} rig`, member.frame, frames, function (frame) { updateSlot(slot, { frame }); }) : ''}
-					</div>`;
-				})}
-			</div>
-			<p class="training-fit-summary">Rigs deploy with stock loadouts. This mode keeps no saved progress.</p>
 		`, root);
 	};
+	const members = function () {
+		return [
+			{ callsign: 'Commander', frameId: setup.frame },
+			...setup.wing.map(function ({ pilotId, frame }) {
+				return { callsign: pilotId ? getPilot(pilotId).callsign : 'Open slot', frameId: pilotId ? frame : undefined };
+			}),
+		];
+	};
+	const refreshTeam = function () {
+		const roster = members();
+		const selected = roster[activeSlot] ?? roster[0];
+		if (!selected) return;
+		const frame = selected.frameId && getFrame(selected.frameId);
+		const wingSlot = activeSlot - 1;
+		const member = setup.wing[wingSlot];
+		const pilots = [{ value: null, label: 'Empty slot' }, ...RECRUIT_IDS.map(function (id) {
+			const { callsign, specialty } = getPilot(id);
+			return { value: id, label: `${callsign} · ${specialty}`, disabled: setup.wing.some(function (other, index) { return other.pilotId === id && index !== wingSlot; }) };
+		})];
+		const number = String(activeSlot + 1).padStart(2, '0');
+		const world = PLANETS.find(function (planet) { return planet.id === setup.planetId; });
+		const tier = MISSION_TIERS.find(function (entry) { return entry.tier === setup.tier; });
+		render(html`
+			<div class="instant-team-heading">
+				<div><span class="eyebrow">Squad deployment</span><h2>Configure team</h2></div>
+				<p><strong>${mission.label}</strong><small>${world?.name} · Tier ${setup.tier} / ${tier?.name}</small></p>
+			</div>
+			<div class="instant-team-body">
+				<div class="instant-roster">
+					<div class="instant-roster-heading"><h3>Squad roster</h3><small>${roster.filter(function (item) { return item.frameId; }).length} / ${roster.length} slots</small></div>
+					<div class="instant-roster-slots">
+						${roster.map(function ({ callsign, frameId }, index) {
+							const rig = frameId && getFrame(frameId);
+							const thumbnail = frameId && thumbnails.get(frameId);
+							return html`<button id=${`instant-slot-${index + 1}`} type="button"
+								aria-pressed=${activeSlot === index} data-menu-initial=${activeSlot === index ? '' : nothing}
+								@click=${function () { activeSlot = index; refreshTeam(); }}>
+								<span class="instant-slot-number">${String(index + 1).padStart(2, '0')}</span>
+								<span class="instant-slot-thumb">${thumbnail ? html`<img src=${thumbnail} alt="">` : frameId ? '◇' : '+'}</span>
+								<span><b>${callsign}</b><small>${rig ? `${rig.chassisName} ${rig.variant}` : 'Add pilot'}</small></span>
+								<span aria-hidden="true">›</span>
+							</button>`;
+						})}
+					</div>
+					<small class="instant-stock">Rigs deploy with stock loadouts.</small>
+				</div>
+				<div class="instant-inspection">
+					<div class="hangar-model">${inspectionVisible ? renderHangarStage(frame) : nothing}</div>
+					<div class="instant-inspection-details">
+						<div><small>Slot ${number} / ${selected.callsign}</small><strong>${frame?.name ?? 'No rig assigned'}</strong></div>
+						<div class="instant-inspection-actions" data-menu-row>
+							${member ? picker.field('instant-pilot', member.pilotId ? 'Change pilot' : 'Add pilot', member.pilotId, pilots,
+								function (pilotId) { updateSlot(wingSlot, { pilotId }); }, 'Choose pilot') : nothing}
+							${frame ? picker.field('instant-rig', 'Change rig', frame.id, frames, function (frameId) {
+								if (member) updateSlot(wingSlot, { frame: frameId });
+								else update({ frame: frameId });
+							}, 'Choose rig') : nothing}
+						</div>
+					</div>
+				</div>
+			</div>
+		`, team);
+	};
+
 	refresh();
+	refreshTeam();
 	return {
+		showInspection(visible: boolean) {
+			if (visible === inspectionVisible) return;
+			inspectionVisible = visible;
+			refreshTeam();
+		},
+		get inspectedFrame() { return members()[activeSlot]?.frameId; },
+		get thumbnailFrames() { return [...new Set(members().flatMap(function ({ frameId }) { return frameId && !thumbnails.has(frameId) ? [frameId] : []; }))]; },
+		setThumbnails(entries: readonly (readonly [FrameId, string])[]) {
+			if (!entries.length) return;
+			for (const [frameId, image] of entries) thumbnails.set(frameId, image);
+			refreshTeam();
+		},
 		get selection() { return selection(); },
 		get surveyedSeed() { return showSurvey() ? fieldSeed : undefined; },
 		open() {
 			fieldSeed = trialSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+			thumbnails.clear();
 			refresh();
+			refreshTeam();
 		},
 	};
 };

@@ -30,6 +30,7 @@
 	<link rel="stylesheet" href="./src/cockpit.css">
 	<link rel="stylesheet" href="./src/squad-orders.css">
 	<link rel="stylesheet" href="./src/inspection-deck.css">
+	<link rel="stylesheet" href="./src/instant-action.css">
 	<link rel="stylesheet" href="./src/rig-test.css">
 </head>
 <body>
@@ -165,7 +166,7 @@
 					<p id="title-file-status" class="title-save" hidden></p>
 				</div>
 				<div id="title-simulator-options" class="title-options" hidden>
-					<button id="title-situation" aria-label="Custom mission" aria-describedby="title-situation-detail"><b>Custom mission</b><small id="title-situation-detail">Set the mission and assemble a squad for a one-off sortie.</small></button>
+					<button id="title-situation" aria-label="Instant Action" aria-describedby="title-situation-detail"><b>Instant Action</b><small id="title-situation-detail">Set the mission and assemble a squad for a one-off sortie.</small></button>
 					<button id="title-guided" aria-label="Learn the controls" aria-describedby="title-guided-detail"><b>Learn the controls</b><small id="title-guided-detail">Start guided drills with preset equipment.</small></button>
 					<button id="title-training" aria-label="Test a loadout" aria-describedby="title-training-detail"><b>Test a loadout</b><small id="title-training-detail">Choose a rig and equipment to practice in the firing range.</small></button>
 					<button id="title-intro" aria-label="Replay escape" aria-describedby="title-escape-detail"><b>Replay escape</b><small id="title-escape-detail">Revisit the Rig Bay tutorial and escape with your company progress preserved.</small></button>
@@ -190,12 +191,20 @@
 		<footer class="dialog-actions"><button id="training-launch" class="primary">ENTER RANGE <span>→</span></button><button id="training-guided" class="secondary" title="Learn the controls with preset equipment">GUIDED DRILLS</button><button id="training-back" class="text-button">BACK</button></footer>
 	</section>
 	<section id="situation-setup" class="modal menu-surface" role="dialog" aria-modal="true" aria-labelledby="situation-setup-title" hidden>
-		<header class="dialog-heading"><h2 id="situation-setup-title">CUSTOM MISSION</h2></header>
+		<header class="dialog-heading"><span class="eyebrow">Instant Action · 01 Mission / 02 Team</span><h2 id="situation-setup-title">Configure mission</h2></header>
 		<div id="situation-fit" class="training-fit"></div>
-		<footer class="dialog-actions"><button id="situation-launch" class="primary">DEPLOY →</button><button id="situation-back" class="text-button">RETURN TO TITLE</button></footer>
+		<footer class="dialog-actions"><button id="situation-next" class="primary">CONFIGURE TEAM →</button><button id="situation-back" class="text-button">RETURN TO TITLE</button></footer>
+	</section>
+	<section id="situation-team" class="menu-surface instant-team" aria-label="Instant Action team configuration" hidden>
+		<header class="instant-team-top"><strong>Instant Action</strong><div class="instant-steps" data-menu-row>
+			<button type="button" id="situation-mission-step">01 Mission ✓</button><span>02 Team</span>
+		</div></header>
+		<div id="situation-team-fit" class="instant-team-fit"></div>
+		<footer class="instant-team-footer" data-menu-row><button type="button" id="situation-team-back" class="secondary">← Mission</button>
+			<span>One-off sortie · No saved progress</span><button type="button" id="situation-launch" class="primary">Deploy →</button></footer>
 	</section>
 	<section id="situation-result" class="modal compact menu-surface" role="dialog" aria-modal="true" aria-labelledby="situation-result-title" hidden>
-		<header class="dialog-heading"><span class="eyebrow">CUSTOM MISSION</span><h2 id="situation-result-title">MISSION COMPLETE</h2></header>
+		<header class="dialog-heading"><span class="eyebrow">INSTANT ACTION</span><h2 id="situation-result-title">MISSION COMPLETE</h2></header>
 		<div class="situation-report"><p id="situation-result-copy"></p><div class="result-stats situation-stats"><div><b id="situation-kills"></b><small>ELIMINATED</small></div><div><b id="situation-time"></b><small>FIELD TIME</small></div></div></div>
 		<footer class="dialog-actions"><button id="situation-replay" class="primary">REPLAY</button><button id="situation-edit" class="secondary">CHANGE SETUP</button><button id="situation-exit" class="text-button">RETURN TO TITLE</button></footer>
 	</section>

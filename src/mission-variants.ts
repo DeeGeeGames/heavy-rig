@@ -3,7 +3,7 @@ import { TRANSFER_TITLE, transferBriefing } from './commander-transfer';
 import { RESERVE_BRIEFING, RESERVE_TITLE } from './recovery-reserve';
 import { WARZONE_TITLE, warzoneBriefing } from './warzone';
 
-// The board, saved agreements and Situation Sim use the same variant terms.
+// The board, saved agreements and Instant Action use the same variant terms.
 export const MISSION_VARIANTS = [
 	{ kind: 'recovery', flag: 'reserveFlight', choice: 'reserve-recovery', label: 'reserve flight',
 		salt: 0x52455356, title: RESERVE_TITLE, briefing: function () { return RESERVE_BRIEFING; } },

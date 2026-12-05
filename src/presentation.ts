@@ -44,7 +44,7 @@ import { drapeGroundGeometry } from './terrain-decals';
 import { fieldClippingPlanes } from './field-clipping';
 import { isFixedEmplacement } from './combat-spatial';
 
-// Situation Sim and field trials use the same four-rig lift as their surface landing.
+// Instant Action and field trials use the same four-rig lift as their surface landing.
 const simulationLift: readonly OwnedTransport[] = [{ id: 'transport-1', kind: 'dropship' }];
 const simulationTransports: LaunchTransports = { aboard: simulationLift, assigned: simulationLift };
 
