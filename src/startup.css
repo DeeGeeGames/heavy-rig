@@ -1,0 +1,102 @@
+.startup-cover {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	background: #080909;
+}
+.startup-loader, .startup-loader-scene { position: absolute; inset: 0; }
+.startup-loader-scene {
+	display: grid;
+	place-items: center;
+	background: radial-gradient(ellipse at 50% 46%, #1d1912, #100f0c 48%, #080909 80%);
+	/* This is visible and animated even before the game module is downloaded. */
+	animation: startup-fade-in 360ms ease-out both;
+}
+.startup-logo { width: min(48vw, 50dvh, 420px); height: auto; }
+@media (orientation: portrait) {
+	.startup-logo { width: min(62vw, 50dvh, 420px); }
+}
+.startup-loading-label {
+	position: absolute;
+	right: max(clamp(16px, 5vw, 55px), calc(12px + env(safe-area-inset-right)));
+	bottom: max(clamp(16px, 7dvh, 40px), calc(12px + env(safe-area-inset-bottom)));
+	display: flex;
+	align-items: center;
+	gap: clamp(8px, 1.2vw, 14px);
+	color: #f1e9d8;
+	font: 700 clamp(12px, 1.4vw, 18px)/1 var(--mono);
+	letter-spacing: .115em;
+	text-transform: uppercase;
+}
+.startup-radar {
+	position: relative;
+	width: clamp(24px, 3vw, 40px);
+	aspect-ratio: 1;
+	border: 1px solid #e8b96b84;
+	border-radius: 50%;
+	background: radial-gradient(circle, #e8b96b 0 1px, transparent 2px 37%, #e8b96b42 39% 45%, transparent 46%),
+		linear-gradient(#e8b96b24, #e8b96b24) center / 1px 100% no-repeat,
+		linear-gradient(90deg, #e8b96b24, #e8b96b24) center / 100% 1px no-repeat;
+}
+.startup-radar::after {
+	content: '';
+	position: absolute;
+	inset: 1px;
+	border-radius: 50%;
+	background: conic-gradient(transparent 0deg 258deg, #e8b96b0d 275deg, #e8b96b91 356deg, #ffdba0 358deg 360deg);
+	animation: startup-sweep 1.55s linear infinite;
+}
+.startup-cover[data-fade='in'] { animation: startup-fade-in 300ms ease-in both; }
+.startup-cover[data-fade='out'], .startup-loader[data-fade='out'] { animation: startup-fade-out 300ms ease-out both; }
+@keyframes startup-sweep { to { transform: rotate(1turn); } }
+@keyframes startup-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes startup-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Keep a failed initialization visible above the startup UI. */
+#game:has(> #error:not([hidden])) > .startup-cover { display: none; }
+
+.alpha-interstitial {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: grid;
+	place-items: safe center;
+	overflow: auto;
+	padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+		max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+	color: #f1e9d8;
+	background: radial-gradient(ellipse at center, #1b1915, #0c0c0b 77%);
+}
+.has-mobile-fullscreen .alpha-interstitial { padding-top: calc(max(14px, env(safe-area-inset-top)) + 44px); }
+.alpha-copy { width: min(100%, 530px); text-align: center; }
+.alpha-kicker {
+	color: #e8b96b;
+	font: 700 clamp(11px, 1.55vw, 13px)/1.15 var(--mono);
+	letter-spacing: .17em;
+	text-transform: uppercase;
+}
+.alpha-copy h2 {
+	margin: .12em 0 .19em;
+	font: 700 clamp(34px, min(9vw, 15dvh), 65px)/.96 var(--display);
+	letter-spacing: .02em;
+	text-transform: uppercase;
+}
+.alpha-copy p { margin: 0; color: #e2dacb; font: clamp(14px, 2.1vw, 18px)/1.42 Arial, sans-serif; }
+.alpha-copy p + p { margin-top: .45em; }
+.alpha-copy strong { color: #fff1d7; }
+#alpha-continue {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-height: 44px;
+	margin-top: clamp(8px, 3dvh, 24px);
+	padding: 4px 8px;
+	border: 0;
+	background: transparent;
+	color: #e8b96b;
+	font: 700 clamp(18px, 2.8vw, 24px)/1 var(--display);
+}
+#alpha-continue:is(:hover, :focus) { color: #ffddb0; }
+#alpha-continue [data-menu-glyph]:is(:empty, [data-glyph-device='touch']) { display: none; }
+#game:has(> .alpha-interstitial:not([hidden])) > .menu-controls { display: none; }

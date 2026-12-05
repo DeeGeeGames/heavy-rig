@@ -19,6 +19,7 @@
 	<link rel="stylesheet" href="./src/style.css">
 	<link rel="stylesheet" href="./src/campaign.css">
 	<link rel="stylesheet" href="./src/title.css">
+	<link rel="stylesheet" href="./src/startup.css">
 	<link rel="stylesheet" href="./src/workspace.css">
 	<link rel="stylesheet" href="./src/operations.css">
 	<link rel="stylesheet" href="./src/dialog-layout.css">
@@ -32,10 +33,18 @@
 	<link rel="stylesheet" href="./src/rig-test.css">
 </head>
 <body>
-<main id="game" class="menu-open" data-screen="intro">
+<main id="game" class="menu-open" data-screen="startup">
+	<div id="startup-cover" class="startup-cover">
+		<div id="startup-loader" class="startup-loader" role="status">
+			<div class="startup-loader-scene">
+				<img class="startup-logo" src="./public/brand/heavy-rig-startup.webp" width="320" height="320" alt="Heavy Rig">
+				<span class="startup-loading-label">Loading <span class="startup-radar" aria-hidden="true"></span></span>
+			</div>
+		</div>
+	</div>
 	<canvas id="battlefield" aria-label="Heavy Rig battlefield. W and S set throttle, A and D steer, X stops. Mouse aims; wheel zooms. Left, right, middle and thumb buttons fire mounts 1 to 4. Hold 1 to 4 on the keyboard. V vents coolant. Escape pauses."></canvas>
 	<div class="screen-grain" aria-hidden="true"></div>
-	<button id="mobile-fullscreen" hidden title="Full screen">FULL ⛶</button><span id="fullscreen-status"></span>
+	<button id="mobile-fullscreen" hidden inert title="Full screen">FULL ⛶</button><span id="fullscreen-status"></span>
 	<div id="hud" inert>
 		<header id="combat-strip" class="combat-strip">
 			<div class="strip-vitals">
@@ -69,7 +78,7 @@
 			<button id="zoom-hold" aria-label="Hold and drag to adjust zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg><small>ZOOM</small></button>
 		</div>
 	</div>
-	<section id="intro" class="intro-screen menu-surface" tabindex="-1">
+	<section id="intro" class="intro-screen menu-surface" tabindex="-1" hidden>
 		<p id="intro-line"></p>
 		<button id="intro-begin" hidden>BEGIN TRANSMISSION<small>Click or press Enter to enable sound.</small></button>
 		<button type="button" id="intro-advance" hidden><span data-menu-glyph="confirm"></span><span id="intro-advance-label">REVEAL TEXT</span></button>
@@ -108,21 +117,21 @@
 		<div class="dialog-body"><div data-dialog-topic="escape"><p data-dialog-text>The guards caught up. Try the escape again, or choose the other rig. Your company is untouched.</p></div></div>
 		<footer class="dialog-actions"><button id="escape-retry" class="primary">RETRY ESCAPE →</button><button id="escape-change-rig" class="secondary">CHANGE RIG</button><button id="escape-result-menu" class="text-button" data-touch-menu-action>MENU</button></footer>
 	</section>
+	<section id="alpha-interstitial" class="alpha-interstitial menu-surface" aria-labelledby="alpha-title" hidden>
+		<div class="alpha-copy">
+			<header>
+				<span class="alpha-kicker">Development build</span>
+				<h2 id="alpha-title">Very early alpha</h2>
+			</header>
+			<p>Thanks for trying Heavy Rig this early.</p>
+			<p><strong>Updates will often break existing saves.</strong> When that happens, you’ll need to start a new campaign or career.</p>
+			<button id="alpha-continue" type="button"><span data-menu-glyph="confirm" aria-hidden="true"></span>Continue to main menu</button>
+		</div>
+	</section>
 	<section id="title" class="title-screen menu-surface" aria-labelledby="title-name" hidden>
 		<div class="title-landscape">
 			<img class="title-plate" src="./public/brand/meridian-dusk.webp" width="416" height="234" alt="">
 		</div>
-		<section id="alpha-interstitial" class="alpha-interstitial" aria-labelledby="alpha-title" hidden>
-			<div class="alpha-card">
-				<header class="alpha-heading">
-					<img src="./public/brand/heavy-rig.png" width="76" height="76" alt="Heavy Rig">
-					<div><span>Development build</span><h2 id="alpha-title">Very early alpha</h2></div>
-				</header>
-				<p>Thanks for trying Heavy Rig this early.</p>
-				<p><strong>Updates will often break existing saves.</strong> When that happens, you’ll need to start a new campaign or career.</p>
-				<button id="alpha-continue" type="button" class="title-primary">Continue to main menu</button>
-			</div>
-		</section>
 		<header id="title-brand" class="title-brand">
 			<span class="title-studio"><img src="./public/brand/deegee-mark-small.svg" width="24" height="24" alt="">DeeGee Games</span>
 			<h1 id="title-name"><img class="title-logo" src="./public/brand/heavy-rig.png" width="1254" height="1254" alt="Heavy Rig"></h1>
