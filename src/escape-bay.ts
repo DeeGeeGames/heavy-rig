@@ -1,3 +1,5 @@
+import { getWeapon } from './arsenal';
+import { usableMount } from './combat-resources';
 import { createBorrowedRig, type EscapePrompts, type IntroFrame } from './intro';
 import type { LegControls, TorsoAim } from './profile';
 import { angleDelta, type CombatStateView, type Controls, type Point, type State } from './simulation';
@@ -40,6 +42,11 @@ const placeVehicles = function (state: CombatStateView) {
 export const bayTanksRemaining = function (state: Pick<CombatStateView, 'enemies'>) {
 	return state.enemies.filter(function (enemy) { return enemy.kind === 'tank' && enemy.unmanned && enemy.hp > 0; }).length;
 };
+const restockDryWeapons = function (state: CombatStateView) {
+	// Let the last rounds land before restocking. Keep heat and targets unchanged.
+	if (state.shots.length > 0 || state.loadout.some(usableMount)) return;
+	for (const mount of state.loadout) mount.rounds = getWeapon(mount.weapon).ammunition?.defaultLoad ?? 0;
+};
 
 type TrialStage = 'arcade' | 'tank' | 'aim' | 'rotate';
 type BayHeatStage = 'overheat' | 'coolant' | 'recover';
@@ -52,7 +59,6 @@ export type BayDevice = EscapePrompts['device'];
 export interface BayStep {
 	time: number;
 	turret: number;
-	shots: number;
 	fire: Controls['fire'];
 	drive: Pick<Controls, 'drive' | 'turn' | 'stop'>;
 	aimX: number;
@@ -99,12 +105,12 @@ export const createBayLesson = function () {
 	let overheatSeen = false, sprintCompleteOnRecovery = false;
 	let finishedWith: BayDevice | undefined, previousDevice: BayDevice | undefined;
 	let directionIndex = 0, heldFor = 0;
-	let firedInHold = false;
+	const fireHolds = new Map<number, { time: number; fired: boolean }>();
 	let swing = 0, manualHold = 0, stopped = false;
 	let nearestId: number | undefined;
 	const interrupt = function () {
 		heldFor = 0; swing = 0; manualHold = 0;
-		firedInHold = false;
+		fireHolds.clear();
 	};
 	const advance = function (next: BayDrillStage) {
 		stage = next; stopped = false; finishedWith = undefined;
@@ -146,7 +152,11 @@ export const createBayLesson = function () {
 		get overheatSeen() { return overheatSeen; },
 		get holdProgress() {
 			if (heatStage) return undefined;
-			if (stage === 'fire') return Math.min(1, heldFor / BAY_FIRE_SECONDS);
+			if (stage === 'fire') {
+				let longest = 0;
+				for (const hold of fireHolds.values()) longest = Math.max(longest, hold.time);
+				return Math.min(1, longest / BAY_FIRE_SECONDS);
+			}
 			if (stage === 'sprint' && overheatSeen) return Math.min(1, heldFor / BAY_SPRINT_SECONDS);
 			return undefined;
 		},
@@ -228,16 +238,25 @@ export const createBayLesson = function () {
 				}
 				markPad(state, finishedWith !== undefined || notAvailable);
 			} else if (stage === 'fire') {
-				const heldMount = state.loadout.some(function (mount, index) { return step.fire[mount.slot ?? index]; });
-				if (!heldMount) { interrupt(); return; }
-				heldFor += dt;
-				firedInHold ||= state.stats.shotsFired > step.shots || state.beam !== undefined;
-				if (heldFor >= BAY_FIRE_SECONDS - 1e-9 && firedInHold) {
-					placeVehicles(state); advance('nearest');
+				for (const [index, mount] of state.loadout.entries()) {
+					const slot = mount.slot ?? index;
+					if (!step.fire[slot]) { fireHolds.delete(slot); continue; }
+					const hold = fireHolds.get(slot) ?? { time: 0, fired: false };
+					hold.time += dt;
+					hold.fired ||= mount.firing;
+					if (hold.time >= BAY_FIRE_SECONDS - 1e-9 && hold.fired) {
+						placeVehicles(state); advance('nearest');
+						return;
+					}
+					fireHolds.set(slot, hold);
 				}
-			} else if (stage === 'destroy' && bayTanksRemaining(state) === 0) {
-				advance('sprint');
-				return 'sprint';
+				restockDryWeapons(state);
+			} else if (stage === 'destroy') {
+				if (bayTanksRemaining(state) === 0) {
+					advance('sprint');
+					return 'sprint';
+				}
+				restockDryWeapons(state);
 			} else if (stage === 'sprint' && overheatSeen) {
 				heldFor = player.sprinting && !player.overheated ? heldFor + dt : 0;
 				if (heldFor >= BAY_SPRINT_SECONDS - 1e-9) openExit(state);

@@ -2369,9 +2369,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const bayPractice = bayLesson?.practice(state, inputMode);
 		const bayHeatDrill = isBayHeatStage(bayLesson?.stage);
 		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
+		const touchMountReady = touchLayout && state.loadout.some(function (mount, index) { return usableMount(mount) && armedTouchMounts.has(mount.slot ?? index); });
 		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
 			overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
-			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state),
+			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state), touchMountReady,
 		}) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
 			drill: drillCopy, practice,
@@ -2452,7 +2453,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('coolant').toggleAttribute('disabled', coolantLocked);
 		element('touch-coolant').toggleAttribute('disabled', coolantLocked);
 		element('touch-coolant-value').textContent = `${state.coolantCharges} LEFT`;
-		const touchFiring = touchLayout && active('touch-fire') && !p.overheated && !sprinting && state.loadout.some(function (mount, index) { return usableMount(mount) && armedTouchMounts.has(mount.slot ?? index); });
+		const touchFiring = touchMountReady && active('touch-fire') && !p.overheated && !sprinting;
 		touchFireButton.classList.toggle('firing', touchFiring);
 		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !weaponButtons.some(function (button, index) { return !button.hidden && !button.disabled && button.dataset['resourceState'] !== 'dry' && armedTouchMounts.has(index); }));
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
@@ -2743,7 +2744,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: inputMode === 'gamepad' ? aimMode === 'gamepad' && Boolean(input.faceAim || input.turretTurn)
 				: aimMode === 'pointer' && pointer !== undefined;
 		bayStep = {
-			time: state.time, turret, shots: state.stats.shotsFired, fire: input.fire,
+			time: state.time, turret, fire: input.fire,
 			drive: inputMode === 'touch' ? { ...touchDrive.readHeld(), stop: input.stop } : input,
 			aimX: inputMode === 'gamepad' && manualAim ? currentPad?.aimX ?? 0 : 0, manualAim, device: inputMode,
 		};

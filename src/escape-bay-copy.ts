@@ -12,6 +12,7 @@ interface BayReadout {
 	sprintArmed: boolean;
 	overheatSeen: boolean;
 	tanksRemaining: number;
+	touchMountReady: boolean;
 }
 
 const controlLabels = function (prompts: BayPrompts) {
@@ -60,8 +61,8 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		const effect = stage === 'arcade' || stage === 'tank' ? driveEffect[stage][action] : stage === 'aim' ? `point the torso ${directionName[action]}` : `rotate the torso ${directionName[action]}`;
 		return `Hold ${control} for at least ${BAY_HOLD_SECONDS} second to ${effect}.`;
 	};
-	const fireCue = touch ? `Arm a mount, then hold FIRE for at least ${BAY_FIRE_SECONDS} seconds.`
-		: `Hold ${fire} for at least ${BAY_FIRE_SECONDS} seconds.`;
+	const fireStart = touch && !readout.touchMountReady ? 'Tap a ready mount chip, then hold FIRE' : `Hold ${fire}`;
+	const fireCue = `${fireStart} for at least ${BAY_FIRE_SECONDS} seconds.`;
 	const stopCue = stop === 'unbound' ? 'Bind Stop in Settings to bring the throttle to neutral.' : `Press ${stop} to bring the throttle to neutral.`;
 	const sprintGoal = readout.overheatSeen ? `Sprint for ${BAY_SPRINT_SECONDS} seconds.` : `Keep sprinting to ${HEAT_LOCK}% heat.`;
 	const sprintCue = readout.overheated ? `Cool to ${HEAT_RECOVERY}% heat before trying to sprint.`
@@ -71,7 +72,9 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 	const ventCue = `${useVent} to cool faster, or wait for ${HEAT_RECOVERY}% heat.`;
 	const recoverCue = `${readout.coolantCharges === 0 ? 'No coolant left. ' : ''}Cool to ${HEAT_RECOVERY}% heat to restore speed, sprint and weapons.`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
-	const destroyCue = touch ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
+	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
+		: 'Arm a ready mount, then track a tank and hold FIRE.';
+	const destroyCue = touch ? touchDestroyCue
 		: gamepad ? `Aim or track a tank, then hold ${fire}.` : `Aim at a tank and hold ${fire}.`;
 	const tankTip = !touch && prompts.legControls === 'tank' ? ' Steer the legs if the target is out of arc.' : '';
 	const copy: Record<BayStage, readonly [string, string]> = {
@@ -190,11 +193,11 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 		case 'fire': return {
 			title: 'Weapons and targeting',
 			controls: [
-				{ action: 'Fire', input: fire, detail: touch ? 'Use the mount chips to choose which weapons fire, then hold FIRE.' : 'Hold to fire the corresponding mount.' },
+				{ action: 'Fire', input: fire, detail: touch ? 'Your mounts start armed. Hold FIRE. Tap a mount chip to toggle it.' : 'Hold to fire the corresponding mount.' },
 				{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
 				{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
 			],
-			note: `Hold fire for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all.`,
+			note: `Hold one trigger for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all. If all weapons run dry, the bay reloads them.`,
 		};
 		case 'sprint': return {
 			title: 'Sprint',

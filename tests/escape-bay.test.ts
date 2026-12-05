@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
-import { HEAT_LOCK, HEAT_RECOVERY } from '../src/combat-resources';
+import { HEAT_LOCK, HEAT_RECOVERY, usableMount } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { BAY_PARKING, bayTanksRemaining, createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
 import { createEscape } from '../src/intro';
@@ -27,7 +27,7 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		let raw = neutral, stickAim = 0;
 		let before: BayStep | undefined;
 		combat.setControls(function () {
-			before = { time: state.time, turret: state.player.turret, shots: state.stats.shotsFired, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: stickAim !== 0, device: 'gamepad' };
+			before = { time: state.time, turret: state.player.turret, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: stickAim !== 0, device: 'gamepad' };
 			return lesson.prepare(raw);
 		});
 		combat.setHooks({ afterStep: function () {
@@ -130,12 +130,27 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		lesson.choose();
 		const downrange = { x: state.player.x + Math.cos(state.player.angle) * 300, y: state.player.y + Math.sin(state.player.angle) * 300 };
 		const firing = { aim: downrange, fire: [true, false, false, false] } satisfies Partial<Controls>;
+		const secondTrigger = { aim: downrange, fire: [false, true, false, false] } satisfies Partial<Controls>;
 		hold({ aim: downrange, fire: [false, false, true, false] }, 120);
 		expect(lesson.holdProgress).toBe(0);
 		hold(firing, 60);
+		hold(secondTrigger, 60);
+		expect(lesson.stage).toBe('fire');
 		expect(bayTanksRemaining(state)).toBe(0);
 		step();
 		expect(lesson.holdProgress).toBe(0);
+		if (frame === 'kestrel' && hasCoolant) {
+			const secondMount = state.loadout[1];
+			if (!secondMount) throw new Error('Hold attribution needs two equipped mounts');
+			secondMount.cooldown = 3;
+			hold(secondTrigger, 119);
+			const shots = state.stats.shotsFired;
+			step({ aim: downrange, fire: [true, true, false, false] });
+			expect(state.stats.shotsFired).toBeGreaterThan(shots);
+			expect(lesson.stage).toBe('fire');
+			secondMount.cooldown = 0;
+			step();
+		}
 		hold(firing, 119);
 		expect(lesson.stage).toBe('fire');
 		expect(bayTanksRemaining(state)).toBe(0);
@@ -152,14 +167,24 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		expect(lesson.stage).toBe('next');
 		lesson.target('cycle', second.id);
 		expect(lesson.stage).toBe('destroy');
+		if (frame === 'kestrel' && hasCoolant) {
+			const tanks = state.enemies.map(function (tank) { return { id: tank.id, hp: tank.hp }; });
+			for (const mount of state.loadout) mount.rounds = 0;
+			step();
+			expect(state.loadout.every(usableMount)).toBe(true);
+			expect(lesson.stage).toBe('destroy');
+			expect(state.enemies.map(function (tank) { return { id: tank.id, hp: tank.hp }; })).toEqual(tanks);
+		}
 		const handleLockout = function () {
 			expect(interruptions).toBe(1);
 			expect(state.player.overheated).toBe(true);
 			expect(state.player.heat).toBe(HEAT_LOCK);
 			expect(mission.bayExitOpen).toBeUndefined();
 			const frozenTime = state.time;
+			const frozenDamage = state.stats.damageDealt;
 			world.update(.24);
 			expect(state.time).toBe(frozenTime);
+			expect(state.stats.damageDealt).toBe(frozenDamage);
 			expect(state.player.heat).toBe(HEAT_LOCK);
 			lesson.resumeAfterOverheat(state);
 			expect(lesson.stage).toBe(hasCoolant ? 'coolant' : 'recover');
@@ -185,12 +210,11 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 			step({ aim: tank, targetId: tank.id, throttleTarget: 0, heading: Math.atan2(separation.y, separation.x), fire: [true, true, false, false] });
 			if (drillStage() === 'overheat') {
 				expect(weaponOverheat).toBe(true);
-				const beforeVent = tank.hp;
 				const remaining = bayTanksRemaining(state);
 				handleLockout();
 				expect(lesson.stage).toBe('destroy');
-				expect(bayTanksRemaining(state)).toBe(remaining);
-				expect(tank.hp).toBe(beforeVent);
+				// Once the card is dismissed, rounds already in flight can still land.
+				expect(bayTanksRemaining(state)).toBeLessThanOrEqual(remaining);
 			}
 			const remaining = bayTanksRemaining(state);
 			if (remaining > 0 && remaining < BAY_PARKING.length) {
@@ -206,7 +230,8 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		expect(interruptions).toBe(weaponOverheat ? 1 : 0);
 		if (weaponOverheat) expect(state.stats.overheats).toBeGreaterThan(1);
 		if (!hasCoolant) state.coolantCharges = 0;
-		for (let tick = 0; tick < 430 && state.player.overheated; tick++) step({ stop: true });
+		// Let a hot rig build two uninterrupted seconds of sprint without a second lockout.
+		for (let tick = 0; tick < 430 && state.player.heat > HEAT_RECOVERY; tick++) step({ stop: true });
 		step({ stop: true, throttleTarget: 0, sprint: true });
 		expect(state.player.sprinting).toBe(false);
 		expect(lesson.stage).toBe('sprint');
