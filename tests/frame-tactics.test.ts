@@ -257,8 +257,8 @@ test('Pathfinder extends contact details from a living squadmate without removin
 	const state = createMissionState(contract, { frame: 'warden', map, squadmates: [kit('specter')] });
 	const wing = state.squadmates[0];
 	if (!wing) throw new Error('Missing Pathfinder');
-	const near = hostile(90, { x: wing.x + 1350, y: wing.y });
-	const far = hostile(91, { x: wing.x + 1400, y: wing.y });
+	const near = hostile(90, { x: wing.x + 2050, y: wing.y });
+	const far = hostile(91, { x: wing.x + 2075, y: wing.y });
 	state.enemies = [near, far];
 	expect(surveyed(state, near)).toBeTrue(); expect(surveyed(state, far)).toBeFalse();
 	wing.hp = 0; expect(surveyed(state, near)).toBeFalse();
