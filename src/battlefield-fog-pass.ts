@@ -24,6 +24,26 @@ const fragmentShader = `
 		if (seen < 0.) return vec2(0.);
 		return vec2(1., 1. - smoothstep(${FOG_HOLD_SECONDS.toFixed(1)}, ${(FOG_HOLD_SECONDS + FOG_FADE_SECONDS).toFixed(1)}, clock - seen));
 	}
+	vec3 featherWeights(float offset, float radius) {
+		vec2 cuts = smoothstep(vec2(-radius), vec2(radius), vec2(-.5, .5) - offset);
+		return vec3(cuts.x, cuts.y - cuts.x, 1. - cuts.y);
+	}
+	vec2 featheredKnowledge(vec2 grid) {
+		vec2 center = floor(grid + .5);
+		ivec2 base = ivec2(center);
+		// 128 m across a straight edge. The half-width fits in one survey cell,
+		// so only the nearest cell and its neighbors can contribute.
+		float radius = min(64. / cellSize, 1.);
+		vec3 wx = featherWeights(grid.x - center.x, radius);
+		vec3 wy = featherWeights(grid.y - center.y, radius);
+		vec2 known = vec2(0.);
+		for (int y = 0; y < 3; y++) {
+			for (int x = 0; x < 3; x++) {
+				known += wx[x] * wy[y] * knowledge(base + ivec2(x - 1, y - 1));
+			}
+		}
+		return known;
+	}
 	void main() {
 		vec3 field = texture2D(fieldColor, uvScreen).rgb;
 		if (hasGrade) {
@@ -39,11 +59,7 @@ const fragmentShader = `
 		vec3 lit = lampCount > 0 ? lightField(field, world, -normalize(clipToWorld[2].xyz)) : field;
 		if (!hasFog) { gl_FragColor = vec4(lit, 1.); return; }
 		vec2 grid = world.xz / cellSize + borderCells - .5;
-		ivec2 base = ivec2(floor(grid));
-		// Blend only a narrow strip at the edges of the square survey cells.
-		vec2 blend = smoothstep(vec2(.4), vec2(.6), fract(grid));
-		vec2 known = mix(mix(knowledge(base), knowledge(base + ivec2(1, 0)), blend.x),
-			mix(knowledge(base + ivec2(0, 1)), knowledge(base + ivec2(1)), blend.x), blend.y);
+		vec2 known = featheredKnowledge(grid);
 		float luma = dot(field, vec3(.213, .715, .072));
 		vec3 remembered = fogRemembered + fogRelief * luma;
 		gl_FragColor = vec4(fogUnexplored * (1. - known.x) + remembered * (known.x - known.y) + lit * known.y, 1.);
