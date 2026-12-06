@@ -3,7 +3,7 @@ import type { FrameId } from './frames';
 import { nightHeadlightSight, NIGHT_AWARENESS_RANGE } from './night-sight';
 import type { CombatStateView, Point } from './simulation';
 
-export const VISUAL_CONTACT_RANGE = 1062.5;
+export const VISUAL_CONTACT_RANGE = 1593.75;
 export const FOG_HOLD_SECONDS = 3;
 export const FOG_FADE_SECONDS = 2;
 const CELL_SIZE = 64;

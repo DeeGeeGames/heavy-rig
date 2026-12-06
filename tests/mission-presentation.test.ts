@@ -26,7 +26,7 @@ test('Priority Target navigation and touch targeting follow shared squad sight b
 	if (!waypoint) throw new Error('Missing search area');
 	const targetsOnScreen = function () { return visibleTouchContacts(state, function () { return { x: 100, y: 100 }; }, 400, 400, []); };
 	const { x, y } = target;
-	target.x += 1250;
+	target.x += 1750;
 	expect(missionNavigation(state)).toMatchObject({ point: waypoint.point, search: true });
 	expect(targetsOnScreen().some(function (entry) { return entry.id === target.id; })).toBe(false);
 	Object.assign(state.player, waypoint.point);
