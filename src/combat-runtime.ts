@@ -17,6 +17,7 @@ export interface CombatComponents {
 	squadmate: Squadmate;
 	position: Point;
 	heading: { angle: number };
+	headlights: { on: boolean };
 	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting' | 'driveVectors'>;
 	aim: { brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
 	health: { hp: number; maxHp: number };
@@ -207,9 +208,10 @@ export const createCombatRuntime = function () {
 				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
 				const health = { hp: snapshot.player.hp, maxHp: 100 }; const reactor = { heat: snapshot.player.heat, overheated: snapshot.player.overheated, coolantCharges: snapshot.coolantCharges, coolantHeld: snapshot.coolantHeld };
 				const weaponBank = { mounts: snapshot.loadout };
-				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank });
+				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank, headlights: { on: snapshot.player.headlightsOn } });
 				for (const squadmate of squadmates) world.spawn({ combatOwned: true, combatOrder: nextOrder(), squadmate });
 				const player: Player = {
+					get headlightsOn() { return component(playerEntity.id, 'headlights').on; }, set headlightsOn(value) { writeField(playerEntity.id, 'headlights', 'on', value); },
 					get x() { return component(playerEntity.id, 'position').x; }, set x(value) { writeField(playerEntity.id, 'position', 'x', value); },
 					get y() { return component(playerEntity.id, 'position').y; }, set y(value) { writeField(playerEntity.id, 'position', 'y', value); },
 					get angle() { return component(playerEntity.id, 'heading').angle; }, set angle(value) { writeField(playerEntity.id, 'heading', 'angle', value); },

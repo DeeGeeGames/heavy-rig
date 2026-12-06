@@ -62,7 +62,14 @@
 	z-index: 1; bottom: var(--touch-bank-offset); right: max(20px, env(safe-area-inset-right));
 	width: max-content; max-width: calc(100% - 40px);
 }
-.touch-enabled .weapon-bank { display: flex; gap: 6px; }
+.touch-enabled .weapon-bank { display: flex; gap: 6px; min-width: 0; }
+.touch-enabled .weapon-console:has(#touch-headlights:not([hidden])) { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.touch-enabled #touch-headlights {
+	display: grid; align-content: center; gap: 3px; min-width: 44px; height: var(--touch-weapon-height); min-height: 44px;
+	padding: 3px 5px; font: 13px/1 var(--display); border-color: var(--rig-edge); background: var(--rig-panel); color: var(--rig-ivory);
+}
+#touch-headlights small { font: 9px/1 var(--mono); }
+.touch-enabled #touch-headlights[aria-pressed="true"] { border-color: var(--rig-amber); color: var(--rig-amber); }
 .touch-enabled .weapon { width: 58px; height: var(--touch-weapon-height); min-height: var(--touch-weapon-height); padding: 6px 3px; gap: 2px; border-radius: 5px; justify-items: center; text-align: center; background: var(--rig-panel); border-color: var(--rig-edge); }
 .touch-enabled .weapon.armed {
 	background: var(--rig-notch) right bottom / 7px 7px no-repeat, var(--rig-amber);

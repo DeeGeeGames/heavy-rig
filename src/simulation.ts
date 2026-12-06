@@ -118,7 +118,7 @@ export interface CombatStateView {
 	authoredPose?: AuthoredPoseContext | undefined;
 	mission?: MissionRuntime;
 	frame: FrameId; difficulty: Difficulty; phase: 'combat'; loadout: WeaponMount[]; seed: number; stats: CombatStats; strikes: CombatCollection<ArtilleryStrike>;
-	player: RigBody & { travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
+	player: RigBody & { headlightsOn: boolean; travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
 	squadmates: readonly Squadmate[];
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
@@ -181,6 +181,7 @@ export const createMissionState = function (contract: Contract, options: Mission
 	if (state.player.hp === 0) state.outcome = 'lost';
 	state.coolantCharges = options.coolantCharges === undefined ? 2 : Number.isFinite(options.coolantCharges) ? Math.max(0, Math.min(3, Math.floor(options.coolantCharges))) : 0;
 	const { map, garrison } = generateMissionField(contract, options.map);
+	state.player.headlightsOn = map.timeOfDay === 'night';
 	const hostileCount = contract.warzone ? warzoneQuota(contract.tier)
 		: contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
 	const structureHp = getContractTier(contract).objectiveHp * getDifficultyDefinition(state.difficulty).enemyArmor * .5;
@@ -379,7 +380,7 @@ export const createState = function (options: { difficulty?: Difficulty; frame?:
 	return {
 		frame: frame.id, difficulty: options.difficulty ?? 'standard', phase: 'combat', loadout: [{ ...createMount(starter), slot }], seed: options.seed ?? 1, strikes: [],
 		stats: { damageDealt: 0, damageTaken: 0, relayDamage: 0, shotsFired: 0, shotsHit: 0, overheats: 0, killScore: 0, commanderDestroyed: false },
-		player: { x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2, throttle: 0, speed: 0, hp: 100, heat: 0, overheated: false }, squadmates: [],
+		player: { x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2, throttle: 0, speed: 0, hp: 100, heat: 0, overheated: false, headlightsOn: false }, squadmates: [],
 		relay: 100, enemies: [], shots: [], effects: [], wave: 1, spawned: 0, spawnIn: 4, intermission: 0,
 		cannonIn: 0, time: 0, kills: 0, shake: 0, beams: [], laserIgnitions: [],
 		// The legacy single-beam view is derived from the authoritative slot list.

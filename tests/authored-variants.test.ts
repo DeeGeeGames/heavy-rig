@@ -7,6 +7,7 @@ import { canEquipWeapon, getHardpoints } from '../src/hardpoints';
 import { createContactCadence } from '../src/mech-cadence';
 import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
+import { createRigHeadlights } from '../src/rig-headlights';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
 import { CHASSIS_IDS, PLAYABLE_FRAMES } from '../src/frames';
 import { createState, weaponsStep, type Controls, type Unit } from '../src/simulation';
@@ -23,10 +24,14 @@ const socketReceiver = function (node: Object3D): boolean {
 	return node.name.startsWith('connection_') && node.userData['aimWithCartridge'] === true;
 };
 
-test('playable B/C cartridges fit their approved body and use their physical firing exits', async function () {
-	const load = spyOn(FileLoader.prototype, 'loadAsync').mockImplementation(async function (url: string) {
+const loadLocalMechs = function () {
+	return spyOn(FileLoader.prototype, 'loadAsync').mockImplementation(async function (url: string) {
 		return Bun.file(new URL(url.replace('./assets/', '../public/assets/'), import.meta.url)).arrayBuffer();
 	});
+};
+
+test('playable B/C cartridges fit their approved body and use their physical firing exits', async function () {
+	const load = loadLocalMechs();
 	try {
 		for (const chassis of CHASSIS_IDS) {
 			const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis));
@@ -83,6 +88,42 @@ test('playable B/C cartridges fit their approved body and use their physical fir
 				for (const uninstall of remove) uninstall();
 				for (const factory of factories) factory.dispose();
 			}
+		}
+	} finally { load.mockRestore(); }
+});
+
+test('every playable body fits its driving lamps and can sweep the searchlight independently', async function () {
+	const load = loadLocalMechs();
+	const gait = createGait({ x: 0, y: 0, angle: 0 });
+	try {
+		for (const chassis of CHASSIS_IDS) {
+			const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis));
+			try {
+				expect(factories).toHaveLength(3);
+				for (const factory of factories) for (const model of [factory.create(), createMech(undefined, false, factory.frame)]) {
+					model.pose(gait, 0);
+					const armour = chassisMeshes(model.root);
+					const lights = createRigHeadlights(model.root, factory.frame);
+					try {
+						const single = ['kestrel', 'longbow', 'rook', 'specter'].includes(chassis);
+						expect(lights.emitters.map(function (emitter) { return emitter.kind; })).toEqual(single ? ['flood', 'search'] : ['flood', 'flood', 'search']);
+						for (const emitter of lights.emitters) {
+							const from = emitter.lens.getWorldPosition(new Vector3());
+							const forward = new Vector3(1, 0, 0).transformDirection(emitter.lens.matrixWorld);
+							expect(new Raycaster(from, forward, .5, 65).intersectObjects(armour, false)).toHaveLength(0);
+							expect(new Raycaster(from, forward.negate(), 0, 12).intersectObjects(armour, false).length).toBeGreaterThan(0);
+						}
+						model.pose(gait, Math.PI / 3);
+						model.root.updateMatrixWorld(true);
+						for (const emitter of lights.emitters) {
+							const axis = new Vector3(1, 0, 0).transformDirection(emitter.lens.matrixWorld);
+							const heading = emitter.kind === 'search' ? Math.PI / 3 : 0;
+							expect(Math.cos(Math.atan2(axis.z, axis.x) - heading)).toBeGreaterThan(.99);
+							expect(axis.y).toBeLessThan(-.1);
+						}
+					} finally { lights.dispose(); model.dispose(); }
+				}
+			} finally { for (const factory of factories) factory.dispose(); }
 		}
 	} finally { load.mockRestore(); }
 });

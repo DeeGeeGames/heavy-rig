@@ -4,7 +4,7 @@ import { addOperationRecord, defaultSettings, parseProfile } from '../src/profil
 import { createSprintInput } from '../src/sprint';
 import { createArcadeThrottle } from '../src/arcade-throttle';
 import { createControllerFeedback } from '../src/controller-feedback';
-import { defaultController, DPAD_LEFT, VIEW_BUTTON } from '../src/bindings';
+import { defaultController, DPAD_LEFT, DPAD_RIGHT, VIEW_BUTTON } from '../src/bindings';
 
 const pad = function (pressed: number[] = [], axes = [0, 0, 0, 0], index = 0, id = `Controller ${index}`): GamepadSnapshot {
 	return { axes, buttons: Array.from({ length: 17 }, function (_, at) { return { pressed: pressed.includes(at), touched: pressed.includes(at), value: pressed.includes(at) ? 1 : 0 }; }), connected: true, index, id, mapping: 'standard' };
@@ -104,6 +104,12 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(input.read([pad([12])], 528, bindings)).toMatchObject({ tacticalMap: false, fire: [true, false, false, false], direction: 'up' });
 		expect(input.read([pad([13])], 544, bindings)).toMatchObject({ indicatorInfo: false, coolant: true, direction: 'down' });
 		expect(input.read([pad([DPAD_LEFT])], 560, bindings)).toMatchObject({ throttleDecayPressed: false, zoom: true, direction: 'left' });
+		expect(input.read([pad([DPAD_RIGHT])], 576)).toMatchObject({ headlightsPressed: true, direction: 'right' });
+		expect(input.read([pad([DPAD_RIGHT])], 992).headlightsPressed).toBe(false);
+		input.requireNeutral();
+		expect(input.read([pad([DPAD_RIGHT])], 1008).headlightsPressed).toBe(false);
+		input.read([pad()], 1024);
+		expect(input.read([pad([DPAD_RIGHT])], 1040, { ...bindings, zoom: DPAD_RIGHT })).toMatchObject({ headlightsPressed: false, zoom: true, direction: 'right' });
 	});
 	test('native gamepads with an empty mapping use standard button and axis indices', function () {
 		const input = createGamepadInput();
