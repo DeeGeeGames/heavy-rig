@@ -430,7 +430,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			canBakeYard: objects.canBakeTerrain,
 			resetTerrainBake: function () {
 				objects.resetTerrainBake();
-				battlefieldFog.invalidateHeadlightTerrain();
+				battlefieldFog.invalidateTerrain();
 			},
 			setKestrelComparison: function (state: CombatStateView | undefined, enabled: boolean, lighter: boolean, bakedYard: boolean) {
 				comparison = state?.frame === 'kestrel' ? { state, enabled, lighter, bakedYard } : undefined;
