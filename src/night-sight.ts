@@ -5,7 +5,7 @@ import type { CombatStateView, Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
 import { snapMechHeading } from './torso-arc';
 
-export const NIGHT_AWARENESS_RANGE = 145;
+export const NIGHT_AWARENESS_RANGE = 217.5;
 
 export const nightHeadlightSight = function (state: CombatStateView) {
 	const { mission, player, frame } = state;
