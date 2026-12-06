@@ -462,13 +462,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			element(`title-${name}-options`).hidden = name !== group;
 			element(`title-${name}`).setAttribute('aria-expanded', String(name === group));
 		}
-		if (group) element('title-picker-heading').textContent = group === 'company' ? 'Saved companies' : 'Simulator';
+		if (group) element('title-picker-heading').textContent = group === 'company' ? 'Saved companies' : 'Training';
 		screenRevision++;
 	};
 	const titleInitial = function () {
 		if (alphaNoticePending) return element('alpha-continue');
 		if (titleGroup === 'company') return companies.current.company ? element(`title-open-${companies.current.slot}`) : element('title-new-campaign');
-		if (titleGroup === 'simulator') return element('title-situation');
+		if (titleGroup === 'simulator') return element('title-guided');
 		return element('title-continue');
 	};
 	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
@@ -1540,7 +1540,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state); resetAudioForMenuEntry();
 		transition(navigation.setScreen('title'), function () {
 			for (const slot of companySlots) if (companies.changed(companies.get(slot))) refreshSlot(slot);
-			setTitleGroup(focusId ? 'simulator' : undefined);
+			setTitleGroup(focusId && focusId !== 'title-situation' ? 'simulator' : undefined);
 			syncScreen(!focusId);
 			if (focusId) element(focusId).focus();
 		});
