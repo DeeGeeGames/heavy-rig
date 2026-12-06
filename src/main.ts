@@ -25,14 +25,14 @@ import { BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } fr
 import { createDialogue, type Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
 import { createRuntimeNavigation, type RuntimeAuxiliary, type RuntimeBaseScreen } from './runtime-navigation';
-import { createRuntimeInput } from './runtime-input';
+import { createRuntimeInput, hardpointFire } from './runtime-input';
 import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDrive, touchAimPoint, visibleTouchContacts } from './touch-controls';
 import { mountTouchZoom } from './touch-zoom';
 import { mountDisplayMode } from './display-mode';
 import { mountFullscreenViewport } from './fullscreen-viewport';
 import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, DPAD_UP, LABELS, VIEW_BUTTON, defaultKeyboard, defaultController, keyLabel, validKey, type Action, type ControllerBindings } from './bindings';
 import { getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange } from './arsenal';
-import { canEquipWeapon, getHardpoints } from './hardpoints';
+import { canEquipWeapon, getHardpoints, weaponNumber, weaponSlots } from './hardpoints';
 import { getFrame, type FrameId } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, rigSpeedMultiplier, usableMount } from './combat-resources';
@@ -1213,7 +1213,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					finishMountSelection(purchase.draft, slot);
 					presentShipDecision();
 				}, 'BUY & ADD TO REFIT', html`<div class="mount-purchase-receipt"><dl class="mount-purchase-terms">
-					<div><dt>Fitting target</dt><dd>${rigName(rig)} · Mount 0${slot + 1}</dd></div>
+					<div><dt>Fitting target</dt><dd>${rigName(rig)} · Weapon ${weaponNumber(rigFrameId(rig), slot)}</dd></div>
 					<div><dt>Cost</dt><dd class="mount-purchase-cost">${(shown.credits - purchase.campaign.credits).toLocaleString()} CR</dd></div>
 					<div><dt>Balance after purchase</dt><dd>${purchase.campaign.credits.toLocaleString()} CR</dd></div>
 				</dl><p id="confirm-copy">Add this weapon to the ${hardpoint.name.toLowerCase()} refit draft. No work order is queued.</p></div>`, `BUY ${weapon.name}?`);
@@ -2374,16 +2374,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		button.addEventListener('pointerdown', function (event) {
 			if (!playing() || event.button !== 0) return;
 			event.preventDefault();
-			const slot = weaponButtons.indexOf(button);
-			if (slot >= 0 && container.classList.contains('touch-enabled')) {
+			const slot = weaponSlots(state.frame)[weaponButtons.indexOf(button)];
+			if (slot !== undefined && container.classList.contains('touch-enabled')) {
 				if (armedTouchMounts.has(slot)) armedTouchMounts.delete(slot); else armedTouchMounts.add(slot);
 				lastHud = 0; return;
 			}
 			button.setPointerCapture(event.pointerId); held.set(event.pointerId, action); pending.add(action);
 		}, listenerOptions);
 		button.addEventListener('click', function (event) { if (event.detail === 0 && playing()) {
-			const slot = weaponButtons.indexOf(button);
-			if (slot >= 0 && container.classList.contains('touch-enabled')) { if (armedTouchMounts.has(slot)) armedTouchMounts.delete(slot); else armedTouchMounts.add(slot); lastHud = 0; return; }
+			const slot = weaponSlots(state.frame)[weaponButtons.indexOf(button)];
+			if (slot !== undefined && container.classList.contains('touch-enabled')) { if (armedTouchMounts.has(slot)) armedTouchMounts.delete(slot); else armedTouchMounts.add(slot); lastHud = 0; return; }
 			pending.add(action); canvas.focus({ preventScroll: true });
 		} }, listenerOptions);
 		button.addEventListener('lostpointercapture', release, listenerOptions);
@@ -2461,19 +2461,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		container.classList.toggle('reactor-locked', p.overheated);
 		container.classList.toggle('hull-critical', p.hp < 30);
 		const hardpoints = getHardpoints(state.frame);
+		const slots = weaponSlots(state.frame);
 		for (const [index, button] of weaponButtons.entries()) {
-			const hardpoint = hardpoints[index];
+			const slot = slots[index]; const binding = MOUNTS[index];
+			if (slot === undefined || !binding) continue;
+			const hardpoint = hardpoints[slot];
 			button.hidden = hardpoint === undefined;
 			if (!hardpoint) { button.disabled = true; continue; }
-			const mortar = mortarProfile(state.frame, index);
+			const mortar = mortarProfile(state.frame, slot);
 			const family = mortar ? 'ARTILLERY' : WEAPON_FAMILY_LABELS[hardpoint.family];
-			const mount = state.loadout.find(function (entry, position) { return (entry.slot ?? position) === index; }); const binding = MOUNTS[index]; if (!binding) continue;
+			const mount = state.loadout.find(function (entry, position) { return (entry.slot ?? position) === slot; });
 			const weapon = mount ? getWeapon(mount.weapon) : undefined;
 			button.hidden = touchLayout && !mount;
-			button.classList.toggle('armed', touchLayout && armedTouchMounts.has(index));
-			button.setAttribute('aria-pressed', String(touchLayout && armedTouchMounts.has(index)));
-			const touchFiring = touchLayout && armedTouchMounts.has(index) && active('touch-fire');
-			button.disabled = !mount || Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && index !== drillSlot);
+			button.classList.toggle('armed', touchLayout && armedTouchMounts.has(slot));
+			button.setAttribute('aria-pressed', String(touchLayout && armedTouchMounts.has(slot)));
+			const touchFiring = touchLayout && armedTouchMounts.has(slot) && active('touch-fire');
+			button.disabled = !mount || Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && slot !== drillSlot);
 			const dry = Boolean(mount && !usableMount(mount));
 			const mortarAim = mortar && (playerCombatTargets(state).find(function (target) { return target.id === p.targetId; })?.body ?? aim);
 			const mortarStatus = mortarAim ? artilleryAimStatus(state, mortarAim) : undefined;
@@ -2484,8 +2487,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const firing = Boolean(mount && !dry && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && trigger));
 			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting);
 			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
-			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} mount ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Mount ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
-			button.title = `${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
+			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} weapon ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Weapon ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
+			button.title = `Weapon ${index + 1} · ${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
 			const title = button.querySelector('b');
 			if (title) title.textContent = weaponName ?? 'EMPTY';
 			const prompt = button.querySelector<HTMLElement>('.weapon-prompt');
@@ -2495,7 +2498,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : dry ? 'NO AMMO' : p.overheated ? 'HEAT LOCK' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : charging ? 'CHARGING' : mortarStatus ?? (mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
 			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting ? 'heat' : mount && mount.cooldown > 0 ? 'cooldown' : 'ready';
 			const label = button.querySelector('em'); if (label) label.textContent = status;
-			const progress = charging ? laserElapsed / LASER_CHARGE_SECONDS : mount && weapon ? Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, index, weapon))) : 0;
+			const progress = charging ? laserElapsed / LASER_CHARGE_SECONDS : mount && weapon ? Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, slot, weapon))) : 0;
 			const fill = button.querySelector('i'); if (fill) fill.style.width = `${progress * 100}%`;
 			button.style.setProperty('--weapon-color', weapon?.color ?? 'var(--muted)');
 		}
@@ -2505,7 +2508,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-coolant-value').textContent = `${state.coolantCharges} LEFT`;
 		const touchFiring = touchMountReady && active('touch-fire') && !p.overheated && !sprinting;
 		touchFireButton.classList.toggle('firing', touchFiring);
-		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !weaponButtons.some(function (button, index) { return !button.hidden && !button.disabled && button.dataset['resourceState'] !== 'dry' && armedTouchMounts.has(index); }));
+		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !slots.some(function (slot, index) {
+			const button = weaponButtons[index];
+			return button && !button.hidden && !button.disabled && button.dataset['resourceState'] !== 'dry' && armedTouchMounts.has(slot);
+		}));
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
@@ -2783,7 +2789,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					...(rotateAim && aimMode === 'gamepad' ? { turretTurn: pad.aimX } : {}),
 					...(centerTorso ? { centerTorso } : {}),
 					sprint: sprint.requested, drive: -y, stop: active('stop') || pad.stop, turn: x, aim, ...(acquiredTargetId !== undefined ? { targetId: acquiredTargetId } : {}),
-					fire: [active('mount-0') || pad.fire[0] || touchFire && armedTouchMounts.has(0), active('mount-1') || pad.fire[1] || touchFire && armedTouchMounts.has(1), active('mount-2') || pad.fire[2] || touchFire && armedTouchMounts.has(2), active('mount-3') || pad.fire[3] || touchFire && armedTouchMounts.has(3)], coolant: active('coolant') || pad.coolant,
+					fire: hardpointFire(state.frame, function (weapon, slot) {
+						return active(MOUNTS[weapon].action) || pad.fire[weapon] || touchFire && armedTouchMounts.has(slot);
+					}), coolant: active('coolant') || pad.coolant,
 				};
 			};
 			runtimeInput.sample(makeInput());
@@ -2957,8 +2965,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (modelCanvas && modelCanvas.clientWidth > 0 && modelCanvas.clientHeight > 0) {
 				const view = hangar.forCanvas(modelCanvas);
 				const bay = element('mechbay');
-				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? 0);
-				view?.setFrame(rigFrameId(aboard().selectedFrame), editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
+				const frame = rigFrameId(aboard().selectedFrame);
+				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? weaponSlots(frame)[0]);
+				view?.setFrame(frame, editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
 				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null, hangarRotation.yaw);
 			}
 		}

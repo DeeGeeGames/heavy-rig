@@ -8,7 +8,7 @@ import { html, nothing, render } from 'lit-html';
 import { renderHangarStage } from './hangar-stage-ui';
 import { inspectWorkspacePane, renderWorkspace, revealWorkspaceElement, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
 import { getWeapon, getWeaponTier, WEAPONS, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinition, type WeaponId, type WeaponModelId } from './arsenal';
-import { canEquipWeapon, getHardpoints, type Hardpoint } from './hardpoints';
+import { canEquipWeapon, getHardpoints, numberedHardpoints, weaponNumber, type Hardpoint } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
@@ -220,7 +220,7 @@ const mountPickerItems = function (campaign: Campaign, mech: OwnedMech, editor: 
 	const mountClass = onlyModel && hardpoint.weapons.length === 1 ? `${getWeapon(onlyModel).name.replace(/ · T0$/, '')} only`
 		: `${WEAPON_FAMILY_LABELS[hardpoint.family]} · Up to ${WEAPON_SIZE_LABELS[hardpoint.maxSize]}`;
 	return [
-		html`<header class="mount-picker-heading"><b class="mount-number">0${slot + 1}</b><div><h3>${hardpoint.name}</h3><small>${mountClass}</small></div></header>
+		html`<header class="mount-picker-heading"><b class="mount-number">0${weaponNumber(frame, slot)}</b><div><h3>${hardpoint.name}</h3><small>${mountClass}</small></div></header>
 			<div class="mount-picker-installed"><span>INSTALLED <b>${label(installed)}</b></span>${installed !== staged ? html`<span>DRAFT <b>${label(staged)}</b></span>` : nothing}</div>`,
 		html`<div class="mount-section-heading"><h3>Inventory</h3><small>${available} available</small></div>`,
 		...inventory.map(function ({ weapon, copies }) {
@@ -257,13 +257,13 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 	const equipment = slot !== null && selectedHardpoint !== undefined && !order;
 	const story = campaign.active && getAuthoredStep(campaign.story, campaign.active);
 	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild and advance the Engineering calendar to deploy this frame.' : !loadedMounts(mech.loadout, mech.reserves).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : 'Assign this rig to a pilot on the Squad screen.';
-	const mounts = hardpoints.map(function (hardpoint, index) {
+	const mounts = numberedHardpoints(frame.id).map(function ({ hardpoint, slot: index, number }) {
 		const weaponId = editor.loadout[index]; const weapon = weaponId ? getWeapon(weaponId) : undefined;
 		const different = weaponId !== mech.loadout[index] || editor.reserves[index] !== mech.reserves[index];
 		const mountClass = weaponClassLabel(hardpoint.family, hardpoint.maxSize);
-		return html`<button class="company-mount ${different ? 'changed' : ''}" data-loadout-slot=${index} data-hardpoint-type=${hardpoint.family} aria-pressed=${slot === index} aria-label=${`Mount ${index + 1}, ${hardpoint.name}, ${mountClass}: ${weapon?.name ?? 'empty'}. Change weapon.`} ?disabled=${Boolean(order) || Boolean(campaign.deployed) || Boolean(campaign.transit)} @click=${function () { actions.editSlot(index); }}><span class="mount-number">0${index + 1}</span><span><small class="hardpoint-location">${hardpoint.name} · ${mountClass}</small><b>${weapon?.name ?? 'EMPTY MOUNT'}</b><em>${different ? 'DRAFT · ' : ''}${weapon ? `${WEAPON_SIZE_LABELS[weapon.size]} · ${weapon.type}` : (hardpoint.family === 'launcher' ? 'Fits missiles / rockets' : `Fits ${hardpoint.weapons.map(function (id) { return getWeapon(id).type; }).join(' / ')}`)}</em></span><span class="mount-change" aria-hidden="true">${order ? '—' : '↗'}</span></button>`;
+		return html`<button class="company-mount ${different ? 'changed' : ''}" data-loadout-slot=${index} data-hardpoint-type=${hardpoint.family} aria-pressed=${slot === index} aria-label=${`Weapon ${number}, ${hardpoint.name}, ${mountClass}: ${weapon?.name ?? 'empty'}. Change weapon.`} ?disabled=${Boolean(order) || Boolean(campaign.deployed) || Boolean(campaign.transit)} @click=${function () { actions.editSlot(index); }}><span class="mount-number">0${number}</span><span><small class="hardpoint-location">${hardpoint.name} · ${mountClass}</small><b>${weapon?.name ?? 'EMPTY MOUNT'}</b><em>${different ? 'DRAFT · ' : ''}${weapon ? `${WEAPON_SIZE_LABELS[weapon.size]} · ${weapon.type}` : (hardpoint.family === 'launcher' ? 'Fits missiles / rockets' : `Fits ${hardpoint.weapons.map(function (id) { return getWeapon(id).type; }).join(' / ')}`)}</em></span><span class="mount-change" aria-hidden="true">${order ? '—' : '↗'}</span></button>`;
 	});
-	const reserves = hardpoints.flatMap(function (hardpoint, index) {
+	const reserves = numberedHardpoints(frame.id).flatMap(function ({ hardpoint, slot: index }) {
 		const id = editor.loadout[index]; if (!id) return [];
 		const weapon = getWeapon(id); const ammunition = weapon.ammunition;
 		if (!ammunition) return textItems(`${hardpoint.name}: ${massLabel(weapon.mass)} hardware · no ammunition · ${sustainedHeat(weapon).toFixed(1)} heat/s sustained.`);
@@ -286,7 +286,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 			...textItems(hardpointSummary(frame.id)), ...textItems(frame.tradeoff),
 		] },
 		...(supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Company livery', items: liveryItems(actions, Boolean(campaign.deployed)), scrollable: true }] : []),
-		{ id: 'loadout', label: equipment ? `Mount ${slot + 1}` : 'Loadout', scrollable: equipment, items: equipment ? choices : [
+		{ id: 'loadout', label: equipment ? `Weapon ${weaponNumber(frame.id, slot)}` : 'Loadout', scrollable: equipment, items: equipment ? choices : [
 			...mounts,
 			...(story ? [html`<span class="eyebrow">CAMPAIGN / ${story.contract.title}</span>`, ...textItems(story.contract.briefing), ...textItems(status)] : []),
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves)}`),
@@ -342,8 +342,9 @@ const salePanes = function (campaign: Campaign, view: CompanyView, actions: Comp
 			<dt>REPAIR DEDUCTION</dt><dd>${selected.quote.repairCost > 0 ? '−' : ''}${creditsLabel(selected.quote.repairCost)}</dd>
 			<dt>HULL OFFER · 50%</dt><dd>${creditsLabel(selected.quote.price)}</dd></dl>`,
 		html`<div><span class="eyebrow">FITTED WEAPONS RETURN TO STORES</span>${selected.rig.loadout.some(function (id) { return id !== null; })
-			? html`<dl class="frame-specifications market-loadout">${selected.rig.loadout.map(function (id, slot) {
-				return id ? html`<dt>Mount ${slot + 1}</dt><dd>${getWeapon(id).name}</dd>` : nothing;
+			? html`<dl class="frame-specifications market-loadout">${numberedHardpoints(selected.frame.id).map(function ({ slot, number }) {
+				const id = selected.rig.loadout[slot];
+				return id ? html`<dt>Weapon ${number}</dt><dd>${getWeapon(id).name}</dd>` : nothing;
 			})}</dl>` : html`<p class="workspace-copy">No fitted weapons.</p>`}</div>`,
 	];
 	const sell = function () { if (selected.kind === 'weapon') actions.sellWeapon(selected.id); else actions.sellRig(selected.id); };
@@ -449,7 +450,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 			...textItems(frame.description), ...textItems(frame.tradeoff),
 			html`<dl class="frame-specifications"><dt>BASE MASS</dt><dd>${massLabel(frame.mass)}</dd><dt>RECOMMENDED WEIGHT</dt><dd>${massLabel(frame.recommendedMass)}</dd></dl>`,
 			...textItems(hardpointSummary(frame.id)),
-			html`<div><span class="eyebrow">INCLUDED LOADOUT</span><dl class="frame-specifications market-loadout">${getHardpoints(frame.id).map(function (hardpoint, index) {
+			html`<div><span class="eyebrow">INCLUDED LOADOUT</span><dl class="frame-specifications market-loadout">${numberedHardpoints(frame.id).map(function ({ hardpoint, slot: index }) {
 				const id = stock[index]; const item = id ? getWeapon(id) : undefined;
 				return html`<dt>${hardpoint.name}</dt><dd>${item?.name ?? 'Empty'}${item?.ammunition ? ` · ${stockReserves[index] ?? 0} rounds` : item ? ' · energy' : ''}</dd>`;
 			})}</dl></div>`,
@@ -501,7 +502,7 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 			...(campaign.transit ? textItems('Cancelling work is available on arrival. Scheduled work continues during travel.') : []),
 			...ordered.flatMap(function (order) {
 				const frame = getFrame(rigFrameId(order.frameId)); const total = order.readyDay - order.startedDay;
-				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="primary" data-advance-work=${order.frameId} ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(order.readyDay - campaign.day); }}>${advanceToCompletion(order.readyDay - campaign.day)}</button><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${order.loadout.map(function (weapon, index) { const hardpoint = getHardpoints(frame.id)[index]; return `${index + 1}. ${hardpoint?.name ?? 'Mount'}${hardpoint ? ` (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)})` : ''}: ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(order.loadout, order.reserves)}`) : [])];
+				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="primary" data-advance-work=${order.frameId} ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(order.readyDay - campaign.day); }}>${advanceToCompletion(order.readyDay - campaign.day)}</button><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${numberedHardpoints(frame.id).map(function ({ hardpoint, slot, number }) { const weapon = order.loadout[slot]; return `${number}. ${hardpoint.name} (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}): ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(frame.id, order.loadout, order.reserves)}`) : [])];
 			})].concat(textItems('Cancellation refunds repair payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')), actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RETURN TO RIG BAY →</button>` },
 		{ id: 'condition', label: 'Condition', scrollable: true, items: [
 			...textItems(localCommerceText(terms)),

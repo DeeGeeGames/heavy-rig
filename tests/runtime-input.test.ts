@@ -1,8 +1,26 @@
 import { expect, test } from 'bun:test';
-import { createRuntimeInput } from '../src/runtime-input';
-import type { Controls } from '../src/simulation';
+import { createRuntimeInput, hardpointFire } from '../src/runtime-input';
+import { stockPackage } from '../src/hardpoints';
+import { loadedMounts } from '../src/combat-resources';
+import { createState, type Controls } from '../src/simulation';
+import { holdTriggers } from './weapon-ticks';
 
 const neutral: Controls = { drive: 0, stop: false, turn: 0, aim: { x: 900, y: 450 }, fire: [false, false, false, false], coolant: false };
+
+test('numbered fire controls spend ammo at only the matching physical socket', function () {
+	for (const [frame, physicalSlots] of [['warden', [0, 1]], ['blackstep-b', [1, 2, 0]]] as const) {
+		for (const [weapon, physicalSlot] of physicalSlots.entries()) {
+			const state = createState({ frame });
+			const { loadout, reserves } = stockPackage(frame);
+			state.loadout = loadedMounts(loadout, reserves);
+			const input = { ...neutral, fire: hardpointFire(frame, function (index) { return index === weapon; }) };
+			holdTriggers(state, input, 15);
+			expect(state.loadout.filter(function (mount) {
+				return mount.slot !== undefined && mount.rounds < (reserves[mount.slot] ?? 0);
+			}).map(function (mount) { return mount.slot; })).toEqual([physicalSlot]);
+		}
+	}
+});
 
 test('a frame-only trigger survives until a fixed step and is consumed once', function () {
 	const input = createRuntimeInput();

@@ -1,5 +1,17 @@
 import { definePlugin } from 'ecspresso';
+import type { FrameId } from './frames';
+import { weaponSlots, type WeaponIndex } from './hardpoints';
 import type { Controls } from './simulation';
+
+export const hardpointFire = function (frame: FrameId, pressed: (weapon: WeaponIndex, slot: WeaponIndex) => boolean): Controls['fire'] {
+	const [first, second, third, fourth] = weaponSlots(frame);
+	const fire: [...Controls['fire']] = [false, false, false, false];
+	fire[first] = pressed(0, first);
+	fire[second] = pressed(1, second);
+	fire[third] = pressed(2, third);
+	fire[fourth] = pressed(3, fourth);
+	return fire;
+};
 
 // DOM adapters keep physical KeyboardEvent.code bindings, independent touch
 // pointers, and controller ownership. This bridge owns their fixed-step handoff.

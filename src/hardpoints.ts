@@ -84,6 +84,23 @@ const TANK_HARDPOINTS: readonly Hardpoint[] = [fixedHardpoint('turret-cannon', '
 const EMPLACEMENT_HARDPOINTS: readonly Hardpoint[] = [fixedHardpoint('emplaced-gun', 'Emplaced artillery gun', 'autocannon')];
 
 export const getHardpoints = function (frame: FrameId): readonly Hardpoint[] { return FRAME_HARDPOINTS[frame]; };
+export type WeaponIndex = 0 | 1 | 2 | 3;
+const STANDARD_WEAPON_SLOTS = [0, 1, 2, 3] as const;
+const BLACKSTEP_WEAPON_SLOTS = [1, 2, 0, 3] as const;
+// Player-facing weapon number order is separate from physical socket and save order.
+export const weaponSlots = function (frame: FrameId) {
+	return frame === 'blackstep' || frame === 'blackstep-b' || frame === 'blackstep-c' ? BLACKSTEP_WEAPON_SLOTS : STANDARD_WEAPON_SLOTS;
+};
+export const weaponNumber = function (frame: FrameId, slot: number) {
+	return weaponSlots(frame).findIndex(function (physicalSlot) { return physicalSlot === slot; }) + 1;
+};
+export const numberedHardpoints = function (frame: FrameId) {
+	const hardpoints = getHardpoints(frame);
+	return weaponSlots(frame).flatMap(function (slot, index) {
+		const hardpoint = hardpoints[slot];
+		return hardpoint ? [{ slot, hardpoint, number: index + 1 }] : [];
+	});
+};
 export const getEnemyHardpoints = function (kind: PresetEnemyKind, commander = false): readonly Hardpoint[] {
 	if (kind === 'artillery') return EMPLACEMENT_HARDPOINTS;
 	if (kind === 'helicopter') return HELICOPTER_HARDPOINTS;
