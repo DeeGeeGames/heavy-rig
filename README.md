@@ -44,9 +44,10 @@ leaves the same job available to retry. New Career opens directly on the Starmap
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
 and explosions animate against a 416 × 234 pixel-art landscape. Choose **New
 Campaign** for the escape or **New Career** to start aboard the Wayfarer. With
-a saved company, the main action continues your last company. **Companies**
+a saved company, the main action continues your last company. **Saved companies**
 lets you switch between Campaign and Career, start either one again, and back
-up or restore each company. **Simulator** contains Instant Action, Frame Training,
+up or restore each company. **Instant Action** is a separate title-screen option
+for a one-off sortie. **Training** contains guided drills, the firing range,
 and Replay Escape. The arrow keys or Tab move between actions and Enter selects.
 Controller and touch prompts follow the active input device. Aboard ship,
 the top-left menu icon or **Start / Menu** opens the Game Menu. Its first
@@ -54,7 +55,7 @@ action returns to the current department. **Training** opens the firing range
 setup. **Return to Title…** is the last action and asks for confirmation.
 The controller's east face button closes the current detail or dialog and stops
 at the department. **Esc** backs out one level or opens the Game Menu at the
-department root. Training setup returns to the department or Simulator menu
+department root. Training setup returns to the department or Training menu
 that opened it.
 
 ## Company operations
@@ -426,7 +427,7 @@ transmitter. Destroy the transmitter before the download finishes to keep the
 flight grounded. A squadmate can take the transmitter using **Attack Target**
 while another rig recovers the data. If the alarm goes out, the helicopters fly
 toward pickup. You can still extract under fire for the full posted reward.
-In **Simulator → Instant Action**, choose **Recovery · reserve flight** to try
+In **Instant Action**, choose **Recovery · reserve flight** to try
 both routes. Changing rigs in setup keeps the surveyed field. Opening
 `?reserve-flight=317` starts that Galeward field with a Kestrel and Kite.
 
@@ -477,7 +478,7 @@ alongside obstacles and routes. On larger keyboard and controller layouts, selec
 the contact count or choose **Show tactical map** in Pause to open the radar.
 On controller, D-pad up also toggles it during play. The radar shows the elevation
 under your rig.
-Simulator → Instant Action offers all eight mission types in each biome.
+Instant Action offers all eight mission types in each biome.
 Configure the mission first, then inspect and assign the commander’s rig and
 up to three squadmates before deploying. Back returns to the mission without
 clearing either setup step. Instant Action does not advance company progress.
@@ -516,7 +517,7 @@ forfeits the mission payout, and settles the committed day.
 ## Frames and variants
 
 The rig roster has 30 separately fitted variants across ten chassis. The
-Simulator offers all of them; the Market rotates four early on and six from
+firing range offers all of them; the Market rotates four early on and six from
 company rank 3. The starting selection draws from chassis priced up to 11,400 CR.
 At ranks 3 and 6 the base-price ceiling rises to 12,600 and 13,800 CR, and at
 rank 9 the most expensive chassis enter the pool. Cheaper rigs remain eligible.
@@ -710,7 +711,7 @@ one weapon from the mech arsenal at the contract's weapon tier.
 
 ## Frame Training
 
-Open Frame Training from **Simulator** on the title screen or **Game Menu → Training**
+Open Frame Training from **Training** on the title screen or **Game Menu → Training**
 aboard ship. Choose any frame
 variant, fit compatible weapons of any tier, and set ammunition to empty,
 standard, or full. Enter Range to practice against stationary targets. Pause

@@ -185,9 +185,10 @@
 	.title-options button { padding-block: 5px; }
 	.title-options b { font-size: 21px; }
 }
-@media (orientation: landscape) and (max-height: 420px) {
-	.title-screen { --brand-size: clamp(54px, 24dvh, 102px); display: grid; grid-template-columns: minmax(78px, 145px) minmax(0, 400px); align-items: center; justify-content: start; }
+@media (orientation: landscape) and (max-height: 540px) {
+	.title-screen { --brand-size: clamp(54px, 24dvh, 102px); display: grid; grid-template-columns: minmax(78px, 145px) minmax(0, 400px); grid-template-rows: minmax(0, 1fr); align-items: center; justify-content: start; }
 	.title-brand p { margin-top: 2px; font-size: 14px; }
+	.title-deck { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 }
 
 @media (orientation: landscape) and ((max-width: 660px) or (max-height: 420px)) {
