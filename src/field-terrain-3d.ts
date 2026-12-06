@@ -3,15 +3,18 @@ import type { Biome, MissionMap } from './campaign-types';
 import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { hasBiomeGround, type SurfaceBiome } from './biome-ground';
 import { createBiomeScenery } from './biome-scenery';
+import { paintTrackWear } from './ground-wear';
 import { fissureBand } from './mission-elevation';
 import { addSiteBuilding, hangarRoofGeometry, type BuildingPart, type BuildingParts } from './site-scenery';
 import { groundHeight, type TerrainElevation } from './terrain-elevation';
+import { randomSource } from './universe';
 
 export const FIELD_ROAD_MARKINGS = { haul: '#e7ac67', service: '#8dc7c9' } as const;
 
-export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain: FieldTerrain) {
+export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain: FieldTerrain, seed: number) {
 	ctx.save();
 	ctx.globalAlpha = 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+	const random = randomSource(seed ^ 0x3e6b5a37);
 	const cut = terrain.obstacles.find(function (obstacle) { return obstacle.kind === 'fissure'; });
 	for (const [index, road] of terrain.roads.entries()) {
 		const haul = index === 0;
@@ -20,6 +23,10 @@ export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain:
 		ctx.setLineDash([]);
 		ctx.lineWidth = haul ? 112 : 90; ctx.strokeStyle = haul ? '#826c54' : '#53696c'; ctx.stroke();
 		ctx.lineWidth = haul ? 101 : 80; ctx.strokeStyle = haul ? '#554d46' : '#40494c'; ctx.stroke();
+		for (const [i, p] of road.entries()) {
+			const from = road[i - 1];
+			if (from) paintTrackWear(ctx, from, p, haul ? 34 : 27, random);
+		}
 		ctx.lineWidth = haul ? 6 : 5; ctx.strokeStyle = haul ? FIELD_ROAD_MARKINGS.haul : FIELD_ROAD_MARKINGS.service;
 		ctx.setLineDash(haul ? [26, 55] : [9, 12, 9, 52]); ctx.stroke();
 		// Painted shoulder stripes mark both banks of the level crossing.

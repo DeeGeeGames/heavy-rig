@@ -3,7 +3,7 @@ import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Fl
 import type { Biome, MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
-import { hasBiomeGround, paintBiomeGround } from './biome-ground';
+import { hasBiomeGround, paintBiomeGround, paintWindblownGround } from './biome-ground';
 import { hangarRoofGeometry, paintCompoundLabels, paintCompoundPavement, paintRelaySquare, paintSitePavement } from './site-scenery';
 import { missionSiteName } from './mission-site-labels';
 import { groundHeight } from './terrain-elevation';
@@ -61,12 +61,9 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, map.width, map.height);
 			if (hasBiomeGround(map.biome)) paintBiomeGround(ctx, map, map.biome);
 			else {
-				for (let i = 0; i < 260; i++) {
-					const x = random() * map.width; const y = random() * map.height; const radius = 40 + random() * 240;
-					ctx.globalAlpha = 0.05 + random() * 0.12; ctx.fillStyle = i % 3 ? palette.dust : palette.rock;
-					ctx.beginPath(); ctx.ellipse(x, y, radius * 1.6, radius, random() * Math.PI, 0, Math.PI * 2); ctx.fill();
-				}
-				ctx.globalAlpha = 1;
+				paintWindblownGround(ctx, map, map.biome);
+				// Keep the existing grain, rock scatter and skyline after removing the 260 five-draw stamps.
+				for (let i = 0; i < 260 * 5; i++) random();
 				// Tracks connect the generated combat sites, so each field has a
 				// readable travel network instead of a scaled-up empty apron.
 				if (!map.terrain) {
@@ -80,18 +77,12 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				}
 				ctx.globalAlpha = 1;
 				for (const landmark of map.landmarks) {
+					if (landmark.kind !== 'depot') continue;
 					ctx.save(); ctx.translate(landmark.x, landmark.y); ctx.rotate(landmark.rotation);
-					if (landmark.kind === 'depot') {
-						const radius = landmark.radius;
-						ctx.fillStyle = palette.road; ctx.globalAlpha = 0.7; ctx.fillRect(-radius, -radius * 0.6, radius * 2, radius * 1.2);
-						ctx.strokeStyle = palette.dust; ctx.lineWidth = 3; ctx.strokeRect(-radius + 8, -radius * 0.6 + 8, radius * 2 - 16, radius * 1.2 - 16);
-						ctx.setLineDash([12, 12]); ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
-					} else {
-						const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, landmark.radius);
-						halo.addColorStop(0, palette.road); halo.addColorStop(0.7, palette.rock); halo.addColorStop(1, palette.ground);
-						ctx.globalAlpha = landmark.kind === 'crater' ? 0.8 : 0.35; ctx.fillStyle = halo;
-						ctx.beginPath(); ctx.ellipse(0, 0, landmark.radius, landmark.radius * 0.8, 0, 0, Math.PI * 2); ctx.fill();
-					}
+					const radius = landmark.radius;
+					ctx.fillStyle = palette.road; ctx.globalAlpha = 0.7; ctx.fillRect(-radius, -radius * 0.6, radius * 2, radius * 1.2);
+					ctx.strokeStyle = palette.dust; ctx.lineWidth = 3; ctx.strokeRect(-radius + 8, -radius * 0.6 + 8, radius * 2 - 16, radius * 1.2 - 16);
+					ctx.setLineDash([12, 12]); ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
 					ctx.restore();
 				}
 			}
@@ -102,7 +93,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				ctx.strokeStyle = palette.dust; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.strokeRect(site.x - 110, site.y - 90, 220, 180);
 				ctx.font = 'bold 25px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = palette.dust; ctx.fillText(`SECTOR ${String(index + 1).padStart(2, '0')}`, site.x, site.y + 118);
 			}
-			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain);
+			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain, map.seed);
 			if (map.terrain?.site?.kind === 'city') paintRelaySquare(ctx, map.objective);
 			paintCompoundLabels(ctx, map);
 			ctx.globalAlpha = 0.28;

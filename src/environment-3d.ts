@@ -1,5 +1,7 @@
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, InstancedMesh, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, SRGBColorSpace, Texture } from 'three';
+import { paintTrackWear } from './ground-wear';
 import { ARENA } from './simulation';
+import { randomSource } from './universe';
 
 interface Part { matrix: Matrix4; color: Color }
 
@@ -111,8 +113,24 @@ export const createEnvironment = function () {
 				ctx.fillStyle = `rgb(${tone},${tone + 12},${tone + 15})`; ctx.fillRect(x + 1, z + 1, 148, 148);
 				ctx.strokeStyle = '#59615d44'; ctx.lineWidth = 1; ctx.strokeRect(x + 3, z + 3, 144, 144);
 			}
+			// Chips follow the slab joints and disappear under road and exclusion paint.
+			for (let i = 0; i < 100; i++) {
+				const x = random() * ARENA.width, y = random() * ARENA.height, size = 8 + random() * 40;
+				const horizontal = i % 2 === 0;
+				const along = horizontal ? x : y, seam = Math.round((horizontal ? y : x) / 150) * 150;
+				const length = Math.min(size, 147 - along % 150);
+				if (length < 6) continue;
+				ctx.save(); ctx.translate(horizontal ? x : seam, horizontal ? seam : y);
+				if (!horizontal) ctx.rotate(Math.PI / 2);
+				ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(length, 0);
+				ctx.lineTo(length * .72, 4); ctx.lineTo(length * .35, 6); ctx.lineTo(3, 2); ctx.closePath();
+				ctx.fillStyle = '#17272d70'; ctx.fill(); ctx.restore();
+			}
 			// The cross-yard service road is broad enough to read below combat.
 			ctx.fillStyle = '#273237'; ctx.fillRect(0, 497, 1800, 206); ctx.fillRect(797, 0, 206, 1200);
+			const traffic = randomSource(0x59415244);
+			paintTrackWear(ctx, { x: 0, y: 600 }, { x: ARENA.width, y: 600 }, 65, traffic);
+			paintTrackWear(ctx, { x: 900, y: 0 }, { x: 900, y: ARENA.height }, 65, traffic);
 			ctx.fillStyle = '#1b292c'; ctx.fillRect(0, 497, 1800, 6); ctx.fillRect(0, 697, 1800, 6);
 			ctx.fillRect(797, 0, 6, 1200); ctx.fillRect(997, 0, 6, 1200);
 			ctx.strokeStyle = '#9d946b88'; ctx.lineWidth = 3; ctx.setLineDash([32, 24]);
@@ -155,12 +173,7 @@ export const createEnvironment = function () {
 				ctx.save(); ctx.translate(x, y); if (y < 600) ctx.rotate(Math.PI);
 				ctx.fillStyle = '#a5a68b88'; ctx.beginPath(); ctx.moveTo(-25, -3); ctx.lineTo(5, -3); ctx.lineTo(5, -12); ctx.lineTo(25, 0); ctx.lineTo(5, 12); ctx.lineTo(5, 3); ctx.lineTo(-25, 3); ctx.fill(); ctx.restore();
 			}
-			// Oil halos, worn aggregate and fine pitting avoid a pristine grid.
-			for (let i = 0; i < 100; i++) {
-				const x = random() * 1800; const y = random() * 1200; const radius = 8 + random() * 42;
-				const stain = ctx.createRadialGradient(x, y, 0, x, y, radius); stain.addColorStop(0, '#0c1b2240'); stain.addColorStop(1, '#0c1b2200');
-				ctx.fillStyle = stain; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-			}
+			// Worn aggregate and fine pitting avoid a pristine grid.
 			for (let i = 0; i < 35000; i++) {
 				ctx.fillStyle = i % 3 ? '#0a1e291c' : '#d4d1ad17';
 				ctx.fillRect(random() * 1800, random() * 1200, 0.5 + random() * 2.5, 0.5 + random() * 1.5);
