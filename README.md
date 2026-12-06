@@ -739,7 +739,8 @@ Release the controller inputs after menu transitions to arm combat controls.
 
 Heavy Rig reads the browser's button and axis indices using the standard layout
 below. The system and browser supply the mapping from the physical controller
-to those indices.
+to those indices. On rigs with two arm weapons, Weapon 1 is the rig’s left
+arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 
 | Action | Keyboard / mouse | Standard gamepad | Touch |
 | --- | --- | --- | --- |
@@ -749,10 +750,10 @@ to those indices.
 | Move sideways in Arcade or turn in Tank | A/D or left/right | Left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
-| Fire mount 1 | Left mouse / hold 1 or Space | RT / R2 | Arm mount 1; hold FIRE |
-| Fire mount 2 | Right mouse / hold 2 or E | LT / L2 | Arm mount 2; hold FIRE |
-| Fire mount 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm mount 3; hold FIRE |
-| Fire mount 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm mount 4; hold FIRE |
+| Fire Weapon 1 | Left mouse / hold 1 or Space | RT / R2 | Arm Weapon 1; hold FIRE |
+| Fire Weapon 2 | Right mouse / hold 2 or E | LT / L2 | Arm Weapon 2; hold FIRE |
+| Fire Weapon 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm Weapon 3; hold FIRE |
+| Fire Weapon 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm Weapon 4; hold FIRE |
 | Coolant purge | V | B / circle | Vent coolant |
 | Pause / resume | Escape | Menu | Pause |
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |

@@ -2,7 +2,7 @@ import { getWeapon, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinit
 import { frameWeight, loadedMounts } from './combat-resources';
 import type { Loadout } from './company';
 import type { FrameId } from './frames';
-import { getHardpoints } from './hardpoints';
+import { getHardpoints, numberedHardpoints } from './hardpoints';
 
 export const MOUNTS = [
 	{ action: 'mount-0', mouse: 'LEFT', pad: 'RT / R2', key: '1', button: 0 },
@@ -15,11 +15,12 @@ export const weaponClassLabel = function (family: WeaponFamily, size: WeaponSize
 	return `${WEAPON_SIZE_LABELS[size]} ${WEAPON_FAMILY_LABELS[family]}`;
 };
 export const sustainedHeat = function (weapon: WeaponDefinition) { return weapon.kind === 'laser' ? weapon.heat : weapon.heat / weapon.interval; };
-export const supplySummary = function (loadout: Loadout, reserves: readonly number[]): string {
-	return loadout.flatMap(function (id, slot) {
-		if (id === null) return [];
+export const supplySummary = function (frame: FrameId, loadout: Loadout, reserves: readonly number[]): string {
+	return numberedHardpoints(frame).flatMap(function ({ slot, number }) {
+		const id = loadout[slot];
+		if (!id) return [];
 		const weapon = getWeapon(id);
-		return [`M${slot + 1} ${weapon.name}: ${weapon.ammunition ? `${reserves[slot] ?? 0} rounds` : 'energy'} / ${sustainedHeat(weapon).toFixed(1)} heat/s`];
+		return [`W${number} ${weapon.name}: ${weapon.ammunition ? `${reserves[slot] ?? 0} rounds` : 'energy'} / ${sustainedHeat(weapon).toFixed(1)} heat/s`];
 	}).join(' · ');
 };
 export const loadSummary = function (frame: FrameId, loadout: Loadout, reserves: readonly number[]): string {

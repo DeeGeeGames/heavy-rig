@@ -164,12 +164,12 @@ export const touchDrillCue: Readonly<Record<TrainingStage, string>> = {
 	drive: 'Push the left stick to travel 100 m. Release to slow.',
 	neutral: 'Hold STOP until the frame settles.',
 	steer: 'Drag the left stick to turn the hull 60°.',
-	cannon: 'Tap a target. Arm mount 1 and hold FIRE.',
-	missiles: 'Track a target in your firing arc for 1.5 s. Arm mount 3 and hold FIRE.',
+	cannon: 'Tap a target. Arm Weapon 1 and hold FIRE.',
+	missiles: 'Track a target in your firing arc for 1.5 s. Arm Weapon 3 and hold FIRE.',
 	combined: 'Arm two mounts and hold FIRE together.',
-	heat: 'Arm mount 3 and hold FIRE to reach 45% heat.',
+	heat: 'Arm Weapon 3 and hold FIRE to reach 45% heat.',
 	coolant: 'Tap VENT to purge reactor heat.',
-	evade: `Move at least ${RIG_RADIUS} m outside the impact circle, or destroy the gun with mount 3.`,
+	evade: `Move at least ${RIG_RADIUS} m outside the impact circle, or destroy the gun with Weapon 3.`,
 	complete: 'Qualification complete.',
 };
 
@@ -178,7 +178,7 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 	const arcade = mappings.touch || mappings.legControls === 'arcade';
 	const buttonLabel = mappings.buttonLabel ?? padLabel;
 	const controls = mappings.touch
-		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick toward a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with mount 1 armed', mountThree: 'FIRE with mount 3 armed', coolant: 'VENT' }
+		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick toward a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with Weapon 1 armed', mountThree: 'FIRE with Weapon 3 armed', coolant: 'VENT' }
 		: controller
 		? { drive: 'Push the left stick up', stop: `Hold ${buttonLabel(mappings.controller.stop)}`, steer: arcade ? 'Choose a new direction with the left stick' : 'Move the left stick left/right', aim: mappings.torsoAim === 'point' ? 'Point the right stick at the target' : 'Hold the right stick left or right to rotate the torso', cannon: buttonLabel(mappings.controller['mount-0']), mountThree: buttonLabel(mappings.controller['mount-2']), coolant: buttonLabel(mappings.controller.coolant) }
 		: { drive: `Hold ${key('forward')}`, stop: `Hold ${key('stop')}`, steer: arcade ? `Use ${key('forward')} / ${key('back')} / ${key('left')} / ${key('right')} to choose a direction` : `Hold ${key('left')} / ${key('right')}`, aim: 'Point at the target', cannon: key('mount-0'), mountThree: key('mount-2'), coolant: key('coolant') };

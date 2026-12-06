@@ -4,7 +4,7 @@ import { getWeapon, WEAPONS, WEAPON_SIZE_LABELS, type WeaponId } from './arsenal
 import type { ChoicePicker } from './choice-picker';
 import { defaultReserves } from './combat-resources';
 import { PLAYABLE_FRAMES, type FrameId } from './frames';
-import { canEquipWeapon, stockPackage, getHardpoints } from './hardpoints';
+import { canEquipWeapon, stockPackage, numberedHardpoints } from './hardpoints';
 import { loadSummary, weaponClassLabel } from './loadout-ui';
 import type { TrainingSetup } from './training';
 
@@ -22,13 +22,13 @@ export const mountTrainingSetup = function (root: HTMLElement, picker: ChoicePic
 			${picker.field('training-frame', 'Frame', frame, PLAYABLE_FRAMES.map(function (rig) {
 				return { value: rig.id, label: rig.name };
 			}), function (choice) { frame = choice; refresh(); })}
-			${keyed(frame, html`<div class="training-mounts">${getHardpoints(frame).map(function (hardpoint, slot) {
+			${keyed(frame, html`<div class="training-mounts">${numberedHardpoints(frame).map(function ({ hardpoint, slot, number }) {
 				const weapons = WEAPONS.filter(function (weapon) { return canEquipWeapon(frame, slot, weapon.id); }).map(function (weapon) {
 					return { value: weapon.id, label: `${weapon.name} · ${WEAPON_SIZE_LABELS[weapon.size]}` };
 				});
 				const weaponId = setup.loadout[slot] ?? null;
 				const ammunition = weaponId ? getWeapon(weaponId).ammunition : null;
-				const mountLabel = `${slot + 1} · ${hardpoint.name} · ${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}`;
+				const mountLabel = `Weapon ${number} · ${hardpoint.name} · ${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}`;
 				return html`<div class="training-mount">
 					${picker.field(`training-mount-${slot}`, mountLabel, weaponId, [{ value: null, label: 'Empty' }, ...weapons], function (weapon) {
 						const loadout = setup.loadout.map(function (id, index): WeaponId | null { return index === slot ? weapon : id; });
