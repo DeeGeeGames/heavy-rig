@@ -8,6 +8,7 @@ import { renderHangarStage } from './hangar-stage-ui';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
 import { situationContract, type SituationSetup } from './situation-sim';
+import { DEFAULT_TIME_OF_DAY, TIME_OF_DAY_NAMES, type TimeOfDay } from './time-of-day';
 import { variantForKind, type MissionChoice, type VariantFlags } from './mission-variants';
 import './mission-survey';
 
@@ -26,6 +27,9 @@ const locations = PLANETS.filter(function (world) {
 	return !world.id.startsWith('system-');
 }).map(function ({ id, name, biome }) { return { value: id, label: `${name} · ${BIOME_NAMES[biome]}` }; });
 const tiers = MISSION_TIERS.map(function ({ tier, name }) { return { value: tier, label: `${tier} · ${name}` }; });
+const times = (['dawn', 'day', 'dusk', 'night'] as const).map(function (value) {
+	return { value, label: TIME_OF_DAY_NAMES[value], ...(value === 'night' ? { detail: 'Shorter shared sight. Use headlights to reveal the road ahead.' } : {}) };
+});
 const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id, label: name }; });
 
 export const mountSituationSetup = function (root: HTMLElement, team: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
@@ -37,8 +41,9 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 	let activeSlot = 0;
 	let inspectionVisible = false;
 	const thumbnails = new Map<FrameId, string>();
-	let setup: Pick<SituationSetup, 'planetId' | 'tier' | 'frame' | 'wing'> = {
+	let setup: Pick<SituationSetup, 'planetId' | 'tier' | 'frame' | 'wing'> & { timeOfDay: TimeOfDay } = {
 		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: trial ? 'kestrel' : 'warden',
+		timeOfDay: DEFAULT_TIME_OF_DAY,
 		wing: Array.from({ length: SQUAD_SIZE - 1 }, function (_, slot) {
 			return { pilotId: trial && slot === 0 ? 'kite' : null, frame: 'kestrel' };
 		}),
@@ -64,6 +69,7 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 					})}
 					${picker.field('situation-location', 'Location', setup.planetId, locations, function (planetId) { update({ planetId }); })}
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
+					${picker.field('situation-time-of-day', 'Time of day', setup.timeOfDay, times, function (timeOfDay) { update({ timeOfDay }); })}
 				</div>
 				<p class="situation-briefing">${contract.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
 				${showSurvey() ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
@@ -95,7 +101,7 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 		render(html`
 			<div class="instant-team-heading">
 				<div><span class="eyebrow">Squad deployment</span><h2>Configure team</h2></div>
-				<p><strong>${mission.label}</strong><small>${world?.name} · Tier ${setup.tier} / ${tier?.name}</small></p>
+				<p><strong>${mission.label}</strong><small>${world?.name} · Tier ${setup.tier} / ${tier?.name} · ${TIME_OF_DAY_NAMES[setup.timeOfDay]}</small></p>
 			</div>
 			<div class="instant-team-body">
 				<div class="instant-roster">

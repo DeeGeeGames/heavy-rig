@@ -22,6 +22,7 @@ import type { AuthoredPoseContext } from './authored-pose';
 import type { WeaponId, WeaponMount } from './arsenal';
 import { createWorldObjects } from './world-3d';
 import { SURFACE_PALETTES } from './mission-environment';
+import { missionLighting } from './mission-lighting';
 import type { Biome } from './campaign-types';
 import { getLiveryPreset, missionMechFinish, type LiveryPresetId, type MechFinish } from './mech-skin';
 import { createSolidInk } from './solid-ink';
@@ -140,7 +141,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const fogStart = 1700, fogSpan = 1500;
 		const fog = new Fog('#1c3035', fogStart, fogStart + fogSpan); scene.fog = fog;
 		const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
-		scene.add(new HemisphereLight('#c4e5e7', '#28302c', 1.4));
+		const hemisphere = new HemisphereLight('#c4e5e7', '#28302c', 1.4); scene.add(hemisphere);
 		const sun = new DirectionalLight('#ffd9a0', 3.1); allocated.push(function () { sun.shadow.dispose(); }); sun.position.set(-300, 800, 500); sun.castShadow = true;
 		sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -680; sun.shadow.camera.right = 680;
 		sun.shadow.camera.top = 680; sun.shadow.camera.bottom = -680; sun.shadow.camera.near = 10; sun.shadow.camera.far = 2200;
@@ -173,6 +174,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let weaponKick: { state: CombatStateView; time: number; offset: Point } | undefined;
 		let cameraSample: { state: CombatStateView; time: number; position: Point } | undefined;
 		let biome: Biome | undefined;
+		let lighting = missionLighting(undefined);
 		let relayHp: number | undefined; let relayHitAt = -10;
 		const ink = createSolidInk(renderer);
 		const inkAnchor = new Vector3();
@@ -222,7 +224,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					if (!overlay) return;
 					const enabled = inkEnabled(overlay.state);
 					const bake = comparison?.state !== overlay.state || comparison.bakedYard;
-					const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color);
+					const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color, lighting);
 					const player = overlay.state.player;
 					if (enabled) {
 						// Match the Warden study's standing reference height. Keep the
@@ -242,10 +244,10 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
 						playerContour.draw(overlay.player.model.root, cover, camera, width, height);
 					}
-					if (launchTime === undefined && !pickup) {
-						const lamps = overlay.emitters && { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover };
-						battlefieldFog.draw(overlay.state.mission?.fog, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined, lamps);
-					}
+					const fieldView = launchTime === undefined && !pickup;
+					const lamps = fieldView && overlay.emitters ? { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover } : undefined;
+					battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined,
+						lighting, lamps);
 				});
 				world.registerDispose('mechView', function ({ value }) { value.headlights?.dispose(); value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
@@ -467,12 +469,16 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					player.headlights ??= createRigHeadlights(player.model.root, state.frame);
 					player.headlights.setEnabled(lightsOn);
 				}
-				if (biome !== state.mission?.map.biome) {
-					biome = state.mission?.map.biome;
+				const map = state.mission?.map;
+				const nextLighting = missionLighting(map?.timeOfDay);
+				if (biome !== map?.biome || lighting !== nextLighting) {
+					biome = map?.biome; lighting = nextLighting;
 					const palette = biome ? SURFACE_PALETTES[biome] : undefined;
-					scene.background = new Color(palette?.sky ?? '#142329');
-					fog.color.set(palette?.haze ?? '#1c3035');
-					sun.color.set(palette?.light ?? '#ffd9a0');
+					scene.background = new Color(lighting.sky ?? palette?.sky ?? '#142329');
+					fog.color.set(lighting.haze ?? palette?.haze ?? '#1c3035');
+					sun.color.set(lighting.sun ?? palette?.light ?? '#ffd9a0');
+					sun.intensity = lighting.key; fill.intensity = lighting.fill;
+					hemisphere.color.set(lighting.hemisphere); hemisphere.intensity = lighting.ambient;
 				}
 				if (state !== previousState || state.time < previousStateTime) {
 					if (player) player.damage = {};
@@ -485,7 +491,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				resize(state, width, height);
 				const terrain = state.mission?.map.terrain;
 				const playerGround = groundHeight(terrain, state.player);
-				sun.position.set(state.player.x - 420, playerGround + 900, state.player.y - 500); sun.target.position.set(state.player.x, playerGround, state.player.y);
+				const [lightX, lightY, lightZ] = lighting.direction;
+				sun.position.set(state.player.x + lightX, playerGround + lightY, state.player.y + lightZ); sun.target.position.set(state.player.x, playerGround, state.player.y);
 				fill.position.set(state.player.x + 700, playerGround + 450, state.player.y + 600); fill.target.position.set(state.player.x, playerGround + 50, state.player.y);
 				if (landing) {
 					const viewHeight = Math.max(1, height - launchDockHeight * landing.dockBlend);

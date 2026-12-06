@@ -54,7 +54,7 @@ import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
 import { createTraining, touchDrillCue, trainingCopy, trainingFireSlot, type Training, type TrainingSetup } from './training';
 import { mountTrainingSetup } from './training-ui';
-import { createSituationMission } from './situation-sim';
+import { createSituationMission, type SituationSetup } from './situation-sim';
 import { mountSituationSetup } from './situation-sim-ui';
 import { isDifficulty, readProfile, saveProfile, type Settings } from './profile';
 import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, settleContract, stageOperation, type Campaign, type CampaignResult } from './campaign';
@@ -255,7 +255,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	const trainingSetup = mountTrainingSetup(element('training-fit'), choicePicker);
 	const situationSetup = mountSituationSetup(element('situation-fit'), element('situation-team-fit'), choicePicker, reserveTrialSeed);
-	let situationSim: { settings: Settings; storageStatus: string; run?: { seed: number; difficulty: Difficulty } } | undefined;
+	let situationSim: { settings: Settings; storageStatus: string; run?: { setup: SituationSetup; seed: number; difficulty: Difficulty } } | undefined;
 	let training: Training | undefined;
 	let escape = false;
 	let replayingEscape = false;
@@ -799,11 +799,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const startSituation = function (replay = false) {
 		if (!situationSim || contextLost || navigation.transitioning || !replay && navigation.screen !== 'situation-team') return;
 		const run = replay && situationSim.run ? situationSim.run : {
+			setup: situationSetup.selection,
 			seed: situationSetup.surveyedSeed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0, difficulty: profile.settings.difficulty,
 		};
 		situationSim.run = run;
 		training = undefined; escape = false;
-		presentation.resetZoom(); state = combatRuntime.attach(createSituationMission(situationSetup.selection, run.seed, run.difficulty));
+		presentation.resetZoom(); state = combatRuntime.attach(createSituationMission(run.setup, run.seed, run.difficulty));
 		gaits = createGaits(state); aim = sortieAim(); pointer = undefined;
 		aimMode = defaultAimMode();
 		message = ''; messageUntil = 0; terminalUntil = 0;

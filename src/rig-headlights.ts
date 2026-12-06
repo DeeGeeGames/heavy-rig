@@ -1,8 +1,9 @@
 import { Box3, BoxGeometry, CylinderGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Raycaster, Vector3 } from 'three';
-import { getFrame, type ChassisId, type FrameId } from './frames';
+import type { FrameId } from './frames';
+import { floodOffsets, floodSplay, HEADLIGHT_OPTICS, headlightMounts, type HeadlightKind } from './headlight-optics';
 
 export interface RigHeadlightEmitter {
-	readonly kind: 'flood' | 'search';
+	readonly kind: HeadlightKind;
 	/** The glass centre and its local +X axis define the optical origin and direction. */
 	readonly lens: Object3D;
 }
@@ -13,24 +14,8 @@ interface RigHeadlights {
 	dispose: () => void;
 }
 
-// Lateral offsets are in mission metres. A narrow pelvis has one central flood.
-// Pick a solid face on each torso, clear of the weapon cartridges and their travel.
-type Mount = readonly [lateral: number, heightFraction: number];
-const mounts: Readonly<Record<ChassisId, { flood: Mount; search: Mount }>> = {
-	warden:    { flood: [9, .45],  search: [6, .38] },
-	kestrel:   { flood: [0, .45],  search: [4, .53] },
-	maul:      { flood: [11, .18], search: [8, .58] },
-	longbow:   { flood: [0, .18],  search: [5, .52] },
-	morrow:    { flood: [13, .45], search: [6, .21] },
-	rook:      { flood: [0, .18],  search: [5, .40] },
-	bastion:   { flood: [14, .25], search: [11, .62] },
-	harrow:    { flood: [12, .45], search: [-19, .42] },
-	specter:   { flood: [0, .92],  search: [4, .40] },
-	blackstep: { flood: [16, .45], search: [11, .52] },
-};
-
 export const createRigHeadlights = function (root: Group, frame: FrameId): RigHeadlights {
-	const { flood: [floodOffset, floodHeight], search: [searchOffset, searchHeight] } = mounts[getFrame(frame).chassisId];
+	const { flood: [floodOffset, floodHeight], search: [searchOffset, searchHeight] } = headlightMounts(frame);
 	const casing = new MeshStandardMaterial({ color: '#414c50', metalness: .35, roughness: .65 });
 	const dark = new MeshBasicMaterial({ color: '#253238' });
 	const lit = {
@@ -79,8 +64,8 @@ export const createRigHeadlights = function (root: Group, frame: FrameId): RigHe
 			if (!hit) continue;
 			const fixture = new Group(); fixture.name = `rig-${kind}-light`;
 			fixture.position.copy(holder.worldToLocal(hit.point));
-			const splay = kind === 'flood' ? -Math.sign(side) * 7 : 0;
-			fixture.rotation.set(0, splay * Math.PI / 180, -(kind === 'flood' ? 18 : 12) * Math.PI / 180, 'YXZ');
+			const splay = kind === 'flood' ? floodSplay(side) : 0;
+			fixture.rotation.set(0, -splay, -HEADLIGHT_OPTICS[kind].tilt, 'YXZ');
 			holder.add(fixture);
 			const geometry = kind === 'flood' ? box : drum;
 			const housing = new Mesh(geometry, casing);
@@ -91,7 +76,7 @@ export const createRigHeadlights = function (root: Group, frame: FrameId): RigHe
 			fixture.add(housing, lens); emitters.push({ kind, lens });
 		}
 	};
-	fit('flood', floodOffset ? [-floodOffset, floodOffset] : [0], floodHeight);
+	fit('flood', floodOffsets(floodOffset), floodHeight);
 	fit('search', [searchOffset], searchHeight);
 	return {
 		emitters,
