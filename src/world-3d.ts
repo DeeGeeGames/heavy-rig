@@ -15,6 +15,7 @@ import { createCuttingLasers } from './cutting-laser';
 import { getFrame } from './frames';
 import { bakeTerrain, type BakedTerrain, type TerrainBakeSource } from './terrain-bake';
 import { groundHeight, groundNormal } from './terrain-elevation';
+import type { MissionLighting } from './mission-lighting';
 import { drapeGroundGeometry } from './terrain-decals';
 import type { FieldTerrain } from './field-terrain';
 import type { FallenRigPose } from './rig-collapse';
@@ -264,12 +265,12 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		canBakeTerrain: function () { return terrainBakeSource() !== undefined && !terrainBakeFailed; },
 		resetTerrainBake,
 		disableTerrainBake: function () { resetTerrainBake(); terrainBakeFailed = true; },
-		bakedTerrainForFrame: function (enabled: boolean, renderer: WebGLRenderer, camera: OrthographicCamera, light: Color) {
+		bakedTerrainForFrame: function (enabled: boolean, renderer: WebGLRenderer, camera: OrthographicCamera, light: Color, lighting: MissionLighting) {
 			const source = terrainBakeSource();
 			if (!source) return undefined;
 			if (enabled && !bakedTerrain && !terrainBakeFailed) {
 				try {
-					bakedTerrain = bakeTerrain(renderer, source, camera, light);
+					bakedTerrain = bakeTerrain(renderer, source, camera, light, lighting);
 					terrainBakeFailed = !bakedTerrain;
 				} catch (error: unknown) {
 					terrainBakeFailed = true;
@@ -459,6 +460,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			dropships.dispose();
 			lasers.dispose();
 			weaponVfx.dispose();
+			sight.dispose();
 			for (const pool of strikePools) for (const strike of pool.views) strike.dispose();
 			wreckAssets?.dispose();
 			wreckFire.dispose();

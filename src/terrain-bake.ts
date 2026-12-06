@@ -1,5 +1,6 @@
 import { Box3, Color, DepthTexture, DirectionalLight, HemisphereLight, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, OrthographicCamera, Scene, UnsignedIntType, Vector3, Vector4, WebGLRenderTarget, type BufferGeometry, type Group, type Object3D, type WebGLRenderer } from 'three';
 import { BATTLEFIELD_CELL_WORLD_UNITS } from './solid-ink-grid';
+import type { MissionLighting } from './mission-lighting';
 
 export interface TerrainBakeSource {
 	art: readonly Group[];
@@ -25,7 +26,7 @@ export const paintedGroundFragment = function (fragment: string, markRelief = fa
 		.replace('#include <opaque_fragment>', 'outgoingLight = diffuseColor.rgb * mix(0.62, 1.0, getShadowMask());\n#include <opaque_fragment>' + (markRelief ? '\ngl_FragColor.a = 0.5;' : ''));
 };
 
-export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color): BakedTerrain | undefined {
+export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color, lighting: MissionLighting): BakedTerrain | undefined {
 	const scene = new Scene();
 	const parents = art.map(function (group) { return { group, parent: group.parent }; });
 	const groundMaterial = ground.material, coveredGroundVisible = coveredGround?.visible;
@@ -37,7 +38,7 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 	pigment.onBeforeCompile = function (shader) {
 		shader.fragmentShader = paintedGroundFragment(shader.fragmentShader, relief);
 	};
-	const sun = new DirectionalLight(light, 1.75);
+	const sun = new DirectionalLight(light, lighting.atlasKey);
 	let target: WebGLRenderTarget | undefined;
 	let complete = false;
 	try {
@@ -66,7 +67,7 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 		if (width * height > 4096 * 4096 || Math.max(width, height) > renderer.capabilities.maxTextureSize) return undefined;
 		const depth = new DepthTexture(width, height, UnsignedIntType);
 		target = new WebGLRenderTarget(width, height, { depthTexture: depth, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true });
-		const sunOffset = new Vector3(-840, 1800, -1000);
+		const sunOffset = new Vector3(...lighting.direction).multiplyScalar(2);
 		const shadowDistance = Math.max(sunOffset.length(), radius + 2);
 		sun.position.copy(center).add(sunOffset.setLength(shadowDistance)); sun.target.position.copy(center);
 		sun.castShadow = true;
@@ -75,7 +76,7 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 		sun.shadow.camera.far = Math.max(4400, shadowDistance + radius + 2);
 		sun.shadow.mapSize.set(1024, 1024);
 		sun.shadow.normalBias = 2; sun.shadow.bias = -0.0003;
-		scene.add(sun, sun.target, new HemisphereLight('#c4e5e7', '#28302c', 0.85));
+		scene.add(sun, sun.target, new HemisphereLight(lighting.hemisphere, '#28302c', lighting.atlasAmbient));
 		renderer.autoClear = true;
 		renderer.shadowMap.autoUpdate = true;
 		renderer.setClearColor(0, 0);

@@ -1,8 +1,9 @@
-import { DataTexture, DepthTexture, FloatType, FramebufferTexture, Matrix4, NoBlending, RedFormat, ShaderMaterial, UnsignedIntType, Vector2, Vector4, WebGLRenderTarget, type OrthographicCamera, type Scene, type Texture, type WebGLRenderer } from 'three';
+import { DataTexture, DepthTexture, FloatType, FramebufferTexture, Matrix4, NoBlending, RedFormat, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type OrthographicCamera, type Scene, type Texture, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { FOG_FADE_SECONDS, FOG_HOLD_SECONDS, type BattlefieldFog } from './battlefield-fog';
 import type { InkFrameDepth } from './solid-ink';
 import { createHeadlightField, headlightFragment, type HeadlightFrame } from './headlight-field';
+import type { MissionLighting } from './mission-lighting';
 
 // Reconstruct the actual world position at each pixel, including the roofs and
 // sloped ground in the terrain atlas. A cell stays put as the camera moves.
@@ -12,7 +13,9 @@ const fragmentShader = `
 	uniform vec4 depthUV;
 	uniform mat4 clipToWorld;
 	uniform float cellSize, borderCells, clock;
-	uniform bool hasFog;
+	uniform bool hasFog, hasGrade, preserveEmissives;
+	uniform vec3 gradeShadows, gradeHighlights, gradeLift, fogRemembered, fogUnexplored;
+	uniform float fogRelief;
 	${headlightFragment}
 	vec2 knowledge(ivec2 cell) {
 		ivec2 size = textureSize(lastSeen, 0);
@@ -22,10 +25,17 @@ const fragmentShader = `
 		return vec2(1., 1. - smoothstep(${FOG_HOLD_SECONDS.toFixed(1)}, ${(FOG_HOLD_SECONDS + FOG_FADE_SECONDS).toFixed(1)}, clock - seen));
 	}
 	void main() {
+		vec3 field = texture2D(fieldColor, uvScreen).rgb;
+		if (hasGrade) {
+			float value = dot(field, vec3(.213, .715, .072));
+			vec3 grade = mix(gradeShadows, gradeHighlights, smoothstep(.09, .57, value));
+			vec3 graded = clamp(field * grade + gradeLift, 0., 1.);
+			field = preserveEmissives ? mix(graded, field, .6 * smoothstep(.67, .96, value)) : graded;
+		}
+		if (!hasFog && lampCount == 0) { gl_FragColor = vec4(field, 1.); return; }
 		float z = texture2D(fieldDepth, uvScreen * depthUV.xy + depthUV.zw).r;
 		vec3 world = (clipToWorld * vec4(uvScreen * 2. - 1., z * 2. - 1., 1.)).xyz;
 		if (z >= 1.) world -= clipToWorld[2].xyz * (world.y / clipToWorld[2].y);
-		vec3 field = texture2D(fieldColor, uvScreen).rgb;
 		vec3 lit = lampCount > 0 ? lightField(field, world, -normalize(clipToWorld[2].xyz)) : field;
 		if (!hasFog) { gl_FragColor = vec4(lit, 1.); return; }
 		vec2 grid = world.xz / cellSize + borderCells - .5;
@@ -35,9 +45,8 @@ const fragmentShader = `
 		vec2 known = mix(mix(knowledge(base), knowledge(base + ivec2(1, 0)), blend.x),
 			mix(knowledge(base + ivec2(0, 1)), knowledge(base + ivec2(1)), blend.x), blend.y);
 		float luma = dot(field, vec3(.213, .715, .072));
-		vec3 remembered = vec3(.059, .067, .071) + .71 * luma;
-		vec3 unexplored = vec3(.085, .132, .148);
-		gl_FragColor = vec4(unexplored * (1. - known.x) + remembered * (known.x - known.y) + lit * known.y, 1.);
+		vec3 remembered = fogRemembered + fogRelief * luma;
+		gl_FragColor = vec4(fogUnexplored * (1. - known.x) + remembered * (known.x - known.y) + lit * known.y, 1.);
 	}`;
 
 export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
@@ -45,6 +54,9 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	const headlights = createHeadlightField(renderer);
 	const uniforms = {
 		...headlights.uniforms, hasFog: { value: false },
+		hasGrade: { value: false }, preserveEmissives: { value: false },
+		gradeShadows: { value: new Vector3() }, gradeHighlights: { value: new Vector3() }, gradeLift: { value: new Vector3() },
+		fogRemembered: { value: new Vector3() }, fogUnexplored: { value: new Vector3() }, fogRelief: { value: 0 },
 		fieldColor: texture(), fieldDepth: texture(), lastSeen: texture(),
 		depthUV: { value: new Vector4() }, clipToWorld: { value: new Matrix4() },
 		cellSize: { value: 1 }, borderCells: { value: 0 }, clock: { value: -1 },
@@ -64,9 +76,10 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	};
 	return {
 		invalidateHeadlightTerrain: headlights.invalidateTerrain,
-		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined, lamps?: HeadlightFrame) {
+		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined, lighting: MissionLighting, lamps?: HeadlightFrame) {
 			headlights.update(lamps);
-			if (!fog && !lamps) { if (color) release(); return; }
+			const { grade, fogTint } = lighting;
+			if (!fog && !lamps && !grade) { if (color) release(); return; }
 			renderer.getDrawingBufferSize(size);
 			if (size.x < 1 || size.y < 1) return;
 			if (!color || color.image.width !== size.x || color.image.height !== size.y) {
@@ -74,7 +87,17 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				uniforms.fieldColor.value = color;
 			}
 			uniforms.hasFog.value = Boolean(fog);
+			uniforms.hasGrade.value = Boolean(grade);
+			if (grade) {
+				uniforms.gradeShadows.value.set(...grade.shadows);
+				uniforms.gradeHighlights.value.set(...grade.highlights);
+				uniforms.gradeLift.value.set(...grade.lift);
+				uniforms.preserveEmissives.value = grade.preserveEmissives ?? false;
+			}
 			if (fog) {
+				uniforms.fogRemembered.value.set(...(fogTint?.remembered ?? [.059, .067, .071]));
+				uniforms.fogUnexplored.value.set(...(fogTint?.unexplored ?? [.085, .132, .148]));
+				uniforms.fogRelief.value = fogTint?.relief ?? .71;
 				if (!history || history.image.data !== fog.lastSeen) {
 					history?.dispose(); history = new DataTexture(fog.lastSeen, fog.columns, fog.rows, RedFormat, FloatType);
 					uniforms.lastSeen.value = history; history.needsUpdate = true;
@@ -92,7 +115,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				if (inkDepth) {
 					uniforms.fieldDepth.value = inkDepth.texture;
 					uniforms.depthUV.value.copy(inkDepth.displayToTexture);
-				} else {
+				} else if (fog || lamps) {
 					// The native fallback has no ink depth buffer. Its ordinary
 					// materials preserve the same alpha/depth-write and clipping rules.
 					const w = Math.max(1, Math.ceil(size.x / 2)), h = Math.max(1, Math.ceil(size.y / 2));

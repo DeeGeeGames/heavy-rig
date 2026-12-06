@@ -8,11 +8,13 @@ import { getPilot, type RECRUIT_IDS } from './pilots';
 import type { MissionTier } from './reputation';
 import { stockPackage } from './hardpoints';
 import { createMissionState, type SquadmateOptions } from './simulation';
+import type { TimeOfDay } from './time-of-day';
 
 export interface SituationSetup extends VariantFlags {
 	kind: MissionKind;
 	planetId: PlanetId;
 	tier: MissionTier;
+	timeOfDay?: TimeOfDay;
 	frame: FrameId;
 	wing: readonly { pilotId: typeof RECRUIT_IDS[number] | null; frame: FrameId }[];
 }
@@ -38,5 +40,6 @@ export const createSituationMission = function (setup: SituationSetup, seed: num
 		const equipment = stockPackage(frame);
 		return [{ pilotId, callsign, specialty, frameId: frame, integrity: 100, ...equipment }];
 	});
-	return createMissionState(contract, { difficulty, frame: setup.frame, squadmates });
+	return createMissionState(contract, { difficulty, frame: setup.frame, squadmates,
+		...(setup.timeOfDay ? { timeOfDay: setup.timeOfDay } : {}) });
 };

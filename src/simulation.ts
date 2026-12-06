@@ -16,6 +16,7 @@ import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
 import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
+import type { TimeOfDay } from './time-of-day';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, warzoneSection, type MissionSpawn } from './missions';
 import { advanceConvoy, CONVOY_REQUIRED, convoyGuardPoint, createConvoy, liveHaulers, type Hauler } from './convoy';
 import { acquisitionSeconds } from './mission-layout-policy';
@@ -157,6 +158,7 @@ export const ENEMY_STATS: Readonly<Record<EnemyKind, EnemyStats>> = {
 };
 export interface MissionDeployment {
 	map?: MissionMap;
+	timeOfDay?: TimeOfDay;
 	difficulty?: Difficulty;
 	frame?: FrameId;
 	loadout?: readonly (WeaponId | null)[];
@@ -180,7 +182,8 @@ export const createMissionState = function (contract: Contract, options: Mission
 	state.player.hp = options.integrity === undefined ? 100 : Number.isFinite(options.integrity) ? Math.max(0, Math.min(100, options.integrity)) : 0;
 	if (state.player.hp === 0) state.outcome = 'lost';
 	state.coolantCharges = options.coolantCharges === undefined ? 2 : Number.isFinite(options.coolantCharges) ? Math.max(0, Math.min(3, Math.floor(options.coolantCharges))) : 0;
-	const { map, garrison } = generateMissionField(contract, options.map);
+	const { map: field, garrison } = generateMissionField(contract, options.map);
+	const map = options.timeOfDay === undefined ? field : { ...field, timeOfDay: options.timeOfDay };
 	state.player.headlightsOn = map.timeOfDay === 'night';
 	const hostileCount = contract.warzone ? warzoneQuota(contract.tier)
 		: contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
@@ -194,7 +197,7 @@ export const createMissionState = function (contract: Contract, options: Mission
 		structure = { ...map.objective, hp: structureHp, maxHp: structureHp };
 	}
 	state.mission = {
-		fog: createBattlefieldFog(map.width, map.height),
+		fog: createBattlefieldFog(map.width, map.height, map.timeOfDay === 'night'),
 		contract, map, stage: 'active', structure,
 		...(contract.kind === 'escort' ? { convoy: createConvoy(map) } : {}),
 		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),

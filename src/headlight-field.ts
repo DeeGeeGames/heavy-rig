@@ -2,6 +2,7 @@ import { DepthTexture, OrthographicCamera, UnsignedIntType, Vector4, WebGLRender
 import type { BuildingCover } from './player-cover-contour';
 import type { RigHeadlightEmitter } from './rig-headlights';
 import type { TerrainBakeSource } from './terrain-bake';
+import { HEADLIGHT_OPTICS } from './headlight-optics';
 
 export interface HeadlightFrame {
 	emitters: readonly RigHeadlightEmitter[];
@@ -44,7 +45,7 @@ export const createHeadlightField = function (renderer: WebGLRenderer) {
 			if (!origin || !axis) throw new Error('Too many rig headlight emitters');
 			// The lens faces its own +X even when its authored parent scales or turns.
 			const m = emitter.lens.matrixWorld.elements;
-			origin.set(m[12], m[13], m[14], emitter.kind === 'flood' ? 240 : 465);
+			origin.set(m[12], m[13], m[14], HEADLIGHT_OPTICS[emitter.kind].reach);
 			const length = Math.hypot(m[0], m[1], m[2]) || 1;
 			axis.set(m[0] / length, m[1] / length, m[2] / length, emitter.kind === 'flood' ? 1 : 0);
 		}
@@ -106,7 +107,9 @@ export const headlightFragment = `
 		float distanceAhead = dot(ray, forward);
 		float distanceFromLamp = length(ray);
 		if (distanceAhead <= 0. || distanceFromLamp >= reach) return 0.;
-		vec2 opening = flood ? vec2(.64, .48) : vec2(.25, .34);
+		vec2 opening = flood
+			? vec2(${HEADLIGHT_OPTICS.flood.horizontal}, ${HEADLIGHT_OPTICS.flood.vertical})
+			: vec2(${HEADLIGHT_OPTICS.search.horizontal}, ${HEADLIGHT_OPTICS.search.vertical});
 		vec2 crossSection = vec2(dot(ray, side), dot(ray, up)) / (3. + distanceAhead * opening);
 		return (1. - smoothstep(.42, 1., length(crossSection))) * (1. - smoothstep(.67 * reach, reach, distanceFromLamp));
 	}

@@ -9,6 +9,7 @@ import type { BattlefieldFog } from './battlefield-fog';
 import type { CommanderRoute } from './commander-transfer';
 import type { StandingPayPercent } from './faction-standing';
 import type { WarzoneState } from './warzone';
+import type { TimeOfDay } from './time-of-day';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord';
 export type PlanetId = 'meridian' | 'cinder' | 'borealis' | 'brackwater' | 'elderholt' | 'galeward' | 'iolith' | `system-${number}`;
@@ -57,8 +58,7 @@ export interface Landmark extends Point {
 export interface MissionMap {
 	seed: number;
 	biome: Biome;
-	/** Future night mission generation sets this flag. Existing fields use daylight. */
-	timeOfDay?: 'day' | 'night';
+	readonly timeOfDay?: TimeOfDay;
 	width: number;
 	height: number;
 	drop: Point;
