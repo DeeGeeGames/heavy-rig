@@ -16,23 +16,35 @@ export const hasBiomeGround = function (biome: Biome): biome is SurfaceBiome {
 	return Object.hasOwn(surfaces, biome);
 };
 
+type WindblownBiome = Exclude<Biome, SurfaceBiome>;
+const windblownSoils = {
+	badlands: { soil: [0x493d35, 0x645548, 0x987f65], heading: .21, length: 370, spacing: 74 },
+	volcanic: { soil: [0x282d35, 0x373c42, 0x62646b], heading: .40, length: 425, spacing: 72 },
+	tundra: { soil: [0x6f8b91, 0xa3b6b8, 0xe0e7dd], heading: -.26, length: 460, spacing: 80 },
+} as const satisfies Record<WindblownBiome, { soil: readonly [number, number, number]; heading: number; length: number; spacing: number }>;
+
 // Lay broad, irregular bands of vegetation/mineral deposits under the finer painted details.
 // The low-resolution pigment field only has to resolve metre-scale changes in ground colour.
-const paintSoil = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, noise: SimplexNoise) {
+const paintSoil = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: Biome, noise: SimplexNoise) {
 	const patch = document.createElement('canvas');
 	patch.width = Math.ceil(map.width / 10); patch.height = Math.ceil(map.height / 10);
 	const pigment = patch.getContext('2d');
 	if (!pigment) return;
 	const image = pigment.createImageData(patch.width, patch.height);
-	const [shadow, middle, light] = surfaces[biome].soil;
+	const profile = hasBiomeGround(biome) ? surfaces[biome] : windblownSoils[biome];
+	const wind = 'heading' in profile ? profile : undefined;
+	const [shadow, middle, light] = profile.soil;
+	const c = Math.cos(wind?.heading ?? 0), s = Math.sin(wind?.heading ?? 0);
 	for (let y = 0; y < patch.height; y++) for (let x = 0; x < patch.width; x++) {
 		const u = x * 10, v = y * 10;
 		const broad = noise.noise(u / 560, v / 560);
-		const grain = biome === 'steppe'
-			? noise.noise((u + v * .52) / 410, (v - u * .52) / 52)
-			: noise.noise(u / 130, v / 130);
+		const grain = wind
+			? noise.noise((u * c + v * s) / wind.length, (v * c - u * s) / wind.spacing + broad * .65)
+			: biome === 'steppe'
+				? noise.noise((u + v * .52) / 410, (v - u * .52) / 52)
+				: noise.noise(u / 130, v / 130);
 		const fine = noise.noise(u / 35, v / 35);
-		const level = broad * .66 + grain * .43 + fine * .13;
+		const level = wind ? broad * .32 + grain * (.39 + broad * .14) + fine * .15 : broad * .66 + grain * .43 + fine * .13;
 		const tint = biome === 'crystal' && Math.abs(grain + broad * .52) < .055 ? .17 : 0;
 		const mix = Math.min(1, Math.abs(level) + tint);
 		const end = level + tint >= 0 ? light : shadow;
@@ -46,6 +58,10 @@ const paintSoil = function (ctx: CanvasRenderingContext2D, map: MissionMap, biom
 	}
 	pigment.putImageData(image, 0, 0);
 	ctx.drawImage(patch, 0, 0, map.width, map.height);
+};
+
+export const paintWindblownGround = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: WindblownBiome) {
+	paintSoil(ctx, map, biome, new SimplexNoise({ random: randomSource(map.seed ^ 0x71dc496) }));
 };
 
 const paintGroundCover = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {

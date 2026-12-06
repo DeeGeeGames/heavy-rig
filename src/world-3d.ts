@@ -82,19 +82,9 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		scratch.position.set(x + 60, -0.55, z + 60); scratch.scale.set(119.6, 1, 119.6); scratch.updateMatrix();
 		floor.setMatrixAt(tile, scratch.matrix); floor.setColorAt(tile++, tint.set((x / 120 + z / 120) % 3 === 0 ? '#354046' : '#303c41'));
 	}
-	const stains = new InstancedMesh(circle, glow('#202c32', 0.15), 90); stains.name = 'terrain-marks'; groundArt.add(stains);
-	scratch.rotation.x = -Math.PI / 2;
-	for (let i = 0; i < 90; i++) {
-		scratch.position.set((i * 317 + 71) % ARENA.width, 0.015, (i * 173 + 80) % ARENA.height);
-		scratch.scale.setScalar(4 + i % 12); scratch.updateMatrix(); stains.setMatrixAt(i, scratch.matrix);
-	}
 	const lines: Vector3[] = [];
 	for (let x = 0; x <= ARENA.width; x += 120) lines.push(new Vector3(x, 0.025, 0), new Vector3(x, 0.025, ARENA.height));
 	for (let z = 0; z <= ARENA.height; z += 120) lines.push(new Vector3(0, 0.025, z), new Vector3(ARENA.width, 0.025, z));
-	for (let i = 0; i < 90; i += 3) {
-		const x = (i * 317 + 71) % ARENA.width; const z = (i * 173 + 80) % ARENA.height;
-		lines.push(new Vector3(x, 0.03, z), new Vector3(x + 24, 0.03, z + 10));
-	}
 	groundArt.add(new LineSegments(geometry(new BufferGeometry().setFromPoints(lines)), material(new LineBasicMaterial({ color: '#405056', transparent: true, opacity: 0.09, depthWrite: false }))));
 	const stripes = group('boundary-stripes'); const stripeMaterial = glow('#b49a60');
 	groundArt.add(stripes);
@@ -481,7 +471,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			buildingCover = undefined; missionEnvironment = undefined; missionMap = undefined;
 			environment.dispose();
 			projectileSmoke.dispose();
-			floor.dispose(); stains.dispose();
+			floor.dispose();
 			for (const value of geometries) value.dispose(); for (const value of materials) value.dispose();
 			root.removeFromParent(); root.clear();
 		},
