@@ -2,6 +2,7 @@ import { DataTexture, DepthTexture, FloatType, FramebufferTexture, Matrix4, NoBl
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { FOG_FADE_SECONDS, FOG_HOLD_SECONDS, type BattlefieldFog } from './battlefield-fog';
 import type { InkFrameDepth } from './solid-ink';
+import { createHeadlightField, headlightFragment, type HeadlightFrame } from './headlight-field';
 
 // Reconstruct the actual world position at each pixel, including the roofs and
 // sloped ground in the terrain atlas. A cell stays put as the camera moves.
@@ -11,6 +12,8 @@ const fragmentShader = `
 	uniform vec4 depthUV;
 	uniform mat4 clipToWorld;
 	uniform float cellSize, borderCells, clock;
+	uniform bool hasFog;
+	${headlightFragment}
 	vec2 knowledge(ivec2 cell) {
 		ivec2 size = textureSize(lastSeen, 0);
 		if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) return vec2(0.);
@@ -22,22 +25,26 @@ const fragmentShader = `
 		float z = texture2D(fieldDepth, uvScreen * depthUV.xy + depthUV.zw).r;
 		vec3 world = (clipToWorld * vec4(uvScreen * 2. - 1., z * 2. - 1., 1.)).xyz;
 		if (z >= 1.) world -= clipToWorld[2].xyz * (world.y / clipToWorld[2].y);
+		vec3 field = texture2D(fieldColor, uvScreen).rgb;
+		vec3 lit = lampCount > 0 ? lightField(field, world, -normalize(clipToWorld[2].xyz)) : field;
+		if (!hasFog) { gl_FragColor = vec4(lit, 1.); return; }
 		vec2 grid = world.xz / cellSize + borderCells - .5;
 		ivec2 base = ivec2(floor(grid));
 		// Blend only a narrow strip at the edges of the square survey cells.
 		vec2 blend = smoothstep(vec2(.4), vec2(.6), fract(grid));
 		vec2 known = mix(mix(knowledge(base), knowledge(base + ivec2(1, 0)), blend.x),
 			mix(knowledge(base + ivec2(0, 1)), knowledge(base + ivec2(1)), blend.x), blend.y);
-		vec3 field = texture2D(fieldColor, uvScreen).rgb;
 		float luma = dot(field, vec3(.213, .715, .072));
 		vec3 remembered = vec3(.059, .067, .071) + .71 * luma;
 		vec3 unexplored = vec3(.085, .132, .148);
-		gl_FragColor = vec4(unexplored * (1. - known.x) + remembered * (known.x - known.y) + field * known.y, 1.);
+		gl_FragColor = vec4(unexplored * (1. - known.x) + remembered * (known.x - known.y) + lit * known.y, 1.);
 	}`;
 
 export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	const texture = function (): { value: Texture | null } { return { value: null }; };
+	const headlights = createHeadlightField(renderer);
 	const uniforms = {
+		...headlights.uniforms, hasFog: { value: false },
 		fieldColor: texture(), fieldDepth: texture(), lastSeen: texture(),
 		depthUV: { value: new Vector4() }, clipToWorld: { value: new Matrix4() },
 		cellSize: { value: 1 }, borderCells: { value: 0 }, clock: { value: -1 },
@@ -56,23 +63,28 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 		uniforms.lastSeen.value = uniforms.fieldColor.value = uniforms.fieldDepth.value = null;
 	};
 	return {
-		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined) {
-			if (!fog) { if (history) release(); return; }
+		invalidateHeadlightTerrain: headlights.invalidateTerrain,
+		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined, lamps?: HeadlightFrame) {
+			headlights.update(lamps);
+			if (!fog && !lamps) { if (color) release(); return; }
 			renderer.getDrawingBufferSize(size);
 			if (size.x < 1 || size.y < 1) return;
 			if (!color || color.image.width !== size.x || color.image.height !== size.y) {
 				color?.dispose(); color = new FramebufferTexture(size.x, size.y);
 				uniforms.fieldColor.value = color;
 			}
-			if (!history || history.image.data !== fog.lastSeen) {
-				history?.dispose(); history = new DataTexture(fog.lastSeen, fog.columns, fog.rows, RedFormat, FloatType);
-				uniforms.lastSeen.value = history; history.needsUpdate = true;
-			} else if (uniforms.clock.value !== time) history.needsUpdate = true;
-			uniforms.clock.value = time; uniforms.cellSize.value = fog.cellSize;
-			uniforms.borderCells.value = fog.borderCells;
+			uniforms.hasFog.value = Boolean(fog);
+			if (fog) {
+				if (!history || history.image.data !== fog.lastSeen) {
+					history?.dispose(); history = new DataTexture(fog.lastSeen, fog.columns, fog.rows, RedFormat, FloatType);
+					uniforms.lastSeen.value = history; history.needsUpdate = true;
+				} else if (uniforms.clock.value !== time) history.needsUpdate = true;
+				uniforms.clock.value = time; uniforms.cellSize.value = fog.cellSize;
+				uniforms.borderCells.value = fog.borderCells;
+			}
 			uniforms.clipToWorld.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
 			// Preserve the finished display colours, including native overlays and
-			// tone mapping. Everything still in sight passes through verbatim.
+			// tone mapping. Lamps illuminate current sight before the fog composite.
 			renderer.copyFramebufferToTexture(color);
 			const autoClear = renderer.autoClear, updateShadows = renderer.shadowMap.autoUpdate;
 			const target = renderer.getRenderTarget();
@@ -98,6 +110,6 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				renderer.setRenderTarget(target); renderer.autoClear = autoClear; renderer.shadowMap.autoUpdate = updateShadows;
 			}
 		},
-		dispose: function () { release(); quad.dispose(); material.dispose(); },
+		dispose: function () { release(); headlights.dispose(); quad.dispose(); material.dispose(); },
 	};
 };

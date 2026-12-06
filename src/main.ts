@@ -206,6 +206,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const touchDock = element('touch');
 	const touchDriveButton = element('touch-drive');
 	const touchFireButton = element('touch-fire');
+	const touchHeadlights = element('touch-headlights');
+	const touchHeadlightsState = element('touch-headlights-state');
 	const zoomControl = element('touch-zoom');
 	const stripTask = ui.phase.parentElement;
 	const bayHoldProgress = container.querySelector<HTMLProgressElement>('#bay-hold-progress');
@@ -384,6 +386,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		infoButton.setAttribute('aria-pressed', String(indicatorInfo));
 	};
 	infoButton.addEventListener('click', function () { if (playing()) toggleIndicatorInfo(); }, listenerOptions);
+	touchHeadlights.addEventListener('click', function () {
+		if (playing() && !touchHeadlights.hidden) pending.add('headlights');
+	}, listenerOptions);
 	facingMarker.addEventListener('pointerdown', function (event) {
 		if (event.button !== 0 || !playing() || aimMode !== 'touch') return;
 		event.preventDefault();
@@ -2395,6 +2400,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const updateHud = function () {
 		const p = state.player;
 		const touchLayout = container.classList.contains('touch-enabled');
+		touchHeadlights.hidden = !touchLayout || state.mission?.map.timeOfDay !== 'night' || !playing() || p.hp <= 0;
+		touchHeadlights.setAttribute('aria-pressed', String(p.headlightsOn));
+		touchHeadlightsState.textContent = p.headlightsOn ? 'ON' : 'OFF';
 		if (touchLoadout !== state.loadout) { armedTouchMounts.clear(); state.loadout.forEach(function (mount, index) { armedTouchMounts.add(mount.slot ?? index); }); touchLoadout = state.loadout; }
 		const showRelay = !training && (!state.mission || state.mission.contract.kind === 'defend');
 		const pickup = sortieEnding?.owner === state && sortieEnding.kind === 'pickup' ? sortieEnding : undefined;
@@ -2663,6 +2671,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (combatInput && pad.tacticalMap) toggleRadar();
 		if (combatInput && pad.zoom) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
+		if (combatInput && (pending.delete('headlights') || pad.headlightsPressed) && state.player.hp > 0) {
+			state.player.headlightsOn = !state.player.headlightsOn;
+			lastHud = 0;
+		}
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
 		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt);
 		if (combatInput) {

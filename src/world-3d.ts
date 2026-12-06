@@ -260,6 +260,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	let disposed = false;
 	return {
 		get buildingCover() { return buildingCover; },
+		get headlightTerrain() { return terrainBakeSource(); },
 		canBakeTerrain: function () { return terrainBakeSource() !== undefined && !terrainBakeFailed; },
 		resetTerrainBake,
 		disableTerrainBake: function () { resetTerrainBake(); terrainBakeFailed = true; },

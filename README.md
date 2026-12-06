@@ -757,13 +757,14 @@ to those indices.
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
 | Battlefield labels | I by default | D-pad down | Info |
+| Toggle hull floods and torso searchlight | L by default | D-pad right | LIGHTS during night missions |
 | Toggle Arcade throttle decay | — | D-pad left | DECAY |
 | Toggle tactical map | Click the contact count or use Pause | D-pad up on supported layouts | — |
 | Open squad orders | Click Orders or use Pause | Select / View with a surviving squadmate | Orders |
 | Menus | Arrows or Tab / Shift+Tab to move, Enter to select, Escape to go back | D-pad or left stick to move, south face button to select, east face button to go back | Tap a control or choice |
 
-D-pad right has no default combat action. Custom combat bindings take precedence
-over the tactical map, battlefield labels, throttle decay, and squad orders shortcuts.
+Custom combat bindings take precedence over the tactical map, battlefield
+labels, throttle decay, rig lights, and squad orders shortcuts.
 
 Hold any combination of firing controls to combine weapons. Empty mounts do
 nothing. The mouse thumb binding uses browser button 3; keys provide all four

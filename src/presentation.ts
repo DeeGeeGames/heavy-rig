@@ -2,6 +2,7 @@ import { isVehicleKind } from './enemy-vehicles';
 import { enemySpotted } from './battlefield-intel';
 import { pointInSquadSight } from './battlefield-fog';
 import { createBattlefieldFogPass } from './battlefield-fog-pass';
+import { createRigHeadlights, type RigHeadlightEmitter } from './rig-headlights';
 import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
 import { clampCombatZoom, DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM, zoomForController, zoomForWheel } from './shared/camera-zoom';
@@ -55,6 +56,7 @@ interface CombatEntities {
 }
 interface MechView {
 	model: ReturnType<typeof createMech>;
+	headlights?: ReturnType<typeof createRigHeadlights>;
 	kind: EnemyKind | undefined;
 	commander: boolean;
 	frame: FrameId;
@@ -91,6 +93,7 @@ interface MechPose {
 interface OverlayFrame {
 	state: CombatStateView; aim: Point; gaits: Gaits; obstructions: readonly ScreenRect[]; couchMode: boolean;
 	player: MechView | undefined;
+	emitters: readonly RigHeadlightEmitter[] | undefined;
 	enemyLabelHeights: ReadonlyMap<number, number>;
 	squadmateLabelHeights: ReadonlyMap<string, number>;
 }
@@ -239,9 +242,12 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
 						playerContour.draw(overlay.player.model.root, cover, camera, width, height);
 					}
-					if (launchTime === undefined && !pickup) battlefieldFog.draw(overlay.state.mission?.fog, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined);
+					if (launchTime === undefined && !pickup) {
+						const lamps = overlay.emitters && { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover };
+						battlefieldFog.draw(overlay.state.mission?.fog, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined, lamps);
+					}
 				});
-				world.registerDispose('mechView', function ({ value }) { value.model.dispose(); });
+				world.registerDispose('mechView', function ({ value }) { value.headlights?.dispose(); value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
 				const ensure: ViewBindings['ensure'] = function (id, kind, commander = false, frame = 'warden', skin = 'original', entryPlanes, siloWeapon) {
 					const previous = world.getComponent(id, 'mechView');
@@ -420,7 +426,10 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
 			canCompareKestrel: function () { return ink.available && !!getMechAssetBinding('kestrel'); },
 			canBakeYard: objects.canBakeTerrain,
-			resetTerrainBake: objects.resetTerrainBake,
+			resetTerrainBake: function () {
+				objects.resetTerrainBake();
+				battlefieldFog.invalidateHeadlightTerrain();
+			},
 			setKestrelComparison: function (state: CombatStateView | undefined, enabled: boolean, lighter: boolean, bakedYard: boolean) {
 				comparison = state?.frame === 'kestrel' ? { state, enabled, lighter, bakedYard } : undefined;
 			},
@@ -453,6 +462,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const sampledLegs = function (actor: Point, gait: AuthoredGait) { return nativeComparison ? undefined : cadence.visualGait(actor, gait); };
 				const playerId = combat.entityForPlayer();
 				const player = playerId === undefined ? undefined : views.ensure(playerId, undefined, false, state.frame, comparison?.enabled ? 'accord' : playerSkin);
+				const lightsOn = state.player.headlightsOn && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup;
+				if (player) {
+					player.headlights ??= createRigHeadlights(player.model.root, state.frame);
+					player.headlights.setEnabled(lightsOn);
+				}
 				if (biome !== state.mission?.map.biome) {
 					biome = state.mission?.map.biome;
 					const palette = biome ? SURFACE_PALETTES[biome] : undefined;
@@ -564,7 +578,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				barrel.rotation.y = -state.player.turret;
 				drapeGroundGeometry(reticleGeometry, terrain, aim);
 				drapeGroundGeometry(barrelGeometry, terrain, state.player, state.player.turret);
-				overlay = { state, aim, gaits, obstructions, couchMode, player, enemyLabelHeights, squadmateLabelHeights };
+				overlay = { state, aim, gaits, obstructions, couchMode, player, emitters: lightsOn ? player?.headlights?.emitters : undefined, enemyLabelHeights, squadmateLabelHeights };
 			},
 			drawOverlay: function (showIndicatorInfo: boolean) {
 				if (launchTime !== undefined || pickup) {

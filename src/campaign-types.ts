@@ -57,6 +57,8 @@ export interface Landmark extends Point {
 export interface MissionMap {
 	seed: number;
 	biome: Biome;
+	/** Future night mission generation sets this flag. Existing fields use daylight. */
+	timeOfDay?: 'day' | 'night';
 	width: number;
 	height: number;
 	drop: Point;
