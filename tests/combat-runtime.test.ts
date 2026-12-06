@@ -66,7 +66,7 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 	const mission = initial.mission;
 	if (!mission) throw new Error('Missing Clearance field');
 	delete mission.map.terrain;
-	const positions = [2000, 2200, 3600];
+	const positions = [2100, 2300, 3600];
 	initial.enemies = positions.map(function (x, index): Unit {
 		return { id: index + 80, x, y: 1000, hp: 100, maxHp: 100, angle: 0, cooldown: 100, kind: 'scout', heavy: false, stationary: true, loadout: [] };
 	});
@@ -84,11 +84,11 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 		expect(playerCombatTargets(state)).toHaveLength(0);
 		expect(combatTargets(state)).toHaveLength(3);
 
-		state.player.x = 1200;
+		state.player.x = 1050;
 		world.update(1 / 60);
 		expect(fieldContacts(state)).toEqual([near]);
 		expect(pendingSearchWaypoints(state)).toEqual([first, second]);
-		state.player.x = 1450;
+		state.player.x = 1550;
 		const selected = { ...idle, aim: { x: near.x, y: near.y }, targetId: near.id };
 		combat.setControls(function () { return selected; });
 		world.update(1 / 60);
@@ -123,7 +123,7 @@ test('defense shares and remembers each living rig’s sight until the last obse
 	initial.spawnIn = 3600;
 	// The near edge of this tile lies inside Pathfinder sight while its center
 	// lies outside. A precisely detected unit must stand on revealed ground.
-	const site = { x: 4097, y: 1024 }, lookout = { x: site.x - 1099, y: site.y };
+	const site = { x: 4097, y: 1024 }, lookout = { x: site.x - 1374, y: site.y };
 	const { world, combat, state } = await harness(initial);
 	try {
 		const fog = state.mission?.fog, mate = state.squadmates[0];
