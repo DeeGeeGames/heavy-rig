@@ -1,8 +1,8 @@
 import { getFrame, type ChassisId, type FrameId } from './frames';
 
 export const HEADLIGHT_OPTICS = {
-	flood: { reach: 240, horizontal: .64, vertical: .48, tilt: 18 * Math.PI / 180 },
-	search: { reach: 465, horizontal: .25, vertical: .34, tilt: 12 * Math.PI / 180 },
+	flood: { reach: 360, horizontal: .64, vertical: .48, tilt: 18 * Math.PI / 180 },
+	search: { reach: 697.5, horizontal: .25, vertical: .34, tilt: 12 * Math.PI / 180 },
 } as const;
 export type HeadlightKind = keyof typeof HEADLIGHT_OPTICS;
 

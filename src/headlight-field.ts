@@ -12,10 +12,13 @@ export interface HeadlightFrame {
 
 // A local overhead depth image keeps the shafts behind terrain and buildings,
 // including scenery drawn from the ink atlas. Turning the torso reuses it.
-const halfSpan = 640;
 const tileStep = 192;
+// Cover the longest beam even when the depth tile snaps away from its lens.
+const halfSpan = Math.ceil(Math.max(HEADLIGHT_OPTICS.search.reach, HEADLIGHT_OPTICS.flood.reach) + tileStep / 2 + 64);
 const depthSpan = 2400;
 const resolution = 512;
+// Preserve the original longest-ray sample spacing as beams extend farther.
+const lightPathStep = 19.375;
 
 export const createHeadlightField = function (renderer: WebGLRenderer) {
 	const lampOrigin = { value: [new Vector4(), new Vector4(), new Vector4()] };
@@ -95,8 +98,9 @@ export const headlightFragment = `
 		if (heightArea.w == 0.) return 1.;
 		// Walk from the emitter to the receiving surface. A little clearance
 		// accommodates the ink grid's nearest depth texel on sloped ground.
-		for (int i = 1; i < 24; i++) {
-			vec3 p = mix(origin, point, float(i) / 24.);
+		float steps = max(24., ceil(length(point - origin) / ${lightPathStep}));
+		for (int i = 1; float(i) < steps; i++) {
+			vec3 p = mix(origin, point, float(i) / steps);
 			vec2 uv = .5 + (p.xz - heightArea.xy) * vec2(1., -1.) * heightArea.w;
 			float height = heightArea.z - texture2D(heightField, uv).r * ${depthSpan.toFixed(1)};
 			if (height > p.y + 3.) return 0.;
