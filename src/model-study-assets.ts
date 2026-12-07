@@ -4,7 +4,6 @@ import type { FrameId } from './frames';
 import type { WalkerGait } from './gait';
 import type { MechFeedback } from './mech-3d';
 import { getMechAssetBinding, type MechAssetModel } from './mech-asset-registry';
-import { createContactCadence } from './mech-cadence';
 
 export const runModelStudy = async function (chassis: readonly AuthoredChassis[], withVariants: boolean, start: () => () => void) {
 	const controller = new AbortController();
@@ -29,13 +28,10 @@ export const runModelStudy = async function (chassis: readonly AuthoredChassis[]
 
 export const createStudyPose = function (frame: FrameId | undefined) {
 	const advance = frame && getMechAssetBinding(frame)?.advancePose;
-	const cadence = createContactCadence();
 	let pose: AuthoredPoseContext | undefined;
 	return function (model: MechAssetModel, gait: WalkerGait, heading: number, feedback: MechFeedback) {
 		if (!advance) { model.pose(gait, heading, feedback); return; }
 		pose = advance(pose, gait.body, feedback.time);
-		const legs = pose.gait ?? gait;
-		cadence.advance(legs, feedback.time);
-		model.pose(gait, heading, { ...feedback, authoredPose: pose, legGait: cadence.visualGait(legs) });
+		model.pose(gait, heading, { ...feedback, authoredPose: pose });
 	};
 };

@@ -35,7 +35,7 @@ const createFlightView = function (parent: Group, flight: DropFlight, finish: Me
 			ship.root.visible = inSight(pose);
 			ship.root.rotation.set(0, Math.PI / 2 - pose.heading, pose.bank, 'YXZ');
 			shadow.root.rotation.y = ship.root.rotation.y;
-			ship.setRamp(pose.ramp, pose.ramp); ship.setThrust(pose.thrust);
+			ship.setRamp(pose.ramp); ship.setThrust(pose.thrust);
 			shadow.update(terrain, pose, Math.max(0, pose.elevation - groundHeight(terrain, pose)));
 			if (!ship.root.visible) shadow.root.visible = false;
 			return true;

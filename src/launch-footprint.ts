@@ -4,13 +4,11 @@ import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
 import { createGait } from './gait';
 import { createMech } from './mech-3d';
-import { snapMechHeading } from './torso-arc';
 import { getPlayerWeaponRig, type WeaponRig } from './weapon-rig';
 
 // Local dimensions of the visible, equipped chassis and its outboard parts.
 interface Outboard { forward: number; side: number; halfLength: number; halfWidth: number; low: number; high: number }
-interface Orientation { cos: number; sin: number; x: number; y: number; gear: (Outboard & { x: number; y: number })[] }
-interface Footprint { equipment: Outboard[]; orientations: Map<number, Orientation>; radius: number; forward: number; side: number; halfLength: number; halfWidth: number }
+interface Footprint { equipment: Outboard[]; radius: number; forward: number; side: number; halfLength: number; halfWidth: number }
 // Cache dimensions by the bound asset and its occupied mounts.
 const measured = new WeakMap<readonly WeaponRig[], Map<number, Footprint>>();
 export const launchFootprint = function (frame: FrameId, loadout: readonly WeaponMount[]): Footprint {
@@ -37,7 +35,7 @@ export const launchFootprint = function (frame: FrameId, loadout: readonly Weapo
 			if (Math.abs(c.z) <= (box.max.z - box.min.z) * .25 || c.y <= box.min.y + (box.max.y - box.min.y) * .4) return [];
 			return [{ forward: c.x, side: c.z, halfLength: (bounds.max.x - bounds.min.x) / 2 + 1.5, halfWidth: (bounds.max.z - bounds.min.z) / 2 + 1.5, low: bounds.min.y, high: bounds.max.y }];
 		});
-		const footprint = { equipment, orientations: new Map<number, Orientation>(), forward: (box.min.x + box.max.x) / 2, side: (box.min.z + box.max.z) / 2,
+		const footprint = { equipment, forward: (box.min.x + box.max.x) / 2, side: (box.min.z + box.max.z) / 2,
 			halfLength: (box.max.x - box.min.x) / 2 + 1.5, halfWidth: (box.max.z - box.min.z) / 2 + 1.5,
 			radius: Math.hypot(Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z)) };
 		variants.set(mask, footprint); measured.set(binding, variants);
@@ -46,16 +44,11 @@ export const launchFootprint = function (frame: FrameId, loadout: readonly Weapo
 };
 
 export const posedFootprint = function (body: { x: number; y: number; angle: number }, shape: Footprint) {
-	const heading = snapMechHeading(body.angle);
-	let orientation = shape.orientations.get(heading);
-	if (!orientation) {
-		const cos = Math.cos(heading), sin = Math.sin(heading);
-		const gear = shape.equipment.map(function (p) {
-			return { ...p, x: p.forward * cos - p.side * sin, y: p.forward * sin + p.side * cos };
-		});
-		orientation = { cos, sin, x: shape.forward * cos - shape.side * sin, y: shape.forward * sin + shape.side * cos, gear };
-		shape.orientations.set(heading, orientation);
-	}
+	const cos = Math.cos(body.angle), sin = Math.sin(body.angle);
+	const gear = shape.equipment.map(function (p) {
+		return { ...p, x: p.forward * cos - p.side * sin, y: p.forward * sin + p.side * cos };
+	});
+	const orientation = { cos, sin, x: shape.forward * cos - shape.side * sin, y: shape.forward * sin + shape.side * cos, gear };
 	return { x: body.x, y: body.y, orientation, shape };
 };
 

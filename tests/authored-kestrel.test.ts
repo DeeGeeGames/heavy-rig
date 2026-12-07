@@ -9,7 +9,7 @@ import { coolingStep, createState, movementStep, type Controls } from '../src/si
 import { createMech } from '../src/mech-3d';
 import { getPlayerMuzzle, getPlayerWeaponRig } from '../src/weapon-rig';
 
-test('Kestrel snaps its pelvis and torso independently while preserving foot plants and firing origins', async function () {
+test('Kestrel turns its pelvis and torso independently while preserving foot plants and firing origins', async function () {
 	const loader = new GLTFLoader().register(function () { return { name: 'HEADLESS_KESTREL', loadTexture: async function () { return new Texture(); } }; });
 	const asset = await loader.parseAsync(await Bun.file(new URL('../public/assets/mechs/kestrel/game-ready.glb', import.meta.url)).arrayBuffer(), '');
 	const procedural = createMech(undefined, false, 'kestrel');
@@ -48,8 +48,7 @@ test('Kestrel snaps its pelvis and torso independently while preserving foot pla
 				model.pose(createGait(state.player), heading, { recoil: 0, hit: 0, heat: 0, time: state.time, authoredPose: context, equippedSlots: [0] });
 				for (const [node, angle] of [[pelvis, state.player.angle], [torso, heading]] as const) {
 					node.getWorldDirection(forward);
-					const expected = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
-					expect(Math.cos(Math.atan2(forward.z, forward.x) - expected)).toBeCloseTo(1, 12);
+					expect(Math.cos(Math.atan2(forward.z, forward.x) - angle)).toBeCloseTo(1, 12);
 				}
 				maximumMuzzleError = Math.max(maximumMuzzleError, authoredMuzzleError(model, factory.weaponRigs, createGait(state.player), heading, undefined, context, 'kestrel'));
 				for (const [index, foot] of feet.entries()) {

@@ -24,7 +24,7 @@ test('full and grandfathered carrier loads fit between the galleries and leave e
 			expect(scales.size).toBe(1);
 			if (fleet.length <= 12) expect(scales.has(.4)).toBe(true);
 			expect(bay.ships.map(function (ship) { return ship.hull.id; }).sort()).toEqual(fleet.map(function (hull) { return hull.id; }).sort());
-			bay.lead?.vehicle.setRamp(1, 1);
+			bay.lead?.vehicle.setRamp(1);
 			const hulls = bay.ships.map(function (ship) { return { ship, bounds: new Box3().setFromObject(ship.body, true) }; });
 			for (const { ship, bounds } of hulls) {
 				expect(interior.containsBox(bounds)).toBe(true);

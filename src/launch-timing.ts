@@ -22,11 +22,6 @@ export const launchSceneTime = function (elapsed: number) {
 	return Math.min(elapsed - delay, LAUNCH_TIMING.end);
 };
 
-// Eight held poses per scene second. Travel and camera motion use continuous scene time.
-export const sampleLaunchPoseTime = function (sceneTime: number) {
-	return Math.floor(Math.min(sceneTime, LAUNCH_TIMING.end) * 8) / 8;
-};
-
 export const launchCues = [
 	{ at: 2, kind: 'latch' },
 	{ at: LAUNCH_TIMING.release, kind: 'release' },

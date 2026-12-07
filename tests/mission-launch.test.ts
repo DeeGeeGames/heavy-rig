@@ -63,7 +63,7 @@ test('skipping mid-ramp and completing the landing both hand off the original de
 	}
 });
 
-test('the visible dropship flies into touchdown and unloading travels between held pose exposures', function () {
+test('the visible dropship flies into touchdown and unloading gait follows travel on consecutive ticks', function () {
 	const state = createSituationMission({ kind: 'recovery', planetId: 'cinder', tier: 1, frame: 'warden', wing: [] }, 283191706, 'story');
 	const map = state.mission?.map;
 	if (!map) throw new Error('Missing deployment map');
@@ -93,15 +93,15 @@ test('the visible dropship flies into touchdown and unloading travels between he
 
 		const first = landing.update(touchdown + 2.25, 900, 600);
 		const next = landing.update(touchdown + 2.25 + 1 / 60, 900, 600);
-		const exposed = landing.update(touchdown + 2.375, 900, 600);
-		const [a] = first.poses, [b] = next.poses, [c] = exposed.poses;
-		if (!a || !b || !c) throw new Error('Missing disembarking rig');
+		const [a] = first.poses, [b] = next.poses;
+		if (!a || !b) throw new Error('Missing disembarking rig');
 		expect(plan.site.aftAt(b.position)).toBeGreaterThan(plan.site.aftAt(a.position));
 		expect(b.elevation).toBeLessThan(a.elevation);
 		expect(next.focus).not.toEqual(first.focus);
 		expect(next.zoom).toBeLessThan(first.zoom);
-		expect(b.gait).toEqual(a.gait);
-		expect(c.gait.feet).not.toEqual(b.gait.feet);
+		expect(b.gait.body.x).toBeCloseTo(b.position.x);
+		expect(b.gait.body.y).toBeCloseTo(b.position.y);
+		expect(b.gait.feet).not.toEqual(a.gait.feet);
 	} finally { landing.dispose(); }
 });
 

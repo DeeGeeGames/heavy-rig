@@ -3,7 +3,6 @@ import { terrainShotFraction } from './field-terrain';
 import { floodOffsets, floodSplay, HEADLIGHT_OPTICS, headlightMounts, type HeadlightKind } from './headlight-optics';
 import type { CombatStateView, Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
-import { snapMechHeading } from './torso-arc';
 
 export const NIGHT_AWARENESS_RANGE = 326.25;
 
@@ -21,7 +20,7 @@ export const nightHeadlightSight = function (state: CombatStateView) {
 	});
 	if (mission.contract.kind === 'defend') cover.push(facilityVolume(mission.map.objective, 43, terrain));
 	const { flood: [floodOffset], search: [searchOffset] } = headlightMounts(frame);
-	const hull = snapMechHeading(player.angle), turret = snapMechHeading(player.turret);
+	const hull = player.angle, turret = player.turret;
 	// Use the same horizontal optics as the mounted lamps. Gameplay uses
 	// stable hull and torso bearings and approximate lens heights, not animated
 	// Three.js transforms, so fixed-step sight works without a renderer.

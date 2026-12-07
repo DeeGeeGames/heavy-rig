@@ -4,7 +4,6 @@ import { createMount, getWeapon, type FireInputs } from '../src/arsenal';
 import { authoredMuzzleError, loadPlayableMechFamily, playableMechUrl } from '../src/authored-mech';
 import { createGait } from '../src/gait';
 import { canEquipWeapon, getHardpoints } from '../src/hardpoints';
-import { createContactCadence } from '../src/mech-cadence';
 import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { createRigHeadlights } from '../src/rig-headlights';
@@ -139,7 +138,6 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 		const uninstall = factory.install();
 		const model = factory.create();
 		try {
-			const cadence = createContactCadence();
 			const torso = model.root.getObjectByName('rig_torso');
 			if (!torso) throw new Error('Missing Blackstep torso');
 			const feet = (['left', 'right'] as const).map(function (side) {
@@ -148,7 +146,6 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 				return node;
 			});
 			const positions = feet.map(function () { return new Vector3(); });
-			const phases = new Set<string>();
 			let body = { x: 260, y: 290, angle: .2 };
 			let context = factory.advancePose(undefined, body, 0);
 			model.pose(createGait(body), body.angle, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context });
@@ -165,11 +162,9 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 				context = factory.advancePose(context, body, tick / 60);
 				const gait = context.gait;
 				if (!gait) throw new Error('Missing Blackstep contacts');
-				cadence.advance(gait, context.time);
-				const legGait = cadence.visualGait(gait);
 				model.root.position.set(body.x, 0, body.y);
 				const heading = angle - .9;
-				model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: context.time, authoredPose: context, legGait });
+				model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: context.time, authoredPose: context });
 				const phase = gait.running ? 'run' : speed < 0 ? 'reverse' : 'walk';
 				if (speed !== 0) rise[phase] = Math.max(rise[phase], torso.getWorldPosition(upright).y - standingHeight);
 				maxMuzzleError = Math.max(maxMuzzleError, authoredMuzzleError(model, factory.weaponRigs, gait, heading, undefined, context, factory.frame));
@@ -178,13 +173,11 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 					if (!contact || !position) throw new Error('Incomplete Blackstep foot state');
 					const current = foot.getWorldPosition(new Vector3());
 					if (tick > 1 && prior && prior.lift === 0 && contact.lift === 0 && prior.x === contact.x && prior.y === contact.y && prior.angle === contact.angle) {
-						if (legGait !== gait && speed !== 0) phases.add(phase);
 						maxSlide = Math.max(maxSlide, position.distanceTo(current));
 					}
 					position.copy(current);
 				}
 			}
-			expect(phases).toEqual(new Set(['walk', 'run', 'reverse']));
 			expect(rise.walk).toBeGreaterThan(1.8);
 			expect(rise.run).toBeGreaterThan(1.5);
 			expect(rise.reverse).toBeGreaterThan(1.8);
