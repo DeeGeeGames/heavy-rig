@@ -5,6 +5,7 @@ import { rotorRadius, turbineHubHeight } from './scenery-flight';
 import { randomSource } from './universe';
 import { groundHeight } from './terrain-elevation';
 import type { Point } from './simulation';
+import { createWetlandScenery } from './wetland-art';
 
 export { sceneryFlightBounds } from './scenery-flight';
 
@@ -62,22 +63,6 @@ const geometryFor = function (shape: Shape): BufferGeometry {
 		}
 		case 'quartz': return quartzGeometry();
 		case 'reeds': return reedGeometry();
-	}
-};
-
-const wetlandPlants = function (pool: TerrainObstacle, draw: Part, random: () => number) {
-	const alongX = pool.width >= pool.depth;
-	const length = Math.max(pool.width, pool.depth), breadth = Math.min(pool.width, pool.depth);
-	for (const side of [-1, 1]) {
-		for (let p = 16 + random() * 30; p < length - 12; p += 24 + random() * 65) {
-			const count = 5 + Math.floor(random() * 8);
-			for (let i = 0; i < count; i++) {
-				const u = p - length / 2 + (random() - .5) * 54, v = side * (breadth / 2 + 12 - random() * 34);
-				const x = pool.x + (alongX ? u : v), z = pool.y + (alongX ? v : u);
-				const h = 12 + random() * 17;
-				draw('reeds', x, h / 2, z, 16 + random() * 6, h, 18, i % 3 ? 0x9aab61 : 0xbba75f, random() * 3);
-			}
-		}
 	}
 };
 
@@ -268,7 +253,7 @@ export const createBiomeScenery = function (terrain: FieldTerrain, seed: number,
 	const draw: Part = function (shape, x, y, z, w, h, d, color, yaw = 0, roll = 0, pitch = 0) {
 		const batches = building ? buildingInstances : instances;
 		let list = batches.get(shape); if (!list) { list = []; batches.set(shape, list); }
-		// A building or turbine is rigid. Individual patches of reeds hug their bank.
+		// A building or turbine is rigid. Fern patches follow the local ground.
 		const base = shape === 'reeds' ? groundHeight(terrain, { x, y: z }) : foundation;
 		pose.position.set(x, base + y, z); pose.scale.set(w, h, d);
 		pose.rotation.set(pitch, yaw, roll, 'YXZ'); pose.updateMatrix();
@@ -278,7 +263,6 @@ export const createBiomeScenery = function (terrain: FieldTerrain, seed: number,
 	for (const o of terrain.obstacles) {
 		foundation = groundHeight(terrain, o);
 		switch (o.kind) {
-			case 'channel': wetlandPlants(o, draw, random); break;
 			case 'shed':
 				if (!compoundBuildings?.has(o)) {
 					building = new Box3(); buildingBounds.push(building);
@@ -312,9 +296,12 @@ export const createBiomeScenery = function (terrain: FieldTerrain, seed: number,
 		batch.castShadow = shape !== 'reeds'; batch.receiveShadow = true; batch.name = `${biome}-${shape}`; root.add(batch); return batch;
 	};
 	const buildingBatches = [...buildingInstances].map(buildBatch), batches = [...instances].map(buildBatch);
+	const wetlands = biome === 'wetlands' ? createWetlandScenery(terrain, seed) : undefined;
+	if (wetlands) root.add(wetlands);
 	const rotors = hubs.length ? createRotors(hubs) : undefined;
 	return { root, rotors, buildingCover: { bounds: buildingBounds, roots: buildingBatches }, dispose: function () {
 		for (const mesh of [...batches, ...buildingBatches]) { mesh.geometry.dispose(); mesh.material.dispose(); mesh.dispose(); }
+		if (wetlands) { wetlands.removeFromParent(); wetlands.geometry.dispose(); wetlands.material.dispose(); }
 		if (rotors) { rotors.mesh.removeFromParent(); rotors.mesh.geometry.dispose(); rotors.mesh.material.dispose(); rotors.mesh.dispose(); }
 		root.removeFromParent();
 	} };

@@ -1,8 +1,11 @@
+import { placementBounds } from './barrier-shape';
+import { surveyFissure } from './fissure-elevation';
+import { fissureTreatment } from './terrain-treatments';
 import type { Biome, MissionMap } from './campaign-types';
 import { fieldStructureKinds, terrainPathClear, type ObstacleField, type TerrainObstacle } from './field-terrain';
 import { surveyLandingPads } from './landing-site';
 import type { Point } from './simulation';
-import type { TerrainElevation } from './terrain-elevation';
+import type { GullySurvey, TerrainElevation } from './terrain-elevation';
 import { randomSource } from './universe';
 
 // The extra survey lines resolve the steep exposed walls and narrow floor of
@@ -112,7 +115,8 @@ const surveyGully = function (map: MissionMap, obstacles: readonly TerrainObstac
 	}
 	if (!best) return undefined;
 	const { x: cx, y: cy, c, s } = best;
-	return function (x: number, y: number, original: number) {
+	const survey: GullySurvey = { center: { x: cx, y: cy }, direction: { x: c, y: s }, halfLength, bank, bend };
+	const profileAt = function (x: number, y: number, original: number) {
 		const along = (x - cx) * c + (y - cy) * s;
 		if (Math.abs(along) >= halfLength) return original;
 		const across = Math.abs((y - cy) * c - (x - cx) * s - curve(along));
@@ -122,6 +126,7 @@ const surveyGully = function (map: MissionMap, obstacles: readonly TerrainObstac
 		const profile = floor + 12 * Math.sin(along / 510) + (36 - floor) * smooth((across - 55) / (bank - 55));
 		return original + (profile - original) * blend;
 	};
+	return { survey, profileAt };
 };
 export const generateElevation = function (map: MissionMap, obstacles: readonly TerrainObstacle[], formation: readonly Point[], reserves: ObstacleField['obstacles'], emplacements: ObstacleField['obstacles'] = []): TerrainElevation {
 	const random = randomSource(map.seed ^ 0x5ed174e3);
@@ -137,7 +142,8 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 	};
 	const cuts = obstacles.filter(function (o) { return o.kind === 'fissure'; });
 	const water = obstacles.filter(function (o) { return o.kind === 'channel'; });
-	const strips = surveyLandingPads(map, obstacles, formation, reserves);
+	const reservedCorridors = obstacles.map(placementBounds);
+	const strips = surveyLandingPads(map, reservedCorridors, formation, reserves);
 	const pads = [{ ...map.drop, radius: 215 }, { ...map.extraction, radius: 166 }, ...map.sites.map(function (p) { return { ...p, radius: 125 }; })];
 	const site = map.terrain?.site;
 	const clearingDistance = function (x: number, y: number) {
@@ -156,10 +162,10 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 		for (const pool of water) squared = Math.min(squared, boxDistanceSquared(x - pool.x, y - pool.y, pool.width / 2, pool.depth / 2));
 		return Math.sqrt(squared);
 	};
-	const gully = surveyGully(map, obstacles, clearingDistance, random);
+	const gully = surveyGully(map, reservedCorridors, clearingDistance, random);
 	const natural = function (x: number, y: number) {
 		const height = ridges(x, y);
-		return gully ? gully(x, y, height) : height;
+		return gully ? gully.profileAt(x, y, height) : height;
 	};
 	const axis = function (size: number, horizontal: boolean) {
 		const intervals = Math.ceil(size / surveySpacing);
@@ -174,14 +180,15 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 	};
 	const xs = axis(map.width, true), ys = axis(map.height, false);
 	const heights = new Float32Array(xs.length * ys.length);
-	const depths = cuts.length ? new Float32Array(heights.length) : undefined;
+	const legacyCuts = cuts.filter(function (cut) { return !cut.sections; });
+	const depths = legacyCuts.length ? new Float32Array(heights.length) : undefined;
 	let i = 0;
 	for (const y of ys) for (const x of xs) {
 		let height = natural(x, y);
 		// Protect the entire triangle under a pad or body of water, including
 		// corners whose nearest grid vertex lies outside the requested area.
 		height *= smooth((clearingDistance(x, y) - Math.SQRT2 * surveySpacing) / 280);
-		for (const cut of cuts) {
+		for (const cut of legacyCuts) {
 			const vertical = cut.depth > cut.width, short = Math.min(cut.width, cut.depth), long = Math.max(cut.width, cut.depth);
 			const along = vertical ? y - cut.y : x - cut.x, u = (vertical ? x - cut.x : y - cut.y) / short + .5;
 			if (u <= 0 || u >= 1 || Math.abs(along) >= long / 2) continue;
@@ -199,5 +206,14 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 		const h = surface - (depths?.[index] ?? 0); heights[index] = h;
 		minHeight = Math.min(minHeight, h); maxHeight = Math.max(maxHeight, h);
 	}
-	return { xs, ys, heights, minHeight: Math.floor(minHeight), maxHeight: Math.ceil(maxHeight) };
+	const base = { xs, ys, heights, minHeight: Math.floor(minHeight), maxHeight: Math.ceil(maxHeight), ...(gully ? { gully: gully.survey } : {}) };
+	if (map.biome !== 'volcanic' && map.biome !== 'tundra' && map.biome !== 'badlands') return base;
+	const style = fissureTreatment(map.seed, map.biome);
+	const patches = cuts.flatMap(function (cut) {
+		const patch = surveyFissure(base, cut, style, phase);
+		if (!patch) return [];
+		for (const h of patch.heights) minHeight = Math.min(minHeight, h);
+		return [patch];
+	});
+	return patches.length ? { ...base, patches, minHeight: Math.floor(minHeight) } : base;
 };

@@ -6,7 +6,7 @@ import { createOpeningProgress, getChainStatus } from '../src/contract-chains';
 import { createStarterLoadout } from '../src/hardpoints';
 import { MISSION_TIERS } from '../src/reputation';
 import { createFieldTrial } from '../src/field-trial';
-import { moveOnTerrain, terrainPathClear, terrainShotFraction, terrainWaypoint, type FieldTerrain, type TerrainObstacle } from '../src/field-terrain';
+import { hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotFraction, terrainWaypoint, type FieldTerrain, type TerrainObstacle } from '../src/field-terrain';
 import { groundHeight } from '../src/terrain-elevation';
 import { DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-berths';
 import { landingFootprint } from '../src/landing-site';
@@ -51,15 +51,78 @@ test('generated approaches remain wide enough for rigs and every actor deploys o
 });
 
 test('a rig slides along a fissure and stops against a second bank without tunnelling', function () {
-	const terrain: FieldTerrain = { roads: [], obstacles: [
-		{ kind: 'fissure', x: 100, y: 100, width: 30, depth: 180, height: 0 },
-		{ kind: 'fissure', x: 40, y: 155, width: 120, depth: 20, height: 0 },
-	] };
-	const slide = moveOnTerrain(terrain, { x: 0, y: 30 }, { x: 300, y: 100 }, 10);
-	expect(slide.x).toBeCloseTo(75, 2); expect(slide.y).toBeCloseTo(100);
-	const corner = moveOnTerrain(terrain, { x: 0, y: 30 }, { x: 300, y: 260 }, 10);
-	expect(corner.x).toBeCloseTo(75, 2); expect(corner.y).toBeCloseTo(135, 2);
-	expect(terrainShotFraction(terrain, { x: 0, y: 30, elevation: 10 }, { x: 300, y: 100, elevation: 1 })).toBeUndefined();
+	const bank: TerrainObstacle = { kind: 'fissure', x: 100, y: 100, width: 30, depth: 180, height: 0 };
+	const straight = [-90, -21, 33, 90].map(function (along) { return { along, low: -15, high: 15 }; });
+	for (const first of [bank, { ...bank, sections: straight }]) {
+		const terrain: FieldTerrain = { roads: [], obstacles: [
+			first, { kind: 'fissure', x: 40, y: 155, width: 120, depth: 20, height: 0 },
+		] };
+		const slide = moveOnTerrain(terrain, { x: 0, y: 30 }, { x: 300, y: 100 }, 10);
+		expect(slide.x).toBeCloseTo(75, 2); expect(slide.y).toBeCloseTo(100);
+		const corner = moveOnTerrain(terrain, { x: 0, y: 30 }, { x: 300, y: 260 }, 10);
+		expect(corner.x).toBeCloseTo(75, 2); expect(corner.y).toBeCloseTo(135, 2);
+		expect(terrainShotFraction(terrain, { x: 0, y: 30, elevation: 10 }, { x: 300, y: 100, elevation: 1 })).toBeUndefined();
+	}
+});
+
+for (const horizontal of [true, false]) {
+	test(`a rig follows the surveyed ${horizontal ? 'east-west' : 'north-south'} bank and uses the free taper`, function () {
+		const terrain: FieldTerrain = { roads: [], obstacles: [{
+			kind: horizontal ? 'fissure' : 'channel', x: 180, y: 260, height: 0,
+			width: horizontal ? 200 : 80, depth: horizontal ? 80 : 200,
+			sections: [{ along: -100, low: -4, high: 4 }, { along: 0, low: -40, high: 40 }, { along: 100, low: -4, high: 4 }],
+		}] };
+		const point = function (u: number, v: number) { return horizontal ? { x: 180 + u, y: 260 + v } : { x: 180 + v, y: 260 + u }; };
+		const radius = 10, from = point(-60, 65), taper = point(-80, 30), intoBank = point(-60, 5);
+		expect(terrainPointClear(terrain, taper, radius)).toBe(true);
+		expect(terrainPathClear(terrain, from, taper, radius)).toBe(true);
+		expect(moveOnTerrain(terrain, from, taper, radius)).toEqual(taper);
+		expect(terrainWaypoint(terrain, from, taper, radius)).toEqual(taper);
+		// The square reaches ten metres along the lip as well as across it.
+		expect(terrainPointClear(terrain, point(-80, 24), radius)).toBe(false);
+		expect(terrainPathClear(terrain, point(-80, 24.8), point(-40, 39.2), radius)).toBe(true);
+		expect(terrainPathClear(terrain, from, intoBank, radius)).toBe(false);
+		const slide = moveOnTerrain(terrain, from, intoBank, radius);
+		const expectedSlide = point(-68.605, 28.902);
+		expect(distance(slide, expectedSlide)).toBeLessThan(.01);
+		expect(terrainPointClear(terrain, slide, radius)).toBe(true);
+		const inside = point(-55, 15);
+		const exit = moveOnTerrain(terrain, inside, inside, radius);
+		const expectedExit = point(-60.992, 31.643);
+		expect(distance(exit, expectedExit)).toBeLessThan(.01);
+		expect(terrainPointClear(terrain, exit, radius)).toBe(true);
+		expect(terrainWaypoint(terrain, inside, taper, radius)).toEqual(exit);
+		const underJoin = point(0, 46);
+		expect(distance(moveOnTerrain(terrain, underJoin, underJoin, radius), point(0, 50))).toBeLessThan(.01);
+		const opposite = point(-80, -55);
+		expect(hasTerrainRoute(terrain, taper, opposite, radius)).toBe(true);
+		const waypoint = terrainWaypoint(terrain, taper, opposite, radius);
+		expect(waypoint).not.toEqual(taper);
+		expect(terrainPathClear(terrain, taper, waypoint, radius)).toBe(true);
+		// A section join is solid to bodies, not to a shot above the cut.
+		const a = point(0, -65), b = point(0, 65);
+		expect(terrainPathClear(terrain, a, b, 0)).toBe(false);
+		expect(terrainShotFraction(terrain, { ...a, elevation: 15 }, { ...b, elevation: 15 })).toBeUndefined();
+	});
+}
+
+test('a rig can route both out of a recessed bank and back to the same position', function () {
+	const job: Contract = { id: 'bank-recovery', seed: 1, planetId: 'meridian', kind: 'recovery', tier: 1, employer: 'accord',
+		opponent: 'combine', title: '', briefing: '', requiredReputation: 0, reward: 0, favor: 0, hostility: 0 };
+	const { map } = generateMissionField(job), terrain = map.terrain;
+	if (!terrain) throw new Error('Missing Meridian survey');
+	const bank = { x: 2050.59, y: 690.45 };
+	for (const [from, to] of [[bank, map.extraction], [map.extraction, bank]] as const) {
+		expect(terrainPointClear(terrain, from, RIG_RADIUS)).toBe(true);
+		expect(hasTerrainRoute(terrain, from, to, RIG_RADIUS)).toBe(true);
+		let at: Point = from;
+		for (let i = 0; i < 12 && distance(at, to) > .01; i++) {
+			const next = terrainWaypoint(terrain, at, to, RIG_RADIUS);
+			expect(terrainPathClear(terrain, at, next, RIG_RADIUS)).toBe(true);
+			at = next;
+		}
+		expect(at).toEqual(to);
+	}
 });
 
 test('the built-up objectives keep distinct combat approaches through both survey orientations', function () {

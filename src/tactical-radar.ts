@@ -6,7 +6,7 @@ import { isPriorityTarget, type missionStructures } from './missions';
 import { ARENA, ENEMY_STATS, type ArtilleryStrike, type CombatStateView, type Point, type Unit } from './simulation';
 import { drawTerrainContours } from './terrain-contours';
 import { groundHeight } from './terrain-elevation';
-import { terrainMapColors } from './terrain-map-colors';
+import { drawTerrainObstacles } from './terrain-map-colors';
 import { drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
 import { drawCommanderRoute } from './commander-transfer';
@@ -66,13 +66,7 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 	ctx.save(); ctx.beginPath(); ctx.rect(x + 1, y + 1, w - 2, h - 2); ctx.clip();
 	if (mission?.map.terrain) {
 		drawTerrainContours(ctx, mission.map, x, y, w, h);
-		for (const obstacle of mission.map.terrain.obstacles) {
-			const corner = point({ x: obstacle.x - obstacle.width / 2, y: obstacle.y - obstacle.depth / 2 });
-			const dw = obstacle.width * w / bounds.width, dh = obstacle.depth * h / bounds.height;
-			const [fill, edge] = terrainMapColors(obstacle.kind, mission.map.biome);
-			ctx.fillStyle = fill; ctx.strokeStyle = edge;
-			ctx.fillRect(corner.x, corner.y, dw, dh); ctx.strokeRect(corner.x, corner.y, dw, dh);
-		}
+		drawTerrainObstacles(ctx, mission.map, x, y, w, h);
 		for (const [i, road] of mission.map.terrain.roads.entries()) {
 			ctx.strokeStyle = i === 0 ? FIELD_ROAD_MARKINGS.haul : FIELD_ROAD_MARKINGS.service;
 			ctx.setLineDash(i === 0 ? [] : [3, 2]); ctx.beginPath();

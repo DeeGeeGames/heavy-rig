@@ -1,9 +1,10 @@
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import type { Biome, MissionMap } from './campaign-types';
-import type { TerrainObstacle } from './field-terrain';
 import { paintCompoundPavement } from './site-scenery';
 import { addRoadSegment } from './road-paint';
+import { paintGullyWash } from './gully-art';
 import { randomSource } from './universe';
+import { paintWetlandChannels } from './wetland-art';
 
 const surfaces = {
 	wetlands: { soil: [0x434c39, 0x777a49, 0xa0a56d], track: ['#655f41', '#a29568', '#746848'] },
@@ -91,94 +92,6 @@ const paintGroundCover = function (ctx: CanvasRenderingContext2D, map: MissionMa
 	ctx.restore();
 };
 
-// Flooded agricultural channels share a low, marshy bed even where a raised levee
-// crosses them. Olive silt and sedge mark the traversable shallows; blue marks deep water.
-const paintFloodplain = function (ctx: CanvasRenderingContext2D, pools: readonly TerrainObstacle[], random: () => number) {
-	const longest = pools.reduce<TerrainObstacle | undefined>(function (max, p) {
-		return !max || Math.max(p.width, p.depth) > Math.max(max.width, max.depth) ? p : max;
-	}, undefined);
-	if (!longest) return;
-	const alongX = longest.width > longest.depth;
-	const center = function (p: TerrainObstacle) { return alongX ? p.y : p.x; };
-	const length = function (p: TerrainObstacle) { return alongX ? p.width : p.depth; };
-	const breadth = function (p: TerrainObstacle) { return alongX ? p.depth : p.width; };
-	const lanes: TerrainObstacle[][] = [];
-	for (const p of pools) {
-		const lane = lanes.find(function (group) { const first = group[0]; return first && Math.abs(center(first) - center(p)) < 85; });
-		if (lane) lane.push(p); else lanes.push([p]);
-	}
-	for (const lane of lanes) {
-		const across = lane.reduce(function (sum, p) { return sum + center(p); }, 0) / lane.length;
-		const start = Math.min(...lane.map(function (p) { return (alongX ? p.x : p.y) - length(p) / 2; })) - 50;
-		const end = Math.max(...lane.map(function (p) { return (alongX ? p.x : p.y) + length(p) / 2; })) + 50;
-		const half = Math.max(...lane.map(breadth)) / 2;
-		const phase = random() * 8;
-		ctx.save();
-		if (alongX) ctx.translate(start, across);
-		else { ctx.translate(across, start); ctx.rotate(Math.PI / 2); }
-		const span = end - start;
-		const steps = Math.max(9, Math.ceil(span / 26));
-		for (const [apron, shade] of [[110, '#788162'], [78, '#798f74'], [46, '#789887'], [20, '#75988a']] as const) {
-			ctx.beginPath();
-			for (const side of [-1, 1]) for (let i = 0; i <= steps; i++) {
-				const u = (side < 0 ? i : steps - i) / steps * span;
-				const swell = Math.sin(u / 92 + side * phase) * .41 + Math.sin(u / 38 + phase) * .12;
-				const taper = Math.min(1, .59 + Math.min(u, span - u) / 105);
-				const v = side * (half + apron * (1 + swell)) * taper;
-				if (!i && side < 0) ctx.moveTo(u, v); else ctx.lineTo(u, v);
-			}
-			ctx.closePath(); ctx.fillStyle = shade; ctx.fill();
-		}
-		// Sediment tongues and sedge hummocks give the wet margin a broken edge and a sense of flow.
-		for (let i = 0; i < span / 2; i++) {
-			const u = random() * span, v = (random() - .5) * (half * 2 + 205);
-			ctx.beginPath(); ctx.ellipse(u, v, 6 + random() ** 2 * 62, 2 + random() * 6, (random() - .5) * .55, 0, Math.PI * 2);
-			ctx.fillStyle = i % 4 === 0 ? '#a1a879' : i % 3 === 0 ? '#627e66' : '#838d67'; ctx.fill();
-		}
-		ctx.restore();
-	}
-};
-
-const paintChannel = function (ctx: CanvasRenderingContext2D, pool: TerrainObstacle, random: () => number) {
-	ctx.save();
-	ctx.translate(pool.x, pool.y);
-	const long = Math.max(pool.width, pool.depth), short = Math.min(pool.width, pool.depth);
-	if (pool.depth > pool.width) ctx.rotate(Math.PI / 2);
-	const phase = random() * Math.PI * 2;
-	const steps = Math.max(5, Math.round(long / 31));
-	const bank = function (sign: number, index: number) {
-		const t = index / steps;
-		const ripple = Math.sin(t * long / 92 + phase * sign) * 12 + Math.sin(t * long / 39 - phase) * 5;
-		const round = (1 - Math.min(1, Math.min(t, 1 - t) * long / 45)) * Math.min(33, short * .18);
-		return sign * (short / 2 - round - 2) + ripple;
-	};
-	ctx.beginPath();
-	for (let i = 0; i <= steps; i++) {
-		const x = (i / steps - .5) * long + Math.sin(phase) * (i === 0 || i === steps ? 15 : 0);
-		if (i === 0) ctx.moveTo(x, bank(-1, i)); else ctx.lineTo(x, bank(-1, i));
-	}
-	for (let i = steps; i >= 0; i--) ctx.lineTo((i / steps - .5) * long - Math.sin(phase) * (i === 0 || i === steps ? 15 : 0), bank(1, i));
-	ctx.closePath(); ctx.lineJoin = 'round';
-	ctx.strokeStyle = '#789582'; ctx.lineWidth = 23; ctx.stroke();
-	ctx.strokeStyle = '#527e6b'; ctx.lineWidth = 9; ctx.stroke();
-	ctx.fillStyle = '#438982'; ctx.fill(); ctx.clip();
-	const water = ctx.createLinearGradient(0, -short / 2, 0, short / 2);
-	water.addColorStop(0, '#76a790'); water.addColorStop(.12, '#478b83');
-	water.addColorStop(.39, '#316b71'); water.addColorStop(.65, '#387b80');
-	water.addColorStop(.92, '#54938a'); water.addColorStop(1, '#95b297');
-	ctx.fillStyle = water; ctx.fillRect(-long / 2 - 19, -short, long + 38, short * 2);
-	ctx.lineCap = 'round';
-	for (let i = 0; i < long * short / 1700; i++) {
-		const x = (random() - .5) * long, y = (random() - .5) * short;
-		const length = 9 + random() ** 2 * 58;
-		ctx.beginPath(); ctx.moveTo(x, y);
-		ctx.quadraticCurveTo(x + length * .48, y + 3, x + length, y - 1);
-		ctx.globalAlpha = .2 + random() * .36; ctx.lineWidth = 1.8 + random() * 2.4;
-		ctx.strokeStyle = i % 3 ? '#9dbfb0' : '#2e666b'; ctx.stroke();
-	}
-	ctx.restore();
-};
-
 const paintRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {
 	const roads = map.terrain?.roads ?? [];
 	const [shoulder, top, rut] = surfaces[biome].track;
@@ -221,10 +134,9 @@ const paintRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, bio
 export const paintBiomeGround = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome) {
 	const random = randomSource(map.seed ^ 0x71dc496);
 	paintSoil(ctx, map, biome, new SimplexNoise({ random }));
-	const water = map.terrain?.obstacles.filter(function (o) { return o.kind === 'channel'; }) ?? [];
-	if (water.length) paintFloodplain(ctx, water, random);
 	paintGroundCover(ctx, map, biome, random);
-	for (const pool of water) paintChannel(ctx, pool, random);
+	paintGullyWash(ctx, map);
+	if (biome === 'wetlands' && map.terrain) paintWetlandChannels(ctx, map.terrain, map.seed);
 	paintCompoundPavement(ctx, map);
 	paintRoads(ctx, map, biome, random);
 };

@@ -1,9 +1,11 @@
+import { createFissureDetails, paintFissureGround } from './fissure-art';
 import { CONVOY_RELEASE_RADIUS } from './convoy';
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
 import type { Biome, MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
 import { hasBiomeGround, paintBiomeGround, paintWindblownGround } from './biome-ground';
+import { createGullyScree, paintGullyWash, shadeGullyBanks } from './gully-art';
 import { hangarRoofGeometry, paintCompoundLabels, paintCompoundPavement, paintRelaySquare, paintSitePavement } from './site-scenery';
 import { missionSiteName } from './mission-site-labels';
 import { groundHeight } from './terrain-elevation';
@@ -62,6 +64,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			if (hasBiomeGround(map.biome)) paintBiomeGround(ctx, map, map.biome);
 			else {
 				paintWindblownGround(ctx, map, map.biome);
+				paintGullyWash(ctx, map);
+				paintFissureGround(ctx, map);
 				// Keep the existing grain, rock scatter and skyline after removing the 260 five-draw stamps.
 				for (let i = 0; i < 260 * 5; i++) random();
 				// Tracks connect the generated combat sites, so each field has a
@@ -116,6 +120,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			colors.push(shade * (1 + relief * .10), shade, shade * (1 - relief * .18));
 		}
 		surface.setAttribute('color', new Float32BufferAttribute(colors, 3));
+		shadeGullyBanks(map, surface);
 		groundSurface.vertexColors = true;
 	}
 	const ground = new Mesh(surface, groundSurface);
@@ -124,6 +129,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	// Keep the distant perimeter outside the playable field's bake bounds.
 	const perimeter = createMissionPerimeter(map, ground);
 	if (perimeter) root.add(perimeter.root);
+	const cutDetails = createFissureDetails(map);
+	staticArt.add(cutDetails.root);
 	const crane = createOreCrane(map);
 	if (crane) staticArt.add(crane.root);
 	const field = map.terrain ? createFieldStructures(map.terrain, map.seed, map.biome) : undefined;
@@ -131,8 +138,11 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	if (field?.rotors) root.add(field.rotors.mesh);
 	const scratch = new Object3D(); const color = new Color();
 	const rocks = map.landmarks.filter(function (landmark) { return landmark.kind === 'rocks'; });
-	const stones = new InstancedMesh(rockShape, material(new MeshStandardMaterial({ color: '#ffffff', roughness: 1 })), rocks.length * 6);
+	const stoneMaterial = material(new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }));
+	const stones = new InstancedMesh(rockShape, stoneMaterial, rocks.length * 6);
 	stones.name = 'surface-relief'; stones.receiveShadow = true; staticArt.add(stones); batches.push(stones);
+	const scree = createGullyScree(map, rockShape, stoneMaterial);
+	if (scree) { staticArt.add(scree); batches.push(scree); }
 	for (const [index, rock] of rocks.entries()) for (let piece = 0; piece < 6; piece++) {
 		const angle = random() * Math.PI * 2; const spread = random() * rock.radius * 0.7;
 		const radius = 5 + random() * 15; const height = 1 + random() * 4;
@@ -345,7 +355,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		},
 		dispose: function () {
 			if (disposed) return; disposed = true;
-			perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
+			cutDetails.dispose(); perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
 			field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); for (const asset of textures) asset.dispose();

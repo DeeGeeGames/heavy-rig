@@ -1,4 +1,5 @@
 import { Box3, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Path, Shape, ShapeGeometry } from 'three';
+import { horizontalBarrier } from './barrier-shape';
 import type { Biome, MissionMap } from './campaign-types';
 import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { hasBiomeGround, type SurfaceBiome } from './biome-ground';
@@ -7,7 +8,7 @@ import { paintTrackWear } from './ground-wear';
 import { addRoadSegment } from './road-paint';
 import { fissureBand } from './mission-elevation';
 import { addSiteBuilding, hangarRoofGeometry, type BuildingPart, type BuildingParts } from './site-scenery';
-import { groundHeight, type TerrainElevation } from './terrain-elevation';
+import { groundHeight, type HeightGrid } from './terrain-elevation';
 import { randomSource } from './universe';
 
 export const FIELD_ROAD_MARKINGS = { haul: '#e7ac67', service: '#8dc7c9' } as const;
@@ -55,8 +56,8 @@ export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain:
 		ctx.restore();
 		// Painted shoulder stripes mark both banks of the level crossing.
 		if (!cut) continue;
-		const across = cut.depth >= cut.width ? 'x' : 'y';
-		const bankWidth = Math.min(cut.width, cut.depth);
+		const across = horizontalBarrier(cut) ? 'y' : 'x';
+		const bankWidth = across === 'x' ? cut.width : cut.depth;
 		for (const [i, p] of road.entries()) {
 			const from = road[i - 1];
 			if (!from || p[across] === from[across]) continue;
@@ -74,9 +75,9 @@ export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain:
 	ctx.restore();
 };
 
-// Both render meshes share vertices at the bank and the same diagonal as the
-// ballistic height sampler. Fissure walls use their own rock strata material.
-const surveyCells = function (grid: TerrainElevation, cuts: readonly TerrainObstacle[], visit: (a: number, b: number, c: number, d: number, cut: TerrainObstacle | undefined, x: number, y: number) => void) {
+type Footprint = Pick<TerrainObstacle, 'x' | 'y' | 'width' | 'depth'>;
+// Terrain and ballistic queries use the same diagonal in every surveyed cell.
+const surveyCells = function <T extends Footprint>(grid: HeightGrid, cuts: readonly T[], visit: (a: number, b: number, c: number, d: number, cut: T | undefined, x: number, y: number) => void) {
 	const nx = grid.xs.length;
 	for (let row = 0; row < grid.ys.length - 1; row++) for (let col = 0; col < nx - 1; col++) {
 		const x = ((grid.xs[col] ?? 0) + (grid.xs[col + 1] ?? 0)) / 2;
@@ -91,12 +92,23 @@ export const createCutGround = function (map: MissionMap, terrain: FieldTerrain)
 	const grid = terrain.elevation;
 	if (grid) {
 		const positions: number[] = [], uv: number[] = [], indices: number[] = [];
-		for (const y of grid.ys) for (const x of grid.xs) {
-			positions.push(x - map.width / 2, map.height / 2 - y, grid.heights[positions.length / 3] ?? 0);
-			uv.push(x / map.width, 1 - y / map.height);
-		}
-		const cuts = terrain.obstacles.filter(function (o) { return o.kind === 'fissure'; });
-		surveyCells(grid, cuts, function (a, b, c, d, cut) { if (!cut) indices.push(a, c, d, a, d, b); });
+		const append = function (patch: HeightGrid, holes: readonly Footprint[]) {
+			const offset = positions.length / 3;
+			for (const y of patch.ys) for (const x of patch.xs) {
+				positions.push(x - map.width / 2, map.height / 2 - y, patch.heights[positions.length / 3 - offset] ?? 0);
+				uv.push(x / map.width, 1 - y / map.height);
+			}
+			surveyCells(patch, holes, function (a, b, c, d, hole) {
+				if (!hole) indices.push(offset + a, offset + c, offset + d, offset + a, offset + d, offset + b);
+			});
+		};
+		const patches = grid.patches ?? [];
+		const legacyCuts = terrain.obstacles.filter(function (o) { return o.kind === 'fissure' && !o.sections; });
+		const holes = patches.map(function (p) {
+			return { x: (p.left + p.right) / 2, y: (p.top + p.bottom) / 2, width: p.right - p.left, depth: p.bottom - p.top };
+		});
+		append(grid, [...legacyCuts, ...holes]);
+		for (const patch of patches) append(patch, []);
 		const surface = new BufferGeometry();
 		surface.setIndex(indices); surface.setAttribute('position', new Float32BufferAttribute(positions, 3));
 		surface.setAttribute('uv', new Float32BufferAttribute(uv, 2)); surface.computeVertexNormals();
@@ -109,7 +121,7 @@ export const createCutGround = function (map: MissionMap, terrain: FieldTerrain)
 	};
 	rectangle(shape, -map.width / 2, -map.height / 2, map.width, map.height);
 	for (const cut of terrain.obstacles) {
-		if (cut.kind !== 'fissure') continue;
+		if (cut.kind !== 'fissure' || cut.sections) continue;
 		const hole = new Path();
 		rectangle(hole, cut.x - (map.width + cut.width) / 2, (map.height - cut.depth) / 2 - cut.y, cut.width, cut.depth);
 		shape.holes.push(hole);
@@ -128,7 +140,8 @@ const CUT_BANDS: Readonly<Record<FissureBiome, readonly number[]>> = {
 	tundra: [0xaad1d9, 0x719eaf, 0x557c9e, 0x74aabd, 0x486c89, 0x417990, 0x32617e, 0x2a526e, 0x396f90, 0x4f81a4, 0x6aa5b8, 0x83b7c2, 0xc6e2df],
 };
 const createFissures = function (terrain: FieldTerrain, seed: number, biome: FissureBiome) {
-	const cuts = terrain.obstacles.filter(function (o) { return o.kind === 'fissure'; });
+	const cuts = terrain.obstacles.filter(function (o) { return o.kind === 'fissure' && !o.sections; });
+	if (!cuts.length) return undefined;
 	const vertices: number[] = []; const pigments: number[] = [];
 	const tone = new Color();
 	const face = function (a: Vertex, b: Vertex, c: Vertex, d: Vertex, color: number) {

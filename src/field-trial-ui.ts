@@ -1,4 +1,5 @@
 import { render, svg } from 'lit-html';
+import { barrierOutline } from './barrier-shape';
 import type { MissionMap } from './campaign-types';
 import type { Point } from './simulation';
 
@@ -28,8 +29,8 @@ export const drawFieldSurvey = function (host: HTMLElement, map: MissionMap) {
 	};
 	render(svg`<svg viewBox="0 0 480 180" preserveAspectRatio="xMidYMid meet" role="img" aria-label=${staging ? 'Field survey showing the drop, relay, pickup and two enemy approaches' : 'Field survey showing the drop, recorder, pickup and both crossings'}>
 		${terrain.obstacles.map(function (o) {
-			const corner = project({ x: o.x - o.width / 2, y: o.y - o.depth / 2 });
-			return svg`<rect x=${corner.x} y=${corner.y} width=${o.width * scale} height=${o.depth * scale}
+			const points = barrierOutline(o).map(project).map(function (p) { return `${p.x},${p.y}`; }).join(' ');
+			return svg`<polygon points=${points}
 				fill=${o.kind === 'shed' ? '#778282' : '#1b1416'} stroke=${o.kind === 'shed' ? '#b7c7bb' : '#b06e53'}/>`;
 		})}
 		${terrain.roads.map(function (road, index) {

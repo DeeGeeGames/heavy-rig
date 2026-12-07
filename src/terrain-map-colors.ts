@@ -1,4 +1,5 @@
-import type { Biome } from './campaign-types';
+import { barrierOutline } from './barrier-shape';
+import type { Biome, MissionMap } from './campaign-types';
 import type { TerrainObstacle } from './field-terrain';
 
 type MapColors = readonly [fill: string, edge: string];
@@ -15,4 +16,27 @@ const fissureColors: Partial<Record<Biome, MapColors>> = {
 export const terrainMapColors = function (kind: TerrainObstacle['kind'], biome?: Biome): MapColors {
 	if (kind === 'fissure' && biome) return fissureColors[biome] ?? obstacleColors.fissure;
 	return obstacleColors[kind];
+};
+
+const outlines = new WeakMap<TerrainObstacle, Path2D>();
+const obstacleOutline = function (obstacle: TerrainObstacle) {
+	const cached = outlines.get(obstacle);
+	if (cached) return cached;
+	const path = new Path2D();
+	for (const [i, p] of barrierOutline(obstacle).entries()) {
+		if (i === 0) path.moveTo(p.x, p.y); else path.lineTo(p.x, p.y);
+	}
+	path.closePath();
+	outlines.set(obstacle, path);
+	return path;
+};
+export const drawTerrainObstacles = function (ctx: CanvasRenderingContext2D, map: MissionMap, x: number, y: number, w: number, h: number) {
+	if (!map.terrain) return;
+	ctx.save(); ctx.translate(x, y); ctx.scale(w / map.width, h / map.height);
+	ctx.lineWidth = Math.min(map.width / w, map.height / h);
+	for (const o of map.terrain.obstacles) {
+		const path = obstacleOutline(o), [fill, edge] = terrainMapColors(o.kind, map.biome);
+		ctx.fillStyle = fill; ctx.strokeStyle = edge; ctx.fill(path); ctx.stroke(path);
+	}
+	ctx.restore();
 };

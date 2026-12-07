@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { barrierPoint, interpolateSection } from '../src/barrier-shape';
+import { surveyFissure } from '../src/fissure-elevation';
 import { createFieldTrial } from '../src/field-trial';
 import { moveOnTerrain, terrainPathClear, type FieldTerrain } from '../src/field-terrain';
-import { createCutGround, createFieldStructures } from '../src/field-terrain-3d';
+import { createCutGround } from '../src/field-terrain-3d';
 import { generateMissionMap } from '../src/missions';
 import { groundContact, groundHeight } from '../src/terrain-elevation';
 import type { Point } from '../src/simulation';
@@ -47,15 +49,12 @@ test('the fixed Cinder survey has a connected downhill, valley-floor and uphill 
 	const material = new MeshBasicMaterial({ side: DoubleSide });
 	const surface = new Mesh(createCutGround(map, terrain), material);
 	surface.rotation.x = -Math.PI / 2; surface.position.set(map.width / 2, -.03, map.height / 2); surface.updateMatrixWorld();
-	const field = createFieldStructures(terrain, map.seed, map.biome); field.root.updateMatrixWorld();
-	const fissures = field.root.getObjectByName('basalt-fissures');
-	if (!fissures) throw new Error('Rendered fissure missing');
 	try {
 		const probes: Point[] = [...route, { x: rim.x - 2.3, y: rim.y + 15.7 }, { x: rim.x + 3.4, y: rim.y + 15.7 }, cut, map.drop];
 		for (const p of probes) {
 			const x = p.x + .13, y = p.y + .27;
 			const ray = new Raycaster(new Vector3(x, 500, y), new Vector3(0, -1, 0));
-			const intersection = ray.intersectObjects([surface, fissures])[0];
+			const intersection = ray.intersectObject(surface)[0];
 			if (!intersection) throw new Error('Hole in the rendered field');
 			const ground = groundHeight(terrain, { x, y });
 			expect(intersection.point.y + .03).toBeCloseTo(ground, 3);
@@ -63,7 +62,30 @@ test('the fixed Cinder survey has a connected downhill, valley-floor and uphill 
 			if (!hit) throw new Error('Missing ground contact');
 			expect(500 - hit.fraction * 1000).toBeCloseTo(ground, 6);
 		}
-	} finally { surface.geometry.dispose(); material.dispose(); field.dispose(); }
+	} finally { surface.geometry.dispose(); material.dispose(); }
+});
+
+test('a short cross-cut follows its surveyed axis, keeps both lips at grade and intercepts a shot from the floor', function () {
+	const sections = [{ along: -90, low: -9, high: 3 }, { along: -38, low: -85, high: 65 },
+		{ along: 35, low: -67, high: 109 }, { along: 90, low: -3, high: 8 }];
+	const cut = { kind: 'fissure', x: 300, y: 200, width: 220, depth: 180, height: 0, barrierAxis: 'y', sections } as const;
+	const base = { xs: [0, 600], ys: [0, 400], heights: new Float32Array(4).fill(40), minHeight: 40, maxHeight: 40 };
+	const patch = surveyFissure(base, cut, 'strata', .5);
+	if (!patch) throw new Error('Missing short-cut survey');
+	const terrain = { elevation: { ...base, minHeight: -60, patches: [patch] } };
+	for (let along = -88; along < 90; along += 3.7) {
+		const row = interpolateSection(sections, along);
+		for (const across of [row.low - 4, row.low, row.high, row.high + 4]) {
+			expect(groundHeight(terrain, barrierPoint(cut, along, across))).toBeCloseTo(40, 5);
+		}
+	}
+	const from = { ...cut, elevation: 17 }, to = { x: 465, y: 243, elevation: 17 };
+	expect(groundHeight(terrain, from)).toBeLessThan(from.elevation);
+	const hit = groundContact(terrain, from, to);
+	if (!hit) throw new Error('Shot missed the rising bank');
+	expect(hit.fraction).toBeGreaterThan(0);
+	expect(hit.fraction).toBeLessThan(1);
+	expect(groundHeight(terrain, { x: from.x + (to.x - from.x) * hit.fraction, y: from.y + (to.y - from.y) * hit.fraction })).toBeCloseTo(17, 4);
 });
 
 test('rigid foundations beside graded clearings stay level across their entire footprint', function () {
