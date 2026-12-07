@@ -4,7 +4,6 @@ import type { WalkerGait } from './gait';
 import { createLowPolyParts, type LowPolyParts } from './low-poly-parts';
 import type { MechFeedback } from './mech-3d';
 import { SILO_HEAD_HEIGHT, siloLiftOffset, siloWeaponRig } from './silo-turret-rig';
-import { snapMechHeading } from './torso-arc';
 import { barrelDirection, type WeaponRig } from './weapon-rig';
 
 const palette = { steel: '#a26350', accent: '#d5aa68', trim: '#8c9994', glass: '#ffab62' };
@@ -127,11 +126,10 @@ export const createSiloTurret = function (weaponId: WeaponId) {
 			foldDoors(MathUtils.smoothstep(deployment, 0, .44));
 			lift.position.y = siloLiftOffset(deployment);
 			lift.visible = SILO_HEAD_HEIGHT + lift.position.y > 0;
-			const facing = snapMechHeading(heading);
-			swivel.rotation.y = -facing;
+			swivel.rotation.y = -heading;
 			const direction = feedback?.mountDirections?.get(0) ?? barrelDirection(rig, gait.body, heading, feedback?.target);
 			const extend = MathUtils.smoothstep(deployment, .76, 1);
-			mount.rotation.set(0, facing - Math.atan2(direction.y, direction.x), extend * Math.atan2(direction.elevation, Math.hypot(direction.x, direction.y)), 'YXZ');
+			mount.rotation.set(0, heading - Math.atan2(direction.y, direction.x), extend * Math.atan2(direction.elevation, Math.hypot(direction.x, direction.y)), 'YXZ');
 			slide.position.x = -12 * (1 - extend);
 			root.worldToLocal(muzzle.getWorldPosition(muzzlePosition));
 			labelHeight = Math.max(20, SILO_HEAD_HEIGHT + lift.position.y + 8, muzzlePosition.y - (muzzlePosition.x + muzzlePosition.z) * .5 + 6);

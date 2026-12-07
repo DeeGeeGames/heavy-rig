@@ -3,15 +3,12 @@ import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { installMechAssetBinding, validateMechWeaponRigs, type MechAssetModel } from './mech-asset-registry';
 import type { WalkerGait } from './gait';
 import type { FieldTerrain } from './field-terrain';
-import { groundHeight } from './terrain-elevation';
 import type { MechFeedback } from './mech-3d';
 import { createMechResponseRig } from './mech-response';
-import { createLegPoseSampling } from './leg-pose-sampling';
 import { beginRigDefeat } from './rig-defeat-bursts';
 import { defeatWeaponJoints } from './weapon-articulation';
 import { getPlayerMuzzle, mountOffset, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { advanceAuthoredPose, authoredClipNames, prepareAuthoredTorsoSampler, type AuthoredMotion, type AuthoredPoseContext } from './authored-pose';
-import { snapMechHeading } from './torso-arc';
 import { prepareAuthoredLocomotion, type AuthoredLocomotionOptions } from './authored-gait';
 import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE } from './authored-run';
 import { PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
@@ -205,25 +202,23 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0 } } : advanced;
 		const context = { ...advanceAuthoredPose(motions, valid, body, time), gait };
 		// Measure guard clearance using the same displayed hip and foot positions as the leg solve.
-		const supportHeading = snapMechHeading(gait.body.angle);
-		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), supportHeading, terrain) };
+		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), gait.body.angle, terrain) };
 	};
 	const muzzle = function (body: WeaponBody, heading: number, slot: number, tubeIndex: number | undefined, context: AuthoredPoseContext | undefined): SpatialPoint {
 		const exit = exits[slot]; if (!exit) throw new RangeError(`Missing authored muzzle ${slot}`);
 		const local = tubeIndex === undefined || exit.tubes.length === 0 ? exit.muzzle : exit.tubes[((tubeIndex % exit.tubes.length) + exit.tubes.length) % exit.tubes.length];
 		if (!local) throw new RangeError(`Missing authored tube ${slot}/${tubeIndex}`);
-		const hullAngle = snapMechHeading(context?.gait?.body.angle ?? body.angle ?? heading);
-		const result = point(local.clone().applyMatrix4(sampler.matrix(context, hullAngle, snapMechHeading(heading))));
+		const hullAngle = context?.gait?.body.angle ?? body.angle ?? heading;
+		const result = point(local.clone().applyMatrix4(sampler.matrix(context, hullAngle, heading)));
 		return { x: result.x + body.x, y: result.y + body.y, elevation: result.elevation };
 	};
 	const laserMount = function (body: WeaponBody, heading: number, slot: number, context: AuthoredPoseContext | undefined) {
 		const socket = laserSockets[slot]; if (!socket) return undefined;
-		const hullAngle = snapMechHeading(context?.gait?.body.angle ?? body.angle ?? heading);
-		const bearing = snapMechHeading(heading);
-		const pivot = point(socket.pivot.clone().applyMatrix4(sampler.matrix(context, hullAngle, bearing)));
+		const hullAngle = context?.gait?.body.angle ?? body.angle ?? heading;
+		const pivot = point(socket.pivot.clone().applyMatrix4(sampler.matrix(context, hullAngle, heading)));
 		// Inboard traverse clears the torso. Warden's shoulder emitters need
 		// less depression to keep the beam above the side guns.
-		const traverse = { heading: bearing, yaw: 25 * Math.PI / 180, down: (descriptor.chassis === 'warden' ? 30 : 40) * Math.PI / 180, up: Math.PI / 4 };
+		const traverse = { heading, yaw: 25 * Math.PI / 180, down: (descriptor.chassis === 'warden' ? 30 : 40) * Math.PI / 180, up: Math.PI / 4 };
 		return { pivot: { x: body.x + pivot.x, y: body.y + pivot.y, elevation: (body.groundElevation ?? 0) + pivot.elevation }, offset: socket.offset, traverse };
 	};
 	probe.root.clear();
@@ -298,7 +293,6 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const responseRig = createMechResponseRig(root, torso, weapons.map(function (weapon) { return weapon.mount; }));
 		const rocketMuzzles = weapons.map(function (weapon) { return weapon.exits.map(function () { return new Vector3(); }); });
 		const legs = (['left', 'right'] as const).map(function (side) { return { thigh: named(scene, `rig_leg_${side}_thigh`), shin: named(scene, `rig_leg_${side}_shin`), foot: named(scene, `rig_leg_${side}_foot`) }; });
-		const sampleLegPose = blackstep ? undefined : createLegPoseSampling(legs.flatMap(function (leg) { return [leg.thigh, leg.shin, leg.foot]; }));
 		const y = new Vector3(0, 1, 0); const yaw = new Quaternion(); const inverse = new Matrix4();
 		const aimRotation = new Quaternion(); const socketRotation = new Quaternion(); const rootRotation = new Quaternion();
 		const aimAngles = new Euler(0, 0, 0, 'YXZ');
@@ -327,19 +321,14 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			}
 			const planted = context.gait;
 			if (!planted) throw new Error('Missing fixed-step authored gait');
-			const hullAngle = snapMechHeading(planted.body.angle);
+			const hullAngle = planted.body.angle;
 			hull.rotation.y = -hullAngle;
-			torso.quaternion.premultiply(yaw.setFromAxisAngle(y, hullAngle - snapMechHeading(heading)));
-			// Blackstep's long shins exaggerate slipping when a local pose is
-			// held against a moving pelvis. Sample walk swing targets, but
-			// re-solve contacts live, using current targets for runs and reverse.
-			const sampled = feedback?.legGait;
-			const solveGait = blackstep && (planted.running || sampled?.running || context.selected === 'backward') ? planted : sampled ?? planted;
+			torso.quaternion.premultiply(yaw.setFromAxisAngle(y, hullAngle - heading));
+			const solveGait = feedback?.legGait ?? planted;
 			for (const solved of locomotion.solve(solveGait, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
 				const leg = legs[solved.index]; if (!leg) throw new Error('Missing authored leg');
 				leg.thigh.quaternion.copy(solved.thigh); leg.shin.quaternion.copy(solved.shin); leg.foot.quaternion.copy(solved.foot);
 			}
-			sampleLegPose?.(sampled, groundHeight(feedback?.terrain, gait.body));
 			// Empty authored equipment slots hide only the interchangeable assembly.
 			// Mount brackets remain torso-owned, and simulation retains slot anchors.
 			for (const [slot, weapon] of weapons.entries()) {

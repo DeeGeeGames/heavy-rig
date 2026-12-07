@@ -20,8 +20,6 @@ import { beginRigDefeat } from './rig-defeat-bursts';
 import { registerProceduralRigGeometry } from './rig-collapse-geometry';
 import { camoPodPaint, SKIN_PALETTES, supportsMechSkin, type MechFinish } from './mech-skin';
 import { applyMechSkinMaterial } from './mech-skin-material';
-import { snapMechHeading } from './torso-arc';
-import { createLegPoseSampling } from './leg-pose-sampling';
 import { createMechResponseRig, type MechResponse } from './mech-response';
 import type { FieldTerrain } from './field-terrain';
 import { groundHeight, groundNormal } from './terrain-elevation';
@@ -128,9 +126,6 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 	turret.position.y = rig.hipHeight;
 	const poseWeapons = articulateWeapons(root, hardware.assemblies, kind ? getEnemyWeaponRig(kind, commander) : getPlayerWeaponRig(frame));
 	const responseRig = createMechResponseRig(root, turret, hardware.assemblies.map(function (assembly) { return assembly.part; }), true);
-	const sampleLegPose = createLegPoseSampling(legs.flatMap(function (leg) {
-		return [leg.upper, leg.lower, leg.hip, leg.knee, leg.ankle, leg.sleeve, leg.rod, leg.contact, leg.foot, leg.toes];
-	}));
 	parts.batch(root);
 	if (typeof finish === 'string' && finish !== 'original') applyMechSkinMaterial(parts.solid, finish, { surface: 'procedural', scale: new Vector3(0.01, 0.01, 0.01) });
 	root.userData['mechSkin'] = typeof finish === 'string' ? finish : 'solid';
@@ -166,8 +161,7 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 		get labelHeight(): number { return labelHeight; },
 		pose: function (gait: WalkerGait, heading: number, feedback?: MechFeedback) {
 			responseRig.restore();
-			const body = { ...gait.body, angle: snapMechHeading(gait.body.angle) };
-			const torsoHeading = snapMechHeading(heading);
+			const body = gait.body;
 			const legGait = feedback?.legGait ?? gait;
 			const terrain = feedback?.terrain;
 			const base = groundHeight(terrain, body);
@@ -185,11 +179,11 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 				}
 				return { leg, contact, foot, ankle, offset, tilt };
 			});
-			const poseRig = posedLegRig({ ...gait, body }, size, rig, terrain?.elevation ? footings.map(function (f) { return f.ankle; }) : undefined);
+			const poseRig = posedLegRig(gait, size, rig, terrain?.elevation ? footings.map(function (f) { return f.ankle; }) : undefined);
 			const humanoid = rig.kneeDirection === 1;
-			hull.rotation.y = -body.angle; hull.position.y = poseRig.hipHeight - rig.hipHeight; turret.rotation.y = -torsoHeading;
+			hull.rotation.y = -body.angle; hull.position.y = poseRig.hipHeight - rig.hipHeight; turret.rotation.y = -heading;
 			const roll = gait.motion.roll * (humanoid ? 0.28 : 1); const pitch = gait.motion.pitch * (humanoid ? 0.5 : 1);
-			const sway = gait.motion.roll * (humanoid ? 6 : 26) * suspension; const relativeHeading = body.angle - torsoHeading;
+			const sway = gait.motion.roll * (humanoid ? 6 : 26) * suspension; const relativeHeading = body.angle - heading;
 			turret.position.set(-Math.sin(body.angle) * sway, humanoid ? poseRig.hipHeight : rig.hipHeight + gait.motion.lift * suspension, Math.cos(body.angle) * sway);
 			turret.rotation.x = (Math.cos(relativeHeading) * roll - Math.sin(relativeHeading) * pitch) * suspension;
 			turret.rotation.z = (Math.sin(relativeHeading) * roll + Math.cos(relativeHeading) * pitch) * suspension;
@@ -220,7 +214,6 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 				end.set((joints.knee.x - x) / size + f * 8, joints.knee.z / size + 2, (joints.knee.y - z) / size + s * 8);
 				link(leg.rod, start, end); end.lerp(start, 0.42); link(leg.sleeve, start, end);
 			}
-			sampleLegPose(feedback?.legGait, base);
 			root.updateMatrixWorld(true); inverseRoot.copy(root.matrixWorld).invert();
 			for (const [index, anchor] of hardware.muzzles.entries()) muzzles[index]?.setFromMatrixPosition(anchor.matrixWorld).applyMatrix4(inverseRoot);
 			for (const [slot, exits] of indexedExits.entries()) for (const [index, exit] of exits.entries()) rocketMuzzles[slot]?.[index]?.setFromMatrixPosition(exit.matrixWorld).applyMatrix4(inverseRoot);

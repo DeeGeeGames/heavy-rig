@@ -2832,7 +2832,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		afterStep: function () {
 			const now = frameTime;
 			gaits = state.frame !== previousFrame || training?.stage === 'evade' && previousStage !== 'evade' ? createGaits(state) : advanceGaits(gaits, state);
-			presentation.stepMechCadence(state, gaits);
 			if (state.player.overheated && sprint.requested) { sprint.cancel(); lastHud = 0; }
 			pending.clear();
 			if (bayLesson && bayStep) {

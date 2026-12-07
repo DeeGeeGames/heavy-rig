@@ -10,7 +10,7 @@ import { DROPSHIP_DECK, type LaunchBerth } from './launch-berths';
 import { createWayfarer } from './launch-ships';
 import { createTransportBay } from './transport-bay';
 import type { OwnedTransport } from './transports';
-import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
+import { LAUNCH_TIMING } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
@@ -99,8 +99,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 	const shots = function (seconds: number, aspect: number) {
 		const exterior = seconds >= LAUNCH_TIMING.carrier;
 		crew.visible = !exterior; plate.visible = exterior;
-		const poseTime = sampleLaunchPoseTime(seconds);
-		const ramp = rampAt(seconds); ship.setRamp(ramp, rampAt(poseTime));
+		const ramp = rampAt(seconds); ship.setRamp(ramp);
 		const sinceRelease = seconds - LAUNCH_TIMING.release;
 		for (const { hull, berth, body, vehicle, sortieIndex } of bay.ships) {
 			if (sortieIndex === undefined) continue;
@@ -125,7 +124,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 				const outbound = Math.max(0, travel - turnExit);
 				const timeDescending = Math.max(0, age - descentStart);
 				const pitchIn = clamp(timeDescending / descentBlend);
-				const pitchPose = ease((poseTime - LAUNCH_TIMING.release - delay - descentStart) / descentBlend);
+				const pitchPose = ease(pitchIn);
 				const descent = descentBlend * pitchIn * pitchIn / 2 + Math.max(0, timeDescending - descentBlend);
 				body.position.set(berth.x + radius * (1 - cos) + outbound * sin, berth.y + 28 * lift - 125 * descent,
 					berth.z + Math.min(travel, turnEntry) + radius * sin + outbound * cos);

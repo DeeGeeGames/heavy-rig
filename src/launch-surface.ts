@@ -15,7 +15,7 @@ import { boardingLayouts, podBerthZ, type LaunchBerth } from './launch-berths';
 import { footprintOverlap, launchFootprint, posedFootprint } from './launch-footprint';
 import { TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
 import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-ships';
-import { LAUNCH_TIMING, sampleLaunchPoseTime } from './launch-timing';
+import { LAUNCH_TIMING } from './launch-timing';
 import { viewScale } from './projection-3d';
 import { EXTRACTION_RADIUS } from './missions';
 import { angleDelta, combatTargets, type CombatStateView, type Point } from './simulation';
@@ -111,7 +111,7 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 		previous = Math.max(previous + .63, last + .95);
 		byLane.set(berth.x, previous); release.push(previous);
 	}
-	// A full squad can start up to two held poses earlier to keep the handoff on time.
+	// A full squad can start up to a quarter-second earlier to keep the handoff on time.
 	const advance = actors.length > 2 ? Math.max(0, Math.min(.25, previous - (firstExit + .63 * (actors.length - 1)))) : 0;
 	const tracks = actors.map(function (actor, index) {
 		const berth = berths[index];
@@ -255,7 +255,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 	}
 	const { site } = best;
 	// Keep the ramp planted until the trailing rig, including its back foot and
-	// outboard equipment, has walked beyond the lip on the held-pose clock.
+	// outboard equipment, has walked beyond the lip.
 	let closeAt = lift - .125;
 	const clearOfRamp = function (path: GroundPath, index: number) {
 		const actor = actors[index]; if (!actor) throw new Error('Missing deployment rig');
@@ -280,8 +280,8 @@ export const planLaunchLanding = function (state: CombatStateView, map: MissionM
 	return planSurfaceLanding(state, map, [playerActor(state), ...state.squadmates.map(wingActor)], 'insertion');
 };
 
-// Keep the gait in the sampled body's reference frame so the whole pose can
-// travel between exposures. Each sole still takes the grade of the ramp.
+// Advance foot contacts on the same fixed clock as gameplay.
+// Each sole still takes the grade of the ramp.
 const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPath, terrain: FieldTerrain | undefined, padHeight: number, start: number = touchdown) {
 	const frame = getFrame(frameId), rig = FRAME_RIGS[frameId];
 	const advancePose = getMechAssetBinding(frameId)?.advancePose;
@@ -298,8 +298,8 @@ const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPa
 		return { gait: { ...gait, feet: [sole(gait.feet[0]), sole(gait.feet[1])] }, authored };
 	};
 	let pose = capturePose();
-	return function (time: number, poseTime: number): LandingRig {
-		const until = Math.round((poseTime - start) * 60);
+	return function (time: number): LandingRig {
+		const until = Math.floor((time - start) * 60 + 1e-8);
 		if (tick < until) {
 			while (tick < until) {
 				tick++;
@@ -329,21 +329,21 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 	const rampAt = function (shipTime: number) {
 		return ease(between(shipTime, touchdown + .125, touchdown + 1.125)) * (1 - ease(between(shipTime, normalClose, lift + .625)));
 	};
-	const update = function (shipTime: number, shipPoseTime: number) {
+	const update = function (shipTime: number) {
 		const flight = flightPosition(shipTime);
 		// The capsule spends the approach and departure run on the vertical
 		// axis, braking at the same touchdown cue as the horizontal craft.
 		const airborne = vertical ? flight.height + Math.abs(flight.aft) : flight.height;
 		const approach = shipTime < touchdown;
-		const liftPose = between(shipPoseTime, lift, handoff);
+		const liftPose = between(shipTime, lift, handoff);
 		const clearHeight = site.flight.clearHeight;
 		const climb = ease(between(airborne, clearHeight, Math.max(clearHeight + 1, altitude(handoff))));
 		const travelScale = approach ? site.flight.arrival : mix(site.flight.departure, 1, climb);
 		const aft = vertical ? 0 : flight.aft * travelScale, travel = site.at(0, aft);
 		const flightGround = aft === 0 ? padHeight : Math.max(padHeight, supportRange(map.terrain, site, aft).high);
 		ship.root.position.set(travel.x, flightGround + airborne, travel.y);
-		ship.root.rotation.z = vertical ? 0 : Math.round(-liftPose * 5) * Math.PI / 90;
-		ship.setRamp(rampAt(shipTime), rampAt(shipPoseTime));
+		ship.root.rotation.z = vertical ? 0 : -liftPose * Math.PI / 18;
+		ship.setRamp(rampAt(shipTime));
 		ship.setThrust(.14 + .86 * Math.max(1 - ease(between(shipTime, touchdown + .25, touchdown + 1)), ease(between(shipTime, lift - .5, lift + 1))));
 		shadow.update(map.terrain, travel, airborne);
 		const wash = shipTime < touchdown + 3 ? between(shipTime, touchdown + .125, touchdown + 1.5) : between(shipTime, normalClose, handoff - 1);
@@ -388,13 +388,11 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 		return time <= closeAt ? Math.min(time, normalClose) : mix(normalClose, handoff, between(time, closeAt, handoff));
 	};
 	const update = function (time: number, w: number, h: number) {
-		const poseTime = sampleLaunchPoseTime(time);
-		const shipTime = shipTimeAt(time), shipPoseTime = shipTimeAt(poseTime);
-		const { flightGround } = ship.update(shipTime, shipPoseTime);
+		const { flightGround } = ship.update(shipTimeAt(time));
 		const approach = time < touchdown;
 		const pullback = 1 - (1 - between(time, touchdown, lastPose)) ** 1.7;
 		const poses = tracks.map(function (sample) {
-			const rig = sample(time, poseTime);
+			const rig = sample(time);
 			return { ...rig, elevation: rig.elevation + altitude(Math.min(time, touchdown + .5)) };
 		});
 		const scale = viewScale(w, h) * Math.sqrt(3 / 2);
@@ -441,11 +439,10 @@ const createPickupCraft = function (scene: Scene, state: CombatStateView, map: M
 	};
 	return {
 		update: function (time: number, w: number, h: number) {
-			const poseTime = Math.floor(time * 8) / 8;
-			const { travel, airborne, flightGround, bank } = ship.update(shipTimeAt(time), shipTimeAt(poseTime));
+			const { travel, airborne, flightGround, bank } = ship.update(shipTimeAt(time));
 			const poses: (LandingRig | undefined)[] = [];
 			for (const { index, sample } of tracks) {
-				const rig = sample(time, poseTime);
+				const rig = sample(time);
 				if (time < PICKUP_LIFT_AT) { poses[index] = rig; continue; }
 				const side = (rig.position.x - origin.x) * Math.sin(site.heading) - (rig.position.y - origin.y) * Math.cos(site.heading);
 				const across = side * (Math.cos(bank) - 1) - DROPSHIP_DECK.height * Math.sin(bank);

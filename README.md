@@ -9,13 +9,9 @@ throttle and independent turret tracking remain the combat core.
 
 Rig previews and battlefields use solid-ink contours and stepped
 color ramps. Battlefield rigs and terrain share two-metre cells that scale
-with camera zoom. Walking and reversing expose four leg poses per step; running
-uses eight poses per second, favoring footfalls. Each sample holds the complete
-solved leg pose until the next sample, so moving hips do not smooth the legs
-between stills. Held poses can slide with chassis travel. The pelvis and upper
-torso turn independently in 15° steps. Chassis travel, targeting and weapon
-effects update at game speed. The game uses standard Three.js rendering on GPUs
-that cannot run the ink pass.
+with camera zoom. Legs use the live gait and the pelvis and upper torso turn
+independently without snapping to fixed angles. The game uses standard Three.js
+rendering on GPUs that cannot run the ink pass.
 
 A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
 with a Rattler machine gun fitted to each of its two mounts.

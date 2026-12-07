@@ -9,7 +9,6 @@ import { FRAMES } from '../src/frames';
 import { createGait } from '../src/gait';
 import { createMech } from '../src/mech-3d';
 import { getEnemyMuzzle, getEnemyWeaponRig, getFiringDirection, getPlayerFiringDirection, getPlayerMuzzle, getPlayerWeaponRig, weaponPivot, type SpatialPoint } from '../src/weapon-rig';
-import { snapMechHeading } from '../src/torso-arc';
 import { holdTriggers } from './weapon-ticks';
 
 const assertPosition = function (actual: Vector3 | undefined, expected: SpatialPoint, body: { x: number; y: number }) {
@@ -34,7 +33,7 @@ test('every player mount and pod tube shares combat geometry through target elev
 					const actual = new Vector3(1, 0, 0).transformDirection(gimbal.matrixWorld);
 					const pivot = weaponPivot(rig, body, heading);
 					// Offset hinges still put the visible bore, not the pivot, on the target ray.
-					const barrel = getFiringDirection(target ? muzzle : pivot, snapMechHeading(heading), target);
+					const barrel = getFiringDirection(target ? muzzle : pivot, heading, target);
 					expect(actual.distanceTo(new Vector3(barrel.x, barrel.elevation, barrel.y))).toBeLessThan(0.000001);
 					const aim = getPlayerFiringDirection(frame.id, slot, body, heading, muzzle, target);
 					const ray = getFiringDirection(muzzle, heading, target);

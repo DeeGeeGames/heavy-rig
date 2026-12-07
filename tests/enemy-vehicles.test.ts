@@ -108,13 +108,13 @@ test('tank frontal protection follows the hull even when the cannon faces the re
 	}
 });
 
-test('tank rounds leave the held barrel and converge between facings on either side of a turret step', function () {
+test('tank turns track exact angles while rounds still leave the bore and reach the target', function () {
 	const model = createMech('tank');
 	const hull = model.root.getObjectByName('hull'), turret = model.root.getObjectByName('turret'), bore = model.root.getObjectByName('weapon-muzzle');
 	if (!hull || !turret || !bore) throw new Error('Missing tank assemblies');
 	const radians = Math.PI / 180;
 	try {
-		for (const [hullAngle, aim, expectedHull, expectedTurret] of [[21, 7.2, 15, 0], [21, 7.8, 15, 15], [-10, 7.8, -15, 15]] as const) {
+		for (const [hullAngle, aim] of [[21, 7.2], [21, 7.8], [-10, 7.8]] as const) {
 			const state = createState(); const tank = vehicle(state, 'tank', 300);
 			tank.angle = aim * radians; tank.hullAngle = hullAngle * radians;
 			tank.x = state.player.x - 300 * Math.cos(tank.angle); tank.y = state.player.y - 300 * Math.sin(tank.angle);
@@ -123,10 +123,10 @@ test('tank rounds leave the held barrel and converge between facings on either s
 			if (!shot?.origin || shot.vElevation === undefined || !target) throw new Error('Missing tank shot or target');
 			model.root.position.set(tank.x, 0, tank.y);
 			model.pose(createEnemyGait(tank), tank.angle, { recoil: 0, hit: 0, heat: 0, time: state.time, target });
-			expect(hull.rotation.y).toBeCloseTo(-expectedHull * radians);
-			expect(turret.rotation.y).toBeCloseTo(-expectedTurret * radians);
+			expect(hull.rotation.y).toBeCloseTo(-hullAngle * radians);
+			expect(turret.rotation.y).toBeCloseTo(-tank.angle);
 			const axis = new Vector3(1, 0, 0).transformDirection(bore.matrixWorld);
-			expect(Math.atan2(axis.z, axis.x)).toBeCloseTo(expectedTurret * radians);
+			expect(Math.atan2(axis.z, axis.x)).toBeCloseTo(tank.angle);
 			const exit = bore.getWorldPosition(new Vector3());
 			expect(exit.distanceTo(new Vector3(shot.origin.x, shot.origin.elevation, shot.origin.y))).toBeLessThan(1e-6);
 			const toTarget = new Vector3(target.x, target.elevation, target.y).sub(exit).normalize();

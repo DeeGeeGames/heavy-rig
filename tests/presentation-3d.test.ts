@@ -7,7 +7,7 @@ import { createMech } from '../src/mech-3d';
 import { alignCamera, toGround, viewScale } from '../src/projection-3d';
 import { createState } from '../src/simulation';
 import type { EnemyKind } from '../src/simulation';
-import { snapMechHeading } from '../src/torso-arc';
+import { getPlayerMuzzle } from '../src/weapon-rig';
 
 test('orthographic camera matches Canvas positions and ground picking through resize and movement', function () {
 	const state = createState(); const view = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
@@ -94,8 +94,8 @@ for (const config of configurations) {
 					const surfaces = renderedParts(foot); expect(surfaces.length).toBeGreaterThan(0);
 					for (const surface of surfaces) expect(surface.matrixWorld.elements.every(Number.isFinite)).toBe(true);
 				}
-				expect(requirePart(model.root, 'hull').rotation.y).toBeCloseTo(-snapMechHeading(gait.body.angle));
-				expect(requirePart(model.root, 'turret').rotation.y).toBeCloseTo(-snapMechHeading(-tick / 60));
+				expect(requirePart(model.root, 'hull').rotation.y).toBeCloseTo(-gait.body.angle);
+				expect(requirePart(model.root, 'turret').rotation.y).toBeCloseTo(tick / 60);
 			}
 		} finally { model.dispose(); }
 	});
@@ -146,3 +146,42 @@ for (const config of configurations) {
 		} finally { model.dispose(); }
 	});
 }
+
+test('fine hull and aim turns move independently without twisting a planted shoe', function () {
+	const model = createMech(undefined, false, 'longbow');
+	try {
+		const hull = model.root.getObjectByName('hull'), turret = model.root.getObjectByName('turret');
+		const hip = model.root.getObjectByName('hip'), shoe = model.root.getObjectByName('planted-foot');
+		const socket = model.root.getObjectByName('weapon-gimbal-0');
+		if (!hull || !turret || !hip || !shoe || !socket) throw new Error('Missing Longbow body, leg or weapon socket');
+		const gait = { ...createGait({ x: 0, y: 0, angle: 0 }), motion: { lift: 2, roll: 0.07, pitch: -0.05, impact: 0 } };
+		const degree = Math.PI / 180;
+		const pose = function (legs: number, aim: number) {
+			model.pose({ ...gait, body: { ...gait.body, angle: legs * degree } }, aim * degree);
+			const origin = getPlayerMuzzle('longbow', 0, gait.body, aim * degree);
+			expect(model.muzzles[0]?.distanceTo(new Vector3(origin.x, origin.elevation, origin.y))).toBeLessThan(1e-8);
+		};
+		pose(7, 66);
+		expect(hull.rotation.y).toBeCloseTo(-7 * degree);
+		expect(turret.rotation.y).toBeCloseTo(-66 * degree);
+		const firstHip = hip.getWorldPosition(new Vector3()).setY(0);
+		const plant = shoe.matrixWorld.clone(), mount = socket.getWorldPosition(new Vector3());
+
+		pose(8, 66);
+		expect(hull.rotation.y).toBeCloseTo(-8 * degree);
+		expect(turret.rotation.y).toBeCloseTo(-66 * degree);
+		const torsoForward = new Vector3(1, 0, 0).transformDirection(turret.matrixWorld);
+		expect(Math.atan2(torsoForward.z, torsoForward.x)).toBeCloseTo(66 * degree, 10);
+		const rotatedHip = firstHip.applyAxisAngle(new Vector3(0, 1, 0), -degree);
+		expect(hip.getWorldPosition(new Vector3()).setY(0).distanceTo(rotatedHip)).toBeLessThan(1e-8);
+		expect(shoe.matrixWorld.equals(plant)).toBe(true);
+
+		pose(8, 68);
+		expect(hull.rotation.y).toBeCloseTo(-8 * degree);
+		expect(turret.rotation.y).toBeCloseTo(-68 * degree);
+		expect(socket.getWorldPosition(new Vector3()).distanceTo(mount)).toBeGreaterThan(.25);
+		const barrel = new Vector3(1, 0, 0).transformDirection(socket.matrixWorld);
+		expect(Math.atan2(barrel.z, barrel.x)).toBeCloseTo(68 * degree);
+		expect(shoe.matrixWorld.equals(plant)).toBe(true);
+	} finally { model.dispose(); }
+});

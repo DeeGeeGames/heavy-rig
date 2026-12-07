@@ -125,19 +125,18 @@ export const createDropship = function (livery?: { steel: string; accent: string
 	for (const side of sides) for (const z of [-77, 85]) {
 		const plume = new Mesh(flame, exhaust); plume.position.set(side * podCenter, -18.5, z); jets.add(plume);
 	}
-	const setRamp = function (open: number, poseOpen: number) {
-		const step = Math.round(clamp(poseOpen) * 12) / 12;
-		const sealTravel = clamp(open);
-		ramp.rotation.x = -Math.PI / 2 + (Math.PI / 2 + down) * step;
-		upperSeal.scale.y = 1 - sealTravel;
-		upperSeal.position.y = 207 * sealTravel; upperSeal.visible = sealTravel < 1;
-		lamps.color.setHex(step > 0.5 ? 0xe8f3ce : 0xff794e);
+	const setRamp = function (open: number) {
+		const travel = clamp(open);
+		ramp.rotation.x = -Math.PI / 2 + (Math.PI / 2 + down) * travel;
+		upperSeal.scale.y = 1 - travel;
+		upperSeal.position.y = 207 * travel; upperSeal.visible = travel < 1;
+		lamps.color.setHex(travel > 0.5 ? 0xe8f3ce : 0xff794e);
 	};
 	const setThrust = function (level01: number) {
 		const level = clamp(level01);
 		jets.visible = level > 0; jets.scale.y = level;
 	};
-	setRamp(0, 0); setThrust(0);
+	setRamp(0); setThrust(0);
 	return { root: craft, setRamp, setThrust, dispose: function () { craft.clear(); lamps.dispose(); exhaust.dispose(); parts.dispose(); } };
 };
 

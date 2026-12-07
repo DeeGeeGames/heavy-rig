@@ -102,14 +102,14 @@ export const createDropPod = function () {
 	for (const side of sides) for (const z of [-65, 65]) {
 		const plume = new Mesh(flame, exhaust); plume.position.set(side * 120, -23, z); jets.add(plume);
 	}
-	const setRamp = function (open: number, poseOpen: number) {
-		const step = Math.round(Math.max(0, Math.min(1, poseOpen)) * 12) / 12;
-		ramp.rotation.x = -Math.PI / 2 + step * (Math.PI / 2 + down);
-		brow.rotation.x = -Math.PI / 2 * Math.max(0, Math.min(1, open));
+	const setRamp = function (open: number) {
+		const travel = Math.max(0, Math.min(1, open));
+		ramp.rotation.x = -Math.PI / 2 + travel * (Math.PI / 2 + down);
+		brow.rotation.x = -Math.PI / 2 * travel;
 	};
 	const setThrust = function (level: number) {
 		jets.visible = level > 0; jets.scale.y = Math.max(0, Math.min(1, level));
 	};
-	setRamp(0, 0); setThrust(0);
+	setRamp(0); setThrust(0);
 	return { root, setRamp, setThrust, dispose: function () { root.clear(); exhaust.dispose(); parts.dispose(); } };
 };

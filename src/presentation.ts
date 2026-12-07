@@ -29,7 +29,6 @@ import { getLiveryPreset, missionMechFinish, type LiveryPresetId, type MechFinis
 import { createSolidInk } from './solid-ink';
 import { createPlayerCoverContour } from './player-cover-contour';
 import { battlefieldInkCells } from './solid-ink-grid';
-import { createMechCadences } from './mech-cadence';
 import type { AuthoredGait } from './authored-run';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { createFiringArc } from './firing-arc-3d';
@@ -205,7 +204,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		allocated.push(releasePickup);
 		let comparison: { state: CombatStateView; enabled: boolean; lighter: boolean; bakedYard: boolean } | undefined;
 		const inkEnabled = function (state: CombatStateView) { return comparison?.state !== state || comparison.enabled; };
-		const cadence = createMechCadences();
 		const plugin = definePlugin('heavy-rig-presentation')
 			.withComponentTypes<Renderer3DComponentTypes & { mechView: MechView; enemy: Unit; wreck: Wreck; combatOrder: number }>()
 			.withEventTypes<Renderer3DEventTypes>()
@@ -439,7 +437,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			setKestrelComparison: function (state: CombatStateView | undefined, enabled: boolean, lighter: boolean, bakedYard: boolean) {
 				comparison = state?.frame === 'kestrel' ? { state, enabled, lighter, bakedYard } : undefined;
 			},
-			stepMechCadence: cadence.advance,
 			setSkin: function (id: LiveryPresetId) { playerSkin = getLiveryPreset(id).finish; },
 			prepare: function (state: CombatStateView, aim: Point, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number, showIndicatorInfo = false) {
 				if (disposed || !views || !combat || width <= 0 || height <= 0) { overlay = undefined; return; }
@@ -464,8 +461,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const extraction = pickupElapsed === undefined ? undefined : pickup?.view.update(pickupElapsed, width, height);
 				const landing = extraction ?? (launchTime !== undefined ? surface?.update(launchTime, width, height) : undefined);
 				if (comparison && comparison.state !== state) comparison = undefined;
-				const nativeComparison = !inkEnabled(state);
-				const sampledLegs = function (actor: Point, gait: AuthoredGait) { return nativeComparison ? undefined : cadence.visualGait(actor, gait); };
 				const playerId = combat.entityForPlayer();
 				const player = playerId === undefined ? undefined : views.ensure(playerId, undefined, false, state.frame, comparison?.enabled ? 'accord' : playerSkin);
 				const lightsOn = state.player.headlightsOn && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup;
@@ -527,7 +522,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					views.pose(playerId, player, gait, heading, state.player.hp, state.time, {
 						loadout: state.loadout, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
 						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
-						legGait: arrival?.gait ?? (attract ? undefined : sampledLegs(state.player, state.authoredPose?.gait ?? gait)),
+						legGait: arrival?.gait,
 						target: attract || hangar || landing ? undefined : playerAimPoint(state),
 						mountDirections: attract || hangar || landing ? undefined : laserMounts.get(undefined),
 						manualAim: attract || hangar || landing ? undefined : aim,
@@ -545,7 +540,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						loadout: mate.loadout, heat: mate.heat, response: responses.get(mate.pilotId), authoredPose: arrival ? arrival.authored : mate.authoredPose, defeatElapsed,
 						defeatedAt: mate.defeatedAt ?? state.time - RIG_DEFEAT_SECONDS,
 						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: !arrival || (landing?.visible ?? true),
-						legGait: arrival?.gait ?? sampledLegs(mate, mate.authoredPose?.gait ?? gait),
+						legGait: arrival?.gait,
 						target: !landing && mate.hp > 0 ? squadmateAimPoint(state, mate) : undefined,
 						mountDirections: landing ? undefined : laserMounts.get(mate.pilotId),
 					});
@@ -561,7 +556,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					views.pose(id, view, gait, enemy.angle, enemy.hp, state.time, {
 						terrain, loadout: enemy.loadout ?? [], heat: enemy.reactor?.heat ?? 0, response: responses.get(enemy.id), authoredPose: enemy.catalog?.authoredPose,
 						...(enemy.silo ? { siloDeployment: enemy.silo.deployment } : {}),
-						target: enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id), legGait: sampledLegs(enemy, enemy.catalog?.authoredPose?.gait ?? gait),
+						target: enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id),
 					});
 					if (enemy.catalog || isFixedEmplacement(enemy.kind) || isVehicleKind(enemy.kind)) enemyLabelHeights.set(enemy.id, view.model.labelHeight + 16);
 				}
