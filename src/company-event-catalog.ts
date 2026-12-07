@@ -1,28 +1,34 @@
-import { carrierName } from './carriers';
-import { MAX_CREDITS, type Campaign } from './campaign';
+import { carrierName, type CarrierId } from './carriers';
+import { boundedReputation, getFaction, MAX_CREDITS, type Campaign } from './campaign';
+import { canResolveConfiguredEvent, configuredEventScript, drawDebrief, drawSalvageClaim, isConfiguredEvent, isEventPair, orderedPair, type ConfiguredEvent, type EventPair } from './company-event-families';
 import { spendableMaintenanceFunds, type OwnedMech } from './company';
-import type { Biome } from './campaign-types';
+import type { Biome, FactionId } from './campaign-types';
 import { canStartRomance, changeRelationship, getRelationship, retireCouple, type PilotRelationship } from './pilot-relationships';
-import { getPilot, isPilotId, type PilotId } from './pilots';
+import { getPilot, type PilotId } from './pilots';
 import { rigName } from './rigs';
 import { getPlanet, randomSource } from './universe';
 
-const shipKinds = ['star-clock', 'weather-window', 'solar-surge', 'slipped-cradle', 'salvage-plates'] as const;
+const shipKinds = ['star-clock', 'weather-window', 'solar-surge', 'slipped-cradle'] as const;
 const crewKinds = ['shared-simulator', 'crossed-calls', 'shore-leave', 'shared-quarters', 'separate-bunks', 'old-channel', 'last-watch'] as const;
-type ShipKind = typeof shipKinds[number];
+type ShipKind = typeof shipKinds[number] | 'salvage-plates';
 type CrewKind = typeof crewKinds[number];
-export type EventKind = ShipKind | CrewKind;
-type Pair = readonly [PilotId, PilotId];
-export type CompanyEventSpec = { readonly kind: ShipKind; readonly pair?: never } | { readonly kind: CrewKind; readonly pair: Pair };
+// Variant-less events retain their original shape so an open decision in an
+// existing company keeps the story and terms it was offered.
+export type CompanyEventSpec =
+	| { readonly kind: ShipKind; readonly pair?: never; readonly variant?: never }
+	| { readonly kind: CrewKind; readonly pair: EventPair; readonly variant?: never }
+	| ConfiguredEvent;
+export type EventKind = CompanyEventSpec['kind'];
 
-const isShipKind = function (value: unknown): value is ShipKind { return shipKinds.some(function (kind) { return kind === value; }); };
-export const isEventKind = function (value: unknown): value is EventKind { return isShipKind(value) || crewKinds.some(function (kind) { return kind === value; }); };
+const isShipKind = function (value: unknown): value is ShipKind { return value === 'salvage-plates' || shipKinds.some(function (kind) { return kind === value; }); };
+export const isEventKind = function (value: unknown): value is EventKind {
+	return value === 'debrief-tape' || isShipKind(value) || crewKinds.some(function (kind) { return kind === value; });
+};
+const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 export const isCompanyEventSpec = function (value: unknown): value is CompanyEventSpec {
-	if (!value || typeof value !== 'object' || Array.isArray(value) || !('kind' in value) || !isEventKind(value.kind)) return false;
-	if (isShipKind(value.kind)) return !('pair' in value);
-	if (!('pair' in value) || !Array.isArray(value.pair) || value.pair.length !== 2) return false;
-	const [a, b] = value.pair;
-	return isPilotId(a) && isPilotId(b) && a < b;
+	if (!object(value) || !isEventKind(value['kind'])) return false;
+	if ('variant' in value || value['kind'] === 'debrief-tape') return isConfiguredEvent(value);
+	return isShipKind(value['kind']) ? !('pair' in value) : isEventPair(value['pair']);
 };
 
 const hullRig = function (campaign: Campaign, kind: EventKind): OwnedMech | undefined {
@@ -33,8 +39,14 @@ const hullRig = function (campaign: Campaign, kind: EventKind): OwnedMech | unde
 	});
 };
 
-export const isEventEligible = function (campaign: Campaign, spec: CompanyEventSpec): boolean {
+const eventHullRig = function (campaign: Campaign, spec: CompanyEventSpec): OwnedMech | undefined {
+	if (spec.variant === 'loose-plates') return campaign.fleet.find(function (rig) { return rig.frameId === spec.rig; });
+	return hullRig(campaign, spec.kind);
+};
+
+export const isEventEligible = function (campaign: Campaign, spec: CompanyEventSpec, ship: CarrierId = campaign.events?.shipId ?? 'wayfarer'): boolean {
 	if (campaign.active || campaign.deployed || campaign.committedCrew) return false;
+	if (spec.variant !== undefined) return canResolveConfiguredEvent(campaign, spec, ship);
 	if (!spec.pair) return spec.kind !== 'slipped-cradle' && spec.kind !== 'salvage-plates' || Boolean(hullRig(campaign, spec.kind));
 	const [a, b] = spec.pair;
 	if (a >= b || !campaign.pilots.includes(a) || !campaign.pilots.includes(b)) return false;
@@ -50,9 +62,8 @@ export const isEventEligible = function (campaign: Campaign, spec: CompanyEventS
 	}
 };
 
-const orderedPair = function (a: PilotId, b: PilotId): Pair { return a < b ? [a, b] : [b, a]; };
 const draw = function <T>(items: readonly T[], random: () => number): T | undefined { return items[Math.floor(random() * items.length)]; };
-const drawPilots = function (pilots: readonly PilotId[], random: () => number): Pair | undefined {
+const drawPilots = function (pilots: readonly PilotId[], random: () => number): EventPair | undefined {
 	if (pilots.length < 2) return undefined;
 	const first = Math.floor(random() * pilots.length);
 	const other = Math.floor(random() * (pilots.length - 1));
@@ -63,14 +74,16 @@ const drawPilots = function (pilots: readonly PilotId[], random: () => number): 
 
 // Sample one cast per story. A growing crew gets more possible participants
 // without crowding ship incidents out of the draw or allocating every possible pair.
-export const eventCandidates = function (campaign: Campaign, seed = campaign.seed): readonly CompanyEventSpec[] {
+export const eventCandidates = function (campaign: Campaign, seed = campaign.seed, ship: CarrierId = 'wayfarer'): readonly CompanyEventSpec[] {
 	if (campaign.active || campaign.deployed || campaign.committedCrew) return [];
 	const candidates: CompanyEventSpec[] = shipKinds.map(function (kind) { return { kind }; });
+	const salvage = drawSalvageClaim(campaign, seed);
+	if (salvage) candidates.push(salvage);
 	const random = randomSource(seed);
 	const roster = new Set(campaign.pilots);
 	const relationships = campaign.relationships ?? [];
 	const aboard = relationships.filter(function ({ a, b }) { return roster.has(a) && roster.has(b); });
-	const addPair = function (kind: CrewKind, pair: Pair | undefined) { if (pair) candidates.push({ kind, pair }); };
+	const addPair = function (kind: CrewKind, pair: EventPair | undefined) { if (pair) candidates.push({ kind, pair }); };
 	const fromRecords = function (kind: CrewKind, records: readonly PilotRelationship[]) {
 		const match = draw(records, random);
 		if (match) addPair(kind, orderedPair(match.a, match.b));
@@ -88,7 +101,9 @@ export const eventCandidates = function (campaign: Campaign, seed = campaign.see
 	fromRecords('separate-bunks', aboard.filter(function (bond) { return bond.romance === 'dating' || bond.romance === 'committed'; }));
 	fromRecords('old-channel', aboard.filter(function (bond) { return bond.romance === 'exes' && bond.affinity < 1; }));
 	fromRecords('last-watch', aboard.filter(function (bond) { return bond.romance === 'committed'; }));
-	return candidates.filter(function (spec) { return isEventEligible(campaign, spec); });
+	const debrief = drawDebrief(campaign, ship, seed);
+	if (debrief) candidates.push(debrief);
+	return candidates.filter(function (spec) { return isEventEligible(campaign, spec, ship); });
 };
 
 interface Consequence {
@@ -97,6 +112,7 @@ interface Consequence {
 	readonly invoice?: number;
 	readonly hull?: number;
 	readonly trust?: number;
+	readonly standing?: { readonly faction: FactionId; readonly delta: number };
 	readonly romance?: 'dating' | 'committed' | 'exes';
 	readonly retire?: true;
 }
@@ -106,7 +122,7 @@ interface EventOption {
 	readonly result: Consequence;
 	readonly risk?: { readonly percent: number; readonly miss: Consequence };
 }
-interface EventScript {
+export interface EventScript {
 	readonly category: 'Ship' | 'Environment' | 'Crew' | 'Relationship';
 	readonly title: string;
 	readonly body: string;
@@ -127,6 +143,7 @@ const surveys: Readonly<Record<Biome, string>> = {
 };
 
 const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): EventScript {
+	if (spec.variant !== undefined) return configuredEventScript(campaign, spec);
 	const planet = getPlanet(campaign.planetId);
 	const vessel = carrierName(campaign.events?.shipId ?? 'wayfarer');
 	if (!spec.pair) {
@@ -244,6 +261,9 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 
 const creditDelta = function (campaign: Campaign, delta: number) { return Math.min(MAX_CREDITS - campaign.credits, delta); };
 const invoiceDelta = function (campaign: Campaign, amount: number) { return Math.min(amount, MAX_CREDITS - (campaign.upkeepOwed ?? 0)); };
+const standingAfter = function (campaign: Campaign, { faction, delta }: NonNullable<Consequence['standing']>) {
+	return boundedReputation(campaign.reputation[faction] + delta);
+};
 const signed = function (amount: number): string { return amount < 0 ? `−${-amount}` : `+${amount}`; };
 const effectText = function (campaign: Campaign, spec: CompanyEventSpec, effect: Consequence): string {
 	const terms: string[] = [];
@@ -253,13 +273,18 @@ const effectText = function (campaign: Campaign, spec: CompanyEventSpec, effect:
 	}
 	if (effect.invoice) terms.push(`+${invoiceDelta(campaign, effect.invoice)} CR unpaid upkeep`);
 	if (effect.hull) {
-		const rig = hullRig(campaign, spec.kind);
+		const rig = eventHullRig(campaign, spec);
 		terms.push(`${signed(effect.hull)} hull points${rig ? ` on ${rigName(rig.frameId)}` : ''}`);
 	}
 	if (spec.pair && effect.trust) {
 		const { affinity } = getRelationship(campaign, ...spec.pair);
 		const delta = Math.max(-2, Math.min(2, affinity + effect.trust)) - affinity;
 		terms.push(delta ? `Trust ${signed(delta)}` : 'Trust holds');
+	}
+	if (effect.standing) {
+		const { faction } = effect.standing;
+		const delta = standingAfter(campaign, effect.standing) - campaign.reputation[faction];
+		terms.push(`${getFaction(faction).name} standing ${delta ? signed(delta) : 'holds'}`);
 	}
 	if (effect.romance) terms.push({ dating: 'Dating', committed: 'Committed partners', exes: 'Relationship ends' }[effect.romance]);
 	if (effect.retire) terms.push('Both pilots retire permanently');
@@ -290,11 +315,17 @@ export const applyEventChoice = function (campaign: Campaign, spec: CompanyEvent
 	if (effect.invoice) next = { ...next, upkeepOwed: (next.upkeepOwed ?? 0) + invoiceDelta(next, effect.invoice) };
 	const points = effect.hull;
 	if (points) {
-		const rig = hullRig(next, spec.kind);
+		const rig = eventHullRig(next, spec);
 		if (!rig) return undefined;
 		next = { ...next, fleet: next.fleet.map(function (mech) { return mech === rig ? { ...mech, integrity: mech.integrity + points } : mech; }) };
 	}
 	if (spec.pair && (effect.trust || effect.romance)) next = changeRelationship(next, ...spec.pair, effect.trust ?? 0, effect.romance);
+	if (effect.standing) {
+		const reputation = { ...next.reputation, [effect.standing.faction]: standingAfter(next, effect.standing) };
+		// Decisions only resolve between agreements. The next agreement uses
+		// the new standing baseline, while stocked postings keep their quote.
+		next = { ...next, reputation, boardReputation: { ...reputation } };
+	}
 	if (spec.pair && effect.retire) {
 		next = retireCouple(next, ...spec.pair);
 		if (spec.pair.some(function (pilot) { return next.pilots.includes(pilot); })) return undefined;

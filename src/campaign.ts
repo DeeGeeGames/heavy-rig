@@ -661,15 +661,18 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 };
 
 const endDay = function (departure: Campaign, campaign: Campaign, reports?: readonly CampaignResult[]): Campaign {
-	const spent = reports?.map(function (report) { return report.contract; }) ?? (campaign.lastResult ? [campaign.lastResult.contract] : []);
-	const returned = advanceCalendarDay({ ...consumeContractSlots(campaign, spent),
+	const results = reports ?? (campaign.lastResult ? [campaign.lastResult] : []);
+	// A due shipboard decision can cast pilots from any sortie that just
+	// settled, before the full day's front changes are known.
+	const returned = advanceCalendarDay({ ...consumeContractSlots(campaign, results.map(function (report) { return report.contract; })),
+		lastResult: results[0], lastOperationDay: reports,
 		universe: { ...campaign.universe, boardDay: campaign.day + 1, boardVersion: 2 },
 		active: undefined, deployed: undefined, liveTransportIds: undefined, committedCrew: undefined, boardReputation: { ...campaign.reputation }, boardRevision: campaign.boardRevision + 1,
 	});
 	// Compare the full day's territorial outcome at each affected planet. Two
 	// local victories or opposing results should produce only one front notice.
 	const reported = new Set<PlanetId>();
-	const settled = (reports ?? (campaign.lastResult ? [campaign.lastResult] : [])).map(function (report) {
+	const settled = results.map(function (report) {
 		const planet = report.contract.planetId;
 		if (reported.has(planet)) return report;
 		reported.add(planet);

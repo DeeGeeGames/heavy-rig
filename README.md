@@ -101,9 +101,13 @@ odds. Energy weapons contribute to the forecast without ammunition reserves.
 Aboard the Wayfarer, the first ship or environmental decision comes after
 4–7 campaign days. Later decisions are spaced 6–12 days apart. Engineering
 waits, jumps, and completed operations all count. A long wait can raise one
-decision. Read the stakes, choose a response, and see the outcome. Reloading
-keeps the pending decision and its roll. Engineering’s calendar records the
-latest decision.
+decision. Read the stakes, choose a response, and see the outcome. Salvage
+claims can offer armor for a specific damaged rig, a risky recovery attempt,
+or a choice between a broker’s cash and faction standing. Pilots who flew
+a recent failed or damaging sortie together can choose a private debrief
+to build trust or license their recordings for pay. Reloading keeps the
+pending decision and its roll. Engineering’s calendar records the latest
+decision.
 
 Once you hire crew, their interactions can build trust or create friction.
 Check Pilots for their relationships and Deploy for the effect of assigning

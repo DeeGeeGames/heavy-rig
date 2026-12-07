@@ -38,7 +38,7 @@ export const scheduleCompanyEvent = function (previousDay: number, campaign: Cam
 	const shipId = docked[Math.floor(randomSource(mixSeed(seed, 4))() * docked.length)];
 	const ship = shipId && carrierCompany(campaign, shipId);
 	if (!ship) return { ...campaign, events };
-	const candidates = eventCandidates(ship, seed).filter(function (event) {
+	const candidates = eventCandidates(ship, seed, shipId).filter(function (event) {
 		return events.last ? event.kind !== events.last.kind : !event.pair;
 	});
 	const selected = candidates[Math.floor(randomSource(mixSeed(seed, 2))() * candidates.length)];
@@ -69,7 +69,8 @@ export const resolveCompanyEvent = function (campaign: Campaign, day: number, ch
 	const account = shipAccount(next, id);
 	const invoice = (result.campaign.upkeepOwed ?? 0) - (ship.upkeepOwed ?? 0);
 	if (account && invoice > 0) next = withShipAccount(next, id, recordShipExpense(account, 'other', invoice));
-	return { ...next, events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
+	return { ...next, reputation: result.campaign.reputation, boardReputation: result.campaign.boardReputation,
+		events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
 };
 
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
