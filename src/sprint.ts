@@ -1,7 +1,7 @@
 export type SprintMode = 'hold' | 'toggle';
 
 export const SPRINT_SPEED_MULTIPLIER = 1.5;
-export const SPRINT_HEAT_PER_SECOND = 30;
+export const SPRINT_HEAT_PER_SECOND = 15;
 
 export const createSprintInput = function () {
 	let requested = false;

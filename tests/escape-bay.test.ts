@@ -238,7 +238,9 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		const sprinting = { ...walk({ x: 840, y: 630 }), sprint: true, fire: firing.fire };
 		const beforeSprint = { x: state.player.x, y: state.player.y, shots: state.stats.shotsFired };
 		let firedBeam = false;
-		for (let tick = 0; tick < 360 && lesson.stage === 'sprint'; tick++) {
+		// At a net 5 heat per second, a cold Kestrel needs about 20 seconds to lock out.
+		const sprintLimitSeconds = weaponOverheat ? 6 : 21;
+		for (let tick = 0; tick < sprintLimitSeconds * 60 && lesson.stage === 'sprint'; tick++) {
 			step(sprinting);
 			firedBeam ||= state.beam !== undefined;
 		}
