@@ -18,7 +18,7 @@ export const renderCompanyEvent = function (root: HTMLElement, campaign: Campaig
 				<span class="eyebrow">${report?.category ?? 'Decision recorded'} · Day ${campaign.day}</span>
 				<h2 id="company-event-title">${report?.title ?? last?.title}</h2>
 			</header>
-			<div class="event-context"><span>${carrierName(campaign.events?.shipId ?? 'wayfarer')} / ${getPlanet(ship.planetId).name}</span><span>${campaign.credits.toLocaleString()} CR</span></div>
+			<div class="event-context"><span>${carrierName(campaign.events?.shipId ?? 'wayfarer')} / ${getPlanet(ship.planetId).name}</span><span>${ship.credits.toLocaleString()} CR</span></div>
 			${report ? html`
 				<p class="event-narrative">${report.body}</p>
 				<div class="event-choices">${report.choices.map(function (option) {
