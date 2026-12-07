@@ -2,6 +2,7 @@ import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import type { Biome, MissionMap } from './campaign-types';
 import type { TerrainObstacle } from './field-terrain';
 import { paintCompoundPavement } from './site-scenery';
+import { addRoadSegment } from './road-paint';
 import { randomSource } from './universe';
 
 const surfaces = {
@@ -182,16 +183,19 @@ const paintRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, bio
 	const roads = map.terrain?.roads ?? [];
 	const [shoulder, top, rut] = surfaces[biome].track;
 	const trails = roads.map(function (road, index) {
-		const path = new Path2D();
-		for (const [i, p] of road.entries()) { if (!i) path.moveTo(p.x, p.y); else path.lineTo(p.x, p.y); }
-		return { path, road, width: (index ? 66 : 89) * (biome === 'steppe' ? .52 : 1) };
+		return { road, width: (index ? 66 : 89) * (biome === 'steppe' ? .52 : 1) };
 	});
-	ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-	// Paint all junction shoulders before surfacing the road network so a fork has one shared bed.
+	ctx.save();
+	// Blend each band once. Separate translucent strokes darken at every overlap.
 	for (const [scale, color, opacity] of [[1.12, shoulder, .34], [.99, shoulder, .56], [.93, top, .66], [.78, top, .47]] as const) {
-		ctx.strokeStyle = color; ctx.globalAlpha = opacity;
-		for (const { path, width } of trails) { ctx.lineWidth = width * scale; ctx.stroke(path); }
+		const network = new Path2D();
+		for (const { road, width } of trails) for (const [i, p] of road.entries()) {
+			const from = road[i - 1];
+			if (from) addRoadSegment(network, from, p, width * scale / 2);
+		}
+		ctx.globalAlpha = opacity; ctx.fillStyle = color; ctx.fill(network);
 	}
+	ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 	for (const { road, width } of trails) for (const [i, p] of road.entries()) {
 		const from = road[i - 1]; if (!from) continue;
 		const dx = p.x - from.x, dy = p.y - from.y, length = Math.hypot(dx, dy);

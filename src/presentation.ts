@@ -2,6 +2,7 @@ import { isVehicleKind } from './enemy-vehicles';
 import { enemySpotted } from './battlefield-intel';
 import { pointInSquadSight } from './battlefield-fog';
 import { createBattlefieldFogPass } from './battlefield-fog-pass';
+import { createBattlefieldShadowFit } from './battlefield-shadows';
 import { createRigHeadlights, type RigHeadlightEmitter } from './rig-headlights';
 import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
@@ -141,10 +142,10 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const fog = new Fog('#1c3035', fogStart, fogStart + fogSpan); scene.fog = fog;
 		const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
 		const hemisphere = new HemisphereLight('#c4e5e7', '#28302c', 1.4); scene.add(hemisphere);
-		const sun = new DirectionalLight('#ffd9a0', 3.1); allocated.push(function () { sun.shadow.dispose(); }); sun.position.set(-300, 800, 500); sun.castShadow = true;
-		sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.left = -680; sun.shadow.camera.right = 680;
-		sun.shadow.camera.top = 680; sun.shadow.camera.bottom = -680; sun.shadow.camera.near = 10; sun.shadow.camera.far = 2200;
-		sun.shadow.normalBias = 2; sun.shadow.bias = -0.0003; scene.add(sun, sun.target);
+		const sun = new DirectionalLight('#ffd9a0', 3.1); allocated.push(function () { sun.shadow.dispose(); }); sun.castShadow = true;
+		sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.near = 10;
+		sun.shadow.normalBias = 2; scene.add(sun, sun.target);
+		const fitShadows = createBattlefieldShadowFit(sun);
 		const fill = new DirectionalLight('#a3d1d8', 1.05); scene.add(fill, fill.target);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
 		const driveVectors = createDriveVectors(scene); allocated.push(driveVectors.dispose);
@@ -220,6 +221,9 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						return;
 					}
 					if (!overlay) return;
+					const relief = overlay.state.mission?.map.terrain?.elevation;
+					// Include the flat outskirts and the height of battlefield props above relief.
+					fitShadows(camera, lighting.direction, Math.min(0, relief?.minHeight ?? 0), Math.max(0, relief?.maxHeight ?? 0) + 220);
 					const enabled = inkEnabled(overlay.state);
 					const bake = comparison?.state !== overlay.state || comparison.bakedYard;
 					const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color, lighting);
@@ -486,8 +490,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				resize(state, width, height);
 				const terrain = state.mission?.map.terrain;
 				const playerGround = groundHeight(terrain, state.player);
-				const [lightX, lightY, lightZ] = lighting.direction;
-				sun.position.set(state.player.x + lightX, playerGround + lightY, state.player.y + lightZ); sun.target.position.set(state.player.x, playerGround, state.player.y);
 				fill.position.set(state.player.x + 700, playerGround + 450, state.player.y + 600); fill.target.position.set(state.player.x, playerGround + 50, state.player.y);
 				if (landing) {
 					const viewHeight = Math.max(1, height - launchDockHeight * landing.dockBlend);
