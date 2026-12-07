@@ -93,7 +93,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				ctx.strokeStyle = palette.dust; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.strokeRect(site.x - 110, site.y - 90, 220, 180);
 				ctx.font = 'bold 25px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = palette.dust; ctx.fillText(`SECTOR ${String(index + 1).padStart(2, '0')}`, site.x, site.y + 118);
 			}
-			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain, map.seed);
+			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain, map);
 			if (map.terrain?.site?.kind === 'city') paintRelaySquare(ctx, map.objective);
 			paintCompoundLabels(ctx, map);
 			ctx.globalAlpha = 0.28;

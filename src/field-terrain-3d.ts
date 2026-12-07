@@ -4,6 +4,7 @@ import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { hasBiomeGround, type SurfaceBiome } from './biome-ground';
 import { createBiomeScenery } from './biome-scenery';
 import { paintTrackWear } from './ground-wear';
+import { addRoadSegment } from './road-paint';
 import { fissureBand } from './mission-elevation';
 import { addSiteBuilding, hangarRoofGeometry, type BuildingPart, type BuildingParts } from './site-scenery';
 import { groundHeight, type TerrainElevation } from './terrain-elevation';
@@ -11,24 +12,47 @@ import { randomSource } from './universe';
 
 export const FIELD_ROAD_MARKINGS = { haul: '#e7ac67', service: '#8dc7c9' } as const;
 
-export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain: FieldTerrain, seed: number) {
+export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain: FieldTerrain, { seed, width, height }: Pick<MissionMap, 'seed' | 'width' | 'height'>) {
 	ctx.save();
 	ctx.globalAlpha = 1; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 	const random = randomSource(seed ^ 0x3e6b5a37);
 	const cut = terrain.obstacles.find(function (obstacle) { return obstacle.kind === 'fissure'; });
-	for (const [index, road] of terrain.roads.entries()) {
+	const shoulders = new Path2D(), pavement = new Path2D();
+	const routes = terrain.roads.map(function (road, index) {
 		const haul = index === 0;
-		ctx.beginPath();
-		for (const [i, p] of road.entries()) { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); }
-		ctx.setLineDash([]);
-		ctx.lineWidth = haul ? 112 : 90; ctx.strokeStyle = haul ? '#826c54' : '#53696c'; ctx.stroke();
-		ctx.lineWidth = haul ? 101 : 80; ctx.strokeStyle = haul ? '#554d46' : '#40494c'; ctx.stroke();
+		const centerline = new Path2D(), markingClips: Path2D[] = [];
+		const shoulder = haul ? 56 : 45;
+		for (const [i, p] of road.entries()) {
+			const from = road[i - 1];
+			if (!from) { centerline.moveTo(p.x, p.y); continue; }
+			centerline.lineTo(p.x, p.y);
+			addRoadSegment(shoulders, from, p, shoulder);
+			addRoadSegment(pavement, from, p, haul ? 50.5 : 40);
+			const outside = new Path2D();
+			outside.rect(0, 0, width, height);
+			addRoadSegment(outside, from, p, shoulder + 8);
+			markingClips.push(outside);
+		}
+		return { road, haul, centerline, markingClips };
+	});
+	ctx.fillStyle = '#656258'; ctx.fill(shoulders);
+	ctx.fillStyle = '#484b49'; ctx.fill(pavement);
+	for (const { road, haul } of routes) {
 		for (const [i, p] of road.entries()) {
 			const from = road[i - 1];
 			if (from) paintTrackWear(ctx, from, p, haul ? 34 : 27, random);
 		}
+	}
+	for (const route of routes) {
+		const { road, haul, centerline } = route;
+		// Leave junctions unmarked while retaining the dash phase on either approach.
+		ctx.save();
+		for (const other of routes) if (other !== route) {
+			for (const outside of other.markingClips) ctx.clip(outside, 'evenodd');
+		}
 		ctx.lineWidth = haul ? 6 : 5; ctx.strokeStyle = haul ? FIELD_ROAD_MARKINGS.haul : FIELD_ROAD_MARKINGS.service;
-		ctx.setLineDash(haul ? [26, 55] : [9, 12, 9, 52]); ctx.stroke();
+		ctx.setLineDash(haul ? [26, 55] : [9, 12, 9, 52]); ctx.stroke(centerline);
+		ctx.restore();
 		// Painted shoulder stripes mark both banks of the level crossing.
 		if (!cut) continue;
 		const across = cut.depth >= cut.width ? 'x' : 'y';
