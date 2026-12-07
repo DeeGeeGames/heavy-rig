@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
-import { Box3 } from 'three';
+import { Box3, Mesh, Vector3 } from 'three';
+import { surveyBarrier } from '../src/barrier-shape';
 import type { MissionMap } from '../src/campaign-types';
+import { terrainPointClear } from '../src/field-terrain';
 import { createOreCrane } from '../src/ore-crane';
 
 const volcanicJunction = function (turn: boolean, direction: number): MissionMap {
@@ -28,6 +30,32 @@ test('the crane, including the suspended hook, stays over blocked terrain beside
 			});
 			expect(overCut).toBe(true);
 			expect(Math.hypot(crane.root.position.x - 1430, crane.root.position.z - 1985)).toBeLessThan(250);
+		} finally { crane.dispose(); }
+	}
+});
+
+test('the entire crane fits inside the tapered banks on either haul alignment', function () {
+	for (const turn of [true, false]) {
+		const map = volcanicJunction(turn, 1);
+		if (!map.terrain) throw new Error('Missing haul route');
+		const terrain = { ...map.terrain, obstacles: map.terrain.obstacles.map(function (o) { return surveyBarrier(o, 0, 'volcanic'); }) };
+		const crane = createOreCrane({ ...map, seed: 0, terrain });
+		if (!crane) throw new Error('Missing crane at a surveyed crossing');
+		try {
+			crane.root.updateMatrixWorld();
+			const p = new Vector3();
+			let vertices = 0, outside = 0;
+			crane.root.traverse(function (part) {
+				if (!(part instanceof Mesh)) return;
+				const positions = part.geometry.getAttribute('position');
+				vertices += positions.count;
+				for (let i = 0; i < positions.count; i++) {
+					p.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld);
+					if (terrainPointClear(terrain, { x: p.x, y: p.z }, 0)) outside++;
+				}
+			});
+			expect(vertices).toBeGreaterThan(0);
+			expect(outside).toBe(0);
 		} finally { crane.dispose(); }
 	}
 });

@@ -2,14 +2,32 @@ import type { FieldTerrain } from './field-terrain';
 import type { Point } from './simulation';
 import type { SpatialPoint } from './weapon-rig';
 
+/** The surveyed draw in mission metres. Direction is a unit vector down its
+ * length, bend is the amplitude of its sideways meander (sin(along / 260)). */
+export interface GullySurvey {
+	readonly center: Readonly<Point>;
+	readonly direction: Readonly<Point>;
+	readonly halfLength: number;
+	readonly bank: number;
+	readonly bend: number;
+}
+
 /** Mission metres, with one row of heights per y coordinate. Every cell is
  * split along its (low x, low y) to (high x, high y) diagonal. */
-export interface TerrainElevation {
+export interface HeightGrid {
 	readonly xs: readonly number[];
 	readonly ys: readonly number[];
 	readonly heights: Float32Array;
+}
+export interface TerrainPatch extends HeightGrid {
+	readonly left: number; readonly right: number; readonly top: number; readonly bottom: number;
+}
+export interface TerrainElevation extends HeightGrid {
+	/** Finer surveys replace the coarse triangles inside their disjoint footprints. */
+	readonly patches?: readonly TerrainPatch[];
 	readonly minHeight: number;
 	readonly maxHeight: number;
+	readonly gully?: GullySurvey;
 }
 type Surface = Pick<FieldTerrain, 'elevation'> | undefined;
 interface Cell {
@@ -29,9 +47,7 @@ const cellIndex = function (axis: readonly number[], value: number, direction = 
 
 // Generated fields level these vertices during construction. A supplied field
 // can host the same foundation wherever its existing support is already level.
-export const hasLevelFoundation = function (terrain: Surface, at: Point, radius: number) {
-	const grid = terrain?.elevation;
-	if (!grid) return true;
+const levelSupport = function (grid: HeightGrid, at: Point, radius: number) {
 	const left = cellIndex(grid.xs, at.x - radius), right = cellIndex(grid.xs, at.x + radius, -1) + 1;
 	const top = cellIndex(grid.ys, at.y - radius), bottom = cellIndex(grid.ys, at.y + radius, -1) + 1;
 	const base = grid.heights[top * grid.xs.length + left];
@@ -42,7 +58,14 @@ export const hasLevelFoundation = function (terrain: Surface, at: Point, radius:
 	}
 	return true;
 };
-const cellAt = function (grid: TerrainElevation, col: number, row: number): Cell {
+export const hasLevelFoundation = function (terrain: Surface, at: Point, radius: number) {
+	const grid = terrain?.elevation;
+	if (!grid) return true;
+	return levelSupport(grid, at, radius) && !grid.patches?.some(function (patch) {
+		return at.x + radius > patch.left && at.x - radius < patch.right && at.y + radius > patch.top && at.y - radius < patch.bottom && !levelSupport(patch, at, radius);
+	});
+};
+const cellAt = function (grid: HeightGrid, col: number, row: number): Cell {
 	const x = grid.xs[col] ?? 0, y = grid.ys[row] ?? 0;
 	const nx = grid.xs.length, i = row * nx + col;
 	return { x, y, width: (grid.xs[col + 1] ?? x + 1) - x, depth: (grid.ys[row + 1] ?? y + 1) - y,
@@ -60,7 +83,8 @@ const surfaceCell = function (terrain: Surface, point: Point) {
 	const grid = terrain?.elevation;
 	if (!grid || point.x < (grid.xs[0] ?? 0) || point.y < (grid.ys[0] ?? 0)
 		|| point.x > (grid.xs.at(-1) ?? 0) || point.y > (grid.ys.at(-1) ?? 0)) return undefined;
-	return cellAt(grid, cellIndex(grid.xs, point.x), cellIndex(grid.ys, point.y));
+	const local = grid.patches?.find(function (p) { return point.x >= p.left && point.x <= p.right && point.y >= p.top && point.y <= p.bottom; }) ?? grid;
+	return cellAt(local, cellIndex(local.xs, point.x), cellIndex(local.ys, point.y));
 };
 export const groundHeight = function (terrain: Surface, point: Point): number {
 	const cell = surfaceCell(terrain, point);
@@ -93,22 +117,8 @@ const clipAxis = function (start: number, change: number, low: number, high: num
 	if (change === 0) return start < low || start > high ? [Infinity, -Infinity] : [-Infinity, Infinity];
 	return change > 0 ? [(low - start) / change, (high - start) / change] : [(high - start) / change, (low - start) / change];
 };
-/** Walk just the triangles crossed by the segment. Heights are linear on each
- * triangle, so a distant crest cannot be missed between two clear endpoints. */
-export const groundContact = function (terrain: Surface, from: SpatialPoint, to: SpatialPoint): GroundHit | undefined {
-	const grid = terrain?.elevation;
-	if (Math.min(from.elevation, to.elevation) > Math.max(0, grid?.maxHeight ?? 0)) return undefined;
-	const dx = to.x - from.x, dy = to.y - from.y, dz = to.elevation - from.elevation;
-	const flat = function (start: number, end: number): GroundHit | undefined {
-		const fraction = crossing(start, end, from.elevation + start * dz, dz);
-		return fraction === undefined ? undefined : { fraction, normal: { x: 0, y: 0, elevation: 1 } };
-	};
-	if (!grid) return flat(0, 1);
-	const xSpan = clipAxis(from.x, dx, grid.xs[0] ?? 0, grid.xs.at(-1) ?? 0);
-	const ySpan = clipAxis(from.y, dy, grid.ys[0] ?? 0, grid.ys.at(-1) ?? 0);
-	const entry = Math.max(0, xSpan[0], ySpan[0]), exit = Math.min(1, xSpan[1], ySpan[1]);
-	if (entry > exit) return flat(0, 1);
-	if (entry > 0) { const hit = flat(0, entry); if (hit) return hit; }
+// Walk just the triangles crossed by this part of the segment.
+const traceGrid = function (grid: HeightGrid, from: SpatialPoint, dx: number, dy: number, dz: number, entry: number, exit: number): GroundHit | undefined {
 	let col = cellIndex(grid.xs, from.x + dx * entry, dx), row = cellIndex(grid.ys, from.y + dy * entry, dy);
 	let start = entry;
 	while (start < exit && col >= 0 && row >= 0 && col < grid.xs.length - 1 && row < grid.ys.length - 1) {
@@ -134,5 +144,37 @@ export const groundContact = function (terrain: Surface, from: SpatialPoint, to:
 		if (yEdge <= xEdge) row += Math.sign(dy);
 		start = end;
 	}
-	return exit < 1 ? flat(exit, 1) : undefined;
+	return undefined;
+};
+/** Walk just the triangles crossed by the segment. Heights are linear on each
+ * triangle, so a distant crest cannot be missed between two clear endpoints. */
+export const groundContact = function (terrain: Surface, from: SpatialPoint, to: SpatialPoint): GroundHit | undefined {
+	const grid = terrain?.elevation;
+	if (Math.min(from.elevation, to.elevation) > Math.max(0, grid?.maxHeight ?? 0)) return undefined;
+	const dx = to.x - from.x, dy = to.y - from.y, dz = to.elevation - from.elevation;
+	const flat = function (start: number, end: number): GroundHit | undefined {
+		const fraction = crossing(start, end, from.elevation + start * dz, dz);
+		return fraction === undefined ? undefined : { fraction, normal: { x: 0, y: 0, elevation: 1 } };
+	};
+	if (!grid) return flat(0, 1);
+	const xSpan = clipAxis(from.x, dx, grid.xs[0] ?? 0, grid.xs.at(-1) ?? 0);
+	const ySpan = clipAxis(from.y, dy, grid.ys[0] ?? 0, grid.ys.at(-1) ?? 0);
+	const entry = Math.max(0, xSpan[0], ySpan[0]), exit = Math.min(1, xSpan[1], ySpan[1]);
+	if (entry > exit) return flat(0, 1);
+	if (entry > 0) { const hit = flat(0, entry); if (hit) return hit; }
+	let previous = entry;
+	if (grid.patches) {
+		const spans = [];
+		for (const patch of grid.patches) {
+			const x = clipAxis(from.x, dx, patch.left, patch.right), y = clipAxis(from.y, dy, patch.top, patch.bottom);
+			const start = Math.max(entry, x[0], y[0]), end = Math.min(exit, x[1], y[1]);
+			if (start < end) spans.push({ patch, start, end });
+		}
+		for (const span of spans.sort(function (a, b) { return a.start - b.start; })) {
+			const hit = traceGrid(grid, from, dx, dy, dz, previous, span.start) ?? traceGrid(span.patch, from, dx, dy, dz, span.start, span.end);
+			if (hit) return hit;
+			previous = span.end;
+		}
+	}
+	return traceGrid(grid, from, dx, dy, dz, previous, exit) ?? (exit < 1 ? flat(exit, 1) : undefined);
 };

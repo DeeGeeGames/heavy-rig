@@ -2,7 +2,7 @@ import { html, nothing, render } from 'lit-html';
 import { pendingSearchWaypoints } from './battlefield-intel';
 import { fogLastSeenAt, pointInSquadSight } from './battlefield-fog';
 import { styleMap } from 'lit-html/directives/style-map.js';
-import { terrainMapColors } from './terrain-map-colors';
+import { drawTerrainObstacles } from './terrain-map-colors';
 import { drawTerrainContours } from './terrain-contours';
 import { drawTacticalMapFog } from './tactical-map-fog';
 import { isOptionalOutpost, missionFacilityName, missionSiteName } from './mission-site-labels';
@@ -115,15 +115,7 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 	}
 	ctx.setLineDash([]);
 	ctx.lineWidth = 1;
-	for (const obstacle of map?.terrain?.obstacles ?? []) {
-		const at = project(projection, { x: obstacle.x - obstacle.width / 2, y: obstacle.y - obstacle.depth / 2 });
-		const width = obstacle.width * projection.scale;
-		const depth = obstacle.depth * projection.scale;
-		const [fill, edge] = terrainMapColors(obstacle.kind, map?.biome);
-		ctx.fillStyle = fill; ctx.strokeStyle = edge;
-		ctx.fillRect(at.x, at.y, width, depth);
-		ctx.strokeRect(at.x, at.y, width, depth);
-	}
+	if (map) drawTerrainObstacles(ctx, map, from.x, from.y, w, h);
 	if (state.mission) drawTacticalMapFog(ctx, state.mission, state.time, from.x, from.y, w, h);
 	const ring = function (point: Point, radius: number, color: string) {
 		const at = project(projection, point);

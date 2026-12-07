@@ -324,6 +324,13 @@ describe('Heavy Rig surface contracts', function () {
 		expect(createMissionState(fuelWorks).enemies.map(function (enemy) { return enemy.kind; })).toEqual(['helicopter', 'helicopter', 'helicopter', 'helicopter']);
 	});
 
+	test('reloading a tidal field keeps the same guard positions beside narrowed banks', function () {
+		const job: Contract = { ...contract('clearance', 3668339987), planetId: 'brackwater', tier: 3 };
+		const { map, garrison } = generateMissionField(job);
+		expect(generateMissionField(job, map).garrison).toEqual(garrison);
+		expect(garrison.map(function (_, i) { return missionSpawn(job, map, i); })).toEqual(garrison);
+	});
+
 	test('a supplied field only briefs and deploys guns with a reachable, supported foundation', function () {
 		const job: Contract = { ...contract('clearance', 2563011894), tier: 10 };
 		const site = { x: 200, y: 600 };

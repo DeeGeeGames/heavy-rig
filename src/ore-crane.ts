@@ -1,6 +1,7 @@
 import { Group, type MeshStandardMaterial } from 'three';
+import { barrierPoint, horizontalBarrier, interpolateSection, type BarrierSection } from './barrier-shape';
 import type { MissionMap } from './campaign-types';
-import type { TerrainObstacle } from './field-terrain';
+import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { createShipParts } from './launch-ship-parts';
 import type { Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
@@ -12,13 +13,40 @@ const span = function (cut: TerrainObstacle, axis: Axis) { return axis === 'x' ?
 const low = function (cut: TerrainObstacle, axis: Axis) { return cut[axis] - span(cut, axis) / 2; };
 const high = function (cut: TerrainObstacle, axis: Axis) { return cut[axis] + span(cut, axis) / 2; };
 
+// Swing down the length of an irregular cut. Both the 74 × 58 m plinth
+// and the full 177 m boom must fit between the banks along their reach.
+const surveyedSite = function (terrain: FieldTerrain, cut: TerrainObstacle, rows: readonly BarrierSection[], side: number, travel: number): CraneSite | undefined {
+	const horizontal = horizontalBarrier(cut), length = horizontal ? cut.width : cut.depth;
+	const bankRange = function (a: number, b: number, clearance: number) {
+		const from = Math.min(a, b), to = Math.max(a, b);
+		const first = interpolateSection(rows, from), last = interpolateSection(rows, to);
+		let low = Math.max(first.low, last.low), high = Math.min(first.high, last.high);
+		for (const row of rows) if (row.along > from && row.along < to) {
+			low = Math.max(low, row.low); high = Math.min(high, row.high);
+		}
+		return { low: low + clearance, high: high - clearance };
+	};
+	for (let inset = 50; inset + 180 < length; inset += 18) {
+		const along = side * (inset - length / 2);
+		const base = bankRange(along - side * 46, along + side * 42, 30);
+		const arm = bankRange(along, along + side * 180, 17);
+		const lo = Math.max(base.low, arm.low), hi = Math.min(base.high, arm.high);
+		if (lo > hi) continue;
+		const at = barrierPoint(cut, along, travel > 0 ? hi : lo), bank = interpolateSection(rows, along);
+		const rim = barrierPoint(cut, along, travel > 0 ? bank.high : bank.low);
+		const yaw = horizontal ? (side > 0 ? 0 : Math.PI) : -side * Math.PI / 2;
+		return { ...at, yaw, deck: groundHeight(terrain, rim), foundationDepth: Math.min(96, (horizontal ? cut.depth : cut.width) * .56) };
+	}
+	return undefined;
+};
+
 const craneSite = function (map: MissionMap): CraneSite | undefined {
 	const terrain = map.terrain, haul = terrain?.roads[0];
 	if (map.biome !== 'volcanic' || !terrain || !haul) return;
 	const cuts = terrain.obstacles.filter(function (obstacle) { return obstacle.kind === 'fissure'; });
 	const first = cuts[0];
 	if (!first) return;
-	const across = first.depth >= first.width ? 'x' : 'y', along = across === 'x' ? 'y' : 'x';
+	const across = horizontalBarrier(first) ? 'y' : 'x', along = across === 'x' ? 'y' : 'x';
 	const point = function (u: number, v: number): Point { return across === 'x' ? { x: u, y: v } : { x: v, y: u }; };
 	cuts.sort(function (a, b) { return a[along] - b[along]; });
 	for (const [i, after] of cuts.entries()) {
@@ -47,6 +75,12 @@ const craneSite = function (map: MissionMap): CraneSite | undefined {
 			for (const side of [preferredSide, -preferredSide]) {
 				const cut = side < 0 ? before : after;
 				const breadth = span(cut, across), length = span(cut, along);
+				const rows = cut.sections;
+				if (rows?.some(function (row) { return row.low !== -breadth / 2 || row.high !== breadth / 2; })) {
+					const site = surveyedSite(terrain, cut, rows, side, travel);
+					if (site) return site;
+					continue;
+				}
 				// Keep both the plinth and the hanging hook inside the existing
 				// impassable cut. On a narrow cut the boom swings along the chasm.
 				const inset = 50, hookReach = 177, tipClearance = 15;

@@ -1,3 +1,4 @@
+import { placementBounds, surveyBarrier } from './barrier-shape';
 import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, MISSION_TIERS, missionTierPressure, usesLegacyMissionTiers } from './reputation';
 import { TERRITORIAL_RISK } from './contract-risk';
 import { pointInSquadSight } from './battlefield-fog';
@@ -259,12 +260,26 @@ const hasSiloPosting = function (contract: Contract) {
 	return (contract.kind === 'demolition' || contract.kind === 'raid')
 		&& !isAuthoredContract(contract) && !usesLegacyMissionTiers(contract);
 };
+// The deployment survey reserves both banks even where a weathered tip has
+// opened up. Replaying a supplied field must reproduce the initial garrison.
+const deploymentMaps = new WeakMap<MissionMap, MissionMap>();
+const deploymentMap = function (map: MissionMap) {
+	const cached = deploymentMaps.get(map);
+	if (cached) return cached;
+	const terrain = map.terrain;
+	const field = terrain?.obstacles.some(function (o) { return o.sections; })
+		? { ...map, terrain: { ...terrain, obstacles: terrain.obstacles.map(placementBounds) } } : map;
+	deploymentMaps.set(map, field);
+	return field;
+};
 export const missionArtilleryCount = function (contract: Contract, map?: MissionMap): number {
 	if (!artilleryPosting(contract)) return 0;
 	const roll = randomSource(mixSeed(contract.seed, 0x47554e53));
 	const minimum = 1 + Math.floor(missionTierPressure(contract));
 	const count = contract.fieldLayout === 'spread-sites' && contract.tier <= 2 ? 1 : minimum + Math.floor(roll() * (minimum + 1));
-	return map ? placeArtillery(contract, map, mobileSpawns(contract, map), count).length : count;
+	if (!map) return count;
+	const field = deploymentMap(map);
+	return placeArtillery(contract, field, mobileSpawns(contract, field), count).length;
 };
 export const missionHostileCount = function (contract: Contract, map?: MissionMap) {
 	// Indexed deployment needs the actual final slot, even on a generated field too crowded for a silo.
@@ -390,8 +405,9 @@ const placeSilo = function (contract: Contract, map: MissionMap, guards: readonl
 	}
 	return undefined;
 };
-const missionGarrison = function (contract: Contract, map: MissionMap): MissionSpawn[] {
+const missionGarrison = function (contract: Contract, field: MissionMap): MissionSpawn[] {
 	if (contract.kind === 'defend') return [];
+	const map = deploymentMap(field);
 	const guards = mobileSpawns(contract, map);
 	const guns = placeArtillery(contract, map, guards, missionArtilleryCount(contract));
 	// A gun foundation can close a passage between otherwise reachable buildings.
@@ -401,7 +417,7 @@ const missionGarrison = function (contract: Contract, map: MissionMap): MissionS
 	return [...posted, ...guns.map(function (at): MissionSpawn { return { ...at, kind: 'artillery' }; }), ...(silo ? [silo] : [])];
 };
 export const missionSpawn = function (contract: Contract, map: MissionMap, index: number): MissionSpawn {
-	if (!contract.reserveFlight && (contract.kind === 'defend' || !hasBuiltGarrison(map)) && Number.isInteger(index) && index >= 0 && index < mobileHostileCount(contract)) return mobileSpawn(contract, map, index);
+	if (!contract.reserveFlight && (contract.kind === 'defend' || !hasBuiltGarrison(map)) && Number.isInteger(index) && index >= 0 && index < mobileHostileCount(contract)) return mobileSpawn(contract, deploymentMap(map), index);
 	const garrison = missionGarrison(contract, map);
 	const spawn = garrison[index];
 	if (spawn) return spawn;
@@ -504,9 +520,10 @@ const finishMissionField = function (contract: Contract, base: TerrainMap, obsta
 	}
 	// Board and survey callers can inspect the same map without constructing a
 	// height mesh. Every consumer of a deployed field shares the first survey.
-	const field = { ...map, landmarks, terrain };
+	const surveyedTerrain = { ...terrain, obstacles: terrain.obstacles.map(function (o) { return surveyBarrier(o, map.seed, map.biome); }) };
+	const field = { ...map, landmarks, terrain: surveyedTerrain };
 	let elevation: TerrainElevation | undefined;
-	return { map: { ...field, terrain: { ...terrain, get elevation() { return elevation ??= surveyElevation(contract, field, garrison); } } }, garrison };
+	return { map: { ...field, terrain: { ...surveyedTerrain, get elevation() { return elevation ??= surveyElevation(contract, field, garrison); } } }, garrison };
 };
 
 export const generateMissionField = function (contract: Contract, suppliedMap?: MissionMap): { map: MissionMap; garrison: MissionSpawn[] } {
@@ -570,7 +587,7 @@ export const generateMissionField = function (contract: Contract, suppliedMap?: 
 	const serviceBend = point(departure - 310, flank + between(35, 65));
 	const mainHalf = between(115, 150); const flankHalf = between(115, 145);
 	const fissure = function (start: number, end: number): TerrainObstacle {
-		return { ...point(between(-28, 28), (start + end) / 2), kind: 'fissure',
+		return { ...point(between(-28, 28), (start + end) / 2), kind: 'fissure', barrierAxis: eastWestCut ? 'x' : 'y',
 			...footprintSize(between(biome === 'badlands' ? 156 : 132, cutWidth), end - start), height: 0 };
 	};
 	const cuts = [fissure(-back + 210, -mainHalf), fissure(mainHalf, flank - flankHalf),
