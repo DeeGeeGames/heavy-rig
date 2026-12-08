@@ -65,6 +65,7 @@ import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanyS
 import type { Difficulty } from './operation';
 import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, frameTransitRoute, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
 import { renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
+import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { tripDays } from './universe';
 import { getAuthoredStep } from './contract-chains';
@@ -75,7 +76,7 @@ import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
 import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
-import { adjacentShipScreen, clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, renderShipHeader, SHIP_SECTIONS, type CompanyEditor, type ShipScreen } from './company-ui';
+import { clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, renderShipHeader, SHIP_SECTIONS, type CompanyEditor, type ShipDepartment, type ShipScreen } from './company-ui';
 import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
@@ -182,6 +183,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let briefingOrigin: BriefingOrigin = 'board';
 	let editedOperation: string | undefined;
 	let shipId: CarrierId = 'wayfarer';
+	let lastBridgeStation: ShipDepartment = 'starmap';
 	let clockTarget: string | undefined;
 	let clockResumeTarget: string | undefined;
 	let clockNotice = '';
@@ -195,6 +197,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.onScreenExit('jump', releaseJump);
 	const abort = new AbortController(); const listenerOptions = { signal: abort.signal };
 	onCleanup(function () { abort.abort(); });
+	const commandDeck = mountCommandDeck(element('command-deck'), abort.signal);
 	const updateWorkspaceLayout = mountWorkspaceLayout(container, abort.signal);
 	const updateDialogLayout = mountDialogLayout(container, abort.signal);
 	const keys = new Set<string>(); const pending = new Set<string>(); const held = new Map<number, string>();
@@ -529,11 +532,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const popoverId = root?.matches('.planet-popover:popover-open') ? root.id : nothing;
 		const companyShortcuts = companyNavigationReady();
 		const detailBack = shipDetailBack();
+		const backToBridge = companyShortcuts && navigation.screen !== 'command-deck';
 		const menuShortcut = canOpenGameMenu() && !isShipScreen(navigation.screen);
 		const canGoBack = choicePicker.root || (navigation.auxiliary ? navigation.auxiliary !== 'save-conflict' && !(navigation.auxiliary === 'company-event' && campaign.events?.pending)
-			: root === titlePicker || detailBack || ['pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result'].includes(navigation.screen));
+			: root === titlePicker || detailBack || backToBridge || ['pause-panel', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result'].includes(navigation.screen));
 		const backLabel = choicePicker.root || capture || pickingOrder || navigation.auxiliary === 'confirm' ? 'Cancel'
-			: navigation.auxiliary === 'rig-bay-briefing' || navigation.auxiliary === 'dialogue' ? 'Pause' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : 'Back';
+			: navigation.auxiliary === 'rig-bay-briefing' || navigation.auxiliary === 'dialogue' ? 'Pause' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : backToBridge && !detailBack ? 'Bridge' : 'Back';
 		render(html`
 			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
 			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderRightStickGlyph()}<span class="key-label">Scroll</span></span>` : ''}
@@ -656,7 +660,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
 		const surface = screenSurface();
-		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'bridge', 'calendar', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'command-deck', 'bridge', 'calendar', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = id === surface;
 			node.hidden = !visible; node.inert = !visible || !startupCover.hidden;
 		}
@@ -982,9 +986,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const openGameMenu = function () {
 		if (!canOpenGameMenu()) return;
-		const department = SHIP_SECTIONS.find(function (section) { return section.id === navigation.screen; });
-		element('game-menu-return').textContent = department ? `RETURN TO ${department.label.toUpperCase()}` : 'CONTINUE ESCAPE';
-		element('game-menu-training').hidden = !department || workspaceNavigationLocked(element(department.id));
+		const screen = navigation.screen;
+		const department = screen === 'command-deck' ? 'Bridge' : SHIP_SECTIONS.find(function (section) { return section.id === screen; })?.label;
+		element('game-menu-return').textContent = department ? `RETURN TO ${department.toUpperCase()}` : 'CONTINUE ESCAPE';
+		element('game-menu-training').hidden = !isShipScreen(screen) || workspaceNavigationLocked(element(screen));
 		element('game-menu-storage').hidden = campaignSaved || !companies.openForPlay;
 		showAuxiliary('game-menu');
 	};
@@ -1145,7 +1150,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
 	const refreshShip = function () {
-		if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign();
+		if (navigation.screen === 'command-deck') commandDeck.show(aboard(), shipId, lastBridgeStation, { department: navigateShip, openGameMenu });
+		else if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign();
 		else if (navigation.screen === 'calendar') refreshCalendar();
 		else refreshCompany();
 	};
@@ -1189,7 +1195,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		};
 	};
 	const refreshCalendar = function () {
-		const header = renderShipHeader(aboard(), 'calendar', { navigate: navigateShip, picker: choicePicker, shipId, openGameMenu });
+		const header = renderShipHeader(aboard(), 'calendar', { navigate: navigateShip, shipId, openGameMenu });
 		render(html`${header}${renderCalendar(shipClockControls(), campaign.day)}`, element('calendar'));
 	};
 	const openOperations = function () {
@@ -1207,7 +1213,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}, 'REMOVE FROM DAY ORDERS', `${operation.contract.title} returns to the board and its pilots, rigs, and transports become available.`, 'REMOVE STAGED CONTRACT?');
 	};
 	const refreshCompany = function () {
-		if (!isShipScreen(navigation.screen) || navigation.screen === 'bridge' || navigation.screen === 'starmap' || navigation.screen === 'calendar') return;
+		if (!isShipScreen(navigation.screen) || navigation.screen === 'command-deck' || navigation.screen === 'bridge' || navigation.screen === 'starmap' || navigation.screen === 'calendar') return;
 		const root = element(navigation.screen); const previousFocus = document.activeElement;
 		const focusIndex = menuControls(root).findIndex(function (item) { return item === previousFocus; });
 		const operation = campaign.operations?.find(function (op) { return op.shipId === shipId && op.contract.id === editedOperation; }) ?? campaign.operations?.find(function (op) { return op.shipId === shipId; });
@@ -1524,7 +1530,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const navigateShip = function (target: ShipScreen, view?: ShipView, focusRoute = false, reveal?: string) {
 		if (campaignConflict || navigation.auxiliary || navigation.transitioning || editor.slot !== null) return;
-		if (isShipScreen(navigation.screen)) rememberWorkspaceFocus(element(navigation.screen));
+		const source = navigation.screen;
+		if (isShipScreen(source) && source !== 'command-deck') {
+			rememberWorkspaceFocus(element(source));
+			if (target === 'command-deck') lastBridgeStation = source;
+		}
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state);
 		editor = { ...editor, slot: null };
 		pointer = undefined; presentation.resetZoom(); resetAudioForMenuEntry();
@@ -1547,12 +1557,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			presentShipDecision();
 		});
 	};
-	const toShip = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
+	const toShip = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('command-deck'); };
+	const toStarmap = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
 	const toTransmission = function () { destination = campaign.planetId; selectedContract = undefined; navigateShip('bridge', 'transmission'); };
 	const finishJump = function () {
 		if (!jumpArrival || navigation.screen !== 'jump' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !focused || document.hidden) return;
 		if (jumpArrival.transmission && getTransmission(campaign)?.offers.some(function (step) { return step.contract.planetId === campaign.planetId; })) toTransmission();
-		else toShip();
+		else toStarmap();
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
 		clearShipToast(); resetClock();
@@ -1611,6 +1622,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'situation-result') { showSituationSetup(); return; }
 		const detailBack = shipDetailBack();
 		if (detailBack) { detailBack(); return; }
+		if (companyNavigationReady() && navigation.screen !== 'command-deck') { navigateShip('command-deck'); return; }
 		if (isShipScreen(navigation.screen) || isEscapeSetup(navigation.screen)) {
 			if (menuAtRoot) openGameMenu();
 			return;
@@ -1638,6 +1650,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const useCompany = function (company: Campaign) {
 		if (company === campaign) return;
 		campaign = company; shipId = 'wayfarer'; resetClock();
+		lastBridgeStation = 'starmap';
 		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; resetEditor();
 	};
 	const refreshSlot = function (slot: CompanySlot) {
@@ -1688,6 +1701,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			void selectCompany(save, function () {
 				if (!replaceCampaign(createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
 				destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined;
+				lastBridgeStation = 'starmap';
 				resetEditor();
 				if (slot === 'career') toShip(); else startIntro();
 			});
@@ -1847,7 +1861,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (reports.some(function (result) { return result.squad?.some(function (member) { return member.integrity < 100; }); })) navigateShip('engineering', 'condition');
 		else navigateShip('mechbay', 'loadout');
 	});
-	listen('result-starmap', toShip);
+	listen('result-starmap', toStarmap);
 	listen('confirm-action', function () {
 		const action = confirmedAction; confirmedAction = undefined;
 		auxiliaryOpeners.delete('confirm');
@@ -2169,9 +2183,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const stepMenu = function (root: HTMLElement, section: 'topic' | 'page', delta: number) {
 		if (root === squadOrdersRoot && section === 'topic') return squadOrders.stepContact(delta);
 		if (root.classList.contains('modal')) return stepDialogNavigation(root, section, delta);
-		if (!root.classList.contains('workspace') || !companyNavigationReady() || !isShipScreen(navigation.screen)) return false;
-		if (section === 'topic') navigateShip(adjacentShipScreen(navigation.screen, delta));
-		else cycleWorkspaceView(root, delta);
+		if (!companyNavigationReady()) return false;
+		if (root.id === 'command-deck' && section === 'topic') {
+			const stations = menuControls(root).filter(function (button) { return button.hasAttribute('data-bridge-station'); });
+			const active = stations.findIndex(function (button) { return button === document.activeElement; });
+			const target = stations[(Math.max(0, active) + delta + stations.length) % stations.length];
+			if (!target) return false;
+			focusMenuControl(target);
+			audio.cue('focus');
+			return true;
+		}
+		if (section !== 'page' || !root.classList.contains('workspace')) return false;
+		cycleWorkspaceView(root, delta);
 		return true;
 	};
 	const directMenu = function (root: HTMLElement, direction: MenuDirection) {
@@ -2970,6 +2993,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.addSystem('browser-feedback').inPhase('render').setPriority(-100).setProcess(function () {
 		const now = frameTime;
 		audio.update(audioFrame(now));
+		if (navigation.screen === 'command-deck' && !navigation.auxiliary && focused && !document.hidden) commandDeck.draw(now);
 		if (battlefieldActive()) {
 			const elapsed = sortieEnding?.owner === state && sortieEnding.kind === 'fall' ? sortieEnding.elapsed : 0;
 			const cue = armorBursts.advance(state, state.time + elapsed);

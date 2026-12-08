@@ -30,6 +30,7 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 		.add('rig-bay-controls', definition)
 		.add('rig-bay-briefing', definition)
 		.add('escape-result', definition)
+		.add('command-deck', definition)
 		.add('bridge', definition)
 		.add('calendar', definition)
 		.add('starmap', definition)

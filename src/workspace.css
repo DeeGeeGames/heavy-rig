@@ -1,7 +1,7 @@
 html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: none; }
 #game { height: 100dvh; min-height: 0; width: 100%; overflow: clip; }
 /* Wayfarer console material and typography. State colors keep their shared meaning. */
-#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
+#game:is([data-screen='command-deck'], [data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
 	--console-floor: #151918;
 	--console-steel: #202523;
 	--console-row: #282e2a;
@@ -55,7 +55,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 #ship-toast[data-save='unsaved'] { border-inline-start-color: var(--amber); }
 #ship-toast[data-save='unsaved'] [data-save-status] { color: var(--amber); }
 #ship-toast [data-save-status]:empty, #ship-toast p:empty,
-#game:not(:has(.workspace:not([hidden]))) > #ship-toast { display: none; }
+#game:not(:has(.workspace:not([hidden]), #command-deck:not([hidden]))) > #ship-toast { display: none; }
 @media (max-height: 440px) and (orientation: landscape) {
 	.workspace .ship-game-menu { width: 28px; height: 28px; }
 	.workspace .ship-game-menu svg { width: 17px; height: 17px; }
@@ -66,52 +66,22 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .workspace .career-stats small { display: none; }
 .workspace .career-stats b { font: 700 clamp(10px, 1.1vw, 15px)/1.15 var(--mono); letter-spacing: 0; white-space: nowrap; text-transform: uppercase; }
 .workspace .career-stats em { font: inherit; color: inherit; }
-.workspace .ship-navigation { display: flex; align-items: stretch; justify-content: center; min-width: 0; padding: 0; gap: 4px; border: 0; }
-.workspace .ship-navigation button { display: grid; place-content: center; background: var(--console-steel); border: 0; }
-.workspace .ship-navigation .choice-field {
-	transition: none;
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	min-width: min(16vw, 156px);
-	min-height: 40px;
-	padding: 3px 12px;
-	text-align: left;
-	background: var(--amber);
-	color: var(--console-ink);
-	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+.workspace .ship-navigation { display: flex; align-items: center; justify-content: center; min-width: 0; gap: clamp(6px, 1.3vw, 16px); }
+.workspace .ship-bridge-return {
+	flex: none; min-height: 34px; padding: 4px 10px; white-space: nowrap;
+	background: var(--console-steel); color: var(--amber);
+	font: 19px/1 var(--display); text-transform: uppercase; letter-spacing: .04em;
 }
-.workspace .ship-navigation .choice-caption { color: inherit; font-size: 8px; letter-spacing: .08em; }
-.workspace .ship-navigation .choice-value { font: 22px/.95 var(--display); text-transform: uppercase; white-space: nowrap; }
-.workspace .ship-navigation .choice-field::after { border-color: currentColor; align-self: center; }
-.workspace .ship-navigation .choice-field:disabled { opacity: .65; }
-.workspace .ship-navigation .nav-step, .workspace-tabs .nav-step { flex: 0 0 auto; padding: 0 4px; border: 0; min-width: 28px; }
-.ship-department-picker { display: flex; gap: inherit; }
-.ship-department-tabs { display: none; }
+.workspace .ship-bridge-return:hover:not(:disabled) { background: var(--console-row); }
+.workspace .ship-department-name {
+	color: var(--paper); font: 20px/1 var(--display);
+	text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
+	border-inline-start: 1px solid var(--border); padding-inline-start: clamp(6px, 1.3vw, 16px);
+}
+.workspace-tabs .nav-step { flex: 0 0 auto; padding: 0 4px; border: 0; min-width: 28px; }
 @media (min-width: 1024px) and (min-height: 546px) {
 	.workspace .bridge-header { grid-template-columns: max-content minmax(max-content, 1fr) minmax(min-content, max-content); column-gap: clamp(12px, 1.25vw, 24px); }
 	.workspace .career-stats { flex-wrap: wrap; }
-	.ship-department-picker { display: none; }
-	.ship-department-tabs { display: flex; gap: 2px; }
-	.workspace .ship-navigation .ship-department-tab {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		min-height: 40px;
-		padding: 4px clamp(7px, .7vw, 14px);
-		border-bottom: 2px solid transparent;
-		background: var(--console-steel);
-		color: var(--muted);
-		font: clamp(17px, 1.35vw, 22px)/1 var(--display);
-		text-transform: uppercase;
-		white-space: nowrap;
-	}
-	.workspace .ship-navigation .ship-department-tab[aria-current='page'] {
-		border-bottom-color: var(--amber);
-		background: #483722;
-		color: var(--amber);
-	}
-	.workspace .ship-navigation .ship-department-tab:hover:not(:disabled),
-	.workspace .ship-navigation .ship-department-tab:focus:not(:disabled) { background: var(--console-row); color: var(--paper); box-shadow: none; }
 }
 .workspace-tabs { display: flex; flex: none; align-items: stretch; flex-wrap: wrap; gap: 2px; min-width: 0; }
 .workspace-tabs button { padding: 4px clamp(10px, 1.35vw, 20px); min-height: 32px; border: 0; border-bottom: 2px solid transparent; font: 19px/1 var(--display); text-transform: uppercase; background: transparent; color: var(--muted); }
@@ -144,7 +114,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .workspace .secondary:hover:not(:disabled) { background: var(--console-row); }
 .workspace .secondary:focus:not(:disabled), .workspace .text-button:focus:not(:disabled) { background: #493a26; }
 .workspace .workspace-tabs button:focus { color: var(--paper); background: var(--console-steel); box-shadow: none; }
-.workspace :is(.workspace-tabs, .ship-navigation) .nav-step:focus { box-shadow: none; }
+.workspace .workspace-tabs .nav-step:focus { box-shadow: none; }
 /* Reserve room for the actual fullscreen control instead of dropping ship status. */
 #game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 58px; }
 #game.has-mobile-fullscreen:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) #mobile-fullscreen {
@@ -329,7 +299,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 #game[data-input='touch'] .workspace { bottom: max(var(--dialog-bottom-gap, 18px), env(safe-area-inset-bottom)); }
 #controller-status { color: var(--muted); font-size: 9px; }
 #game[data-controller-state='connected'] #controller-status { display: none; }
-#game.menu-open:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) .menu-controls {
+#game.menu-open:is([data-screen='command-deck'], [data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) .menu-controls {
 	--menu-rail-font: var(--display);
 	inset-inline: 0;
 	bottom: 0;
@@ -365,9 +335,8 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.workspace .career-stats { grid-row: 1; grid-column: 2; gap: 6px; }
 	.workspace .career-stats b { font-size: clamp(9px, 2.5vw, 12px); }
 	.workspace .ship-navigation { grid-column: 1 / -1; justify-content: flex-start; }
-	.workspace .ship-navigation .choice-field { min-width: min(145px, 60%); min-height: 34px; padding-block: 3px; }
-	.workspace .ship-navigation .choice-caption { display: none; }
-	.workspace .ship-navigation .choice-value { font-size: 19px; }
+	.workspace .ship-bridge-return { min-height: 28px; font-size: 17px; }
+	.workspace .ship-department-name { font-size: 18px; }
 	.workspace-tabs { gap: 2px; }
 	.workspace-tabs button { padding: 4px 8px; min-height: 28px; font-size: 17px; }
 	.workspace-body { gap: 9px; }
@@ -431,9 +400,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.workspace .bridge-header { grid-template-columns: minmax(0, 1fr) auto max-content; padding-bottom: 4px; gap: 8px; }
 	.workspace .bridge-brand h1 { font-size: 18px; }
 	.workspace .career-stats { gap: 9px; }
-	.workspace .ship-navigation .choice-field { min-height: 27px; padding-block: 3px; gap: 0 8px; }
-	.workspace .ship-navigation .choice-caption { display: none; }
-	.workspace .ship-navigation .choice-value { font-size: 20px; }
 	.workspace-tabs button { min-height: 26px; padding: 3px 12px; font-size: 16px; }
 	.workspace-tabs .nav-step { min-height: 24px; }
 	.workspace .input-glyph { height: 24px; width: 24px; }
@@ -608,7 +574,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 }
 
 @media (max-width: 560px), (max-height: 520px) {
-	#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
+	#game:is([data-screen='command-deck'], [data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
 		--console-gutter: 12px;
 	}
 }
@@ -643,9 +609,8 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 @media (max-width: 560px) and (orientation: landscape) and (max-height: 440px) {
 	#game .workspace .bridge-header { grid-template: auto / minmax(0,1fr) auto minmax(0,1fr); gap: 5px; padding-bottom: 2px; align-items: center; }
 	#game .workspace .ship-navigation { grid-area: 1 / 2; justify-content: center; gap: 2px; }
-	#game .workspace .ship-navigation .choice-field { min-width: 0; min-height: 26px; padding: 1px 6px; }
-	#game .workspace .ship-navigation .choice-value { font-size: 16px; }
-	#game .workspace .ship-navigation .nav-step { min-width: 18px; padding: 0; }
+	#game .workspace .ship-bridge-return { min-height: 24px; padding: 2px 5px; font-size: 16px; }
+	#game .workspace .ship-department-name { display: none; }
 	#game .workspace .career-stats { grid-area: 1 / 3; gap: 3px; flex-wrap: wrap; align-content: center; }
 	#game .workspace .career-stats b { font-size: 9px; }
 	#game .workspace .bridge-brand h1 { font-size: 14px; }
