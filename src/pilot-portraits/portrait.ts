@@ -20,7 +20,9 @@ const renderPortrait = async function (id: PilotId): Promise<string> {
 	const canvas = document.createElement('canvas');
 	canvas.width = portraitWidth;
 	canvas.height = portraitHeight;
-	const context = canvas.getContext('2d');
+	// PNG encoding reads these CPU-authored pixels back immediately. Keep it
+	// on a software canvas so it doesn't wait for the game's WebGL command queue.
+	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) throw new Error('Pilot portrait canvas unavailable');
 	context.putImageData(new ImageData(pixels, portraitWidth, portraitHeight), 0, 0);
 	const url = canvas.toDataURL('image/png');
