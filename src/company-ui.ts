@@ -23,7 +23,8 @@ import type { ChoicePicker } from './choice-picker';
 import { deploymentPanes, pilotPanes, type AssignmentPicker } from './pilot-ui';
 
 export type CompanyScreen = 'mechbay' | 'market' | 'engineering' | 'pilots';
-export type ShipScreen = 'calendar' | 'starmap' | 'bridge' | CompanyScreen;
+export type ShipDepartment = 'calendar' | 'starmap' | 'bridge' | CompanyScreen;
+export type ShipScreen = 'command-deck' | ShipDepartment;
 export interface CompanyEditor extends RefitDraft {
 	slot: number | null;
 }
@@ -62,7 +63,7 @@ export interface CompanyActions {
 	openGameMenu: () => void;
 }
 
-export const SHIP_SECTIONS: readonly { id: ShipScreen; label: string }[] = [
+export const SHIP_SECTIONS: readonly { id: ShipDepartment; label: string }[] = [
 	{ id: 'calendar', label: 'Calendar' },
 	{ id: 'starmap', label: 'Starmap' },
 	{ id: 'bridge', label: 'Contracts' },
@@ -125,36 +126,26 @@ const renderHullIntegrity = function (integrity: number) {
 	</span>`;
 };
 
-export const isShipScreen = function (value: string): value is ShipScreen { return SHIP_SECTIONS.some(function (section) { return section.id === value; }); };
-export const adjacentShipScreen = function (screen: ShipScreen, delta: number): ShipScreen {
-	const index = SHIP_SECTIONS.findIndex(function (section) { return section.id === screen; });
-	return SHIP_SECTIONS[(index + delta + SHIP_SECTIONS.length) % SHIP_SECTIONS.length]?.id ?? screen;
+export const isShipScreen = function (value: string): value is ShipScreen {
+	return value === 'command-deck' || SHIP_SECTIONS.some(function (section) { return section.id === value; });
 };
-export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId' | 'openGameMenu'>, locked = false) {
+export const renderShipMenuButton = function (openGameMenu: () => void) {
+	return html`<button type="button" class="ship-game-menu" aria-label="Game Menu" title="Game Menu" @click=${openGameMenu}>
+		<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+	</button>`;
+};
+export const renderShipHeader = function (campaign: Campaign, screen: ShipDepartment, actions: Pick<CompanyActions, 'navigate' | 'shipId' | 'openGameMenu'>, locked = false) {
 	const order = getFleetOrder(campaign, actions.shipId);
 	const queued = !campaign.transit && order?.kind === 'travel' && order.destination !== campaign.planetId ? order : undefined;
 	const location = campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd'
 		: getPlanet(queued?.destination ?? campaign.planetId).name;
-	const departments = SHIP_SECTIONS.map(function ({ id, label }) {
-		return { value: id, label, ...(id === 'engineering' && campaign.workOrders.length ? { detail: `${campaign.workOrders.length} active work orders` } : {}) };
-	});
+	const department = SHIP_SECTIONS.find(function (section) { return section.id === screen; });
 	return html`
 		<header class="bridge-header">
-			<div class="bridge-brand"><button type="button" class="ship-game-menu" aria-label="Game Menu" title="Game Menu" @click=${actions.openGameMenu}>
-				<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-			</button><div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>${carrierName(actions.shipId).toUpperCase()}<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
-			<nav class="ship-navigation" aria-label="Company departments">
-				<div class="ship-department-picker">
-					<button class="nav-step" ?disabled=${locked} aria-label="Previous department" @click=${function () { actions.navigate(adjacentShipScreen(screen, -1)); }}><span data-menu-glyph="previousDepartment"></span></button>
-					${actions.picker.field(`department-${screen}`, 'Department', screen, departments, actions.navigate, `${carrierName(actions.shipId)} departments`, locked)}
-					<button class="nav-step" ?disabled=${locked} aria-label="Next department" @click=${function () { actions.navigate(adjacentShipScreen(screen, 1)); }}><span data-menu-glyph="nextDepartment"></span></button>
-				</div>
-				<div class="ship-department-tabs" data-menu-row>
-					${departments.map(function ({ value, label, detail }) {
-						return html`<button type="button" class="ship-department-tab" aria-current=${screen === value ? 'page' : 'false'}
-							?disabled=${locked} @click=${function () { if (value !== screen) actions.navigate(value); }}>${label}${detail ? html`<b title=${detail} aria-label=${detail}>${campaign.workOrders.length}</b>` : ''}</button>`;
-					})}
-				</div>
+			<div class="bridge-brand">${renderShipMenuButton(actions.openGameMenu)}<div><span class="eyebrow" title=${reputationProgress(campaign)}>RANK ${companyRank(campaign)} · ${campaign.companyReputation.toLocaleString()} REP</span><h1>${carrierName(actions.shipId).toUpperCase()}<small class="company-rank">R${companyRank(campaign)}</small></h1></div></div>
+			<nav class="ship-navigation" aria-label="Ship navigation">
+				<button type="button" class="ship-bridge-return" ?disabled=${locked} aria-label="Back to Bridge" @click=${function () { actions.navigate('command-deck'); }}>← Bridge</button>
+				<span class="ship-department-name">${department?.label}</span>
 			</nav>
 			<div class="career-stats"><div class=${campaign.transit || queued ? 'ship-route-stat' : ''}><small>${campaign.transit ? 'IN TRANSIT' : queued ? 'ROUTE QUEUED' : 'IN ORBIT'}</small><b>${location}</b></div><div><small>${actions.shipId === 'wayfarer' ? 'COMPANY FUNDS' : 'SHIP FUNDS'}</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div></div>
 		</header>

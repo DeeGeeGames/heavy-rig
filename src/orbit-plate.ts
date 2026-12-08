@@ -1,7 +1,13 @@
 import { Color, DataTexture, NearestFilter, SRGBColorSpace } from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import type { Biome } from './campaign-types';
-import { randomSource } from './universe';
+import { randomSource, type PlanetDefinition } from './universe';
+
+export const orbitalPlanetSeed = function (planet: Pick<PlanetDefinition, 'x' | 'y'>): number {
+	return Math.imul(Math.round(planet.x * 100), 65537) + Math.round(planet.y * 100);
+};
+
+const daylightAt = function (x: number, depth: number) { return Math.max(0, Math.min(1, .68 - x * .72 - depth * .2)); };
 
 // One indexed-color orbital plate. The faint daylight bands describe the curved
 // limb even when a narrow viewport crops most of the planet.
@@ -37,6 +43,27 @@ const createOrbitalRelief = function (biome: Biome, seed: number) {
 	};
 };
 
+// The bridge sees the whole globe. Use the same relief and light as the jump's
+// close-up limb, leaving space outside the disk transparent for the viewport.
+export const createOrbitDisc = function (planet: PlanetDefinition) {
+	const size = 94, radius = (size - 2) / 2;
+	const relief = createOrbitalRelief(planet.biome, orbitalPlanetSeed(planet));
+	const surface = planetColors[planet.biome], pixels = new Uint8ClampedArray(size * size * 4);
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			const nx = (x + .5 - size / 2) / radius, ny = (y + .5 - size / 2) / radius;
+			const r = Math.hypot(nx, ny);
+			if (r > 1.014) continue;
+			const depth = Math.sqrt(Math.max(0, 1 - r * r));
+			const color = r >= 1 ? surface[3] : r > .985 ? surface[5]
+				: relief(Math.atan2(nx, depth), Math.asin(ny), daylightAt(nx, depth), depth);
+			const offset = (y * size + x) * 4;
+			pixels[offset] = color >> 16; pixels[offset + 1] = color >> 8 & 255; pixels[offset + 2] = color & 255; pixels[offset + 3] = 255;
+		}
+	}
+	return { size, pixels };
+};
+
 export const createOrbitPlate = function (biome: Biome, seed: number, view: 'descent' | 'broadside' = 'descent') {
 	// The carrier shots see the upper half. The descent follows the horizon
 	// down the plate until the planet covers the frame.
@@ -56,7 +83,7 @@ export const createOrbitPlate = function (biome: Biome, seed: number, view: 'des
 			if (radius < 1) {
 				const depth = Math.sqrt(1 - radius * radius);
 				const longitude = Math.atan2(nx, depth), latitude = Math.asin(ny);
-				const sunlight = Math.max(0, Math.min(1, .68 - nx * .72 - depth * .2));
+				const sunlight = daylightAt(nx, depth);
 				if (relief) {
 					color = radius > .998 ? surface[5] : relief(longitude, latitude, sunlight, depth);
 				} else {

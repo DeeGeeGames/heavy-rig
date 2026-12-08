@@ -102,14 +102,6 @@
 	width: min(100%, 520px);
 }
 #game:has(.workspace:not([hidden])) .choice-panel h2 { text-transform: uppercase; }
-#game[data-screen] .workspace .ship-navigation .choice-field:focus {
-	background: var(--amber);
-	color: var(--console-ink);
-	outline: 2px solid var(--paper);
-	outline-offset: -2px;
-	box-shadow: none;
-}
-#game[data-screen] .workspace .ship-navigation .choice-field:hover:not(:disabled) { background: #ffc978; }
 #game:has(.workspace:not([hidden])) .choice-panel .choice-option {
 	background: var(--console-steel, var(--panel));
 	border: 0;

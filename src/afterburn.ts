@@ -5,7 +5,7 @@ import {
 import { createWayfarer } from './launch-ships';
 import { createTransportBay } from './transport-bay';
 import type { OwnedTransport } from './transports';
-import { createOrbitPlate } from './orbit-plate';
+import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
 import type { createSolidInk } from './solid-ink';
 import type { PlanetDefinition } from './universe';
 
@@ -41,8 +41,7 @@ const createPlumeMaterial = function (headTaper: number, strength = { value: 1 }
 };
 
 const orbit = function (planet: PlanetDefinition) {
-	const seed = Math.imul(Math.round(planet.x * 100), 65537) + Math.round(planet.y * 100);
-	return createOrbitPlate(planet.biome, seed, 'broadside');
+	return createOrbitPlate(planet.biome, orbitalPlanetSeed(planet), 'broadside');
 };
 
 export const createAfterburn = function (origin: PlanetDefinition, destination: PlanetDefinition, aboard: readonly OwnedTransport[]) {

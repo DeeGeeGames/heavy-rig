@@ -35,7 +35,7 @@ contract chain, **The Cinder Signal**, offers a recorder recovery on Cinder.
 Extract with the recorder to receive competing defense and demolition offers.
 Accepting one commits the company to that contact. You can repair, take ordinary
 contracts, and return to the signal later. A failed or aborted story sortie
-leaves the same job available to retry. New Career opens directly on the Starmap.
+leaves the same job available to retry. New Career opens on the ship bridge.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
 and explosions animate against a 416 × 234 pixel-art landscape. Choose **New
@@ -76,9 +76,10 @@ for earlier arrivals, squad reports, funding requests and shipboard decisions.
 If a commander proposes a new purchase, contract or departure during a longer
 advance, Calendar also pauses for review. Your selected stop stays in place.
 
-Select the department name on the Wayfarer header to jump directly to any of
-the seven departments. **LB/RB** switches departments and **LT/RT** switches
-pages within a department.
+Select a station on the ship bridge to open its department. The window looks
+out on your current carrier's orbit. Use **Bridge** in a department header to
+return, or use Back after closing any open detail view. **LB/RB** highlights a
+station on the bridge and **LT/RT** switches pages within a department.
 Keyboard equivalents are **Q/E** and **Z/C**. The button key along the bottom
 shows available actions, including **Handbook** (Select / View
 or **H**), and **Discard Draft** (**X / square / X**) when a refit is staged.
