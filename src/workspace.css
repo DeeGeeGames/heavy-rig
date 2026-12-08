@@ -1,7 +1,7 @@
 html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: none; }
 #game { height: 100dvh; min-height: 0; width: 100%; overflow: clip; }
 /* Wayfarer console material and typography. State colors keep their shared meaning. */
-#game:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) {
+#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
 	--console-floor: #151918;
 	--console-steel: #202523;
 	--console-row: #282e2a;
@@ -147,7 +147,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .workspace :is(.workspace-tabs, .ship-navigation) .nav-step:focus { box-shadow: none; }
 /* Reserve room for the actual fullscreen control instead of dropping ship status. */
 #game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 58px; }
-#game.has-mobile-fullscreen:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) #mobile-fullscreen {
+#game.has-mobile-fullscreen:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) #mobile-fullscreen {
 	top: max(5px, env(safe-area-inset-top));
 	right: max(var(--console-gutter), env(safe-area-inset-right));
 	min-height: 28px;
@@ -157,7 +157,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 }
 @media (max-width: 560px) {
 	#game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 0; }
-	#game.has-mobile-fullscreen:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) #mobile-fullscreen {
+	#game.has-mobile-fullscreen:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) #mobile-fullscreen {
 		top: calc(max(8px, env(safe-area-inset-top)) + 42px);
 		min-height: 34px;
 	}
@@ -329,7 +329,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 #game[data-input='touch'] .workspace { bottom: max(var(--dialog-bottom-gap, 18px), env(safe-area-inset-bottom)); }
 #controller-status { color: var(--muted); font-size: 9px; }
 #game[data-controller-state='connected'] #controller-status { display: none; }
-#game.menu-open:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) .menu-controls {
+#game.menu-open:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) .menu-controls {
 	--menu-rail-font: var(--display);
 	inset-inline: 0;
 	bottom: 0;
@@ -572,8 +572,8 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 .squad-seat .squad-readiness { color: var(--amber); }
 .squad-lead-choice { width: 100%; min-height: 32px; margin-top: auto; padding: 5px; color: var(--cyan); font: 10px/1.2 var(--mono); text-transform: uppercase; }
 .squad-lead-choice[aria-pressed='true'] { color: var(--amber); border-color: var(--amber); }
-#deploy [data-pane='assignment'] .equipment-choice>small { text-align: right; max-width: 50%; }
-#deploy [data-pane='assignment'] .equipment-choice:disabled { opacity: .7; }
+#pilots [data-pane='assignment'] .equipment-choice>small { text-align: right; max-width: 50%; }
+#pilots [data-pane='assignment'] .equipment-choice:disabled { opacity: .7; }
 
 @media (max-width: 560px) {
 	.pilot-record { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding: 8px; }
@@ -587,9 +587,10 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.squad-seat-choice>b, .squad-player { font-size: 20px; }
 	.sortie-context strong { font-size: 21px; }
 	.sortie-context span { font-size: 9px; }
-	#deploy [data-pane='squad'] .pane-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	#deploy [data-pane='squad'] .pane-actions:not(:has([data-remove-operation]))>.primary { grid-column: 1 / -1; }
-	#deploy [data-pane='squad'] .pane-actions>button { min-height: 32px; text-align: left; }
+	#pilots [data-pane='squad'] .pane-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	#pilots [data-pane='squad'] .pane-actions>button:last-child,
+	#pilots [data-pane='squad'] .pane-actions:not(:has([data-remove-operation]))>.primary { grid-column: 1 / -1; }
+	#pilots [data-pane='squad'] .pane-actions>button { min-height: 32px; text-align: left; }
 	.maintenance-entry { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
@@ -607,7 +608,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 }
 
 @media (max-width: 560px), (max-height: 520px) {
-	#game:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) {
+	#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) {
 		--console-gutter: 12px;
 	}
 }
@@ -628,7 +629,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	}
 	.squad-seat[data-squad-ready='true'] { border-inline-start-color: var(--cyan); }
 	.squad-seat[data-squad-lead='true'] { border-block-start: 0; border-inline-start-color: var(--amber); }
-	#deploy .squad-seat>.eyebrow { font: 17px/1 var(--display); letter-spacing: .045em; }
+	#pilots .squad-seat>.eyebrow { font: 17px/1 var(--display); letter-spacing: .045em; }
 	.squad-seat>:is(.squad-player, [data-choose-pilot]) { grid-column: 2; }
 	.squad-rig-choice { grid-column: 3; }
 	.squad-seat p { grid-column: 4; }

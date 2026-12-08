@@ -20,7 +20,6 @@ import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type Mission
 import { getAuthoredStep, isAuthoredContract } from './contract-chains';
 import { getOwnedMech, workOrderFor } from './company';
 import { renderShipHeader, type ShipScreen } from './company-ui';
-import type { ShipClockControls } from './ship-clock-ui';
 import { MissionSurvey } from './mission-survey';
 import { live } from 'lit-html/directives/live.js';
 import type { ChoicePicker } from './choice-picker';
@@ -29,7 +28,7 @@ import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 import { selectedVariant } from './mission-variants';
 import { warzoneQuota } from './warzone';
 
-export type ShipView = 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad';
+export type ShipView = 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad' | 'recruitment';
 export type BriefingOrigin = 'board' | 'transmission';
 const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquisition' | 'raid'>, string>> = {
 	escort: 'Reach dispatch to release three haulers. Escort at least two to the landing yard, then extract.',
@@ -71,7 +70,6 @@ const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition'
 };
 
 export interface BridgeActions extends OperationsActions, FleetActions {
-	clock: ShipClockControls;
 	picker: ChoicePicker;
 	previewContract: (id: string) => void;
 	selectPlanet: (planetId: PlanetId) => void;
@@ -174,7 +172,7 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 		items: [
 			html`<div class="signal-heading"><span class="eyebrow">${offers.length ? 'WAYFARER / CAMPAIGN SIGNAL' : 'WAYFARER / SIGNAL CLOSED'}</span><h2>${title}</h2>${opening ? html`<p class="workspace-copy">${opening.pitch}</p>` : ''}</div>`,
 			...(retry ? textItems(`The contact is holding the job for you. Retry when ready.${damaged ? ' Check the repair quote in Engineering.' : ''}`) : last ? textItems(last.success) : []),
-			...(choice ? textItems('Both offers stay open until you launch one from the Ship Clock.') : []),
+			...(choice ? textItems('Both offers stay open until you launch one from Calendar.') : []),
 			...offers.map(function ({ contract, contact, label, pitch }) {
 				const employer = getFaction(contract.employer);
 				return html`<article class="signal-contact">
@@ -259,7 +257,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	const emptyBoard = contracts.length === 0;
 	const eta = emptyBoard ? postingEta(company, destination) : '';
 	const emptyCopy = localSignal ? `No ordinary postings at ${planet.name}. ${eta ? eta + ' ' : ''}${signalCopy}`
-		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or advance the Ship Clock.' : 'Check other systems on the Starmap.'}`
+		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or advance time in Calendar.' : 'Check other systems on the Starmap.'}`
 		: `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and check its current postings.`;
 	const refresh = function () { renderBridge(root, company, destination, selection, actions, briefingOrigin); };
 	const finances = financePane(root, company, actions, refresh);
@@ -311,7 +309,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				? 'Higher strategic impact can move the border further on success. Enough pressure can end a local conflict.'
 				: 'Success increases local pressure in the employer’s favor. Enough pressure can end a local conflict.'),
 			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(surfaceObjective(selected))]),
-			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Launching this offer from the Ship Clock closes the other campaign offer.') : []),
+			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Launching this offer from Calendar closes the other campaign offer.') : []),
 			...(selected.strategy ? [] : [html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR</p>`]),
 			...textItems('Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
 		] : [], actions: selected ? html`${active ? html`<button id="bridge-deploy" class="primary" @click=${actions.deploy}>PREPARE SQUAD ↘</button><button class="text-button" @click=${actions.abandon}>ABORT</button>`

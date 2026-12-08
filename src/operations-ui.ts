@@ -90,7 +90,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 	const ready = canCommitFleetDay(campaign);
 	const pay = entries.reduce(function (total, entry) { return total + companyPay(entry); }, 0);
 	const held = issues.length > 0 || count > 0;
-	const state = ready ? 'Ready for Ship Clock' : held ? 'Needs attention' : 'No orders';
+	const state = ready ? 'Ready for Calendar' : held ? 'Needs attention' : 'No orders';
 	const ships = carrierIds(campaign);
 	const manifest: WorkspacePane = {
 		id: 'operations', label: 'Staged contracts', scrollable: true,
@@ -100,7 +100,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 				if (!first) return [];
 				return [shipLabel(carrierName(first.operation.shipId), getPlanet(first.operation.contract.planetId).name), card(first), ...rest.map(card)];
 			}),
-			...(!count ? [shipLabel(carrierName(selectedShip), selected.transit ? `En route to ${planet.name}` : planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>${selected.transit ? 'This carrier can stage local contracts after arrival.' : 'Choose a local contract and assign its pilots, rigs and transports in Squad.'}</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
+			...(!count ? [shipLabel(carrierName(selectedShip), selected.transit ? `En route to ${planet.name}` : planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>${selected.transit ? 'This carrier can stage local contracts after arrival.' : 'Choose a local contract and assign its pilots, rigs and transports in Pilots → Squad.'}</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
 		],
 	};
 	const orders: WorkspacePane = {

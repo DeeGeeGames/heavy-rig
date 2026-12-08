@@ -94,10 +94,10 @@
 /* The same chooser is used outside the ship. Keep its console treatment local. */
 #game[data-screen] .choice-panel { min-height: 0; }
 #game[data-screen] .choice-options { min-height: 0; }
-#game:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) .choice-overlay {
+#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) .choice-overlay {
 	background: #0d100fd9;
 }
-#game:is([data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots'], [data-screen='deploy']) .choice-panel {
+#game:is([data-screen='calendar'], [data-screen='starmap'], [data-screen='bridge'], [data-screen='mechbay'], [data-screen='market'], [data-screen='engineering'], [data-screen='pilots']) .choice-panel {
 	background: var(--console-floor);
 	width: min(100%, 520px);
 }
