@@ -1,0 +1,96 @@
+import type { Pilot, PilotId } from '../pilots';
+import { ref } from 'lit-html/directives/ref.js';
+import { composePortrait } from './compose';
+import { portraitRecipe } from './identity';
+import { loadPortraitLibrary } from './library';
+import { portraitHeight, portraitWidth } from './model';
+import { finishPortrait } from './snes';
+
+export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
+type PortraitPilot = Pick<Pilot, 'id' | 'gender'>;
+const portraits = new Map<PilotId, string>();
+const pending = new Map<PilotId, Promise<string>>();
+
+const renderPortrait = async function (id: PilotId): Promise<string> {
+	const library = await loadPortraitLibrary();
+	// Let input and painting run between the first few visible portraits.
+	await new Promise<void>(function (resolve) { setTimeout(resolve, 0); });
+	const recipe = portraitRecipe(id);
+	const pixels = finishPortrait(composePortrait(library, recipe), recipe);
+	const canvas = document.createElement('canvas');
+	canvas.width = portraitWidth;
+	canvas.height = portraitHeight;
+	// PNG encoding reads these CPU-authored pixels back immediately. Keep it
+	// on a software canvas so it doesn't wait for the game's WebGL command queue.
+	const context = canvas.getContext('2d', { willReadFrequently: true });
+	if (!context) throw new Error('Pilot portrait canvas unavailable');
+	context.putImageData(new ImageData(pixels, portraitWidth, portraitHeight), 0, 0);
+	const url = canvas.toDataURL('image/png');
+	// Bound memory across campaigns and long voyages through different hiring boards.
+	if (portraits.size >= 128) {
+		const oldest = portraits.keys().next();
+		if (!oldest.done) portraits.delete(oldest.value);
+	}
+	portraits.set(id, url);
+	return url;
+};
+
+export const cachedPortrait = function ({ id, gender }: PortraitPilot): string | undefined {
+	return gender === 'male' ? portraits.get(id) : helmetPortrait;
+};
+
+const draw = function (id: PilotId): Promise<string> {
+	const existing = pending.get(id);
+	if (existing) return existing;
+	const portrait = renderPortrait(id)
+		.catch(function () { return helmetPortrait; })
+		.finally(function () { pending.delete(id); });
+	pending.set(id, portrait);
+	return portrait;
+};
+
+// Workspace pagination keeps hidden rows in the DOM. Generate art for a row
+// when it enters the viewport, and ignore a late result if Lit reuses its image.
+let waiting = new WeakMap<HTMLImageElement, PilotId>();
+const showVisible = function (entries: IntersectionObserverEntry[], observer: IntersectionObserver) {
+	for (const { target, isIntersecting } of entries) {
+		if (!isIntersecting || !(target instanceof HTMLImageElement) || !target.isConnected || target.closest('[hidden]')) continue;
+		const id = waiting.get(target);
+		if (!id) continue;
+		const paint = function (url: string) {
+			if (waiting.get(target) !== id || url === helmetPortrait) return;
+			target.src = url;
+			observer.unobserve(target);
+			waiting.delete(target);
+		};
+		const cached = portraits.get(id);
+		if (cached) paint(cached);
+		else void draw(id).then(paint);
+	}
+};
+
+let visibility: IntersectionObserver | undefined;
+export const disconnectPilotPortraits = function () {
+	visibility?.disconnect();
+	visibility = undefined;
+	waiting = new WeakMap();
+};
+
+export const bindPilotPortrait = function (pilot: PortraitPilot) {
+	let image: HTMLImageElement | undefined;
+	return ref(function (element) {
+		if (image) {
+			visibility?.unobserve(image);
+			waiting.delete(image);
+		}
+		image = element instanceof HTMLImageElement ? element : undefined;
+		if (!image) return;
+		const cached = cachedPortrait(pilot);
+		const source = cached ?? helmetPortrait;
+		if (image.getAttribute('src') !== source) image.src = source;
+		if (cached) return;
+		waiting.set(image, pilot.id);
+		visibility ??= new IntersectionObserver(showVisible);
+		visibility.observe(image);
+	});
+};

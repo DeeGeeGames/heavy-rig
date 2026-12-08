@@ -515,9 +515,14 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 .pilot-record button { min-height: 38px; padding: 7px 10px; font: 16px/1 var(--display); }
 .pilot-record:focus-within { border-inline-start-color: var(--amber); background: var(--console-row); }
 .pilot-identity { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
-.pilot-portrait { flex: none; width: 44px; height: 44px; border: 1px solid var(--border); }
+.pilot-portrait { flex: none; box-sizing: content-box; width: 48px; height: 56px; object-fit: contain; image-rendering: pixelated; background: #2c404b; border: 1px solid var(--border); }
+.pilot-portrait[src$="profile-placeholder.svg"] { background: #182522; }
 @media (min-width: 561px) {
 	.pilot-record:where([data-roster-pilot], [data-recruit-pilot]) { grid-template-columns: minmax(155px, .65fr) minmax(0, 1.35fr) auto; }
+}
+@media (min-width: 960px) and (min-height: 700px) {
+	.pilot-portrait { width: 96px; height: 112px; }
+	.pilot-record:where([data-roster-pilot], [data-recruit-pilot]) { grid-template-columns: minmax(230px, .8fr) minmax(0, 1.2fr) auto; }
 }
 
 .sortie-context { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -546,7 +551,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.pilot-record > :nth-child(2) { grid-column: 1/-1; grid-row: 2; }
 	.pilot-record button { grid-row: 1; grid-column: 2; }
 	.pilot-record[data-roster-pilot] .text-button { max-width: 104px; overflow-wrap: anywhere; }
-	.pilot-portrait { width: 36px; height: 36px; }
 	.squad-lineup { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 	.squad-seat { padding: 7px; gap: 5px; }
 	.squad-seat-choice { padding: 5px 6px; }
@@ -562,7 +566,6 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 @media (max-height: 520px) and (orientation: landscape) {
 	.pilot-record { padding: 7px 9px; gap: 6px 12px; }
 	.pilot-record button { min-height: 30px; }
-	.pilot-portrait { width: 32px; height: 32px; }
 	.maintenance-entry { grid-template-columns: minmax(0, 1fr) minmax(0, .45fr); align-items: center; }
 	.maintenance-entry button { min-height: 30px; padding: 5px 8px; }
 	.squad-lineup { gap: 6px; }

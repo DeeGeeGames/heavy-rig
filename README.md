@@ -98,6 +98,8 @@ Pilots. Each planet has its own pool of three to five applicants. Each new
 applicant has a 10% chance to be female. Existing hiring boards keep their
 pilots. A pilot you hire travels with the company. Dismissed pilots can be
 hired again at home.
+Male pilots have a 48 × 56 pixel portrait in Recruitment and Roster. Their
+registration determines their features, so a returning pilot keeps his face.
 Pilots from older saves with a service record can also return at their home port. Bench an assigned pilot to free their rig. The first lineup carries
 over to the next day. The commander can play one mission and is required for
 story contracts. All other missions use objective and extraction checks driven

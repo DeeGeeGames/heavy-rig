@@ -82,6 +82,7 @@ import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
 import { renderCompanyEvent } from './company-event-ui';
 import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focusWorkspace, rememberWorkspaceFocus, moveWorkspaceFocus, cycleWorkspaceView, inspectWorkspacePane, workspaceBackTarget, workspaceControls, workspaceNavigationLocked } from './workspace';
+import { disconnectPilotPortraits } from './pilot-portraits/portrait';
 import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
 import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, SADDLE_LINES, type IntroFrame } from './intro';
 
@@ -197,6 +198,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.onScreenExit('jump', releaseJump);
 	const abort = new AbortController(); const listenerOptions = { signal: abort.signal };
 	onCleanup(function () { abort.abort(); });
+	onCleanup(disconnectPilotPortraits);
 	const commandDeck = mountCommandDeck(element('command-deck'), abort.signal);
 	const updateWorkspaceLayout = mountWorkspaceLayout(container, abort.signal);
 	const updateDialogLayout = mountDialogLayout(container, abort.signal);
