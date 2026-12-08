@@ -6,6 +6,7 @@ import { fieldLeadFee, reviewOperations, type Campaign } from './campaign';
 import { canDeploySquad, deploymentIssue, getOwnedMech, liveComplement, type OwnedMech } from './company';
 import type { CompanyActions } from './company-ui';
 import { getPilot, getPilotStats, getRecruitOffers, pilotExperienceMultiplier, SQUAD_SIZE, type Pilot } from './pilots';
+import { bindPilotPortrait, helmetPortrait } from './pilot-portraits/portrait';
 import { pilotCoordination, trustCoordination, trustLabel, type PilotCoordination, type PilotRelationship } from './pilot-relationships';
 import { textItems, type WorkspacePane } from './workspace';
 import { getPlanet } from './universe';
@@ -24,7 +25,7 @@ const personnelName = function (pilot: Pilot) {
 
 const pilotIdentity = function (pilot: Pilot, label: string) {
 	return html`<div class="pilot-identity">
-		<img class="pilot-portrait" src="./assets/pilots/profile-placeholder.svg" alt="" width="44" height="44">
+		<img class="pilot-portrait" src=${helmetPortrait} ${bindPilotPortrait(pilot)} alt="" width="48" height="56">
 		<div><span class="eyebrow">${label}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
 	</div>`;
 };

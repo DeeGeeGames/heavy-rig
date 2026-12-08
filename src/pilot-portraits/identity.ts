@@ -1,0 +1,18 @@
+import type { PilotId } from '../pilots';
+import { mixSeed, randomSource } from '../universe';
+import { at, donors, type PortraitRecipe } from './model';
+
+const hair = [-1, 0, 1, 2, 3, 5, 6, 7] as const;
+const facialHair = [-1, 1, 3, 6] as const;
+
+// The registration is already saved. Keep these pools and this draw order stable
+// so a returning pilot keeps his face, independently of the recruitment RNG.
+export const portraitRecipe = function (id: PilotId): PortraitRecipe {
+	let seed = 0x46414345;
+	for (const character of id) seed = mixSeed(seed, character.charCodeAt(0));
+	const random = randomSource(seed);
+	const pick = function <T>(pool: readonly T[]): T {
+		return at(pool, Math.floor(random() * pool.length));
+	};
+	return { base: pick(donors), eyes: pick(donors), nose: pick(donors), mouth: pick(donors), hair: pick(hair), facial: pick(facialHair) };
+};
