@@ -5,7 +5,7 @@ import { focusMenuControl, menuControls } from './menu-focus';
 import { chartPanLimit, placeChartReticle } from './chart-reticle';
 import { FACTIONS, getFaction, type Campaign } from './campaign';
 import type { FactionId, PlanetId } from './campaign-types';
-import { FACTION_CENTERS, PLANETS, getPlanet, getSystemIntel, randomSource, territoryScores, type TerritoryContext } from './universe';
+import { FACTION_CENTERS, PLANETS, getPlanet, getSystemIntel, randomSource, territoryScores, tripDays, type TerritoryContext } from './universe';
 
 const WIDTH = 1000; const HEIGHT = 660; const COLUMNS = 180; const ROWS = 120;
 let cached: { seed: number; day: number; influence: TerritoryContext['universe']['influence']; paths: ReadonlyMap<FactionId, string> } | undefined;
@@ -174,8 +174,32 @@ export const focusTerritoryMap = function (root: HTMLElement, planetId: PlanetId
 	updateTransform(root);
 	root.querySelector<HTMLButtonElement>(`[data-system="${planetId}"]:not(:disabled)`)?.focus({ preventScroll: true });
 };
+export const frameTransitRoute = function (root: HTMLElement, origin: PlanetId, destination: PlanetId) {
+	const stage = root.querySelector<HTMLElement>('.territory-stage');
+	const viewport = root.querySelector<HTMLElement>('.territory-viewport');
+	if (!stage?.clientWidth || !stage.clientHeight || !viewport?.clientWidth || !viewport.clientHeight) return;
+	const from = getPlanet(origin), to = getPlanet(destination);
+	const width = Math.abs(to.x - from.x) / 100 * stage.clientWidth;
+	const height = Math.abs(to.y - from.y) / 100 * stage.clientHeight;
+	const view = viewFor(root);
+	// The planet labels and ship marker scale with the chart. Reserve their space before zooming.
+	view.zoom = Math.max(1, Math.min(3, viewport.clientWidth / (width + 100), viewport.clientHeight / (height + 84)));
+	const center = { x: (from.x + to.x) / 200 - .5, y: (from.y + to.y) / 200 - .5 };
+	view.x = -center.x * stage.clientWidth * view.zoom;
+	view.y = -center.y * stage.clientHeight * view.zoom;
+	if (view.reticle) view.reticle = center;
+	updateTransform(root, viewport === document.activeElement);
+};
 export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, select: (id: PlanetId) => void, details: TemplateResult, storyPlanets: readonly PlanetId[], shipName = 'HRV Wayfarer') {
-	const paths = territoryPaths(campaign); const selected = getPlanet(destination); const current = getPlanet(campaign.planetId);
+	const paths = territoryPaths(campaign);
+	const { transit } = campaign;
+	const current = getPlanet(campaign.planetId);
+	const course = getPlanet(transit?.destination ?? destination);
+	const duration = tripDays(current.id, course.id);
+	const elapsed = transit ? duration - transit.remainingDays : 0;
+	const progress = duration ? elapsed / duration : 0;
+	const dx = course.x - current.x, dy = course.y - current.y;
+	const shipX = current.x + dx * progress, shipY = current.y + dy * progress;
 	const view = viewFor(root);
 	let observer: ResizeObserver | undefined;
 	const observe = function (element: Element | undefined) {
@@ -277,15 +301,20 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					<rect width="1000" height="660" fill="url(#chart-grid)"/>
 					${FACTIONS.map(function (faction) { return svg`<path class="territory-glow" d=${paths.get(faction.id) ?? ''} style="--territory-color:${faction.color}"/><path class="territory-border" d=${paths.get(faction.id) ?? ''} style="--territory-color:${faction.color}"/>`; })}
 					${stars.map(function (star) { return svg`<circle cx=${star.x} cy=${star.y} r=${star.radius} fill="#c1dce3" opacity=${star.opacity}/>`; })}
-					<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${selected.x * 10},${selected.y * 6.6}"/>
+					<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${course.x * 10},${course.y * 6.6}"/>
+					${transit ? svg`<path class="traveled-course" d="M${current.x * 10},${current.y * 6.6} L${shipX * 10},${shipY * 6.6}"/>` : ''}
 				</svg>
 				${FACTIONS.map(function (faction) { const center = FACTION_CENTERS[faction.id]; return html`<span class="territory-name" style="left:${center.x}%;top:${center.y}%;color:${faction.color}">${faction.name}</span>`; })}
 				<span class="unclaimed-label">UNCLAIMED SPACE</span>
+				${transit ? html`<span class="transit-carrier" style="left:${shipX}%;top:${shipY}%;--heading:${Math.atan2(dy * HEIGHT, dx * WIDTH)}rad"><i></i><b>${shipName}</b></span>` : ''}
 				${PLANETS.map(function (world) {
 					const intel = getSystemIntel(campaign, world.id); const faction = intel.owner ? getFaction(intel.owner) : undefined;
 					const story = storyPlanets.includes(world.id);
-					const label = story || world.id === destination || world.id === campaign.planetId || !world.id.startsWith('system-');
-					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${world.id === campaign.planetId ? 'current-system' : ''} ${story ? 'story-system' : ''}" style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}" data-system=${world.id} aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}" aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)} title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}" @click=${function (event: MouseEvent) { inspect(world.id, event); }}><i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}${story ? html`<small>◆ SIGNAL</small>` : world.id === campaign.planetId ? html`<small>${shipName}</small>` : ''}</span></button>`;
+					const docked = !transit && world.id === current.id;
+					const routeNote = docked ? shipName : transit && world.id === current.id ? `Departed day ${campaign.day - elapsed}`
+						: transit && world.id === transit.destination ? `ETA day ${campaign.day + transit.remainingDays}` : '';
+					const label = story || routeNote || world.id === destination || !world.id.startsWith('system-');
+					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}" style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}" data-system=${world.id} aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}" aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)} title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}" @click=${function (event: MouseEvent) { inspect(world.id, event); }}><i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}${routeNote ? html`<small>${routeNote}</small>` : ''}${story ? html`<small class="signal-label">◆ SIGNAL</small>` : ''}</span></button>`;
 				})}
 			</div>
 			<span class="chart-reticle"></span>

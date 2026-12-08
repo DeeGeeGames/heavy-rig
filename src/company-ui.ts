@@ -1,5 +1,5 @@
-import { reviewFleetDay } from './fleet-day';
 import { carrierName, type CarrierId } from './carriers';
+import { getFleetOrder } from './fleet-orders';
 import { rigFrameId, rigName, type RigId } from './rigs';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } from './market';
 import { localCommerce } from './faction-standing';
@@ -21,6 +21,7 @@ import { getPilot, type PilotId } from './pilots';
 import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, TRANSPORTS, TRANSPORT_MONTHLY_UPKEEP, transportSeats, type TransportId, type TransportKind } from './transports';
 import type { ChoicePicker } from './choice-picker';
 import { deploymentPanes, pilotPanes, type AssignmentPicker } from './pilot-ui';
+import { renderShipClockButton, renderShipClockPanel, type ShipClockControls } from './ship-clock-ui';
 
 export type CompanyScreen = 'mechbay' | 'market' | 'engineering' | 'pilots' | 'deploy';
 export type ShipScreen = 'starmap' | 'bridge' | CompanyScreen;
@@ -28,12 +29,13 @@ export interface CompanyEditor extends RefitDraft {
 	slot: number | null;
 }
 export interface CompanyActions {
+	clock: ShipClockControls;
 	shipId: CarrierId;
 	fleetCampaign: Campaign;
 	picker: ChoicePicker;
 	skin: LiveryPresetId;
 	operation?: PlannedOperation | undefined;
-	openOperations: () => void;
+	reviewDayOrders: () => void;
 	removeOperation: () => void;
 	selectSkin: (skin: LiveryPresetId, focusFaction?: FactionId) => void;
 	navigate: (screen: ShipScreen, marketTab?: 'weapons' | 'rigs' | 'transports') => void;
@@ -53,7 +55,6 @@ export interface CompanyActions {
 	sellWeapon: (id: WeaponId) => void;
 	repair: (frameId: RigId) => void;
 	cancelWork: (frameId: RigId) => void;
-	advanceDays: (days: number) => void;
 	hire: (id: PilotId) => void;
 	dismiss: (id: PilotId) => void;
 	assignPilot: (slot: number, id: PilotId | null) => void;
@@ -131,7 +132,11 @@ export const adjacentShipScreen = function (screen: ShipScreen, delta: number): 
 	const index = SHIP_SECTIONS.findIndex(function (section) { return section.id === screen; });
 	return SHIP_SECTIONS[(index + delta + SHIP_SECTIONS.length) % SHIP_SECTIONS.length]?.id ?? screen;
 };
-export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId' | 'openGameMenu'>, locked = false) {
+export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen, actions: Pick<CompanyActions, 'navigate' | 'picker' | 'shipId' | 'openGameMenu' | 'clock'>, locked = false) {
+	const order = getFleetOrder(campaign, actions.shipId);
+	const queued = !campaign.transit && order?.kind === 'travel' && order.destination !== campaign.planetId ? order : undefined;
+	const location = campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd'
+		: getPlanet(queued?.destination ?? campaign.planetId).name;
 	const departments = SHIP_SECTIONS.map(function ({ id, label }) {
 		return { value: id, label, ...(id === 'engineering' && campaign.workOrders.length ? { detail: `${campaign.workOrders.length} active work orders` } : {}) };
 	});
@@ -153,8 +158,9 @@ export const renderShipHeader = function (campaign: Campaign, screen: ShipScreen
 					})}
 				</div>
 			</nav>
-			<div class="career-stats"><div><small>${campaign.transit ? 'IN TRANSIT' : 'IN ORBIT'}</small><b>${campaign.transit ? getPlanet(campaign.transit.destination).name + ' · ' + campaign.transit.remainingDays + 'd' : getPlanet(campaign.planetId).name}</b></div><div><small>${actions.shipId === 'wayfarer' ? 'COMPANY FUNDS' : 'SHIP FUNDS'}</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div><div><small>SHIP CALENDAR</small><b>DAY ${String(campaign.day).padStart(2, '0')}</b></div></div>
+			<div class="career-stats"><div class=${campaign.transit || queued ? 'ship-route-stat' : ''}><small>${campaign.transit ? 'IN TRANSIT' : queued ? 'ROUTE QUEUED' : 'IN ORBIT'}</small><b>${location}</b></div><div><small>${actions.shipId === 'wayfarer' ? 'COMPANY FUNDS' : 'SHIP FUNDS'}</small><b>${campaign.credits.toLocaleString()} <em>CR</em></b></div>${renderShipClockButton(campaign.day, actions.clock, locked)}</div>
 		</header>
+		${locked ? nothing : renderShipClockPanel(actions.clock, campaign.day)}
 	`;
 };
 
@@ -256,7 +262,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 	const selectedHardpoint = slot === null ? undefined : hardpoints[slot];
 	const equipment = slot !== null && selectedHardpoint !== undefined && !order;
 	const story = campaign.active && getAuthoredStep(campaign.story, campaign.active);
-	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild and advance the Engineering calendar to deploy this frame.' : !loadedMounts(mech.loadout, mech.reserves).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : 'Assign this rig to a pilot on the Squad screen.';
+	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild in Engineering, then use the Ship Clock to finish it.' : !loadedMounts(mech.loadout, mech.reserves).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : 'Assign this rig to a pilot on the Squad screen.';
 	const mounts = numberedHardpoints(frame.id).map(function ({ hardpoint, slot: index, number }) {
 		const weaponId = editor.loadout[index]; const weapon = weaponId ? getWeapon(weaponId) : undefined;
 		const different = weaponId !== mech.loadout[index] || editor.reserves[index] !== mech.reserves[index];
@@ -459,16 +465,6 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	];
 };
 
-export const reviewEngineeringAdvance = function (campaign: Campaign) {
-	const { entries, issues } = reviewFleetDay(campaign);
-	const waiting = !campaign.active && issues.length > 0;
-	const live = waiting || campaign.active ? undefined : entries.find(function (entry) { return entry.live; });
-	const summary = waiting ? `${issues.join(' ')} New orders stay on hold while Engineering and travel progress.`
-		: live ? `Launch ${live.operation.contract.title} and settle the fleet day on your return.`
-		: campaign.active ? 'Progress Engineering and travel before deploying the accepted contract.' : 'Execute fleet orders, travel and Engineering.';
-	return { waiting, live, summary };
-};
-
 const engineeringPanes = function (campaign: Campaign, actions: CompanyActions): WorkspacePane[] {
 	const ordered = [...campaign.workOrders].sort(function (a, b) { return a.readyDay - b.readyDay; });
 	const next = ordered[0];
@@ -476,33 +472,26 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 	const fleetBill = fleetUpkeepBreakdown(actions.fleetCampaign).total;
 	const decision = campaign.events?.last;
 	const terms = localCommerce(campaign);
-	const advance = reviewEngineeringAdvance(actions.fleetCampaign);
-	const advanceToCompletion = function (days: number) {
-		return advance.live ? 'DEPLOY & ADVANCE DAY' : `ADVANCE TO COMPLETION · ${daysLabel(days)}`;
-	};
 	return [
-		{ id: 'calendar', label: 'Calendar', items: [
-			html`<span class="eyebrow">SHIP CALENDAR</span><h2>DAY ${String(campaign.day).padStart(2, '0')}</h2>`,
+		{ id: 'calendar', label: 'Upkeep & log', items: [
+			html`<span class="eyebrow">ENGINEERING / UPKEEP &amp; LOG</span><h2>DAY ${String(campaign.day).padStart(2, '0')}</h2>`,
 			html`<div data-monthly-upkeep><p class="workspace-copy"><b>Monthly upkeep · ${creditsLabel(upkeep.total)} due day ${nextUpkeepDay(campaign.day)}</b></p>
 				<dl class="frame-specifications"><dt>Rig maintenance</dt><dd>${creditsLabel(upkeep.rigs)}</dd>
 				<dt>Hired-pilot payroll</dt><dd>${creditsLabel(upkeep.payroll)}</dd>
 				<dt>${campaign.transports.length} transport ${campaign.transports.length === 1 ? 'hull' : 'hulls'} × ${creditsLabel(TRANSPORT_MONTHLY_UPKEEP)}</dt><dd>${creditsLabel(upkeep.transports)}</dd></dl>
 				<p class="workspace-copy">${actions.fleetCampaign.carriers?.length ? `Fleet total · ${creditsLabel(fleetBill)}. ` : ''}Charged every ${UPKEEP_MONTH_DAYS} days, including idle months.</p></div>`,
 			...textItems(next ? `Next completion: ${rigName(next.frameId)} on day ${next.readyDay}. ${ordered.length} active work orders.` : 'No scheduled work. Your crews are standing by.'),
-			...textItems(advance.summary),
 			...textItems('Ammunition reserve changes take no workshop time. Selected loads replenish free at deployment; no ammunition is bought or stocked.'),
-			...textItems('Each frame has its own crew. Repairs and refits progress in parallel, completing on the ship calendar.'),
+			...textItems('Each frame has its own crew. Repairs and refits progress in parallel whenever the Ship Clock advances.'),
 			...((campaign.upkeepOwed ?? 0) > 0 ? textItems(`${creditsLabel(campaign.upkeepOwed ?? 0)} unpaid. Carried forward until funds allow.`) : []),
 			...((campaign.repairDebt ?? 0) > 0 ? textItems(`${creditsLabel(campaign.repairDebt ?? 0)} in recovery repair debt. Repaid from up to 25% of each successful contract payout.`) : []),
-			...textItems('The fleet shares one calendar. Each day progresses travel, work orders and posting timers. Fronts can shift while you wait.'),
 			...(decision ? [html`<article class="workspace-copy" data-last-decision><span class="eyebrow">Ship log · Day ${decision.day}</span><h3>${decision.title}</h3><p><b>${decision.choice}</b> · ${decision.outcome}</p></article>`] : []),
-		], actions: html`<button id="advance-day" class="secondary" ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(1); }}>${advance.live ? 'DEPLOY & ADVANCE DAY' : 'ADVANCE 1 DAY'}</button>${!advance.live ? html`<button id="advance-work" class="primary" ?disabled=${!next || Boolean(campaign.deployed)} @click=${function () { if (next) actions.advanceDays(next.readyDay - campaign.day); }}>${next ? advanceToCompletion(next.readyDay - campaign.day) : 'NO WORK PENDING'}</button>` : nothing}` },
+		] },
 		{ id: 'orders', label: 'Work orders', scrollable: true, items: ordered.length === 0 ? [html`<div class="company-empty"><b>ALL BAYS CLEAR</b><p>Schedule repairs in Condition or plan a refit in the Rig Bay.</p></div>`] : [
-			...textItems(`${advance.summary} Advancing stops early for arrivals, contract reports or decisions.`),
 			...(campaign.transit ? textItems('Cancelling work is available on arrival. Scheduled work continues during travel.') : []),
 			...ordered.flatMap(function (order) {
 				const frame = getFrame(rigFrameId(order.frameId)); const total = order.readyDay - order.startedDay;
-				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="primary" data-advance-work=${order.frameId} ?disabled=${Boolean(campaign.deployed)} @click=${function () { actions.advanceDays(order.readyDay - campaign.day); }}>${advanceToCompletion(order.readyDay - campaign.day)}</button><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${numberedHardpoints(frame.id).map(function ({ hardpoint, slot, number }) { const weapon = order.loadout[slot]; return `${number}. ${hardpoint.name} (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}): ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(frame.id, order.loadout, order.reserves)}`) : [])];
+				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...textItems(order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${numberedHardpoints(frame.id).map(function ({ hardpoint, slot, number }) { const weapon = order.loadout[slot]; return `${number}. ${hardpoint.name} (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}): ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves)} ${supplySummary(frame.id, order.loadout, order.reserves)}`) : [])];
 			})].concat(textItems('Cancellation refunds repair payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')), actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RETURN TO RIG BAY →</button>` },
 		{ id: 'condition', label: 'Condition', scrollable: true, items: [
 			...textItems(localCommerceText(terms)),
@@ -578,7 +567,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		{ id: 'fleet', label: 'Rigs', panes: ['fleet'] }, { id: 'loadout', label: 'Loadout', panes: ['loadout'] }, { id: 'condition', label: 'Condition', panes: ['condition'] },
 		...(frame && supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Livery', panes: ['livery'] }] : []),
 	] : screen === 'engineering' ? [
-		{ id: 'orders', label: 'Work orders', panes: ['orders'] }, { id: 'condition', label: 'Condition', panes: ['condition'] }, { id: 'calendar', label: 'Calendar', panes: ['calendar'] },
+		{ id: 'orders', label: 'Work orders', panes: ['orders'] }, { id: 'condition', label: 'Condition', panes: ['condition'] }, { id: 'calendar', label: 'Upkeep & log', panes: ['calendar'] },
 	] : panes.map(function (pane) { return { id: pane.id, label: pane.id === 'assignment' ? 'Assignment' : pane.label, panes: [pane.id] }; });
 	renderWorkspace(root, renderShipHeader(campaign, screen, actions, locked), panes, screen === 'mechbay' ? 'loadout' : screen === 'market' ? view.kind : departmentViews[0]?.id ?? '', departmentViews, hero);
 	if (screen === 'market' && view.kind === 'sell' && previousSale && previousSale !== view.sale) {

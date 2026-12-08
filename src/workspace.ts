@@ -61,7 +61,7 @@ export const focusWorkspace = function (root: HTMLElement) {
 	const remembered = state.focus.get(state.active);
 	const controls = workspaceControls(root);
 	const previous = remembered && (controls.includes(remembered.node) ? remembered.node : controls[Math.min(remembered.index, controls.length - 1)]);
-	const target = previous
+	const target = controls.find(function (item) { return item.matches('[data-clock-target][aria-pressed="true"]'); }) ?? previous
 		?? controls.find(function (item) { return item.matches('.system-marker[aria-pressed="true"], .equipment-choice[aria-pressed="true"]'); })
 		?? controls.find(function (item) { return item.closest('.workspace-pane'); })
 		?? controls.find(function (item) { return item.matches('[data-pane-target][aria-pressed="true"]'); })
@@ -215,6 +215,11 @@ const centerInViewport = function (item: HTMLElement, viewport: Element) {
 export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDirection) {
 	const items = workspaceControls(root);
 	const focused = document.activeElement;
+	const clock = focused?.closest('[data-ship-clock-panel]');
+	if (clock && (direction === 'right' && focused?.matches('[data-clock-target]') || direction === 'left' && focused?.matches('[data-clock-commit]'))) {
+		const neighbor = clock.querySelector<HTMLElement>(direction === 'right' ? '[data-clock-commit]:enabled' : '[data-clock-target][aria-pressed="true"]');
+		if (neighbor) { focusMenuControl(neighbor); return; }
+	}
 	const chart = root.querySelector<HTMLElement>('.territory-viewport');
 	if (chart && focused === chart) {
 		moveMenuFocus(root, direction, [chart, ...items.filter(function (item) { return !chart.contains(item); })]);

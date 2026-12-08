@@ -56,17 +56,25 @@ that opened it.
 
 ## Company operations
 
-Company funds and the calendar are visible across the ship:
+The ship header shows your funds, location and **Ship Clock** in every department.
 
 | Screen | Purpose |
 | --- | --- |
 | Starmap | Inspect systems and plot travel. |
-| Contracts | Inspect briefings, stage local contracts, and commit the day from Operations. |
+| Contracts | Inspect briefings, stage local contracts, and review fleet orders in Operations. |
 | Deploy | Assign up to four pilots and ready rigs to a staged contract. |
 | Pilots | Hire or dismiss squadmates and review their skills and successful sorties. |
 | Rig Bay | Inspect and refit owned rigs and see their pilot assignments. |
 | Market | Buy weapons and equipped rigs, or sell spare weapons and bare hulls. |
-| Engineering | Schedule repairs, inspect or cancel work orders, and advance calendar days. |
+| Engineering | Schedule repairs, inspect or cancel work orders, and check upkeep. |
+
+Open **Ship Clock** to advance one day, stop at the next fleet event, or choose a
+specific repair, refit or carrier arrival. Queuing a route opens its preview.
+The clock shows the departure fare and remaining funds before you run the orders.
+You can cancel a queued route on the Starmap up until departure. The clock pauses
+for earlier arrivals, squad reports, funding requests and shipboard decisions.
+If a commander proposes a new purchase, contract or departure during a longer
+advance, the clock also pauses for review. Your selected stop stays in place.
 
 Select the department name on the Wayfarer header to jump directly to any of
 the seven departments. **LB/RB** switches departments and **LT/RT** switches
@@ -80,8 +88,8 @@ scrolls longer panels. Previous/Next buttons turn measured content pages.
 Pages remember their focus and refit drafts survive department changes.
 With touch input, use the on-screen controls instead of the button key. The ship
 footer has **Menu**, and you can discard a staged refit in Rig Bay.
-Purchases, work orders, calendar advances, travel, and committing deployments
-show a confirmation with their cost or consequences first.
+Purchases and work orders show their terms before confirmation. Ship Clock previews
+travel and deployment consequences above its action button.
 
 Stage a contract to open Deploy. Assign up to four pilots and rigs per contract.
 Each pilot and rig can deploy once per day. Hire squadmates for 500 CR each in
@@ -117,8 +125,7 @@ the roster can begin a relationship, commit, break up, or choose to retire
 together to marry and start a family. Both leave their seats and their rigs
 stay with the company.
 
-Stage multiple local contracts, then commit them together from **Contracts →
-Operations**. When the commander deploys, play that mission first. The campaign
+Stage multiple local contracts in **Contracts**, then run them together from **Ship Clock**. When the commander deploys, play that mission first. The campaign
 advances one day and opens a shared debrief when that mission ends or you
 explicitly abort it. Interrupted sorties restart with their committed crews still pending.
 Crew-only days resolve immediately at commitment. The
@@ -203,7 +210,7 @@ parallel. A damaged frame above 0% can deploy if it has at least one installed
 usable weapon with ammunition, or an energy weapon. A destroyed, unarmed, or completely dry frame cannot deploy. The Rig Bay requires staged
 loadout edits to be applied, queued, or discarded before launch.
 
-Engineering can advance one day or wait until the next scheduled completion.
+In **Ship Clock**, choose one day or the completion date of a specific Engineering order.
 Each shared campaign day advances work aboard every carrier, including ships in transit. Waiting
 does not reroll the board, but monthly upkeep can come due. Calendar time does not advance
 while the browser is idle. A staged contract can remain open
@@ -233,7 +240,7 @@ zones. Zoom with the controls or wheel, drag to pan, and use Intel's conflict
 buttons to cycle active fronts. Keyboard/controller focus reveals offscreen
 systems when zoomed. Phone layouts open system Intel as a separate page.
 
-Borders evolve with calendar days, including Engineering waits. New ordinary contracts
+Borders evolve as the ship clock advances. New ordinary contracts
 show **Strategic impact** beside the pay. The briefing explains the target’s role on
 the front. A successful sortie shifts 2–7 local influence points toward the employer
 and away from its opponent. Failure or abort reverses 1–3 points. Each faction’s local
