@@ -5,6 +5,14 @@ browser-only studies or development pages. Linux and Windows use the same
 Electron release and Gamepad API. The app does not require a browser, Bun,
 Node, Steamworks runtime libraries, or a network connection to play.
 
+## Store artwork
+
+The [Company Standard PNGs](store/) are the nine English Store and Library
+uploads. Use the filenames to match each Steamworks slot. The Library Hero
+and transparent Library Logo are separate images that Steam displays together.
+
+To fetch the artwork locally, run `git lfs pull --include='steam/store/*.png' --exclude=''`.
+
 ## Build both Steam depots
 
 Run [Steam Packages](../.github/workflows/steam-packages.yml) for the revision

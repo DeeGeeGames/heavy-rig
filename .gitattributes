@@ -7,3 +7,4 @@ public/audio/**/*.flac filter=lfs diff=lfs merge=lfs -text
 public/audio/**/*.wav filter=lfs diff=lfs merge=lfs -text
 design/mechs/chassis/*/concept/**/*.png filter=lfs diff=lfs merge=lfs -text
 design/mechs/chassis/*/turnaround/**/*.png filter=lfs diff=lfs merge=lfs -text
+steam/store/*.png filter=lfs diff=lfs merge=lfs -text
