@@ -3,26 +3,14 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import type { ShipClockReview, ShipClockTarget } from './ship-clock';
 
 export interface ShipClockControls {
-	open: boolean;
-	review: ShipClockReview | undefined;
+	review: ShipClockReview;
 	notice: string;
 	lastEntry?: { day: number; text: string };
-	toggle: () => void;
 	select: (id: string) => void;
 	commit: () => void;
 }
 
 const dayLabel = function (day: number) { return `Day ${String(day).padStart(2, '0')}`; };
-
-export const renderShipClockButton = function (day: number, clock: ShipClockControls, locked = false) {
-	return html`
-		<button type="button" class="ship-clock-toggle" data-ship-clock-toggle
-			aria-expanded=${String(clock.open && !locked)} ?disabled=${locked} @click=${clock.toggle}>
-			<span class="ship-clock-dial" aria-hidden="true"></span>
-			<span class="ship-clock-toggle-copy"><span>Ship clock</span><strong>${dayLabel(day)}</strong></span>
-			<span class="ship-clock-caret" aria-hidden="true"></span>
-		</button>`;
-};
 
 const renderTargets = function (targets: readonly ShipClockTarget[], review: ShipClockReview, clock: ShipClockControls) {
 	return repeat(targets, function (target) { return target.id; }, function (target) {
@@ -37,13 +25,12 @@ const renderTargets = function (targets: readonly ShipClockTarget[], review: Shi
 	});
 };
 
-export const renderShipClockPanel = function (clock: ShipClockControls, day: number) {
+export const renderCalendar = function (clock: ShipClockControls, day: number) {
 	const review = clock.review;
-	if (!clock.open || !review) return nothing;
 	const scheduled = review.targets.filter(function (target) { return target.scheduled; });
 	const standard = review.targets.filter(function (target) { return !target.scheduled; });
 	return html`
-		<section class="ship-clock" data-ship-clock-panel aria-label="Ship clock">
+		<section class="ship-clock" data-ship-clock-panel aria-label="Advance time">
 			<h2>Advance time</h2>
 			${clock.notice ? html`<p class="ship-clock-message" role="status">${clock.notice}</p>` : nothing}
 			<div class="ship-clock-layout">

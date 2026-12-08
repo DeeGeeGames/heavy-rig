@@ -112,7 +112,7 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 			return html`<button class="equipment-choice" data-commission-pilot=${id} ?disabled=${Boolean(issue)} @click=${function () { actions.commissionCarrier(id); }}>
 				<span><b>${getPilot(id).callsign}</b><small>${carrierName(ship)} · ${company.leadWins?.[id] ?? 0} successful sorties led · Leadership ${getPilot(id).leadership}/5</small></span><small>${issue ?? 'Promote & commission →'}</small></button>`;
 		}),
-		...(!candidates.length ? textItems('Hire a pilot and assign them as field lead in Squad.') : []),
+		...(!candidates.length ? textItems('Hire a pilot and assign them as field lead in Pilots → Squad.') : []),
 		...transfer,
 	] };
 };
