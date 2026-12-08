@@ -22,6 +22,13 @@ const personnelName = function (pilot: Pilot) {
 	return html`<span class="pilot-gender">${pilot.gender === 'female' ? '♀' : '♂'}</span> ${pilot.name}`;
 };
 
+const pilotIdentity = function (pilot: Pilot, label: string) {
+	return html`<div class="pilot-identity">
+		<img class="pilot-portrait" src="./assets/pilots/profile-placeholder.svg" alt="" width="44" height="44">
+		<div><span class="eyebrow">${label}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
+	</div>`;
+};
+
 const frameKit = function (mech: OwnedMech) {
 	return mech.loadout.map(function (weapon) { return weapon ? getWeapon(weapon).name : 'Empty mount'; }).join(' · ');
 };
@@ -85,7 +92,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 			const frame = assignment?.frameId ? rigName(assignment.frameId) : undefined;
 			const coordination = pilotCoordination(campaign, id, lineup);
 			return html`<article class="pilot-record" data-roster-pilot=${id}>
-				<div><span class="eyebrow">${id === commander ? 'Ship commander' : pilotRole(pilot)}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
+				${pilotIdentity(pilot, id === commander ? 'Ship commander' : pilotRole(pilot))}
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, true)}<small>${frame ? `ASSIGNED · ${frame}` : assignment ? 'AWAITING RIG' : 'ON THE BENCH'}${coordination ? ` · ${coordinationText(coordination)} coordination in this squad` : ''}</small></div>
 				${id === commander || id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
 			</article>`;
@@ -93,7 +100,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 		{ id: 'recruitment', label: 'Recruitment', items: offers.length ? offers.map(function (pilot) {
 			const affordable = campaign.credits >= pilot.price;
 			return html`<article class="pilot-record" data-recruit-pilot=${pilot.id}>
-				<div><span class="eyebrow">${port} · ${pilotRole(pilot)}</span><h3>${pilot.callsign}</h3><p>${personnelName(pilot)}</p></div>
+				${pilotIdentity(pilot, `${port} · ${pilotRole(pilot)}`)}
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, false)}</div>
 				<button class="secondary" data-hire-pilot=${pilot.id} ?disabled=${locked || !affordable} @click=${function () { actions.hire(pilot.id); }}>${affordable ? 'HIRE' : 'NEEDS'} · ${pilot.price.toLocaleString()} CR</button>
 			</article>`;
