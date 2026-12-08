@@ -180,7 +180,7 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 	if (selected.id === 'event') summary = `Advance up to ${daysLabel(elapsed)}, pausing for ${stopsFor}.`;
 	if (scheduled) summary = `${daysLabel(elapsed)} to ${scheduled.commandDestination} · pauses for ${stopsFor}`;
 	if (early) summary = `Selected target ${dayLabel(selected.day)} · first stop ${dayLabel(firstStopDay)}`;
-	if (early && advance > 1 && runOrders) summary += ' · new orders can pause the clock sooner';
+	if (early && advance > 1 && runOrders) summary += ' · new orders can stop the advance sooner';
 	if (waiting) summary += ' · new orders stay on hold';
 	if (live) summary = `${dayLabel(tomorrow)} settles when your squad returns.`;
 	let command = waiting ? 'Wait 1 day' : 'Advance 1 day';

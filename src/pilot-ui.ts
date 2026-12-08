@@ -89,7 +89,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 				<div><p>${pilot.description}</p>${skillText(campaign, pilot, true)}<small>${frame ? `ASSIGNED · ${frame}` : assignment ? 'AWAITING RIG' : 'ON THE BENCH'}${coordination ? ` · ${coordinationText(coordination)} coordination in this squad` : ''}</small></div>
 				${id === commander || id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
 			</article>`;
-		})], actions: html`<button class="secondary" @click=${function () { actions.navigate('deploy'); }}>SQUAD LINEUP →</button>` },
+		})] },
 		{ id: 'recruitment', label: 'Recruitment', items: offers.length ? offers.map(function (pilot) {
 			const affordable = campaign.credits >= pilot.price;
 			return html`<article class="pilot-record" data-recruit-pilot=${pilot.id}>
@@ -178,7 +178,6 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 		actions: html`
 			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.reviewDayOrders}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
 			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY ORDERS</button>` : ''}
-			<button class="secondary" @click=${function () { actions.navigate('pilots'); }}>PILOTS →</button>
 			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>
 		`,
 	};
@@ -213,6 +212,6 @@ export const deploymentPanes = function (campaign: Campaign, actions: CompanyAct
 		actions: html`<button class="secondary" data-close-assignment @click=${close}>← LINEUP</button>
 			${selectPilot && selected.pilotId ? html`<button class="text-button" data-bench-pilot @click=${function () { close(); actions.assignPilot(slot, null); }}>BENCH PILOT</button>` : ''}
 			${!selectPilot && (planned || slot > 0) && selected.frameId ? html`<button class="text-button" data-unassign-rig @click=${function () { close(); actions.assignRig(slot, null); }}>UNASSIGN RIG</button>` : ''}
-			${selectPilot && !choices.length ? html`<button class="secondary" @click=${function () { close(); actions.navigate('pilots'); }}>PILOTS →</button>` : ''}`,
+			${selectPilot && !choices.length ? html`<button class="secondary" @click=${function () { close(); actions.navigate('pilots', 'recruitment'); }}>RECRUITMENT →</button>` : ''}`,
 	}];
 };
