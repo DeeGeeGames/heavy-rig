@@ -1,22 +1,38 @@
 import type { Pilot, PilotId } from '../pilots';
 import { ref } from 'lit-html/directives/ref.js';
 import { composePortrait } from './compose';
-import { portraitRecipe } from './identity';
+import { renderFemalePortrait } from './female';
+import { loadFemalePortraitLibrary } from './female-library';
+import { femalePortraitRecipe, portraitRecipe } from './identity';
 import { loadPortraitLibrary } from './library';
 import { portraitHeight, portraitWidth } from './model';
 import { finishPortrait } from './snes';
 
 export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
 type PortraitPilot = Pick<Pilot, 'id' | 'gender'>;
+type GeneratedPortraitPilot = Pick<Pilot, 'id'> & { readonly gender: Exclude<Pilot['gender'], 'unspecified'> };
 const portraits = new Map<PilotId, string>();
 const pending = new Map<PilotId, Promise<string>>();
 
-const renderPortrait = async function (id: PilotId): Promise<string> {
-	const library = await loadPortraitLibrary();
+const waitForPaint = function (): Promise<void> {
 	// Let input and painting run between the first few visible portraits.
-	await new Promise<void>(function (resolve) { setTimeout(resolve, 0); });
+	return new Promise<void>(function (resolve) { setTimeout(resolve, 0); });
+};
+
+const portraitPixels = async function ({ id, gender }: GeneratedPortraitPilot) {
+	if (gender === 'female') {
+		const library = await loadFemalePortraitLibrary();
+		await waitForPaint();
+		return renderFemalePortrait(library, femalePortraitRecipe(id));
+	}
+	const library = await loadPortraitLibrary();
+	await waitForPaint();
 	const recipe = portraitRecipe(id);
-	const pixels = finishPortrait(composePortrait(library, recipe), recipe);
+	return finishPortrait(composePortrait(library, recipe), recipe);
+};
+
+const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<string> {
+	const pixels = await portraitPixels(pilot);
 	const canvas = document.createElement('canvas');
 	canvas.width = portraitWidth;
 	canvas.height = portraitHeight;
@@ -31,18 +47,19 @@ const renderPortrait = async function (id: PilotId): Promise<string> {
 		const oldest = portraits.keys().next();
 		if (!oldest.done) portraits.delete(oldest.value);
 	}
-	portraits.set(id, url);
+	portraits.set(pilot.id, url);
 	return url;
 };
 
 export const cachedPortrait = function ({ id, gender }: PortraitPilot): string | undefined {
-	return gender === 'male' ? portraits.get(id) : helmetPortrait;
+	return gender === 'unspecified' ? helmetPortrait : portraits.get(id);
 };
 
-const draw = function (id: PilotId): Promise<string> {
+const draw = function (pilot: GeneratedPortraitPilot): Promise<string> {
+	const { id } = pilot;
 	const existing = pending.get(id);
 	if (existing) return existing;
-	const portrait = renderPortrait(id)
+	const portrait = renderPortrait(pilot)
 		.catch(function () { return helmetPortrait; })
 		.finally(function () { pending.delete(id); });
 	pending.set(id, portrait);
@@ -51,21 +68,21 @@ const draw = function (id: PilotId): Promise<string> {
 
 // Workspace pagination keeps hidden rows in the DOM. Generate art for a row
 // when it enters the viewport, and ignore a late result if Lit reuses its image.
-let waiting = new WeakMap<HTMLImageElement, PilotId>();
+let waiting = new WeakMap<HTMLImageElement, GeneratedPortraitPilot>();
 const showVisible = function (entries: IntersectionObserverEntry[], observer: IntersectionObserver) {
 	for (const { target, isIntersecting } of entries) {
 		if (!isIntersecting || !(target instanceof HTMLImageElement) || !target.isConnected || target.closest('[hidden]')) continue;
-		const id = waiting.get(target);
-		if (!id) continue;
+		const pilot = waiting.get(target);
+		if (!pilot) continue;
 		const paint = function (url: string) {
-			if (waiting.get(target) !== id || url === helmetPortrait) return;
+			if (waiting.get(target) !== pilot || !target.isConnected || url === helmetPortrait) return;
 			target.src = url;
 			observer.unobserve(target);
 			waiting.delete(target);
 		};
-		const cached = portraits.get(id);
+		const cached = portraits.get(pilot.id);
 		if (cached) paint(cached);
-		else void draw(id).then(paint);
+		else void draw(pilot).then(paint);
 	}
 };
 
@@ -88,8 +105,8 @@ export const bindPilotPortrait = function (pilot: PortraitPilot) {
 		const cached = cachedPortrait(pilot);
 		const source = cached ?? helmetPortrait;
 		if (image.getAttribute('src') !== source) image.src = source;
-		if (cached) return;
-		waiting.set(image, pilot.id);
+		if (cached || pilot.gender === 'unspecified') return;
+		waiting.set(image, { id: pilot.id, gender: pilot.gender });
 		visibility ??= new IntersectionObserver(showVisible);
 		visibility.observe(image);
 	});
