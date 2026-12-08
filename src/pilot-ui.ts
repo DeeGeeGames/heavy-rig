@@ -176,7 +176,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
 		actions: html`
-			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.openOperations}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
+			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.reviewDayOrders}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
 			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY ORDERS</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('pilots'); }}>PILOTS →</button>
 			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>

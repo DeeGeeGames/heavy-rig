@@ -20,6 +20,7 @@ import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type Mission
 import { getAuthoredStep, isAuthoredContract } from './contract-chains';
 import { getOwnedMech, workOrderFor } from './company';
 import { renderShipHeader, type ShipScreen } from './company-ui';
+import type { ShipClockControls } from './ship-clock-ui';
 import { MissionSurvey } from './mission-survey';
 import { live } from 'lit-html/directives/live.js';
 import type { ChoicePicker } from './choice-picker';
@@ -70,6 +71,7 @@ const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition'
 };
 
 export interface BridgeActions extends OperationsActions, FleetActions {
+	clock: ShipClockControls;
 	picker: ChoicePicker;
 	previewContract: (id: string) => void;
 	selectPlanet: (planetId: PlanetId) => void;
@@ -106,12 +108,15 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const duration = tripDays(campaign.planetId, destination);
 	const route = { kind: 'travel', destination } as const;
 	const current = getFleetOrder(company, actions.shipId);
-	const queued = current?.kind === 'travel' && current.destination === destination && !current.postingId;
-	const travelLock = fleetOrderIssue(company, actions.shipId, route);
-	const transit = campaign.transit ? carrierOrderSummary(company, actions.shipId) : local ? 'Current location' : `${distanceLy} LY · ${duration} ${duration === 1 ? 'day' : 'days'} · ${fare.toLocaleString()} CR`;
-	const routeLabel = local ? 'Orbit established' : queued ? 'Travel queued' : travelLock ?? 'Queue travel →';
-	const orderTravel = function () { closePlanetDetails(root); actions.orderShip(actions.shipId, route); };
-	const position = local ? `${carrierName(actions.shipId)} / In orbit` : 'Remote system';
+	const leg = campaign.transit;
+	const inbound = leg?.destination === destination;
+	const queued = !leg && !local && current?.kind === 'travel' && current.destination === destination;
+	const proposedOrder = queued ? undefined : route;
+	const travelLock = fleetOrderIssue(company, actions.shipId, proposedOrder);
+	const transit = leg || queued ? carrierOrderSummary(company, actions.shipId) : local ? 'Current location' : `${distanceLy} LY · ${duration} ${duration === 1 ? 'day' : 'days'} · ${fare.toLocaleString()} CR due at departure`;
+	const routeLabel = inbound ? 'En route' : local ? 'Orbit established' : travelLock ?? (queued ? 'Cancel travel order' : 'Queue travel →');
+	const orderTravel = function () { closePlanetDetails(root); actions.orderShip(actions.shipId, proposedOrder); };
+	const position = local ? `${carrierName(actions.shipId)} / In orbit` : inbound ? 'Arrival system' : leg && destination === campaign.planetId ? 'Departure system' : 'Remote system';
 	const commander = carrierCommander(company, actions.shipId);
 	const callsign = commander ? getPilot(commander).callsign : 'Ship commander';
 	const commandRig = campaign.lineup.find(function (seat) { return seat.pilotId === commander; })?.frameId;
@@ -131,7 +136,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 		${commerceIntel ? html`<p class="planet-summary planet-commerce">${commerceIntel}</p>` : nothing}
 		<p class="planet-summary"><b>${BIOME_NAMES[planet.biome]}</b> · ${planet.description}</p>
 		<div class="planet-transit">${transit}</div>
-		<div class="planet-actions">${local && storyHere ? html`<button class="primary" @click=${function () { closePlanetDetails(root); openTransmission(); }}>CAMPAIGN CONTRACTS →</button>` : html`<button class="primary" ?disabled=${local || queued || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { closePlanetDetails(root); actions.navigate('bridge', 'board'); }}>CONTRACTS →</button></div>
+		<div class="planet-actions">${local && storyHere ? html`<button class="primary" @click=${function () { closePlanetDetails(root); openTransmission(); }}>CAMPAIGN CONTRACTS →</button>` : html`<button class="primary" ?disabled=${local || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { closePlanetDetails(root); actions.navigate('bridge', 'board'); }}>CONTRACTS →</button></div>
 		<button class="planet-full-intel" @click=${function (event: Event) { closePlanetDetails(root); inspectWorkspacePane(root, 'system', event.currentTarget); }}>FULL SYSTEM INTEL →</button>`;
 	const panes: WorkspacePane[] = [
 		{ id: 'route', label: 'Starmap', items: [renderTerritoryMap(root, campaign, destination, actions.selectPlanet, details, storyPlanets, carrierName(actions.shipId))] },
@@ -147,7 +152,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 			...textItems(`Cruise speed is ${FLEET_LY_PER_DAY} LY per day. Each full or partial ${JUMP_RANGE_LY}-light-year leg costs ${JUMP_FARE_PER_LEG} CR.`),
 			...textItems('Fronts move with calendar days. Victories strengthen the employer locally; defeat or abort strengthens the opposition.'),
 			...textItems(order ? `${callsign}’s rig in Engineering until day ${order.readyDay}.` : mech ? `${rigName(mech.frameId)} · ${Math.ceil(mech.integrity)}% integrity.` : `Assign a rig to ${callsign} before deploying that pilot.`),
-		], actions: html`${local && storyHere ? html`<button class="primary" @click=${openTransmission}>CAMPAIGN CONTRACTS →</button>` : html`<button id="bridge-travel" class="primary" ?disabled=${local || queued || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { actions.navigate('bridge', 'board'); }}>CONTRACTS →</button>` },
+		], actions: html`${local && storyHere ? html`<button class="primary" @click=${openTransmission}>CAMPAIGN CONTRACTS →</button>` : html`<button id="bridge-travel" class="primary" ?disabled=${local || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { actions.navigate('bridge', 'board'); }}>CONTRACTS →</button>` },
 	];
 	renderWorkspace(root, renderShipHeader(campaign, 'starmap', actions), panes, 'route', [
 		{ id: 'route', label: 'Map', panes: ['route'] },
@@ -169,7 +174,7 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 		items: [
 			html`<div class="signal-heading"><span class="eyebrow">${offers.length ? 'WAYFARER / CAMPAIGN SIGNAL' : 'WAYFARER / SIGNAL CLOSED'}</span><h2>${title}</h2>${opening ? html`<p class="workspace-copy">${opening.pitch}</p>` : ''}</div>`,
 			...(retry ? textItems(`The contact is holding the job for you. Retry when ready.${damaged ? ' Check the repair quote in Engineering.' : ''}`) : last ? textItems(last.success) : []),
-			...(choice ? textItems('Choose one offer when you execute day orders. Both offers stay open while you take other work.') : []),
+			...(choice ? textItems('Both offers stay open until you launch one from the Ship Clock.') : []),
 			...offers.map(function ({ contract, contact, label, pitch }) {
 				const employer = getFaction(contract.employer);
 				return html`<article class="signal-contact">
@@ -184,8 +189,10 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 		],
 		actions: active ? html`<button class="primary" @click=${function (event: Event) { actions.selectContract(active.id, 'transmission', event.currentTarget); }}>ACTIVE CONTRACT →</button>`
 			: offers.length ? html`${offers.map(function ({ contract, label }) {
-				const local = contract.planetId === campaign.planetId;
-				const button = local ? choice ? `REVIEW ${label.toUpperCase()}` : retry ? 'RETRY BRIEFING' : 'REVIEW BRIEFING' : `PLOT COURSE TO ${getPlanet(contract.planetId).name.toUpperCase()}`;
+				const local = !campaign.transit && contract.planetId === campaign.planetId;
+				const planet = getPlanet(contract.planetId).name.toUpperCase();
+				const button = local ? choice ? `REVIEW ${label.toUpperCase()}` : retry ? 'RETRY BRIEFING' : 'REVIEW BRIEFING'
+					: campaign.transit ? `VIEW ${planet} ON STARMAP` : `PLOT COURSE TO ${planet}`;
 				if (!local && offers.find(function (offer) { return offer.contract.planetId === contract.planetId; })?.contract.id !== contract.id) return '';
 				return html`<button class="primary" data-story-offer=${contract.id} @click=${function (event: Event) { if (local) actions.selectContract(contract.id, 'transmission', event.currentTarget); else actions.plotStoryCourse(contract.planetId); }}>${button} →</button>`;
 			})}${retry && damaged ? html`<button @click=${function () { actions.navigate('engineering', 'condition'); }}>ENGINEERING →</button>` : ''}`
@@ -234,9 +241,8 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	const postingOrder = selected && { kind: 'travel', destination, postingId: selected.id } as const;
 	const ordered = getFleetOrder(company, actions.shipId);
 	const orderBlocker = local && !active && !planned && ordered
-		? campaign.transit ? 'Carrier is in transit. Prepare a squad after arrival.'
-			: ordered.kind === 'hold' ? 'Carrier is holding position. Clear the hold before preparing a squad.'
-				: 'Carrier has a queued travel order. Cancel travel before preparing a squad here.'
+		? ordered.kind === 'hold' ? 'Carrier is holding position. Clear the hold before preparing a squad.'
+			: 'Carrier has a queued travel order. Cancel travel before preparing a squad here.'
 		: undefined;
 	const postingOrdered = ordered?.kind === 'travel' && ordered.postingId === selected?.id;
 	const postingLock = postingOrder && fleetOrderIssue(company, actions.shipId, postingOrder);
@@ -247,13 +253,13 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			: `Your depot raid delays ${getFaction(selected.opponent).name} tanks by ${TANK_DELAY_SECONDS} seconds${active ? '.' : ' if you lead this defense. Crew sorties preserve the delay.'}`
 		: '';
 	const storyStep = selected ? getAuthoredStep(campaign.story, selected) : undefined;
-	const localSignal = transmission?.offers.some(function ({ contract }) { return contract.planetId === campaign.planetId; });
+	const localSignal = !campaign.transit && transmission?.offers.some(function ({ contract }) { return contract.planetId === campaign.planetId; });
 	const signalCopy = `A campaign contract is available at ${getPlanet(campaign.planetId).name}. Open Campaign contracts to review the offer.`;
 	const signalAction = localSignal ? html`<button class="primary" @click=${function () { actions.navigate('bridge', 'transmission'); }}>CAMPAIGN CONTRACTS →</button>` : undefined;
 	const emptyBoard = contracts.length === 0;
 	const eta = emptyBoard ? postingEta(company, destination) : '';
 	const emptyCopy = localSignal ? `No ordinary postings at ${planet.name}. ${eta ? eta + ' ' : ''}${signalCopy}`
-		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or wait in Engineering.' : 'Check other systems on the Starmap.'}`
+		: eta ? `No contracts at ${planet.name} today. ${eta} ${local ? 'Find work elsewhere or advance the Ship Clock.' : 'Check other systems on the Starmap.'}`
 		: `No contracts at ${planet.name}. Use the Starmap to find a conflict zone and check its current postings.`;
 	const refresh = function () { renderBridge(root, company, destination, selection, actions, briefingOrigin); };
 	const finances = financePane(root, company, actions, refresh);
@@ -279,8 +285,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				</button>`;
 			}),
 			...(!emptyBoard ? textItems(active ? `${getFaction(active.opponent).name}: −${active.hostility} reputation applied on acceptance. Assign pilots and rigs before deployment.` : `Current postings on ${planet.name}. ${local ? 'Local uplink.' : 'Order a carrier to a posting. It stays open until a ship accepts it locally.'}`) : []),
-		], ...(emptyBoard ? { actions: html`${signalAction ?? html`<button @click=${function () { actions.navigate('starmap', 'route'); }}>FIND WORK →</button>`}
-			${local && eta ? html`<button @click=${function () { actions.navigate('engineering', 'calendar'); }}>SHIP CALENDAR →</button>` : nothing}` } : {}) },
+		], ...(emptyBoard ? { actions: signalAction ?? html`<button @click=${function () { actions.navigate('starmap', 'route'); }}>FIND WORK →</button>` } : {}) },
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
 			...(upfrontBriefing ? textItems(selected.briefing) : []),
@@ -306,13 +311,13 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				? 'Higher strategic impact can move the border further on success. Enough pressure can end a local conflict.'
 				: 'Success increases local pressure in the employer’s favor. Enough pressure can end a local conflict.'),
 			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(surfaceObjective(selected))]),
-			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Executing day orders with this offer closes the other campaign offer.') : []),
+			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Launching this offer from the Ship Clock closes the other campaign offer.') : []),
 			...(selected.strategy ? [] : [html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR</p>`]),
 			...textItems('Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
 		] : [], actions: selected ? html`${active ? html`<button id="bridge-deploy" class="primary" @click=${actions.deploy}>PREPARE SQUAD ↘</button><button class="text-button" @click=${actions.abandon}>ABORT</button>`
 			: planned ? html`<button class="primary" @click=${function () { actions.editOperation(selected.id); }}>EDIT LINEUP ↗</button>`
 				: local ? html`<button id="bridge-accept" class="primary" ?disabled=${!canStageOperation(company, selected, actions.shipId)} @click=${function () { actions.stage(selected); }}>${policyIssue ?? 'PREPARE SQUAD →'}</button>${orderBlocker ? html`<p class="workspace-copy" data-staging-blocker>${orderBlocker}</p><button class="secondary" @click=${function () { actions.navigate('bridge', 'fleet'); }}>REVIEW CARRIER ORDERS →</button>` : nothing}`
-				: html`<button id="order-posting" class="primary" ?disabled=${Boolean(postingLock) || postingOrdered} @click=${function () { actions.orderShip(actions.shipId, postingOrder); }}>${postingOrdered ? 'TRAVEL TO CONTRACT QUEUED' : postingLock ?? 'QUEUE TRAVEL TO CONTRACT →'}</button>
+				: html`<button id="order-posting" class="primary" ?disabled=${Boolean(postingLock) || postingOrdered} @click=${function () { actions.orderShip(actions.shipId, postingOrder); }}>${campaign.transit?.destination === destination ? `EN ROUTE · ARRIVES DAY ${campaign.day + campaign.transit.remainingDays}` : postingOrdered ? 'TRAVEL TO CONTRACT QUEUED' : postingLock ?? 'QUEUE TRAVEL TO CONTRACT →'}</button>
 					<button @click=${function () { actions.navigate('starmap', 'system'); }}>ROUTE DETAILS →</button>` }
 			<button class="text-button" @click=${backFromBriefing}>← BACK TO ${briefingParent === 'transmission' ? 'CAMPAIGN CONTRACTS' : 'CONTRACT BOARD'}</button>` : html`` },
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),

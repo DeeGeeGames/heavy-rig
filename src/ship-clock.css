@@ -1,0 +1,157 @@
+.workspace .career-stats:has(.ship-clock-toggle) { align-items: center; }
+.workspace .career-stats .ship-route-stat small { display: block; margin-bottom: 2px; color: var(--amber); font: 9px/1 var(--mono); }
+.workspace .ship-clock-toggle {
+	flex: none; display: inline-flex; align-items: center; gap: 8px;
+	min-height: 38px; padding: 4px 9px;
+	border: 1px solid #776340; border-radius: 2px;
+	background: #272923; color: var(--amber); text-align: start;
+}
+.workspace .ship-clock-toggle:is(:hover, [aria-expanded='true']):enabled { border-color: var(--amber); background: #393126; }
+.ship-clock-toggle-copy { display: grid; gap: 1px; white-space: nowrap; }
+.ship-clock-toggle-copy > span { font: 9px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.ship-clock-toggle-copy > strong { color: var(--paper); font: 18px/1 var(--display); }
+.ship-clock-dial { position: relative; width: 16px; height: 16px; border: 1.5px solid currentColor; border-radius: 50%; }
+.ship-clock-dial::after {
+	content: ''; position: absolute; top: 2px; left: 6px; width: 4px; height: 5px;
+	border-inline-start: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: skewY(18deg);
+}
+.ship-clock-caret { width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.ship-clock-toggle[aria-expanded='true'] .ship-clock-caret { transform: rotate(225deg); }
+
+.workspace > .ship-clock {
+	flex: 0 1 auto; min-height: 0; max-height: 53%;
+	overflow: auto; overscroll-behavior: contain;
+	padding: clamp(8px, 1.2vw, 17px) clamp(12px, 1.9vw, 27px);
+	border: 1px solid var(--border); border-inline-start: 3px solid var(--amber);
+	background: var(--console-steel); color: var(--paper);
+}
+.ship-clock h2 { margin: 0 0 8px; font: clamp(25px, 2.5vw, 34px)/1 var(--display); letter-spacing: 0; }
+.ship-clock :is(h3, h4) {
+	margin: 0 0 4px; color: var(--muted);
+	font: 11px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase;
+}
+.ship-clock-layout { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2.3vw, 34px); }
+.ship-clock-stops { display: grid; grid-auto-rows: max-content; align-content: start; gap: 3px; }
+.ship-clock-stops h4 { margin: 6px 0 1px; }
+.workspace .ship-clock-target {
+	display: grid; grid-template-columns: 13px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+	min-height: 38px; width: 100%; padding: 5px 10px;
+	border: 1px solid transparent; border-radius: 2px;
+	text-align: start; background: var(--console-row); color: var(--paper);
+}
+.workspace .ship-clock-target:hover { background: #353c35; }
+.workspace .ship-clock-target[aria-pressed='true'] { background: #3b3227; border-color: var(--amber); }
+.ship-clock-target strong { display: block; font-size: 14px; line-height: 1.2; }
+.ship-clock-target small, .ship-clock-events small { display: block; color: var(--muted); font: 12px/1.3 Arial, sans-serif; margin-top: 2px; }
+.ship-clock-radio { width: 12px; height: 12px; border: 1px solid var(--muted); border-radius: 50%; }
+.ship-clock-target[aria-pressed='true'] .ship-clock-radio {
+	border-color: var(--amber); background: radial-gradient(circle, var(--amber) 0 43%, transparent 50%);
+}
+.ship-clock-date { white-space: nowrap; color: var(--muted); font: 11px/1.3 var(--mono); }
+.ship-clock-target[aria-pressed='true'] .ship-clock-date { color: var(--amber); }
+.ship-clock-preview {
+	display: flex; flex-direction: column; align-items: stretch;
+	min-width: 0; border-inline-start: 1px solid var(--border); padding-inline-start: clamp(14px, 2vw, 28px);
+}
+.ship-clock-range { display: flex; align-items: center; gap: 10px; font: clamp(24px, 2.4vw, 32px)/1.1 var(--display); }
+.ship-clock-range > span { white-space: nowrap; }
+.ship-clock-arrow { position: relative; width: 29px; height: 1px; background: var(--muted); }
+.ship-clock-arrow::after {
+	content: ''; position: absolute; right: 0; top: -3px; width: 6px; height: 6px;
+	border-top: 1px solid var(--muted); border-right: 1px solid var(--muted); transform: rotate(45deg);
+}
+.ship-clock-summary { margin: 3px 0 0; color: var(--muted); font: 13px/1.35 Arial, sans-serif; }
+.ship-clock-events { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.ship-clock-events li {
+	position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline;
+	gap: 8px; padding-inline-start: 14px; font: 14px/1.3 Arial, sans-serif;
+}
+.ship-clock-events li::before {
+	content: ''; position: absolute; inset: 5px auto auto 1px; z-index: 1;
+	width: 6px; height: 6px; background: var(--cyan); transform: rotate(45deg);
+}
+.ship-clock-events li:not(:last-child)::after { content: ''; position: absolute; inset: 8px auto -14px 3px; width: 1px; background: #59675d; }
+.ship-clock-order { margin-top: auto; padding-top: 12px; }
+.workspace .ship-clock-commit {
+	display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 38px;
+	padding: 7px 12px; border: 0; background: var(--amber); color: var(--console-ink);
+	font: 20px/1.1 var(--display); text-align: start;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
+}
+.workspace .ship-clock-commit:enabled:hover { background: #ffc77d; }
+.workspace .ship-clock-commit:enabled:focus { background: var(--amber); outline-color: var(--paper); box-shadow: inset 4px 0 var(--paper); }
+.workspace .ship-clock-commit:disabled { background: var(--console-row); color: var(--muted); opacity: 1; }
+.ship-clock-message { margin: 0 0 8px; padding: 6px 10px; border-inline-start: 2px solid var(--amber); background: #393025; color: var(--paper); font: 13px/1.35 Arial, sans-serif; }
+.ship-clock-log {
+	display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: baseline; gap: 4px 10px;
+	margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--muted); font: 12px/1.3 Arial, sans-serif;
+}
+.ship-clock-log h3 { margin: 0; }
+
+@media (min-width: 561px), (min-width: 400px) and (max-height: 440px) and (orientation: landscape) {
+	.workspace > .ship-clock { display: flex; flex-direction: column; }
+	.ship-clock h2, .ship-clock-log { flex: none; }
+	.ship-clock-layout { min-height: 0; grid-template-rows: minmax(0, 1fr); }
+	.ship-clock-stops, .ship-clock-preview { overflow-y: auto; overscroll-behavior: contain; }
+	.ship-clock-order { position: sticky; bottom: 0; background: var(--console-steel); }
+}
+@media (max-width: 1150px), (max-height: 520px) {
+	#game .workspace .career-stats:has(.ship-clock-toggle) {
+		display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto;
+		align-content: center; gap: 1px 7px;
+	}
+	.career-stats:has(.ship-clock-toggle) > div { grid-column: 1; line-height: 1; }
+	.career-stats:has(.ship-clock-toggle) > div > b { display: block; }
+	.career-stats > .ship-clock-toggle { grid-area: 1 / 2 / span 2; }
+}
+@media (max-width: 700px), (max-height: 520px) {
+	.workspace .ship-clock-toggle { min-height: 29px; padding: 3px 6px; gap: 5px; }
+	.ship-clock-toggle-copy > span { font-size: 8px; }
+	.ship-clock-toggle-copy > strong { font-size: 15px; }
+	.ship-clock-dial { display: none; }
+}
+@media (max-width: 560px), (max-height: 520px) {
+	.workspace > .ship-clock { flex: 1; max-height: none; }
+	.workspace > .ship-clock ~ :is(.workspace-tabs, .workspace-body) { display: none; }
+}
+@media (max-width: 560px) {
+	.ship-clock-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+	.ship-clock-preview { border-inline-start: 0; border-top: 1px solid var(--border); padding: 9px 0 0; }
+	.workspace .ship-clock-target { min-height: 36px; padding: 5px 7px; }
+	.ship-clock-log { grid-template-columns: auto 1fr; }
+	.ship-clock-log > :last-child { grid-column: 1 / -1; }
+	.workspace .bridge-brand > div { min-width: 0; }
+	.workspace .bridge-brand h1 { overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+	.workspace > .ship-clock { padding-block: 6px; }
+	.ship-clock h2 { font-size: 23px; margin-bottom: 5px; }
+	.workspace .ship-clock-target { min-height: 28px; padding-block: 3px; }
+	.ship-clock-target small { margin-top: 1px; }
+	.workspace .ship-clock-commit { min-height: 30px; padding-block: 4px; }
+}
+@media (max-width: 560px) and (max-height: 440px) and (orientation: landscape) {
+	#game .workspace .bridge-header:has(.ship-clock-toggle) { grid-template-columns: minmax(0, 1fr) auto max-content; }
+	.workspace .career-stats .ship-route-stat small { margin: 0; font-size: 7px; }
+	.workspace .ship-clock-toggle { min-height: 25px; padding: 2px 4px; }
+	.ship-clock-toggle-copy > strong { font-size: 13px; }
+}
+@media (min-width: 400px) and (max-width: 560px) and (max-height: 440px) and (orientation: landscape) {
+	.ship-clock-layout { flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+	.ship-clock-preview { border: 0; border-inline-start: 1px solid var(--border); padding: 0 0 0 8px; }
+	.workspace .ship-clock-target { gap: 4px; padding-inline: 4px; }
+	.ship-clock :is(h3, h4), .ship-clock-date { font-size: 9px; }
+	.ship-clock-range { gap: 6px; font-size: 20px; }
+	.ship-clock-arrow { width: 16px; }
+	.ship-clock-summary, .ship-clock-events li { font-size: 12px; }
+	.ship-clock-order { padding-top: 4px; }
+	.workspace .ship-clock-commit { padding-inline: 6px; font-size: 16px; }
+	.ship-clock-log { grid-template-columns: auto auto minmax(0, 1fr); gap: 4px; margin-top: 4px; padding-top: 4px; }
+	.ship-clock-log > :last-child { grid-column: auto; }
+}
+@media (max-height: 300px) and (orientation: landscape) {
+	.workspace > .ship-clock { display: block; }
+	.ship-clock-layout { grid-template-rows: auto; }
+	.ship-clock-stops, .ship-clock-preview { overflow: visible; }
+	.ship-clock-order { position: static; }
+}

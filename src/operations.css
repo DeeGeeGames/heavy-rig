@@ -226,12 +226,9 @@
 .operation-issue b { color: var(--paper); font: 19px/1.05 var(--display); }
 .operation-issue span { color: var(--danger); font: 11px/1.4 Arial, sans-serif; }
 #bridge [data-pane='day-orders'] .operation-blocker { color: var(--danger); }
-#bridge [data-pane='day-orders'] .pane-actions { display: grid; }
 .operations-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-top: 7px; border-top: 1px solid var(--border); }
 .operations-total > span { color: var(--muted); font: 11px/1.25 Arial, sans-serif; }
 .operations-total strong { font: 24px/1 var(--display); white-space: nowrap; }
-#operations-commit { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-transform: uppercase; text-align: start; }
-.pane-actions .operations-note { margin: 0; }
 
 @media (max-width: 560px) {
 	#bridge.workspace .workspace-tabs { gap: 2px; }
@@ -266,10 +263,7 @@
 	.operation-description { gap: 3px; }
 	#bridge .operations-pane-heading h3 { font-size: 18px; }
 	.operation-ship { padding-block: 5px; }
-	#bridge [data-pane='day-orders'] .pane-actions { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); margin-top: 3px; }
-	#bridge [data-pane='day-orders'] .pane-actions > :only-child { grid-column: 1 / -1; }
 	.operations-total { display: grid; align-content: center; gap: 0; padding-top: 0; border-top: 0; }
-	.pane-actions .operations-note { display: none; }
 }
 
 @media (max-width: 360px) {
@@ -286,7 +280,6 @@
 	.operation-route li:not(:last-child)::after { bottom: -8px; }
 	.operation-route li strong { font-size: 19px; }
 	.operations-total { padding-top: 3px; }
-	.pane-actions .operations-note { display: none; }
 }
 
 .fleet-order-actions, .fleet-cash-form, .fleet-faction-rule {

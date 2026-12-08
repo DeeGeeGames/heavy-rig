@@ -55,13 +55,14 @@ export const fleetAdvanceLimit = function (campaign: Campaign): number {
 	return arrivals.length ? Math.min(...arrivals) : 7;
 };
 
-export const advanceFleetDays = function (campaign: Campaign, days?: number): Campaign {
+export const advanceFleetDays = function (campaign: Campaign, days?: number, pauseBeforeNextDay?: (next: Campaign) => boolean): Campaign {
 	if (days !== undefined && (!Number.isSafeInteger(days) || days < 1)) return campaign;
 	// Legacy signed contracts may still need an Engineering wait before launch.
 	if (campaign.active && !campaign.deployed && !campaign.committedCrew) return days === undefined ? campaign : waitForEngineering(campaign, days);
 	let next = campaign;
 	const limit = days ?? fleetAdvanceLimit(campaign);
 	for (let elapsed = 0; elapsed < limit && (days !== undefined || canAdvanceFleet(next)); elapsed++) {
+		if (elapsed > 0 && pauseBeforeNextDay?.(next)) break;
 		const previous = next;
 		next = commitFleetDay(previous);
 		if (next === previous || next.active || next.events?.pending || next.day === previous.day) break;

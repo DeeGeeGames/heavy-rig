@@ -32,11 +32,12 @@ export const carrierOrderSummary = function (company: Campaign, id: CarrierId): 
 	const { transit } = local;
 	const order = getFleetOrder(company, id);
 	const target = order?.kind === 'travel' && order.postingId ? ` for ${order.postingTitle ?? 'requested posting'}` : '';
-	if (transit) return `En route to ${getPlanet(transit.destination).name}${target} · ${transit.remainingDays} ${transit.remainingDays === 1 ? 'day' : 'days'} remaining · ${transit.fare.toLocaleString()} CR fare`;
+	if (transit) return `En route to ${getPlanet(transit.destination).name}${target} · arrives day ${company.day + transit.remainingDays} · ${transit.remainingDays} ${transit.remainingDays === 1 ? 'day' : 'days'} remaining · ${transit.fare.toLocaleString()} CR paid`;
 	if (order?.kind === 'travel') {
 		if (local.planetId === order.destination && order.postingId) return `In orbit. Awaiting the signed sortie’s return${target}.`;
 		const { fare } = getJumpRoute(local.planetId, order.destination);
-		return `Travel to ${getPlanet(order.destination).name}${target} · ${tripDays(local.planetId, order.destination)} days · ${fare.toLocaleString()} CR`;
+		const days = tripDays(local.planetId, order.destination);
+		return `Travel queued to ${getPlanet(order.destination).name}${target} · ${days} ${days === 1 ? 'day' : 'days'} · ${fare.toLocaleString()} CR due at departure`;
 	}
 	const jobs = company.operations?.filter(function (op) { return op.shipId === id; }).length ?? 0;
 	return order?.kind === 'hold' ? `Hold at ${getPlanet(local.planetId).name}` : jobs ? `${jobs} ${jobs === 1 ? 'sortie' : 'sorties'} staged` : id === 'wayfarer' ? 'Awaiting orders' : 'Commander chooses orders';
@@ -78,8 +79,9 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 	const transfer = destination ? [
 		html`<h3>Transfer from ${carrierName(actions.shipId)}</h3>`,
 		actions.picker.field('fleet-transfer-destination', 'Destination', destination, others.map(function (id) {
-			const planet = carrierCompany(company, id)?.planetId;
-			return { value: id, label: carrierName(id), detail: planet ? getPlanet(planet).name : '' };
+			const ship = carrierCompany(company, id);
+			const detail = ship?.transit ? `En route to ${getPlanet(ship.transit.destination).name}` : ship ? getPlanet(ship.planetId).name : '';
+			return { value: id, label: carrierName(id), detail };
 		}), function (id) { transferTargets.set(root, id); refresh(); }),
 		...transferInventory(company, local, actions, destination),
 	] : [];

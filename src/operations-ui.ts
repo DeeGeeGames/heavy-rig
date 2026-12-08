@@ -7,7 +7,7 @@ import { territorialReinforcements } from './missions';
 import { getPilot, SQUAD_SIZE } from './pilots';
 import { rigName } from './rigs';
 import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
-import { canAdvanceFleet, canCommitFleetDay, fleetAdvanceLimit, type reviewFleetDay } from './fleet-day';
+import { canCommitFleetDay, type reviewFleetDay } from './fleet-day';
 import { carrierOrderSummary } from './fleet-ui';
 import { getTransportsById, transportName } from './transports';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
@@ -15,8 +15,6 @@ import type { WorkspacePane } from './workspace';
 
 export interface OperationsActions {
 	editOperation: (contractId: string) => void;
-	commitDay: () => void;
-	advanceFleet: () => void;
 	openBoard: () => void;
 }
 
@@ -91,8 +89,8 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 	const blocked = entries.filter(function (entry) { return entry.issues.length > 0; });
 	const ready = canCommitFleetDay(campaign);
 	const pay = entries.reduce(function (total, entry) { return total + companyPay(entry); }, 0);
-	const commitLabel = live ? 'Deploy & run orders' : 'Execute day orders';
-	const state = ready ? 'Ready to execute' : count ? 'Needs attention' : 'Needs orders';
+	const held = issues.length > 0 || count > 0;
+	const state = ready ? 'Ready for Ship Clock' : held ? 'Needs attention' : 'No orders';
 	const ships = carrierIds(campaign);
 	const manifest: WorkspacePane = {
 		id: 'operations', label: 'Staged contracts', scrollable: true,
@@ -102,13 +100,13 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 				if (!first) return [];
 				return [shipLabel(carrierName(first.operation.shipId), getPlanet(first.operation.contract.planetId).name), card(first), ...rest.map(card)];
 			}),
-			...(!count ? [shipLabel(carrierName(selectedShip), planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>Choose a local contract and assign its pilots, rigs and transports in Squad.</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
+			...(!count ? [shipLabel(carrierName(selectedShip), selected.transit ? `En route to ${planet.name}` : planet.name), html`<div class="operations-empty"><h3>No contracts staged</h3><p>${selected.transit ? 'This carrier can stage local contracts after arrival.' : 'Choose a local contract and assign its pilots, rigs and transports in Squad.'}</p><button class="secondary" type="button" @click=${actions.openBoard}>Open contract board →</button></div>`] : []),
 		],
 	};
 	const orders: WorkspacePane = {
 		id: 'day-orders', label: 'Day orders', scrollable: true,
 		items: [
-			html`<header class="operations-pane-heading"><h3>Day orders</h3><span class="operation-state" data-state=${ready ? 'ready' : count ? 'held' : 'empty'}>${state}</span></header>`,
+			html`<header class="operations-pane-heading"><h3>Day orders</h3><span class="operation-state" data-state=${ready ? 'ready' : held ? 'held' : 'empty'}>${state}</span></header>`,
 			...ships.map(function (id) { return html`<p class="operations-note" data-ship-order=${id}><b>${carrierName(id)}</b> · ${carrierOrderSummary(campaign, id)}</p>`; }),
 			...decisions.map(function (entry) { return html`<p class="operations-note" data-command-plan=${entry.shipId}><b>${carrierName(entry.shipId)} · Commander’s plan</b><br>${entry.message}</p>`; }),
 			...(campaign.lastFleetActivity ?? []).map(function (entry) { return html`<p class="operations-note" data-fleet-activity><b>Day ${entry.day} · ${carrierName(entry.shipId)}</b> · ${entry.message}</p>`; }),
@@ -125,13 +123,8 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 						: html`<p class="operations-note operation-blocker"><b>${contract.title}</b> · ${entry.issues.join(' ')}</p>`;
 				}),
 			]),
+			...(count ? [html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>`] : []),
 		],
-		actions: html`
-			${count ? html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>` : ''}
-			<button id="operations-commit" class="primary" type="button" ?disabled=${!ready} @click=${actions.commitDay}><span>${commitLabel}</span><span aria-hidden="true">${ready && live ? '↘' : '→'}</span></button>
-			${canAdvanceFleet(campaign) ? html`<button id="fleet-advance" class="secondary" type="button" ?disabled=${!ready} @click=${actions.advanceFleet}>Advance until next event · Up to ${fleetAdvanceLimit(campaign)} ${fleetAdvanceLimit(campaign) === 1 ? 'day' : 'days'} →</button>` : ''}
-			${ready && count ? html`<p class="operations-note">${live && crewCount ? 'Locks all lineups. Crew sorties finish even if you abort.' : live ? 'Locks the lineup and opens the live mission.' : 'Locks all lineups and advances one campaign day.'}</p>` : ''}
-		`,
 	};
 	return [
 		{ id: 'operations-heading', label: 'Operations', scrollable: true, items: [html`<header class="operations-hero" style=${`--orbit-color:${planet.color}`}>

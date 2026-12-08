@@ -1,4 +1,6 @@
-import { advanceFleetDays, canAdvanceFleet, canCommitFleetDay, commitFleetDay, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
+import { reviewFleetDay } from './fleet-day';
+import { executeShipClock, reviewShipClock, shipClockLog, shipClockOutcome, shipClockStopReason } from './ship-clock';
+import type { ShipClockControls } from './ship-clock-ui';
 import { setFactionRule } from './fleet-policy';
 import { transferShipFunds, setShipPayoutPolicy } from './ship-finances';
 import { setFleetOrder } from './fleet-orders';
@@ -61,19 +63,19 @@ import { abandonContract, assignOperationLead, assignOperationSlot, assignOperat
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
-import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
+import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, frameTransitRoute, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
 import { renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
-import { getJumpRoute, tripDays } from './universe';
+import { tripDays } from './universe';
 import { getAuthoredStep } from './contract-chains';
 import { combatTask } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts } from './tactical-radar';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, newUpkeepDue, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
+import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
-import { adjacentShipScreen, clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, reviewEngineeringAdvance, SHIP_SECTIONS, type CompanyEditor, type ShipScreen } from './company-ui';
+import { adjacentShipScreen, clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, SHIP_SECTIONS, type CompanyEditor, type ShipScreen } from './company-ui';
 import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
@@ -84,9 +86,8 @@ import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES,
 
 type DebriefMode = 'settlement' | 'review';
 
-const upkeepNotice = function (campaign: Campaign, days: number): string {
-	const due = newUpkeepDue(campaign, days);
-	return due ? ` ${due.toLocaleString()} CR in monthly upkeep comes due${campaign.carriers?.length ? ' across the fleet, charged to each ship' : ''}.` : '';
+const savedLocation = function (company: Campaign): string {
+	return company.transit ? `In transit to ${getPlanet(company.transit.destination).name} · ${company.transit.remainingDays}d left` : getPlanet(company.planetId).name;
 };
 
 const element = function (id: string): HTMLElement {
@@ -181,6 +182,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let briefingOrigin: BriefingOrigin = 'board';
 	let editedOperation: string | undefined;
 	let shipId: CarrierId = 'wayfarer';
+	let clockOpen = false;
+	let clockTarget: string | undefined;
+	let clockResumeTarget: string | undefined;
+	let clockNotice = '';
+	const resetClock = function () {
+		clockOpen = false; clockTarget = undefined; clockResumeTarget = undefined; clockNotice = '';
+	};
 	const aboard = function (source = campaign) { return carrierCompany(source, shipId) ?? source; };
 	let jumpArrival: { view: ReturnType<typeof presentation.createJump>; transmission: boolean; arriving: boolean; drive: number } | undefined;
 	const releaseJump = function () { jumpArrival?.view.dispose(); jumpArrival = undefined; };
@@ -439,6 +447,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const close = root.querySelector<HTMLButtonElement>('[data-close-assignment]');
 			if (close) return function () { close.click(); };
 		}
+		if (clockOpen && root.querySelector('[data-ship-clock-panel]')) return function () { toggleClock(false); };
 		return workspaceBackTarget(root);
 	};
 	const titleDeck = element('title-deck');
@@ -484,13 +493,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			element(`title-export-${slot}`).hidden = !save.company;
 			if (save.company) {
 				const deployment = save.company.deployed && save.company.active ? ` · ${save.company.active.title} · Restart sortie` : '';
-				element(`title-${slot}-summary`).textContent = `Day ${save.company.day} · ${getPlanet(save.company.planetId).name}${deployment}${save.recovered ? ' · Backup recovered' : ''}`;
+				element(`title-${slot}-summary`).textContent = `Day ${save.company.day} · ${savedLocation(save.company)}${deployment}${save.recovered ? ' · Backup recovered' : ''}`;
 			}
 			element(`title-${slot}-detail`).textContent = unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Begin with the escape, then follow campaign contracts.';
 		}
 		element('title-company-label').textContent = !current.company ? 'New campaign' : current.company.deployed ? 'Restart sortie' : campaign.introComplete ? `Continue ${slotName(current.slot)}` : 'Continue escape';
 		const storage = current.recovered ? 'Recovered save' : campaignSaved ? slotName(current.slot) : 'Session only · storage unavailable';
-		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${getPlanet(campaign.planetId).name}` : unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started';
+		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${savedLocation(campaign)}` : unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started';
 		if (careerHadFocus && career.hidden) element('title-company').focus();
 	};
 	const updateMenuHint = function () {
@@ -1138,9 +1147,64 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		refreshCompany();
 		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
-	const openOperations = function (focusCommit = false) {
+	const refreshShip = function () {
+		if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign();
+		else refreshCompany();
+	};
+	const focusClock = function () {
+		const selector = clockOpen ? '[data-clock-target][aria-pressed="true"]' : '[data-ship-clock-toggle]';
+		const button = element(navigation.screen).querySelector<HTMLElement>(selector);
+		if (button && availableMenuControl(button)) focusMenuControl(button);
+	};
+	const frameCurrentTransit = function () {
+		if (navigation.screen !== 'starmap') return;
+		const ship = aboard();
+		if (ship.transit) frameTransitRoute(element('starmap'), ship.planetId, ship.transit.destination);
+	};
+	const toggleClock = function (open: boolean) {
+		clockOpen = open; refreshShip();
+		if (!open) frameCurrentTransit();
+		focusClock(); updateMenuHint();
+	};
+	const openDayOrders = function () {
+		clockTarget = 'day'; clockResumeTarget = undefined; clockNotice = ''; toggleClock(true);
+	};
+	const shipClockControls = function (): ShipClockControls {
+		const before = campaign, owner = shipId;
+		const review = clockOpen ? reviewShipClock(before, clockTarget, owner, clockResumeTarget) : undefined;
+		const lastEntry = clockOpen ? shipClockLog(before, owner) : undefined;
+		const ready = function () {
+			return campaign === before && shipId === owner && companyNavigationReady() && editor.slot === null && companies.openForPlay;
+		};
+		return {
+			open: clockOpen, review, notice: clockNotice, ...(lastEntry ? { lastEntry } : {}),
+			toggle: function () { if (ready()) toggleClock(!clockOpen); },
+			select: function (id) {
+				if (!ready() || !clockOpen || !review?.targets.some(function (target) { return target.id === id; })) return;
+				if (clockResumeTarget !== id) { clockResumeTarget = undefined; clockNotice = ''; }
+				clockTarget = id; refreshShip(); updateMenuHint();
+			},
+			commit: function () {
+				if (!ready() || !clockOpen || !review || review.issue || !review.waiting && pauseForFleetRefit()) return;
+				const target = review.selected;
+				const next = executeShipClock(before, target.id);
+				if (next === before) return;
+				const reason = shipClockStopReason(before, next, target);
+				clockResumeTarget = reason && target.scheduled ? target.id : undefined;
+				clockTarget = clockResumeTarget;
+				if (reason) clockNotice = next.deployed ? '' : `Stopped on day ${next.day} before day ${target.day}. ${reason}`;
+				else {
+					const result = shipClockOutcome(before, next) ?? (target.scheduled ? target.label + '.' : undefined);
+					clockNotice = result ? `Day ${next.day} · ${result}` : '';
+				}
+				if (next.deployed) clockOpen = false;
+				finishFleetAction(before, next);
+			},
+		};
+	};
+	const openOperations = function () {
 		destination = aboard().planetId;
-		navigateShip('bridge', 'operations', false, focusCommit ? '#operations-commit:enabled' : undefined);
+		navigateShip('bridge', 'operations');
 	};
 	const removeStagedOperation = function (id: string) {
 		const operation = getPlannedOperation(campaign, id);
@@ -1164,9 +1228,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		};
 		const lineup = operation?.lineup ?? local.preferredLineup ?? local.lineup;
 		renderCompany(root, local, navigation.screen, editor, {
-			picker: choicePicker, fleetCampaign: campaign, shipId,
+			picker: choicePicker, fleetCampaign: campaign, shipId, clock: shipClockControls(),
 			skin: profile.settings.mechSkin,
-			operation, openOperations: function () { openOperations(true); },
+			operation, reviewDayOrders: openDayOrders,
 			removeOperation: function () { if (operation) removeStagedOperation(operation.contract.id); },
 			selectSkin: function (skin, focusFaction) {
 				if (local.deployed) return;
@@ -1234,7 +1298,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (local.transit) return;
 				const days = refitDays(getOwnedMech(local)?.loadout ?? [], editor.loadout);
 				if (days === 0) { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Ammunition load saved. 0 CR · no calendar time.', undefined, true); return; }
-				confirm(function () { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Advance to completion from Work orders.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${local.day + days}. ${loadSummary(rigFrameId(local.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
+				confirm(function () { updateLocal(queueRefit(local, local.selectedFrame, editor.loadout, editor.reserves), 'Refit queued. Open Ship Clock to advance to completion.', 'engineering', true); }, 'QUEUE REFIT', `${days} calendar days. Ready day ${local.day + days}. ${loadSummary(rigFrameId(local.selectedFrame), editor.loadout, editor.reserves)} The frame cannot deploy until work finishes.`, 'QUEUE THIS REFIT?');
 			},
 			buyFrame: function (id) {
 				const shown = local;
@@ -1305,13 +1369,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				confirm(function () { updateLocal(cancelWorkOrder(local, id), 'Work order cancelled. Original equipment and condition retained.'); },
 					'CANCEL WORK ORDER', `Installed weapons and current integrity are retained. Reserved equipment returns to stores. Elapsed calendar time remains spent.${refund}`, `CANCEL ${rigName(id)} WORK?`);
 			},
-			advanceDays: function (days) {
-				const before = campaign;
-				const { waiting, live, summary } = reviewEngineeringAdvance(before);
-				if (!waiting && pauseForFleetRefit()) return;
-				confirm(function () { finishFleetAction(before, waiting ? waitForEngineering(before, days) : advanceFleetDays(before, days)); }, live ? 'DEPLOY & ADVANCE DAY' : `ADVANCE ${days} ${days === 1 ? 'DAY' : 'DAYS'}`,
-					`${summary} Advance up to ${days} ${days === 1 ? 'day' : 'days'}. A due decision, returning squad or arriving carrier pauses the advance.${upkeepNotice(campaign, days)}`, live ? 'DEPLOY & ADVANCE DAY?' : 'ADVANCE SHIP CALENDAR?');
-			},
 			hire: function (id) {
 				const pilot = getPilot(id);
 				confirm(function () { updateLocal(hirePilot(local, id), `${pilot.callsign} joined the roster.`); }, 'HIRE PILOT', `${pilot.name} · ${pilot.price.toLocaleString()} CR signing fee · ${PILOT_MONTHLY_UPKEEP} CR monthly salary. Assign a rig on the Squad screen.`, `HIRE ${pilot.callsign.toUpperCase()}?`);
@@ -1339,7 +1396,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			deploy: function () {
 				if (!canDeploySquad(campaign)) return;
 				if (hasRefitDraft() && campaign.lineup.some(function (slot) { return slot.frameId === campaign.selectedFrame; })) {
-					confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
+					confirm(openRefitDraft, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING'); return;
 				}
 				const squad = campaign.lineup.flatMap(function (slot) { return slot.pilotId && slot.frameId ? [`${getPilot(slot.pilotId).callsign} / ${rigName(slot.frameId)}`] : []; });
 				confirm(start, 'DEPLOY SQUAD', `${squad.join(' · ')}. Rigs load their selected ammunition and retain damage after the sortie.`, 'DEPLOY ON THIS CONTRACT?');
@@ -1350,11 +1407,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const items = menuControls(root); items[Math.min(focusIndex, items.length - 1)]?.focus({ preventScroll: true });
 		}
 	};
+	const openRefitDraft = function () {
+		clockOpen = false;
+		navigateShip('mechbay', 'loadout');
+	};
 	const pauseForFleetRefit = function (): boolean {
 		const affected = hasRefitDraft() && reviewFleetDay(campaign).entries.some(function ({ operation: op }) {
 			return op.shipId === shipId && op.lineup.some(function (seat) { return seat.frameId === aboard().selectedFrame; });
 		});
-		if (affected) confirm(function () { navigateShip('mechbay', 'loadout'); }, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING');
+		if (affected) confirm(openRefitDraft, 'OPEN RIG BAY', 'Queue or discard the staged loadout before deploying that rig.', 'REFIT DRAFT PENDING');
 		return Boolean(affected);
 	};
 	const finishFleetAction = function (before: Campaign, next: Campaign) {
@@ -1371,20 +1432,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			element('jump-location').textContent = origin.name;
 			element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${next.day - tripDays(origin.id, target.id)}`;
 			transition(navigation.setScreen('jump'));
-		} else if (navigation.screen === 'engineering') {
-			refreshCompany(); presentShipDecision();
 		} else {
-			openOperations(); presentShipDecision();
+			refreshShip(); focusClock(); presentShipDecision();
 		}
 	};
 	const refreshCampaign = function () {
 		const actions: BridgeActions = {
-			shipId,
+			shipId, clock: shipClockControls(),
 			selectCarrier: function (id) {
 				const local = carrierCompany(campaign, id);
 				if (campaign.active || !local || shipId === id) return;
 				const select = function () {
-					shipId = id; destination = local.planetId; selectedContract = undefined; editedOperation = undefined;
+					shipId = id; destination = local.transit?.destination ?? local.planetId; selectedContract = undefined; editedOperation = undefined;
 					resetEditor(); refreshCampaign();
 				};
 				if (hasRefitDraft()) confirm(select, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else select();
@@ -1429,23 +1488,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				};
 				if (shipId !== op.shipId && hasRefitDraft()) confirm(edit, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else edit();
 			},
-			commitDay: function () {
-				if (contextLost || navigation.screen !== 'bridge' || navigation.auxiliary) return;
-				const { entries, projected } = reviewFleetDay(campaign);
-				if (!canCommitFleetDay(campaign)) return;
-				if (pauseForFleetRefit()) return;
-				const live = entries.find(function (entry) { return entry.live; })?.operation.contract;
-				const stakes = entries.map(function ({ operation: { contract } }) { return `${getFaction(contract.opponent).name} −${contract.hostility}`; }).join(' · ');
-				const orders = live ? `Play ${live.title}. Crew and travel orders settle on your return.`
-					: entries.length ? 'Crew contracts and travel orders resolve together.' : 'Commanders carry out their orders.';
-				const before = campaign;
-				const fares = carrierIds(campaign).reduce(function (total, id) {
-					const order = projected.fleetOrders?.[id], ship = carrierCompany(projected, id);
-					return total + (ship && !ship.transit && order?.kind === 'travel' ? getJumpRoute(ship.planetId, order.destination).fare : 0);
-				}, 0);
-				confirm(function () { if (!contextLost) finishFleetAction(before, commitFleetDay(before)); }, live ? 'DEPLOY & RUN ORDERS' : 'EXECUTE DAY ORDERS',
-					`${orders} Advance to day ${campaign.day + 1}.${fares ? ` Route fares: ${fares.toLocaleString()} CR.` : ''}${upkeepNotice(campaign, 1)}${stakes ? ` Opposition standing on commitment: ${stakes}.` : ''}`, `EXECUTE DAY ${campaign.day} ORDERS?`);
-			},
 			openLastReport: function () {
 				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now(), 'review');
 				else if (campaign.lastResult) showDebrief(campaign.lastResult, performance.now(), 'review');
@@ -1473,14 +1515,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const next = setFleetOrder(campaign, id, order);
 				if (next === campaign || !replaceCampaign(next)) return;
 				if (order?.kind === 'travel') {
-					destination = order.destination; navigateShip('bridge', 'operations');
+					destination = order.destination;
+					openDayOrders();
 				} else refreshCampaign();
-			},
-			advanceFleet: function () {
-				if (!canAdvanceFleet(campaign) || pauseForFleetRefit()) return;
-				const before = campaign;
-				confirm(function () { finishFleetAction(before, advanceFleetDays(before)); }, 'ADVANCE FLEET',
-					`Execute fleet orders one day at a time. ${reviewFleetDay(before).entries.some(function (entry) { return entry.live; }) ? 'Launch the staged player sortie. ' : ''}Advance up to ${fleetAdvanceLimit(before)} days. Pause for arrivals, contract reports, funding requests or shipboard decisions.`, 'ADVANCE UNTIL ORDERS ARE NEEDED?');
 			},
 			stage: function (contract) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId) return;
@@ -1498,6 +1535,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const navigateShip = function (target: ShipScreen, view?: ShipView, focusRoute = false, reveal?: string) {
 		if (campaignConflict || navigation.auxiliary || navigation.transitioning || editor.slot !== null) return;
+		if (reveal) clockOpen = false;
 		if (isShipScreen(navigation.screen)) rememberWorkspaceFocus(element(navigation.screen));
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state);
 		editor = { ...editor, slot: null };
@@ -1511,9 +1549,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (view === 'transmission') root.querySelector<HTMLElement>('[data-pane="transmission"] .pane-actions button')?.focus({ preventScroll: true });
 			const action = reveal ? root.querySelector<HTMLElement>(reveal) : undefined;
 			if (action) { revealWorkspaceElement(action); action.focus({ preventScroll: true }); }
-			if (focusRoute) {
-				focusTerritoryMap(root, destination);
-				if (destination !== campaign.planetId) {
+			if (aboard().transit && target === 'starmap') frameCurrentTransit();
+			if (clockOpen) focusClock();
+			else if (focusRoute) {
+				if (!aboard().transit) focusTerritoryMap(root, destination);
+				if (!aboard().transit && destination !== aboard().planetId) {
 					root.querySelector<HTMLButtonElement>(`[data-system="${destination}"]`)?.click();
 					root.querySelector<HTMLElement>('.planet-popover:popover-open .planet-actions .primary')?.focus({ preventScroll: true });
 				}
@@ -1521,7 +1561,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			presentShipDecision();
 		});
 	};
-	const toShip = function () { destination = aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
+	const toShip = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
 	const toTransmission = function () { destination = campaign.planetId; selectedContract = undefined; navigateShip('bridge', 'transmission'); };
 	const finishJump = function () {
 		if (!jumpArrival || navigation.screen !== 'jump' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !focused || document.hidden) return;
@@ -1529,7 +1569,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		else toShip();
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
-		clearShipToast();
+		clearShipToast(); resetClock();
 		companies.close();
 		editor = { ...editor, slot: null };
 		clearAssignmentPicker(element('deploy'));
@@ -1611,7 +1651,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('title-picker-back', back);
 	const useCompany = function (company: Campaign) {
 		if (company === campaign) return;
-		campaign = company; shipId = 'wayfarer';
+		campaign = company; shipId = 'wayfarer'; resetClock();
 		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; resetEditor();
 	};
 	const refreshSlot = function (slot: CompanySlot) {
@@ -1650,6 +1690,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (campaign.deployed) launchLive(campaign, true);
 			else if (!campaign.introComplete) startIntro();
 			else if (campaign.active) navigateShip('deploy');
+			else if (campaign.transit) { clockOpen = true; toShip(); }
 			else if (campaign.operations?.length) openOperations();
 			else if (getTransmission(campaign)?.offers.length) toTransmission();
 			else toShip();
@@ -2189,7 +2230,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (event.code === 'Escape') { event.preventDefault(); if (!event.repeat) back(true); return; }
 		const root = menu();
 		if (root) {
-			if (root.id === 'starmap' && handleTerritoryZoomKey(root, event)) return;
+			if (!clockOpen && root.id === 'starmap' && handleTerritoryZoomKey(root, event)) return;
 			if (root.matches('#confirm, .action-menu') && (event.code === 'PageUp' || event.code === 'PageDown')) {
 				const area = menuScrollArea(root);
 				if (area) {
@@ -2615,7 +2656,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		try { pads = navigator.getGamepads?.() ?? []; } catch { pollFailed = true; /* Embedding policy can restrict gamepad access. */ }
 		const inputActive = focused && !document.hidden && !contextLost;
 		if (!inputActive) padInput.suspend();
-		const mapActive = menu()?.matches('#starmap[data-view="route"]');
+		const mapRoot = menu();
+		const mapActive = mapRoot?.matches('#starmap[data-view="route"]')
+			&& (clockOpen ? Boolean(document.activeElement?.closest('.territory-viewport')) : !document.activeElement?.closest('[data-ship-clock-toggle]'));
 		const pad = padInput.read(pads, now, profile.settings.controller, !mapActive);
 		const rotateAim = (bayLesson?.torso(profile.settings.torsoAim) ?? profile.settings.torsoAim) === 'rotate';
 		currentPad = pad;
@@ -2657,7 +2700,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (pad.page && stepMenu(root, 'page', pad.page)) return;
 			if (pad.help && companyNavigationReady()) { showAuxiliary('handbook'); return; }
 			if (pad.discard && companyNavigationReady() && hasRefitDraft()) { discardDraft(); return; }
-			const rotation = root.id === 'mechbay' ? hangarRotation : root.id === 'situation-team' && situationSetup.inspectedFrame ? teamRotation : undefined;
+			const rotation = !clockOpen && root.id === 'mechbay' ? hangarRotation : root.id === 'situation-team' && situationSetup.inspectedFrame ? teamRotation : undefined;
 			const turningRig = rotation && Math.abs(pad.menuRightX) > Math.abs(pad.scroll);
 			if (turningRig) rotation.turnWithStick(pad.menuRightX, dt);
 			if (pad.direction) directMenu(root, pad.direction);
