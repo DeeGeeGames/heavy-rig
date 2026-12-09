@@ -1,4 +1,5 @@
 import { html, render, svg } from 'lit-html';
+import { drawBridgeTouchCue, hasBridgeStationCue, mountBridgeStationCues } from './bridge-station-cues';
 import { BRIDGE_HEIGHT, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewport';
 import { getPlanet, type Campaign } from './campaign';
 import { carrierName, type CarrierId } from './carriers';
@@ -57,8 +58,49 @@ interface BridgeActions {
 
 export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal) {
 	let viewport: ReturnType<typeof mountBridgeViewport> | undefined;
+	let cues: ReturnType<typeof mountBridgeStationCues> | undefined;
+	let departure: { canvas: HTMLCanvasElement; fade: Animation } | undefined;
+	const discardDeparture = function () {
+		if (!departure) return;
+		departure.fade.cancel();
+		departure.canvas.remove();
+		departure = undefined;
+	};
+	signal.addEventListener('abort', discardDeparture, { once: true });
+	const touchDeparture = function (station: ShipDepartment, day: number) {
+		const host = root.parentElement;
+		const view = root.querySelector('canvas.command-deck-viewport');
+		if (!host || !(view instanceof HTMLCanvasElement) || !hasBridgeStationCue(station)) return;
+		const rect = view.getBoundingClientRect(), origin = host.getBoundingClientRect();
+		if (!rect.width || !rect.height) return;
+		const snapshot = document.createElement('canvas');
+		snapshot.width = BRIDGE_WIDTH;
+		snapshot.height = BRIDGE_HEIGHT;
+		const ctx = snapshot.getContext('2d');
+		if (!ctx) return;
+		ctx.drawImage(view, 0, 0);
+		drawBridgeTouchCue(ctx, station, day);
+		snapshot.className = 'command-deck-departure';
+		snapshot.setAttribute('aria-hidden', 'true');
+		Object.assign(snapshot.style, {
+			left: `${rect.left - origin.left}px`, top: `${rect.top - origin.top}px`,
+			width: `${rect.width}px`, height: `${rect.height}px`,
+		});
+		// Leave the cue visible through the fade while navigation opens immediately.
+		discardDeparture();
+		host.append(snapshot);
+		const fade = snapshot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+		departure = { canvas: snapshot, fade };
+		const finish = function () {
+			if (departure?.canvas !== snapshot) return;
+			snapshot.remove();
+			departure = undefined;
+		};
+		void fade.finished.then(finish, finish);
+	};
 	return {
 		show: function (ship: Campaign, shipId: CarrierId, focus: ShipDepartment, actions: BridgeActions) {
+			if (root.hidden) { cues?.clear(); discardDeparture(); }
 			const planet = ship.transit ? undefined : getPlanet(ship.planetId);
 			const location = ship.transit ? getPlanet(ship.transit.destination).name + ' · ' + ship.transit.remainingDays + 'd' : planet?.name;
 			render(html`
@@ -74,13 +116,29 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 				</header>
 				<div class="command-deck-room">
 					<div class="command-deck-map">
-						<canvas width=${BRIDGE_WIDTH} height=${BRIDGE_HEIGHT} aria-hidden="true"></canvas>
+						<canvas class="command-deck-viewport" width=${BRIDGE_WIDTH} height=${BRIDGE_HEIGHT} aria-hidden="true"></canvas>
+						<canvas class="command-deck-cues" width=${BRIDGE_WIDTH} height=${BRIDGE_HEIGHT} aria-hidden="true"></canvas>
 						<nav class="command-deck-stations" aria-label="Bridge stations">
 							${stationsWithLabels.map(function (station) {
 								const orders = station.id === 'engineering' ? ship.workOrders.length : 0;
 								return html`<button type="button" class="command-station" style=${station.style}
 									data-bridge-station=${station.id} ?data-menu-initial=${station.id === focus}
-									aria-label=${station.label} title=${orders ? `${orders} active work orders` : station.label} @click=${function () { actions.department(station.id); }}>
+									aria-label=${station.label} title=${orders ? `${orders} active work orders` : station.label}
+									@focus=${function () {
+										if (root.parentElement?.dataset['input'] !== 'touch') cues?.select(station.id, 'focus', ship.day);
+									}}
+									@blur=${function () { cues?.release(station.id, 'focus'); }}
+									@pointerenter=${function (event: PointerEvent) {
+										if (event.pointerType !== 'touch') cues?.select(station.id, 'pointer', ship.day);
+									}}
+									@pointerleave=${function (event: PointerEvent) {
+										if (event.pointerType !== 'touch') cues?.release(station.id, 'pointer');
+									}}
+									@click=${function (event: MouseEvent) {
+										const pointer = event instanceof PointerEvent ? event.pointerType : undefined;
+										if (event.detail > 0 && (pointer ? pointer === 'touch' : root.parentElement?.dataset['input'] === 'touch')) touchDeparture(station.id, ship.day);
+										actions.department(station.id);
+									}}>
 									<span class="command-station-tag">
 										<small aria-hidden="true">${station.index}</small>${station.wordmark}
 										${orders ? html`<b class="command-station-orders" aria-label=${`${orders} active work orders`}>${orders}</b>` : ''}
@@ -91,8 +149,10 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 					</div>
 				</div>
 			`, root);
-			const canvas = root.querySelector('canvas');
-			if (canvas && !viewport) viewport = mountBridgeViewport(canvas, signal);
+			const canvas = root.querySelector('canvas.command-deck-viewport');
+			const cueCanvas = root.querySelector('canvas.command-deck-cues');
+			if (canvas instanceof HTMLCanvasElement && !viewport) viewport = mountBridgeViewport(canvas, signal);
+			if (cueCanvas instanceof HTMLCanvasElement && !cues) cues = mountBridgeStationCues(cueCanvas);
 			viewport?.setPlanet(planet);
 		},
 		moveFocus: function (direction: MenuDirection) {
@@ -104,6 +164,6 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 			if (target) focusMenuControl(target);
 			else moveMenuFocus(root, direction, controls);
 		},
-		draw: function (now: number) { viewport?.draw(now); },
+		draw: function (now: number) { viewport?.draw(now); cues?.draw(now); },
 	};
 };

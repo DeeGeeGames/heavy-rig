@@ -59,6 +59,7 @@
 	position: relative;
 }
 .command-deck-map > canvas { position: absolute; inset: 0; image-rendering: pixelated; pointer-events: none; }
+.command-deck-departure { position: absolute; z-index: 4; image-rendering: pixelated; pointer-events: none; }
 .command-deck-stations { position: absolute; inset: 0; }
 .command-station {
 	position: absolute;
