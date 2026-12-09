@@ -1,8 +1,10 @@
 import { defaultController, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
 import type { FireInputs } from './arsenal';
+import type { SteamPadInfo } from './steam-input';
 
-export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'>;
+export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'> & { readonly steamInput?: SteamPadInfo };
 export const MENU_BUTTON = 9;
+export const steamControllerBindings: Readonly<ControllerBindings> = Object.freeze(defaultController());
 const STICK_CLAIM_THRESHOLD = .6;
 const STICK_RELEASE_THRESHOLD = .25;
 export interface PadInput {
@@ -16,6 +18,7 @@ export interface PadInput {
 	ready: boolean;
 	index: number | undefined;
 	id: string | undefined;
+	steamInput?: SteamPadInfo;
 	drive: number;
 	turn: number;
 	aimX: number;
@@ -115,15 +118,17 @@ export const createGamepadInput = function () {
 		const samples = connected.map(function (pad) {
 			const key = identity(pad);
 			const before = previous.get(key);
-			const buttons = pressedButtons(pad.buttons);
-			const menuButtons = pressedIntentButtons(pad.buttons, before?.menuButtons, .55);
-			const claimButtons = pressedIntentButtons(pad.buttons, before?.claimButtons, .35);
+			const available = pad.steamInput?.ready !== false;
+			const rawButtons = available ? pad.buttons : [];
+			const buttons = pressedButtons(rawButtons);
+			const menuButtons = pressedIntentButtons(rawButtons, before?.menuButtons, .55);
+			const claimButtons = pressedIntentButtons(rawButtons, before?.claimButtons, .35);
 			const sticks = [stickMagnitude(pad, 0), stickMagnitude(pad, 2)].map(function (magnitude, index) {
-				return magnitude >= (before?.sticks[index] === false ? STICK_CLAIM_THRESHOLD : STICK_RELEASE_THRESHOLD);
+				return available && magnitude >= (before?.sticks[index] === false ? STICK_CLAIM_THRESHOLD : STICK_RELEASE_THRESHOLD);
 			});
 			const moved = sticks.map(function (engaged, index) { return engaged && before?.sticks[index] === false; });
 			const fresh = Boolean(before && (newPress(claimButtons, before.claimButtons) || moved.some(Boolean)));
-			return { pad, key, buttons, menuButtons, claimButtons, sticks, moved, fresh, before };
+			return { pad, key, buttons, menuButtons, claimButtons, sticks, moved, fresh, before, available };
 		});
 		let sample = samples.find(function (candidate) { return candidate.key === owner; });
 		const lost = owner !== undefined && !sample;
@@ -138,8 +143,9 @@ export const createGamepadInput = function () {
 			});
 			sample = samples.find(function (candidate) { return candidate.fresh; }) ?? firstPress ?? sample;
 		}
-		const x = deadZone(sample?.pad.axes[0] ?? 0); const y = deadZone(sample?.pad.axes[1] ?? 0);
-		const aimX = deadZone(sample?.pad.axes[2] ?? 0); const aimY = deadZone(sample?.pad.axes[3] ?? 0);
+		const axesInput = sample?.available ? sample.pad.axes : [];
+		const x = deadZone(axesInput[0] ?? 0); const y = deadZone(axesInput[1] ?? 0);
+		const aimX = deadZone(axesInput[2] ?? 0); const aimY = deadZone(axesInput[3] ?? 0);
 		const incoming = sample?.key !== owner ? sample : undefined;
 		const claimed = incoming !== undefined;
 		const tookOver = claimed && owner !== undefined;
@@ -154,6 +160,7 @@ export const createGamepadInput = function () {
 			owner = incoming.key; hasClaimed = true; repeatAt = 0; navigation = undefined;
 			gameplayReady = !blockedClaim; menuReady = !blockedClaim;
 		}
+		if (sample?.available === false) requireNeutral();
 		const buttons = sample?.buttons ?? new Set<number>();
 		const pressed = function (button: number) { return buttons.has(button); };
 		const menuPressed = function (button: number) { return sample?.menuButtons.has(button) ?? false; };
@@ -169,10 +176,11 @@ export const createGamepadInput = function () {
 		if (!sample) promptAxes = undefined;
 		else if (claimed || before === undefined || axesChanged || axes.every(function (value) { return value === 0; })) promptAxes = axes;
 		const movementNeutral = x === 0 && y === 0 && aimX === 0 && aimY === 0 && !up && !down && !left && !right;
-		const boundButtons = Object.values(bindings);
+		const activeBindings = sample?.pad.steamInput ? steamControllerBindings : bindings;
+		const boundButtons = Object.values(activeBindings);
 		const neutral = movementNeutral && !boundButtons.some(pressed) && !pressed(VIEW_BUTTON);
-		if (sample && !blockedClaim && neutral) gameplayReady = true;
-		if (sample && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, VIEW_BUTTON, MENU_BUTTON].some(menuPressed)) menuReady = true;
+		if (sample?.available && !blockedClaim && neutral) gameplayReady = true;
+		if (sample?.available && !blockedClaim && movementNeutral && ![0, 1, 2, 3, 4, 5, 6, 7, VIEW_BUTTON, MENU_BUTTON].some(menuPressed)) menuReady = true;
 		const direction = up || down || left || right
 			? menuDirection(Number(right) - Number(left), Number(down) - Number(up), navigation)
 			: stickDirections ? menuDirection(x, y, navigation) : undefined;
@@ -185,15 +193,16 @@ export const createGamepadInput = function () {
 		const result: PadInput = {
 			connected: Boolean(sample), available: connected.length > 0, lost, claimed, tookOver,
 			activity: Boolean(sample) && (claimed || buttons.size > 0 || x !== 0 || y !== 0 || aimX !== 0 || aimY !== 0), promptActivity, ready, index: sample?.pad.index, id: sample?.pad.id,
+			...(sample?.pad.steamInput ? { steamInput: sample.pad.steamInput } : {}),
 			drive: ready ? 0 - y : 0, turn: ready ? x : 0,
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
-			fire: [ready && pressed(bindings['mount-0']), ready && pressed(bindings['mount-1']), ready && pressed(bindings['mount-2']), ready && pressed(bindings['mount-3'])],
-			coolant: ready && pressed(bindings.coolant), stop: ready && pressed(bindings.stop),
-			sprintHeld: ready && pressed(bindings.sprint),
-			sprintPressed: combatEdge(bindings.sprint),
-			zoom: combatEdge(bindings.zoom),
-			targetNearest: combatEdge(bindings['target-nearest']),
-			targetNext: combatEdge(bindings['target-next']),
+			fire: [ready && pressed(activeBindings['mount-0']), ready && pressed(activeBindings['mount-1']), ready && pressed(activeBindings['mount-2']), ready && pressed(activeBindings['mount-3'])],
+			coolant: ready && pressed(activeBindings.coolant), stop: ready && pressed(activeBindings.stop),
+			sprintHeld: ready && pressed(activeBindings.sprint),
+			sprintPressed: combatEdge(activeBindings.sprint),
+			zoom: combatEdge(activeBindings.zoom),
+			targetNearest: combatEdge(activeBindings['target-nearest']),
+			targetNext: combatEdge(activeBindings['target-next']),
 			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
 			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
 			throttleDecayPressed: auxiliaryEdge(DPAD_LEFT),

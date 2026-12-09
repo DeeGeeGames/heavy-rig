@@ -3,6 +3,8 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gameAssetPath, gameScheme, gameUrl } from './game-url';
+import { openSteamInput } from './steam-input';
+import type { SteamInputContext, SteamInputFrame } from '../src/steam-input';
 
 declare const HEAVY_RIG_REVISION: string;
 
@@ -42,10 +44,13 @@ const indexAssets = function (directory: string, prefix = '') {
 	}
 };
 
-const loadAsset = async function (request: Request): Promise<Response> {
+const loadAsset = async function (request: Request, steamGlyph?: (path: string) => ArrayBuffer | undefined): Promise<Response> {
 	const path = gameAssetPath(request.url);
-	const asset = path && assetUrls.get(path);
-	if (!asset || (request.method !== 'GET' && request.method !== 'HEAD')) return new Response(null, { status: 404 });
+	if (!path || (request.method !== 'GET' && request.method !== 'HEAD')) return new Response(null, { status: 404 });
+	const glyph = steamGlyph?.(path);
+	if (glyph) return new Response(request.method === 'HEAD' ? null : glyph, { headers: { 'Content-Type': 'image/png' } });
+	const asset = assetUrls.get(path);
+	if (!asset) return new Response(null, { status: 404 });
 	try {
 		const response = await net.fetch(asset, { method: request.method });
 		if (path !== 'index.html') return response;
@@ -69,9 +74,14 @@ if (!app.requestSingleInstanceLock()) {
 
 	void app.whenReady().then(async function () {
 		indexAssets(renderer);
-		protocol.handle(gameScheme, loadAsset);
 		if (process.platform === 'win32') app.setAppUserModelId('com.deegeegames.heavyrig');
 		const inputDiagnostics = process.env['HEAVY_RIG_INPUT_DIAGNOSTICS'] === '1';
+		const manifestOverride = process.argv.includes('--steam-input-native');
+		let steamInput = await openSteamInput(process.resourcesPath, process.env, manifestOverride).catch(function (error: unknown) {
+			console.warn('Steam Input unavailable. Keeping conventional controls.', error);
+			return undefined;
+		});
+		protocol.handle(gameScheme, function (request) { return loadAsset(request, steamInput?.glyph); });
 		const window = new BrowserWindow({
 			width: 1280, height: 800,
 			title: 'Heavy Rig',
@@ -84,7 +94,10 @@ if (!app.requestSingleInstanceLock()) {
 				contextIsolation: true,
 				nodeIntegration: false,
 				sandbox: true,
-				additionalArguments: inputDiagnostics ? ['--heavy-rig-input-diagnostics'] : [],
+				additionalArguments: [
+					...(inputDiagnostics ? ['--heavy-rig-input-diagnostics'] : []),
+					...(steamInput ? ['--heavy-rig-steam-input'] : []),
+				],
 				// Native play, including controller-only boot, has no browser audio gate.
 				autoplayPolicy: 'no-user-gesture-required',
 			},
@@ -130,11 +143,47 @@ if (!app.requestSingleInstanceLock()) {
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
 		});
+		if (steamInput) {
+			let context: SteamInputContext = 'menu';
+			let revision = 0;
+			let previousRoute = '';
+			ipcMain.on('heavy-rig:steam-context', function (event, next: unknown, version: unknown) {
+				if (!fromGame(event) || (next !== 'menu' && next !== 'gameplay') || typeof version !== 'number' || !Number.isSafeInteger(version) || version < 0) return;
+				context = next;
+				revision = version;
+			});
+			const send = function (frame: SteamInputFrame) { window.webContents.send('heavy-rig:steam-pads', frame); };
+			const poll = setInterval(function () {
+				if (!steamInput || window.isDestroyed() || window.webContents.getURL() !== gameUrl) return;
+				try {
+					const pads = steamInput.sample(context, window.isFocused(), performance.now());
+					send({ revision, pads });
+					if (inputDiagnostics) {
+						const route = JSON.stringify({ event: 'steam-route', context, pads: pads.map(function (pad) { return { id: pad.id, ready: pad.steamInput.ready }; }) });
+						if (route !== previousRoute) console.log('[controller-input] ' + route);
+						previousRoute = route;
+					}
+				} catch (error) {
+					console.warn('Steam Input polling stopped. Keeping conventional controls.', error);
+					stopSteamInput();
+					send({ revision, pads: [] });
+				}
+			}, 1000 / 60);
+			const stopSteamInput = function () {
+				clearInterval(poll);
+				const current = steamInput;
+				steamInput = undefined;
+				try { current?.close(); } catch (error) { console.warn('Steam Input could not shut down cleanly.', error); }
+			};
+			window.once('closed', stopSteamInput);
+			app.once('before-quit', stopSteamInput);
+		}
 		if (inputDiagnostics) {
 			let remaining = 4 * 1024 * 1024;
 			console.log('[controller-input] ' + JSON.stringify({
 				event: 'session', revision: HEAVY_RIG_REVISION, platform: process.platform,
 				deck: process.env['SteamDeck'] === '1', electron: process.versions.electron,
+				steamInput: Boolean(steamInput), manifestOverride,
 			}));
 			ipcMain.on('heavy-rig:controller-input', function (event, sample: unknown) {
 				if (!remaining || !fromGame(event) || typeof sample !== 'string' || sample.length > 16 * 1024 || /[\r\n]/.test(sample)) return;
