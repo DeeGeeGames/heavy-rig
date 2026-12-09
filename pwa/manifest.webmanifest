@@ -14,9 +14,13 @@
 		{ "src": "./pwa/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
 	],
 	"screenshots": [
+		{ "src": "./pwa/cinder-squad-crossfire.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "The player's squad fires converging lasers at a hostile rig on Cinder" },
 		{ "src": "./pwa/borealis-convoy.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "A squad escorts a freight convoy across snowy Borealis" },
 		{ "src": "./pwa/kestrel-loadout.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "A Kestrel on the Wayfarer’s Rig Bay turntable with its weapon loadout" },
+		{ "src": "./pwa/facility-demolition.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "A rig fires a laser at a defended facility on Elderholt" },
+		{ "src": "./pwa/contract-survey.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "The contract briefing charts a strike corridor across Meridian on a terrain map" },
 		{ "src": "./pwa/iolith-night-ambush.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "Rig searchlights pick out an ambush on Iolith at night" },
+		{ "src": "./pwa/touch-demolition.webp", "sizes": "824x1648", "type": "image/webp", "form_factor": "narrow", "label": "A squad trades fire with a tank during a demolition mission with touch controls visible" },
 		{ "src": "./pwa/touch-sortie.webp", "sizes": "824x1648", "type": "image/webp", "form_factor": "narrow", "label": "A convoy escort in portrait with on-screen drive and fire controls" }
 	]
 }
