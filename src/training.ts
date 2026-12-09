@@ -5,7 +5,7 @@ import { loadedMounts } from './combat-resources';
 import { RIG_RADIUS } from './combat-spatial';
 import type { FrameId } from './frames';
 import { isFrameLoadout } from './hardpoints';
-import { angleDelta, createEnemyLoadout, createState, distance, step, type Controls, type CombatStateView } from './simulation';
+import { ARENA, angleDelta, createEnemyLoadout, createState, distance, MISSILE_MIN_RANGE, step, type Controls, type CombatStateView } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 
 export const TRAINING_STAGES = ['drive', 'neutral', 'steer', 'cannon', 'missiles', 'combined', 'heat', 'coolant', 'evade', 'complete'] as const;
@@ -25,6 +25,12 @@ export interface TrainingSetup {
 }
 
 const RANGE_LANE_X = 650;
+export const GUIDED_FIRE_LANE = { start: { x: 1650, y: 950 }, target: { x: 200, y: 400 } } as const;
+const startGuidedLane = function (state: CombatStateView) {
+	const { start, target } = GUIDED_FIRE_LANE;
+	const angle = Math.atan2(target.y - start.y, target.x - start.x);
+	Object.assign(state.player, start, { angle, turret: angle, throttle: 0, speed: 0, motorSpeed: 0 });
+};
 
 const practiceTarget = function (state: CombatStateView, x: number, y: number) {
 	return { id: state.nextId++, x, y, angle: Math.atan2(state.player.y - y, state.player.x - x), hp: 150, maxHp: 150, cooldown: Infinity, heavy: false, kind: 'scout' as const, stationary: true as const, loadout: createEnemyLoadout('scout'), reactor: { heat: 0, overheated: false } };
@@ -32,7 +38,12 @@ const practiceTarget = function (state: CombatStateView, x: number, y: number) {
 
 const placeRangeTargets = function (state: CombatStateView) {
 	state.wrecks = [];
-	state.enemies = [practiceTarget(state, RANGE_LANE_X, 625), practiceTarget(state, RANGE_LANE_X + 65, 565), practiceTarget(state, RANGE_LANE_X, 520)];
+	if (state.loadout.some(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; })) {
+		const { target } = GUIDED_FIRE_LANE;
+		state.enemies = [practiceTarget(state, 1510, 950), practiceTarget(state, 1470, 790), practiceTarget(state, target.x, target.y)];
+		return;
+	}
+	state.enemies = [practiceTarget(state, RANGE_LANE_X, 625), practiceTarget(state, RANGE_LANE_X + 65, 565), practiceTarget(state, RANGE_LANE_X - 100, 450)];
 };
 
 // A separate, unscored range uses the same drive, weapons and warning rules as
@@ -43,22 +54,32 @@ export const createTraining = function (setup?: TrainingSetup): Training {
 	state.loadout = setup ? loadedMounts(setup.loadout, setup.reserves) : loadedMounts(['autocannon', 'machine-gun', 'cluster-missiles', 'stream-rockets']);
 	state.spawnIn = 3600;
 	if (setup) {
-		state.player.x = RANGE_LANE_X;
+		if (state.loadout.some(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; })) startGuidedLane(state);
+		else state.player.x = RANGE_LANE_X;
 		placeRangeTargets(state);
 	}
 	return { state, stage: setup ? 'range' : 'drive', distance: 0, turn: 0, combinedTime: 0 };
 };
 
-const placeTarget = function (state: CombatStateView) {
+const placeTarget = function (training: Training) {
+	const { state, stage } = training;
 	const p = state.player;
-	const x = Math.max(80, Math.min(1720, p.x + Math.cos(p.turret) * 140));
-	const y = Math.max(80, Math.min(1120, p.y + Math.sin(p.turret) * 140));
+	if (stage === 'missiles') {
+		startGuidedLane(state);
+		const { target } = GUIDED_FIRE_LANE;
+		state.enemies = [practiceTarget(state, target.x, target.y)];
+		return;
+	}
+	const range = 140;
+	const raw = { x: p.x + Math.cos(p.turret) * range, y: p.y + Math.sin(p.turret) * range };
+	const x = Math.max(80, Math.min(ARENA.width - 80, raw.x));
+	const y = Math.max(80, Math.min(ARENA.height - 80, raw.y));
 	state.enemies = [practiceTarget(state, x, y)];
 };
 
 const advance = function (training: Training, stage: TrainingStage) {
 	training.stage = stage;
-	if (stage === 'cannon' || stage === 'missiles' || stage === 'combined') placeTarget(training.state);
+	if (stage === 'cannon' || stage === 'missiles' || stage === 'combined') placeTarget(training);
 	if (stage === 'combined') { training.state.player.heat = 0; training.state.player.overheated = false; }
 	if (stage === 'heat') {
 		training.state.frame = 'warden-b';
@@ -95,7 +116,7 @@ const retryDryDrill = function (training: Training) {
 	state.loadout = state.loadout.map(function (mount) { return { ...createMount(mount.weapon), ...(mount.slot === undefined ? {} : { slot: mount.slot }) }; });
 	state.player.heat = 0; state.player.overheated = false;
 	training.combinedTime = 0;
-	placeTarget(state);
+	placeTarget(training);
 };
 
 export interface TrainingBefore { x: number; y: number; angle: number; hits: number }
@@ -165,7 +186,7 @@ export const touchDrillCue: Readonly<Record<TrainingStage, string>> = {
 	neutral: 'Hold STOP until the frame settles.',
 	steer: 'Drag the left stick to turn the hull 60°.',
 	cannon: 'Tap a target. Arm Weapon 1 and hold FIRE.',
-	missiles: 'Track a target in your firing arc for 1.5 s. Arm Weapon 3 and hold FIRE.',
+	missiles: `Track a target at least ${MISSILE_MIN_RANGE} m away for 1.5 s. Arm Weapon 3 and hold FIRE.`,
 	combined: 'Arm two mounts and hold FIRE together.',
 	heat: 'Arm Weapon 3 and hold FIRE to reach 45% heat.',
 	coolant: 'Tap VENT to purge reactor heat.',
@@ -187,7 +208,7 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 		neutral: ['BRING IT TO NEUTRAL', `${controls.stop} until the frame settles. Neutral cuts engine demand; eighty tons still need time to stop.`],
 		steer: ['TURN THE HULL', `${controls.steer}. The hull and your turret turn independently.`],
 		cannon: ['PUT A ROUND ON TARGET', `${controls.aim}; use ${controls.cannon}. Ammunition is finite; this simulator reloads dry weapons for retries.`],
-		missiles: ['GUIDED FIRE', `${controls.aim}; use ${controls.mountThree}. Select the target with NEXT / nearest, hold it in the firing arc for 1.5 seconds, then fire. Trident follows the acquired target. Firing ammunition sheds weight and improves speed.`],
+		missiles: ['GUIDED FIRE', `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Hold it in the firing arc for 1.5 seconds, then fire. Trident climbs and dives toward the acquired target.`],
 		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two mount chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped weapon inputs or on-screen mounts together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
 		heat: ['FEEL THE REACTOR', `Switched to Warden B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
 		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. At 100% heat, weapons lock until heat falls to 35%.`],

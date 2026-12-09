@@ -77,6 +77,8 @@
 #game:not(.touch-enabled) .weapon.locked { border-inline-start-color: var(--danger); }
 #game:not(.touch-enabled) .weapon.locked em { color: var(--danger); }
 #game:not(.touch-enabled) .weapon.locked > i { background: var(--danger); }
+#game:not(.touch-enabled) .weapon[data-resource-state='range'] { border-inline-start-color: var(--danger); }
+#game:not(.touch-enabled) .weapon[data-resource-state='range'] em { color: var(--danger); }
 
 #game:not(.touch-enabled) :is(.combat-prompt, .weapon-prompt) {
 	--input-icon-size: var(--combat-prompt-size); color: var(--paper);

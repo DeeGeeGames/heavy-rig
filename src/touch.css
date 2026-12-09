@@ -88,6 +88,8 @@
 .touch-enabled .weapon.locked { border-color: var(--danger); }
 .touch-enabled .weapon.locked em { color: var(--danger); }
 .touch-enabled .weapon.locked>i { background: var(--danger); }
+.touch-enabled .weapon[data-resource-state='range'] { border-color: var(--danger); }
+.touch-enabled .weapon[data-resource-state='range']:not(.armed) em { color: var(--danger); }
 .touch-enabled .weapon b { font: 12px/1 var(--display); }
 :is(#touch-lock-marker, #touch-facing-marker) { position: absolute; transform: translate(-50%, -50%); }
 #touch-lock-marker { width: 52px; height: 52px; pointer-events: none; }

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import ECSpresso from 'ecspresso';
 import { getWeapon, weaponIdForTier, type WeaponId } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
@@ -15,14 +16,19 @@ const engage = async function (frame: FrameId, kind: Exclude<PresetEnemyKind, 'a
 	const contract: Contract = { id: 'combat-balance', seed: 123, planetId: 'meridian', kind: 'defend', employer: 'freeholds', opponent: 'combine', title: 'Combat balance', briefing: '', reward: 1000, favor: 8, hostility: 5, tier, requiredReputation: -100 };
 	const quality = getMissionTier(tier).weaponTier;
 	const loadout = options.loadout ?? createStarterLoadout(frame).map(function (id) { return weaponIdForTier(getWeapon(id).modelId, quality); });
+	const missileOnly = loadout.some(function (weapon) { return weapon !== null; }) && loadout.every(function (weapon) { return weapon === null || getWeapon(weapon).kind === 'missile'; });
 	const initial = createMissionState(contract, { frame, loadout });
-	Object.assign(initial.player, { x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2 });
+	// Measure the missile-only package in its firing envelope, with a target
+	// that holds its lane so the sample is not dominated by an approach.
+	if (missileOnly && initial.mission) initial.mission.map.terrain = { obstacles: [], roads: [] };
+	Object.assign(initial.player, { x: 900, y: 380 + (missileOnly ? GUIDED_TEST_RANGE : 400), angle: -Math.PI / 2, turret: -Math.PI / 2 });
 	initial.spawned = missionHostileCount(contract);
 	initial.spawnIn = 3600;
 	initial.warnings = [{ kind, x: 900, y: 380, life: .001 }];
 	spawningStep(initial, 1 / 60);
 	const enemy = initial.enemies[0];
 	if (!enemy) throw new Error('Missing balance target');
+	if (missileOnly) enemy.stationary = true;
 	enemy.cooldown = 3600;
 	if (options.defense) {
 		enemy.angle = options.defense === 'rear' ? -Math.PI / 2 : Math.PI / 2;

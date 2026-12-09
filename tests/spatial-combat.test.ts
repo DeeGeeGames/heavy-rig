@@ -1,4 +1,4 @@
-import { acquireMissileTarget } from './missile-fixture';
+import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { holdTriggers } from './weapon-ticks';
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
@@ -69,7 +69,7 @@ test('target elevation preserves turret traverse and dead acquisition returns to
 });
 
 test('guided missiles steer vertically while beams stop at the first 3D contact', function () {
-	const state = createState({ frame: 'morrow' }); state.player.turret = 0; const target = enemy(1, 1300, 'vtol'); state.enemies = [target];
+	const state = createState({ frame: 'morrow' }); state.player.turret = 0; const target = enemy(1, state.player.x + GUIDED_TEST_RANGE, 'vtol'); state.enemies = [target];
 	acquireMissileTarget(state, 1);
 	weaponsStep(state, { ...idle, targetId: 1, fire: [true, false, false, false] }, 1 / 60);
 	const missile = state.shots[0]; if (!missile) throw new Error('Missing missile'); const before = missile.vElevation;

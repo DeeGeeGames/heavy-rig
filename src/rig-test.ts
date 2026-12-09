@@ -3,6 +3,7 @@ import { stockPackage } from './hardpoints';
 import { frameWeight, loadedMounts } from './combat-resources';
 import { createState, type CombatStateView, type State } from './simulation';
 import type { Settings } from './profile';
+import { GUIDED_FIRE_LANE } from './training';
 
 export const rigTestEnabled = new URLSearchParams(location.search).has('rig-test');
 
@@ -19,14 +20,16 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const drill = new URLSearchParams(location.search).get('rig-test');
 	const backup = drill === 'backup';
 	const mouseCentering = drill === 'mouse-centering';
-	panel.id = 'rig-test-panel'; panel.open = !backup && !mouseCentering;
-	panel.classList.toggle('rig-test-backup', backup || mouseCentering);
-	const summary = document.createElement('summary'); summary.textContent = mouseCentering ? 'ARCADE MOUSE PLAYTEST' : backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
+	const guidedMissiles = drill === 'guided-missiles';
+	panel.id = 'rig-test-panel'; panel.open = !backup && !mouseCentering && !guidedMissiles;
+	panel.classList.toggle('rig-test-backup', backup || mouseCentering || guidedMissiles);
+	const summary = document.createElement('summary'); summary.textContent = guidedMissiles ? 'GUIDED MISSILE PLAYTEST' : mouseCentering ? 'ARCADE MOUSE PLAYTEST' : backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
 	const rig = document.createElement('select'); rig.id = 'test-rig'; rig.title = 'Rig';
 	for (const frame of PLAYABLE_FRAMES) rig.add(new Option(frame.name, frame.id));
 	const previewFrame = PLAYABLE_FRAMES.find(function (frame) { return frame.id === drill; });
 	const blackstepPreview = previewFrame?.chassisId === 'blackstep';
 	if (previewFrame) rig.value = previewFrame.id;
+	if (guidedMissiles) rig.value = 'morrow';
 	const legs = document.createElement('select'); legs.id = 'test-leg-controls'; legs.title = 'Leg controls';
 	legs.add(new Option('Legs: Tank', 'tank')); legs.add(new Option('Legs: Arcade', 'arcade')); legs.value = backup || mouseCentering ? 'arcade' : settings.legControls;
 	const torso = document.createElement('select'); torso.id = 'test-torso-aim'; torso.title = 'Controller torso aim';
@@ -35,7 +38,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	equipment.add(new Option('Starter weapon', 'starter'));
 	equipment.add(new Option('All mounts loaded', 'loaded'));
 	equipment.add(new Option('Empty mounts', 'empty'));
-	if (blackstepPreview) equipment.value = 'loaded';
+	if (blackstepPreview || guidedMissiles) equipment.value = 'loaded';
 	const mouseLegs = document.createElement('select'); mouseLegs.id = 'test-mouse-legs'; mouseLegs.title = 'Arcade mouse steering';
 	mouseLegs.add(new Option('Arcade mouse: Soft centering', 'soft')); mouseLegs.add(new Option('Arcade mouse: Stock', 'stock'));
 	const reset = document.createElement('button'); reset.textContent = 'RESET RUN';
@@ -80,6 +83,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const guide = document.createElement('p'); guide.textContent = 'Compare: accelerate → release throttle → brake → reverse → turn a circle → aim while turning → fire. Use the normal keyboard, controller or touch controls. Pause → Controls for bindings. No enemy waves; reset restores ammo and heat. Preferences and campaign are not saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Use CLOSEST or NEXT on a controller, or tap the scout on touch. Drive down and fire while backing away. Move the right stick or tap the scout again to release the lock. RESET RUN restores the target and ammo. Nothing is saved.';
 	if (mouseCentering) guide.textContent = 'Aim at the scout without using target lock. Try turning in place, circling or retreating with WASD, and sweeping the cursor across your rig. Switch to Stock to compare. Switching resets the run. Nothing is saved.';
+	if (guidedMissiles) guide.textContent = 'Select the closest scout and try Weapon 1. Zoom all the way out, select the next scout, then fire after lock. Drive forward while tracking it to try the wider view. Reset restores both targets and ammo. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {
 		const frame = PLAYABLE_FRAMES.find(function (candidate) { return candidate.id === rig.value; });
@@ -93,7 +97,14 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 			state.loadout = loadedMounts(stock.loadout, stock.reserves);
 		}
 		state.spawnIn = Infinity;
-		if (backup || mouseCentering) {
+		if (guidedMissiles) {
+			const { start, target } = GUIDED_FIRE_LANE;
+			Object.assign(state.player, start, { angle: Math.atan2(target.y - start.y, target.x - start.x) });
+			state.player.turret = state.player.angle;
+			for (const point of [{ x: 1510, y: 950 }, target]) {
+				state.enemies.push({ ...point, id: state.nextId++, kind: 'scout', angle: Math.PI / 4, hp: 600, maxHp: 600, cooldown: 0, heavy: false, stationary: true, loadout: [] });
+			}
+		} else if (backup || mouseCentering) {
 			state.player.y = 420;
 			state.player.angle = state.player.turret = -3 * Math.PI / 4;
 			state.enemies.push({ id: state.nextId++, x: state.player.x - 95, y: state.player.y - 95, kind: 'scout', angle: Math.PI / 4, hp: 600, maxHp: 600, cooldown: 0, heavy: false, stationary: true, loadout: [] });
@@ -108,7 +119,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	if (mouseCentering) {
 		mouseLegs.addEventListener('change', restart, { signal: abort.signal });
 	}
-	if (mouseCentering || blackstepPreview) {
+	if (mouseCentering || blackstepPreview || guidedMissiles) {
 		panel.addEventListener('toggle', function () {
 			if (!panel.open && panel.contains(document.activeElement)) container.querySelector<HTMLCanvasElement>('#battlefield')?.focus({ preventScroll: true });
 		}, { signal: abort.signal });

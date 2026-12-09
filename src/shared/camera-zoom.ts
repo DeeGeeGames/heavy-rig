@@ -1,4 +1,4 @@
-export const MIN_COMBAT_ZOOM = 0.35;
+export const MIN_COMBAT_ZOOM = 0.32;
 export const MAX_COMBAT_ZOOM = 2.5;
 export const DEFAULT_COMBAT_ZOOM = 1;
 const controllerZoomLevels = [DEFAULT_COMBAT_ZOOM, 0.6, MIN_COMBAT_ZOOM] as const;

@@ -1,5 +1,6 @@
 import type { Effect, Point } from './simulation';
 import type { FeedbackFamily } from './weapon-feedback';
+import { DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM } from './shared/camera-zoom';
 
 const cameraImpulse: Readonly<Record<FeedbackFamily, { fire: number; impact: number }>> = {
 	bullet: { fire: 0.30, impact: 0.30 }, cannon: { fire: 3.6, impact: 2.8 },
@@ -53,6 +54,7 @@ interface FollowInput {
 	readonly width: number; readonly height: number;
 	readonly velocity: Point; readonly maxSpeed: number; readonly turret: number;
 	readonly pointer: Point | undefined;
+	readonly zoom?: number;
 }
 
 // Screen fractions make the limits consistent through aspect ratio and zoom.
@@ -64,7 +66,7 @@ const screenDirection = function (direction: Point, width: number, height: numbe
 };
 
 export const cameraLookAhead = function (input: FollowInput): Point {
-	const { width, height, velocity, maxSpeed, turret, pointer } = input;
+	const { width, height, velocity, maxSpeed, turret, pointer, zoom = DEFAULT_COMBAT_ZOOM } = input;
 	if (width <= 0 || height <= 0) return { x: 0, y: 0 };
 	const movement = screenDirection(velocity, width, height);
 	const heading = { x: Math.cos(turret), y: Math.sin(turret) };
@@ -74,15 +76,19 @@ export const cameraLookAhead = function (input: FollowInput): Point {
 	// Measure the 45-degree window on the ground, independent of viewport shape.
 	const alignment = travelSpeed > 0 ? (velocity.x * heading.x + velocity.y * heading.y) / travelSpeed : 0;
 	const aligned = Math.max(0, Math.min(1, (alignment - Math.SQRT1_2) / (1 - Math.SQRT1_2)));
-	const bonus = 0.05 * speed * aligned * aligned * (3 - 2 * aligned);
+	const zoomOut = Math.max(0, Math.min(1, (DEFAULT_COMBAT_ZOOM - zoom) / (DEFAULT_COMBAT_ZOOM - MIN_COMBAT_ZOOM)));
+	const wide = zoomOut * zoomOut * (3 - 2 * zoomOut);
+	const bonus = (0.05 + 0.065 * wide) * speed * aligned * aligned * (3 - 2 * aligned);
 	// The centered ground anchor is independent of the current camera offset.
 	const distance = pointer ? Math.hypot((pointer.x - width / 2) / (width / 2), (pointer.y - height * 0.52) / (height / 2)) : 0;
 	const reach = Math.max(0, Math.min(1, (distance - 0.12) / 0.68));
-	const aimLead = pointer ? 0.025 + 0.095 * reach * reach * (3 - 2 * reach) : 0.10;
+	const reachWeight = reach * reach * (3 - 2 * reach);
+	const wideAim = wide * (pointer ? 0.025 + 0.03 * reachWeight : 0.055);
+	const aimLead = (pointer ? 0.025 + 0.095 * reachWeight : 0.10) + wideAim;
 	const travelLead = speed * 0.08 + bonus;
 	const x = movement.x * travelLead + facing.x * aimLead;
 	const y = movement.y * travelLead + facing.y * aimLead;
-	const limit = Math.max(1, Math.hypot(x, y) / (0.18 + bonus));
+	const limit = Math.max(1, Math.hypot(x, y) / (0.18 + bonus + wideAim));
 	return { x: x / limit, y: y / limit };
 };
 

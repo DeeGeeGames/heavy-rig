@@ -39,7 +39,8 @@ import { getFrame, type FrameId } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
-import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, missileLockRange, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
+import { artilleryAimStatus, playerCombatTargets, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, missileLockRange, MISSILE_MIN_RANGE, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -811,6 +812,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		escape = false;
 		presentation.resetZoom();
 		training = createTraining(setup); state = combatRuntime.attach(training.state, training); gaits = createGaits(state);
+		if (setup && state.loadout.some(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; })) presentation.setZoom(MIN_COMBAT_ZOOM);
 		aimMode = defaultAimMode(); pointer = undefined; aim = { x: state.player.x, y: 450 };
 		message = ''; messageUntil = 0; terminalUntil = 0;
 		audio.beginSortie(); transition(navigation.setScreen('playing', true)); unlockSound();
@@ -2512,7 +2514,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const bayPractice = bayLesson?.practice(state, inputMode);
 		const bayHeatDrill = isBayHeatStage(bayLesson?.stage);
 		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
-		const touchMountReady = touchLayout && state.loadout.some(function (mount, index) { return usableMount(mount) && armedTouchMounts.has(mount.slot ?? index); });
+		const missileTarget = p.targetId !== undefined && state.loadout.some(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; })
+			? playerCombatTargets(state).find(function (target) { return target.id === p.targetId; }) : undefined;
+		const closeMissileTarget = missileTarget !== undefined && insideMissileMinimumRange(distance(p, missileTarget.body));
+		const touchMountReady = touchLayout && state.loadout.some(function (mount, index) {
+			return usableMount(mount) && armedTouchMounts.has(mount.slot ?? index) && !(closeMissileTarget && getWeapon(mount.weapon).kind === 'missile');
+		});
 		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
 			overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
 			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state), touchMountReady,
@@ -2556,6 +2563,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		container.classList.toggle('hull-critical', p.hp < 30);
 		const hardpoints = getHardpoints(state.frame);
 		const slots = weaponSlots(state.frame);
+		let missileRangeWarning = false;
 		for (const [index, button] of weaponButtons.entries()) {
 			const slot = slots[index]; const binding = MOUNTS[index];
 			if (slot === undefined || !binding) continue;
@@ -2578,19 +2586,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const laserElapsed = mount?.laserElapsed ?? 0;
 			const charging = laserElapsed > 0 && laserElapsed < LASER_CHARGE_SECONDS;
 			const trigger = active(binding.action) || currentPad?.fire[index] || touchFiring;
-			const firing = Boolean(mount && !dry && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && trigger));
+			const tooClose = closeMissileTarget && weapon?.kind === 'missile' && !dry && !button.disabled;
+			if (tooClose && trigger) missileRangeWarning = true;
+			const firing = Boolean(mount && !dry && !tooClose && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && trigger));
 			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting);
 			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
 			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} weapon ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Weapon ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
-			button.title = `Weapon ${index + 1} · ${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.type}` : ' · Empty'}`;
+			button.title = `Weapon ${index + 1} · ${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.kind === 'missile' ? `${weapon.type} · ${MISSILE_MIN_RANGE}–${weapon.range} M` : weapon.type}` : ' · Empty'}`;
 			const title = button.querySelector('b');
 			if (title) title.textContent = weaponName ?? 'EMPTY';
 			const prompt = button.querySelector<HTMLElement>('.weapon-prompt');
 			if (prompt) render(touchLayout || button.disabled ? '' : combatPrompt(binding.action), prompt);
 			const ammunitionLabel = !mount || !weapon ? '' : weapon.ammunition ? `${mount.rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY';
 			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) ammunition.textContent = ammunitionLabel && touchLayout && weapon ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel;
-			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : dry ? 'NO AMMO' : p.overheated ? 'HEAT LOCK' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : charging ? 'CHARGING' : mortarStatus ?? (mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
-			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting ? 'heat' : mount && mount.cooldown > 0 ? 'cooldown' : 'ready';
+			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : dry ? 'NO AMMO' : p.overheated ? 'HEAT LOCK' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : charging ? 'CHARGING' : mortarStatus ?? (mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
+			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting ? 'heat' : tooClose ? 'range' : mount && mount.cooldown > 0 ? 'cooldown' : 'ready';
 			const label = button.querySelector('em'); if (label) label.textContent = status;
 			const progress = charging ? laserElapsed / LASER_CHARGE_SECONDS : mount && weapon ? Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, slot, weapon))) : 0;
 			const fill = button.querySelector('i'); if (fill) fill.style.width = `${progress * 100}%`;
@@ -2615,7 +2625,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
 			: p.overheated && !bayHeatDrill ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
-				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : !drill && !escape && state.time < messageUntil ? message : '';
+				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '';
 		for (const action of ['target-nearest', 'target-next', 'coolant'] as const) {
 			const prompt = element(action).querySelector<HTMLElement>('.combat-prompt');
 			if (prompt) render(touchLayout ? '' : combatPrompt(action), prompt);
@@ -2947,7 +2957,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		},
 		afterStep: function () {
 			const now = frameTime;
-			gaits = state.frame !== previousFrame || training?.stage === 'evade' && previousStage !== 'evade' ? createGaits(state) : advanceGaits(gaits, state);
+			const changedDrill = training?.stage !== previousStage ? training?.stage : undefined;
+			const movedToDrillLane = changedDrill === 'missiles' || changedDrill === 'evade';
+			gaits = state.frame !== previousFrame || movedToDrillLane ? createGaits(state) : advanceGaits(gaits, state);
 			if (state.player.overheated && sprint.requested) { sprint.cancel(); lastHud = 0; }
 			pending.clear();
 			if (bayLesson && bayStep) {
@@ -2962,7 +2974,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					lastHud = 0; audio.cue('confirm');
 				}
 			}
-			if (training && previousStage !== training.stage) {
+			if (changedDrill) {
+				if (changedDrill === 'missiles') {
+					presentation.setZoom(MIN_COMBAT_ZOOM); pointer = undefined;
+					aimMode = defaultAimMode(); aim = state.enemies[0] ?? state.player;
+				} else if (previousStage === 'missiles') presentation.resetZoom();
 				audio.cue('confirm');
 				// A drill can unlock a different armed mount; require a fresh trigger
 				// press so a held touch cannot fire through the next instruction.
@@ -3143,6 +3159,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			state = combatRuntime.attach(initial); gaits = createGaits(state);
 			stockArcadeYard = arcadeMouse === 'stock' ? state : undefined;
 			presentation.resetZoom(); pointer = undefined; aim = { x: 900, y: 450 };
+			if (rigTrialFrame === 'guided-missiles') {
+				aim = { x: state.player.x + Math.cos(state.player.turret) * 500, y: state.player.y + Math.sin(state.player.turret) * 500 };
+			}
 			const scout = arcadeMouse ? initial.enemies[0] : undefined;
 			if (scout) aim = { x: scout.x, y: scout.y };
 			aimMode = defaultAimMode();

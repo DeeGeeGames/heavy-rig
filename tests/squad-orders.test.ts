@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import { getWeapon } from '../src/arsenal';
 import { createCampaign } from '../src/campaign';
 import type { Contract } from '../src/campaign-types';
@@ -158,7 +159,7 @@ test('a move order lets an armed pilot clear cover within its waypoint radius an
 	if (!wing) throw new Error('Missing missile squadmate');
 	const point = { x: 900, y: 700 };
 	Object.assign(wing, point, { angle: 0, turret: 0 });
-	const target: Unit = { id: state.nextId++, x: 1120, y: 700, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
+	const target: Unit = { id: state.nextId++, x: point.x + GUIDED_TEST_RANGE, y: 700, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
 	state.enemies = [target];
 
 	wing.order = { kind: 'hold', point };
@@ -196,8 +197,8 @@ test('an ordered missile rig moves around a blocking contact to acquire its desi
 	const wing = state.squadmates[0];
 	if (!wing) throw new Error('Missing missile squadmate');
 	Object.assign(wing, { x: 900, y: 700, angle: 0, turret: 0, fireDiscipline: 'hold' });
-	const blocker: Unit = { id: state.nextId++, x: 1030, y: 700, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
-	const target: Unit = { ...blocker, id: state.nextId++, x: 1200 };
+	const blocker: Unit = { id: state.nextId++, x: 1100, y: 700, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
+	const target: Unit = { ...blocker, id: state.nextId++, x: wing.x + GUIDED_TEST_RANGE };
 	state.enemies = [blocker, target];
 	wing.order = { kind: 'attack', targetId: target.id };
 	for (let tick = 0; tick < 600 && wing.shotsFired === 0; tick++) advanceSquad(state);
@@ -205,4 +206,23 @@ test('an ordered missile rig moves around a blocking contact to acquire its desi
 	expect(wing.shotsFired).toBeGreaterThan(0);
 	expect(wing.targetId).toBe(target.id);
 	expect(state.shots.filter(function (shot) { return shot.kind === 'missile'; }).map(function (shot) { return shot.target; })).not.toContain(blocker.id);
+});
+
+test('a missile wingmate holding position ignores a too-close contact when a distant shot is available', function () {
+	const map = { ...generateMissionMap(contract), terrain: { obstacles: [], roads: [] } };
+	const state = createMissionState(contract, { map, squadmates: [
+		{ ...mate, frameId: 'morrow', loadout: ['cluster-missiles', 'cluster-missiles'], reserves: [12, 12] },
+	] });
+	const wing = state.squadmates[0];
+	if (!wing) throw new Error('Missing missile squadmate');
+	const point = { x: 900, y: 700 };
+	Object.assign(wing, point, { angle: 0, turret: 0, order: { kind: 'hold', point } });
+	const near: Unit = { id: state.nextId++, x: 980, y: 780, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
+	const far: Unit = { ...near, id: state.nextId++, x: point.x + GUIDED_TEST_RANGE, y: 700 };
+	state.enemies = [near, far];
+	for (let tick = 0; tick < 240 && far.hp === far.maxHp; tick++) advanceSquad(state);
+	expect(wing.targetId).toBe(far.id);
+	expect(far.hp).toBeLessThan(far.maxHp);
+	expect(near.hp).toBe(near.maxHp);
+	expect(distance(wing, point)).toBe(0);
 });

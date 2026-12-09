@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import { Mesh, Vector3, type BufferGeometry, type Material } from 'three';
 import { createMount, WEAPONS } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
@@ -137,10 +138,10 @@ test('tank turns track exact angles while rounds still leave the bore and reach 
 
 test('every player weapon can damage ground and air vehicles with guidance and elevated impact feedback intact', function () {
 	for (const kind of kinds) for (const weapon of WEAPONS) {
-		const state = createState({ starter: weapon.id }); const enemy = vehicle(state, kind, 150);
+		const state = createState({ starter: weapon.id }); const enemy = vehicle(state, kind, weapon.kind === 'missile' ? GUIDED_TEST_RANGE : 150);
 		state.loadout = [createMount(weapon.id)]; state.player.turret = Math.PI; enemy.angle = Math.PI / 2; enemy.hullAngle = Math.PI / 2;
 		const controls: Controls = { ...idle, aim: enemy, targetId: enemy.id, fire: [true, false, false, false] };
-		for (let tick = 0; tick < 120 && enemy.hp === enemy.maxHp; tick++) {
+		for (let tick = 0; tick < 240 && enemy.hp === enemy.maxHp; tick++) {
 			coolingStep(state, controls, 1 / 60); weaponsStep(state, controls, 1 / 60);
 			if (weapon.kind === 'missile') expect(state.shots.every(function (shot) { return shot.target === enemy.id; })).toBe(true);
 			projectilesStep(state, 1 / 60);

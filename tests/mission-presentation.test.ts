@@ -1,4 +1,4 @@
-import { acquireMissileTarget } from './missile-fixture';
+import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { expect, test } from 'bun:test';
 import { Mesh, Scene, type BufferGeometry, type Material } from 'three';
 import { createMount } from '../src/arsenal';
@@ -135,10 +135,10 @@ test('mission navigation follows the remaining objective and missile feedback ac
 	const state = createMissionState(contract, { frame: 'morrow' }); const mission = state.mission;
 	if (!mission?.structure) throw new Error('Missing demolition mission');
 	const facility = mission.structure;
-	const gate = mission.map.terrain?.roads[0]?.at(-2);
-	if (!gate) throw new Error('Missing facility approach');
-	state.player.x = (facility.x + gate.x) / 2; state.player.y = (facility.y + gate.y) / 2;
-	const facing = Math.atan2(facility.y - gate.y, facility.x - gate.x);
+	mission.map.terrain = { roads: [], obstacles: [] };
+	const side = facility.x < mission.map.width / 2 ? 1 : -1;
+	state.player.x = facility.x + side * GUIDED_TEST_RANGE; state.player.y = facility.y;
+	const facing = side > 0 ? Math.PI : 0;
 	state.player.angle = facing; state.player.turret = facing; state.loadout = [createMount('stream-missiles')];
 	const enemy = { id: 999, x: facility.x - Math.sin(facing) * 80, y: facility.y + Math.cos(facing) * 80,
 		hp: 100, maxHp: 100, angle: 0, cooldown: 1, heavy: false, kind: 'scout' as const };
