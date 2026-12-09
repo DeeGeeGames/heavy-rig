@@ -20,8 +20,8 @@ export const hasBiomeGround = function (biome: Biome): biome is SurfaceBiome {
 
 type WindblownBiome = Exclude<Biome, SurfaceBiome>;
 const windblownSoils = {
-	badlands: { soil: [0x493d35, 0x645548, 0x987f65], heading: .21, length: 370, spacing: 74 },
-	volcanic: { soil: [0x282d35, 0x373c42, 0x62646b], heading: .40, length: 425, spacing: 72 },
+	badlands: { soil: [0x55473e, 0x786653, 0xa98f71], heading: .21, length: 370, spacing: 74 },
+	volcanic: { soil: [0x51444a, 0x695450, 0x9a735a], heading: .40, length: 425, spacing: 72 },
 	tundra: { soil: [0x6f8b91, 0xa3b6b8, 0xe0e7dd], heading: -.26, length: 460, spacing: 80 },
 } as const satisfies Record<WindblownBiome, { soil: readonly [number, number, number]; heading: number; length: number; spacing: number }>;
 
@@ -46,7 +46,7 @@ const paintSoil = function (ctx: CanvasRenderingContext2D, map: MissionMap, biom
 				? noise.noise((u + v * .52) / 410, (v - u * .52) / 52)
 				: noise.noise(u / 130, v / 130);
 		const fine = noise.noise(u / 35, v / 35);
-		const level = wind ? broad * .32 + grain * (.39 + broad * .14) + fine * .15 : broad * .66 + grain * .43 + fine * .13;
+		const level = wind ? broad * .43 + grain * (.36 + broad * .13) + fine * .10 : broad * .66 + grain * .37 + fine * .09;
 		const tint = biome === 'crystal' && Math.abs(grain + broad * .52) < .055 ? .17 : 0;
 		const mix = Math.min(1, Math.abs(level) + tint);
 		const end = level + tint >= 0 ? light : shadow;

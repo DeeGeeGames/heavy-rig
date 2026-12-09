@@ -1,4 +1,4 @@
-import { DepthTexture, OrthographicCamera, UnsignedIntType, Vector4, WebGLRenderTarget, type Object3D, type WebGLRenderer } from 'three';
+import { DepthTexture, LessEqualCompare, LinearFilter, OrthographicCamera, UnsignedIntType, Vector4, WebGLRenderTarget, type Object3D, type WebGLRenderer } from 'three';
 import type { BuildingCover } from './player-cover-contour';
 import type { RigHeadlightEmitter } from './rig-headlights';
 import type { TerrainBakeSource } from './terrain-bake';
@@ -66,7 +66,12 @@ export const createHeadlightField = function (renderer: WebGLRenderer) {
 		}
 		if (terrain === source && area.x === x && area.y === z && area.z === top
 			&& standing.length === capturedBuildings.length && standing.every(function (root, i) { return root === capturedBuildings[i]; })) return;
-		target ??= new WebGLRenderTarget(resolution, resolution, { depthTexture: new DepthTexture(resolution, resolution, UnsignedIntType) });
+		if (!target) {
+			const depthTexture = new DepthTexture(resolution, resolution, UnsignedIntType);
+			depthTexture.compareFunction = LessEqualCompare;
+			depthTexture.minFilter = depthTexture.magFilter = LinearFilter;
+			target = new WebGLRenderTarget(resolution, resolution, { depthTexture });
+		}
 		camera.position.set(x, top + camera.near, z);
 		camera.lookAt(x, top - 1, z); camera.updateMatrixWorld(true);
 		const previous = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
@@ -92,20 +97,22 @@ export const createHeadlightField = function (renderer: WebGLRenderer) {
 export const headlightFragment = `
 	uniform int lampCount;
 	uniform vec4 lampOrigin[3], lampAxis[3], heightArea;
-	uniform sampler2D heightField;
+	uniform sampler2DShadow heightField;
 
 	float lightPath(vec3 origin, vec3 point) {
 		if (heightArea.w == 0.) return 1.;
-		// Walk from the emitter to the receiving surface. A little clearance
-		// accommodates the ink grid's nearest depth texel on sloped ground.
+		// Walk from the emitter to the receiving surface. Filter the neighboring
+		// depth comparisons, not the heights, for a soft edge behind each blocker.
 		float steps = max(24., ceil(length(point - origin) / ${lightPathStep}));
+		float light = 1.;
 		for (int i = 1; float(i) < steps; i++) {
 			vec3 p = mix(origin, point, float(i) / steps);
 			vec2 uv = .5 + (p.xz - heightArea.xy) * vec2(1., -1.) * heightArea.w;
-			float height = heightArea.z - texture2D(heightField, uv).r * ${depthSpan.toFixed(1)};
-			if (height > p.y + 3.) return 0.;
+			float compareDepth = (heightArea.z - p.y - 4.5) / ${depthSpan.toFixed(1)};
+			light = min(light, texture(heightField, vec3(uv, compareDepth)));
+			if (light == 0.) return 0.;
 		}
-		return 1.;
+		return light;
 	}
 	float beamWeight(vec3 ray, vec3 forward, vec3 side, vec3 up, float reach, bool flood) {
 		float distanceAhead = dot(ray, forward);

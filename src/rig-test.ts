@@ -51,7 +51,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 		const input = document.createElement('input'); input.type = 'checkbox'; input.id = id; input.checked = checked;
 		label.append(input, text); finishes.append(label); return input;
 	};
-	const ink = checkbox('test-kestrel-ink', 'Blue Kestrel · solid ink', true);
+	const ink = checkbox('test-kestrel-ink', 'Blue Kestrel · legacy solid ink', false);
 	const light = checkbox('test-kestrel-housing', 'Lighter gun housing', true);
 	const yard = checkbox('test-baked-yard', 'Baked yard', true);
 	let scenario: CombatStateView | undefined;

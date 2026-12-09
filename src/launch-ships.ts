@@ -1,6 +1,7 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Vector3 } from 'three';
 import { createShipParts } from './launch-ship-parts';
 import { createDropPod } from './drop-pod';
+import { finishMiniature } from './painted-miniature';
 import type { TransportKind } from './transports';
 import { cabinBeam, DROPSHIP_DECK, podCenter, rampFrameHalfWidth, shuttleBeamScale } from './launch-berths';
 export { DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-berths';
@@ -137,6 +138,7 @@ export const createDropship = function (livery?: { steel: string; accent: string
 		jets.visible = level > 0; jets.scale.y = level;
 	};
 	setRamp(0); setThrust(0);
+	finishMiniature(craft, 'structure');
 	return { root: craft, setRamp, setThrust, dispose: function () { craft.clear(); lamps.dispose(); exhaust.dispose(); parts.dispose(); } };
 };
 
@@ -259,5 +261,6 @@ export const createWayfarer = function () {
 	hull(bay, 'suspended-drive', accent, 'x', -325, [[24, 124, 15, 20], [37, 124, 25, 29], [90, 124, 25, 29], [101, 124, 15, 19]]);
 	box(bay, 'drive-band', dark, 54, 124, -325, 13, 51, 59);
 	parts.batch(root);
+	finishMiniature(root, 'structure');
 	return { root, bay, drivePorts, dispose: function () { root.clear(); parts.dispose(); } };
 };

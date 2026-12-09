@@ -17,11 +17,12 @@ import { createOreCrane } from './ore-crane';
 import { commanderRouteTime } from './commander-transfer';
 import { createEscapeBayExterior, createEscapeBayInterior } from './escape-bay-3d';
 import type { Point } from './simulation';
+import { finishMiniature } from './painted-miniature';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
-	badlands: { ground: '#645548', dust: '#97816a', rock: '#574c43', road: '#49433c', sky: '#342d29', haze: '#756354', light: '#ffe0af' },
-	volcanic: { ground: '#373c42', dust: '#60636a', rock: '#252d34', road: '#252d32', sky: '#242833', haze: '#4c4c59', light: '#ffd6c2' },
+	badlands: { ground: '#786653', dust: '#b39a7b', rock: '#63564a', road: '#575047', sky: '#423832', haze: '#8e7865', light: '#ffe2ba' },
+	volcanic: { ground: '#695450', dust: '#986e57', rock: '#484146', road: '#3c3739', sky: '#383033', haze: '#766264', light: '#ffddc0' },
 	tundra: { ground: '#a3b6b8', dust: '#d6e0d9', rock: '#617b81', road: '#758c8f', sky: '#30444c', haze: '#8aa9af', light: '#e1f5ff' },
 	wetlands: { ground: '#73774f', dust: '#aab187', rock: '#536959', road: '#817c60', sky: '#365956', haze: '#8aa698', light: '#e6e9c5' },
 	forest: { ground: '#5c6b49', dust: '#a4ab71', rock: '#435a45', road: '#866f51', sky: '#344941', haze: '#798e75', light: '#fff0c1' },
@@ -100,7 +101,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain, map);
 			if (map.terrain?.site?.kind === 'city') paintRelaySquare(ctx, map.objective);
 			paintCompoundLabels(ctx, map);
-			ctx.globalAlpha = 0.28;
+			// Keep this tooth in the paint, not as a visible pixel stipple.
+			ctx.globalAlpha = 0.09;
 			for (let i = 0; i < 24000; i++) { ctx.fillStyle = i % 3 ? palette.rock : palette.dust; ctx.fillRect(random() * map.width, random() * map.height, 1 + random() * 4, 1 + random() * 3); }
 			ctx.globalAlpha = 1;
 			const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4; textures.add(texture);
@@ -116,7 +118,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		for (let i = 0; i < normals.count; i++) {
 			const facing = normals.getY(i) - normals.getX(i);
 			const relief = Math.min(.17, Math.max(-.17, positions.getZ(i) / 650));
-			const shade = Math.min(1.62, Math.max(.42, 1 + facing * 1.35 + relief));
+			const shade = Math.min(1.28, Math.max(.68, 1 + facing * .64 + relief));
 			colors.push(shade * (1 + relief * .10), shade, shade * (1 - relief * .18));
 		}
 		surface.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -328,6 +330,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const buildingCover: BuildingCover[] = field?.buildingCover.roots.length ? [field.buildingCover] : [];
 	if (initial.structure) buildingCover.push(standingBuildingCover(facility, intact));
 	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
+	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover, owner: initial,
 		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }) {

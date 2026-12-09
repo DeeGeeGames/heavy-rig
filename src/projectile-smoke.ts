@@ -19,7 +19,7 @@ export const createProjectileSmoke = function () {
 	geometry.setIndex([0, 1, 2, 0, 2, 3]); geometry.instanceCount = 0;
 	const surface = new ShaderMaterial({
 		transparent: true, depthWrite: false, fog: true,
-		uniforms: UniformsUtils.merge([UniformsLib.fog, { smokeColor: { value: new Color('#c1c9c6') } }]),
+		uniforms: UniformsUtils.merge([UniformsLib.fog, { smokeColor: { value: new Color('#c5beb1') } }]),
 		vertexShader: `
 			attribute vec3 smokeCenter;
 			attribute vec2 smokeAgeSeed;
@@ -36,7 +36,7 @@ export const createProjectileSmoke = function () {
 				mvPosition.xy += position.xy * radius;
 				gl_Position = projectionMatrix * mvPosition;
 				vUv = uv;
-				vOpacity = 0.4 * (1.0 - age) * (1.0 - age);
+				vOpacity = 0.33 * (1.0 - age) * (1.0 - age);
 				#include <fog_vertex>
 			}
 		`,

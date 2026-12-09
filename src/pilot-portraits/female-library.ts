@@ -2,13 +2,13 @@ import {
 	createFemalePortraitLibrary, femaleDonors, type FemalePortraitLibrary, type FemalePortraitSource,
 } from './female';
 import { femaleLandmarks } from './female-landmarks';
-import { height, portraitHeight, width } from './model';
+import { height, width } from './model';
 
 const readFemaleAtlas = async function (): Promise<FemalePortraitLibrary> {
 	const image = new Image();
 	image.src = './assets/pilots/female-portrait-atlas.png';
 	await image.decode();
-	if (image.naturalWidth !== width * femaleDonors.length || image.naturalHeight !== height + portraitHeight) {
+	if (image.naturalWidth !== width * femaleDonors.length || image.naturalHeight !== height) {
 		throw new Error('Unexpected dimensions for the female pilot portrait atlas');
 	}
 	const canvas = document.createElement('canvas');

@@ -7,11 +7,10 @@ Command the HRV Wayfarer, purchase frames and weapons, schedule repairs and
 refits, accept faction contracts, and extract from surface missions. Persistent
 throttle and independent turret tracking remain the combat core.
 
-Rig previews and battlefields use solid-ink contours and stepped
-color ramps. Battlefield rigs and terrain share two-metre cells that scale
-with camera zoom. Legs use the live gait and the pelvis and upper torso turn
-independently without snapping to fixed angles. The game uses standard Three.js
-rendering on GPUs that cannot run the ink pass.
+Rig previews, battlefields, and flight sequences use a Painted Miniature finish.
+The native-resolution scene gives the faceted models matte paint, readable
+plate edges, and contact shadows. Legs use the live gait and the pelvis and
+upper torso turn independently without snapping to fixed angles.
 
 A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
 with a Rattler machine gun fitted to each of its two mounts.
@@ -38,7 +37,7 @@ contracts, and return to the signal later. A failed or aborted story sortie
 leaves the same job available to retry. New Career opens on the ship bridge.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
-and explosions animate against a 416 × 234 pixel-art landscape. Choose **New
+and explosions animate over the original Meridian Dusk painting. Choose **New
 Campaign** for the escape or **New Career** to start aboard the Wayfarer. With
 a saved company, the main action continues your last company. **Saved companies**
 lets you switch between Campaign and Career, start either one again, and back
@@ -114,7 +113,7 @@ Pilots. Each planet has its own pool of three to five applicants. Each new
 applicant has a 10% chance to be female. Existing hiring boards keep their
 pilots. A pilot you hire travels with the company. Dismissed pilots can be
 hired again at home.
-Pilots have a 48 × 56 pixel portrait in Recruitment and Roster. Their
+Pilots have painted portraits in Recruitment and Roster, composed at 96 × 112. Their
 registration determines their features, so returning pilots keep the same face.
 The Company Commander keeps the helmet portrait.
 Pilots from older saves with a service record can also return at their home port. Bench an assigned pilot to free their rig. The first lineup carries
@@ -248,7 +247,7 @@ replenishes ammunition in combat.
 ## Contracts and surface missions
 
 On the Board, focus a posting to see its battlefield on the survey table. The
-pixel grid shows the generated terrain, roads, drop point, and objective sites.
+relief chart shows the generated terrain, roads, drop point, and objective sites.
 Open a posting to read its briefing and stage the operation. Back returns to
 the same posting on the Board or the same story offer on Signal.
 
@@ -959,7 +958,7 @@ and effect pools, synthesized audio, haptics, and DOM rendering remain explicit
 presentation adapters consuming the authoritative runtime view and feedback.
 Rendering optimization remains separate work under issue #10.
 
-The title yard, portraits, Rig Bay and combat use the same playable models.
+The Rig Bay, sortie cinematics, and combat use the same playable models.
 Each family shares a rigid gait and sockets for its variant weapons. Weapon and
 cooling effects follow their posed anchors. Hostile walkers and vehicles have
 their own models.
@@ -1011,7 +1010,7 @@ bun run dev:models
 
 Open **http://localhost:3001/**. Select a playable variant or hostile, choose a
 motion and adjust throttle or playback speed. Drag to orbit or scroll to zoom.
-Use **Game angle** to see the pixel finish used in combat. Pause
+Use **Game angle** to inspect the painted rig from the combat camera angle. Pause
 freezes the pose; **Step 1/60 s** pauses and advances exactly one simulation
 frame, independent of playback speed. **Restart motion** resets the pose and
 clock while preserving the model, camera, throttle, playback speed, and pause
@@ -1151,6 +1150,6 @@ distant scout. Try a shot at the near scout, then zoom out to acquire and fire
 at the distant one. Guided missiles won't launch inside 1,000 m. Unguided
 rockets don't use this limit.
 
-Open `/?rig-test=kestrel` to compare finishes on the blue Kestrel A. Toggle
-**Lighter gun housing** during a run to compare the receiver at the same speed
-and zoom. Clear **Blue Kestrel · solid ink** to compare the original rendering.
+Open `/?rig-test=kestrel` to compare the painted presentation with the
+legacy **Blue Kestrel · legacy solid ink** view. Enable that view to compare
+**Lighter gun housing** and the old **Baked yard** at the same speed and zoom.

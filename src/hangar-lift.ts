@@ -1,13 +1,12 @@
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three';
 
-// Dimensions, camera and deck hardware from the Wayfarer service-lift set.
-// Project at the artwork's native resolution so its pixel grid stays aligned.
-const WIDTH = 248, HEIGHT = 200;
+// Match the aspect and sightline of the fixed Wayfarer lift artwork.
+const HANGAR_ASPECT = 248 / 200;
 // One transform for the deck artwork, the animated table and gameplay-sized rigs.
 export const HANGAR_RIG_SCALE = .038;
 export const HANGAR_DECK_HEIGHT = .18;
 export const configureHangarCamera = function (camera: PerspectiveCamera, scale = 1) {
-	camera.aspect = WIDTH / HEIGHT;
+	camera.aspect = HANGAR_ASPECT;
 	camera.filmGauge = 36;
 	camera.setFocalLength(46);
 	camera.position.set(7.65, 5.3, 12.4).multiplyScalar(scale);
@@ -25,8 +24,6 @@ const stripe = function (x: number, z: number, angle: number, length: number, wi
 export const createHangarLift = function (canvas: HTMLCanvasElement) {
 	const ink = canvas.getContext('2d');
 	if (!ink) return;
-	canvas.width = WIDTH;
-	canvas.height = HEIGHT;
 	const camera = new PerspectiveCamera();
 	configureHangarCamera(camera);
 	const projection = new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -49,12 +46,12 @@ export const createHangarLift = function (canvas: HTMLCanvasElement) {
 	}
 	// Paired paint marks give the otherwise repeating grid a visible bearing.
 	const bearing = [stripe(3.47, -.18, 0, .46, .19, .18), stripe(3.47, .10, 0, .46, .10, .18)];
-	const fill = function (polygons: readonly Vector3[][], color: string) {
+	const fill = function (polygons: readonly Vector3[][], color: string, width: number, height: number) {
 		ink.beginPath();
 		for (const polygon of polygons) {
 			for (const [i, vertex] of polygon.entries()) {
 				point.copy(vertex).applyMatrix4(transform);
-				const x = (1 + point.x) * WIDTH / 2, y = (1 - point.y) * HEIGHT / 2;
+				const x = (1 + point.x) * width / 2, y = (1 - point.y) * height / 2;
 				if (i === 0) ink.moveTo(x, y);
 				else ink.lineTo(x, y);
 			}
@@ -63,14 +60,16 @@ export const createHangarLift = function (canvas: HTMLCanvasElement) {
 		ink.fillStyle = color;
 		ink.fill();
 	};
-	return function (yaw: number) {
+	return function (yaw: number, width: number, height: number) {
+		if (canvas.width !== width) canvas.width = width;
+		if (canvas.height !== height) canvas.height = height;
 		transform.multiplyMatrices(projection, rotation.makeRotationY(yaw));
-		ink.clearRect(0, 0, WIDTH, HEIGHT);
-		fill(lattice, '#afc7ed');
-		fill(ticks, '#c3be9e');
-		fill(indices, '#d5a25e');
-		fill(bolts, '#a9aea3');
-		fill(bearing, '#e8ae5d');
+		ink.clearRect(0, 0, width, height);
+		fill(lattice, '#93a9c2', width, height);
+		fill(ticks, '#b4ae96', width, height);
+		fill(indices, '#bc925d', width, height);
+		fill(bolts, '#a9aea3', width, height);
+		fill(bearing, '#d2a05d', width, height);
 		if (canvas.hidden) canvas.hidden = false;
 	};
 };

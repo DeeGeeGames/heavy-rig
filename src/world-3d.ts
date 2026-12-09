@@ -27,6 +27,7 @@ import { vehicleWreckPose } from './vehicle-destruction';
 import { isVehicleKind, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 import { createVehicleWreckEffects } from './vehicle-wreck-effects';
 import { createVehicleDebrisAssets } from './vehicle-debris';
+import { finishMiniature, miniatureContactShadow } from './painted-miniature';
 
 interface PooledObject { root: Object3D; dispose?: () => void }
 interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefined; rigWrecks?: ReadonlySet<Wreck>; fallenShadows?: readonly FallenRigPose['shadow'][]; defeatElapsed?: number; pickupElapsed?: number }
@@ -64,6 +65,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	const steel = solid('#667677'); const dark = solid('#293b42'); const cyan = glow('#a3ede3');
 	const brass = solid('#a78a53'); const ivory = solid('#b9baa6');
 	const shadow = glow('#050d14', 0.3);
+	const contactShadow = material(miniatureContactShadow());
 	const group = function (name: string) { const value = new Group(); value.name = name; root.add(value); return value; };
 	const box = function (parent: Group, surface: Material, x: number, y: number, z: number, length: number, breadth: number, height: number) {
 		const value = new Mesh(cube, surface); value.position.set(x, y + height / 2, z); value.scale.set(length, height, breadth); value.castShadow = true; value.receiveShadow = true; parent.add(value); return value;
@@ -127,6 +129,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		batch.castShadow = true; batch.receiveShadow = true; group.add(batch); relayBatches.push(batch);
 	}
 	const relayCover = standingBuildingCover(relay, relayStructure);
+	finishMiniature(yard, 'structure');
+	finishMiniature(relay, 'structure');
 	const yardBakeSource: TerrainBakeSource | undefined = environment.ground ? { art: [yardArt, relayStructure, relayMarkers], ground: environment.ground, coveredGround: floor } : undefined;
 	const terrainBakeSource = function () { return missionEnvironment?.bakeSource ?? yardBakeSource; };
 	const resetTerrainBake = function () {
@@ -141,7 +145,9 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	let wreckAssets: ReturnType<typeof createArtilleryWreckAssets> | undefined;
 	const createEmplacementWreck = function () {
 		wreckAssets ??= createArtilleryWreckAssets();
-		return wreckAssets.create();
+		const wreck = wreckAssets.create();
+		finishMiniature(wreck.root, 'armor');
+		return wreck;
 	};
 	const emplacementWrecks: ReturnType<typeof createEmplacementWreck>[] = [];
 	const siloWrecks: ReturnType<typeof createSiloWreck>[] = [];
@@ -164,7 +170,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	const armorSurface = glow('#eec58b', 0.8); const exposedSurface = glow('#a2f0d2', 0.9);
 	const committedSurface = glow('#ff8f61', 0.8);
 	const impactClockSurface = glow('#ffe4c6', .94);
-	const groundMarkers = [shadow, armorSurface, exposedSurface, committedSurface, impactClockSurface];
+	const groundMarkers = [shadow, contactShadow, armorSurface, exposedSurface, committedSurface, impactClockSurface];
 	const createDefense = function () {
 		const value = new Group(); value.name = 'siege-defense';
 		const shield = new Mesh(armorArc, armorSurface); shield.rotation.x = -Math.PI / 2; shield.position.y = 0.3;
@@ -363,7 +369,11 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				const wreck = gunWrecks[index]; if (wreck) view.place(terrain, wreck);
 			});
 			const destroyedSilos = fallen.filter(function (wreck) { return wreck.kind === 'silo-turret'; });
-			sync(root, siloWrecks, destroyedSilos.length, createSiloWreck, function (view, index) {
+			sync(root, siloWrecks, destroyedSilos.length, function () {
+				const wreck = createSiloWreck();
+				finishMiniature(wreck.root, 'armor');
+				return wreck;
+			}, function (view, index) {
 				const wreck = destroyedSilos[index];
 				if (wreck) { placeOnGround(view.root, terrain, wreck); view.remains.rotation.y = -wreck.angle; }
 			});
@@ -403,7 +413,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 					updateArtilleryShell(value, strike, remaining);
 				});
 			}
-			sync(feedback, shadows, fieldEnemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, shadow, 35); return { root: value }; }, function (value, index) {
+			sync(feedback, shadows, fieldEnemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, contactShadow, 42); return { root: value }; }, function (value, index) {
 				const enemy = fieldEnemies[index - 1];
 				const mate = state.squadmates[index - fieldEnemies.length - 1];
 				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - fieldEnemies.length] : index === 0 ? state.player : mate);

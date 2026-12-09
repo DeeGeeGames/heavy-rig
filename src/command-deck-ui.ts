@@ -1,7 +1,7 @@
-import { html, render, svg } from 'lit-html';
+import { html, render } from 'lit-html';
 import type { BridgeJumpFrame } from './bridge-jump';
 import { drawBridgeTouchCue, hasBridgeStationCue, mountBridgeStationCues } from './bridge-station-cues';
-import { BRIDGE_HEIGHT, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewport';
+import { BRIDGE_HEIGHT, BRIDGE_SCALE, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewport';
 import { getPlanet, type Campaign } from './campaign';
 import { carrierName, type CarrierId } from './carriers';
 import { renderShipMenuButton, SHIP_SECTIONS, type ShipDepartment } from './company-ui';
@@ -23,33 +23,9 @@ const stationNeighbors: readonly { from: ShipDepartment; directions: readonly Me
 	{ from: 'market', directions: ['up', 'left'], to: 'bridge' },
 ];
 
-const glyphs: Readonly<Partial<Record<string, readonly number[]>>> = {
-	A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
-	C: [14, 17, 16, 16, 16, 17, 14], D: [30, 17, 17, 17, 17, 17, 30],
-	E: [31, 16, 16, 30, 16, 16, 31], G: [14, 17, 16, 23, 17, 17, 14],
-	I: [7, 2, 2, 2, 2, 2, 7], K: [17, 18, 20, 24, 20, 18, 17],
-	L: [16, 16, 16, 16, 16, 16, 31], M: [17, 27, 21, 21, 17, 17, 17],
-	N: [17, 25, 25, 21, 19, 19, 17], O: [14, 17, 17, 17, 17, 17, 14],
-	P: [30, 17, 17, 30, 16, 16, 16], R: [30, 17, 17, 30, 20, 18, 17],
-	S: [15, 16, 16, 14, 1, 1, 30], T: [31, 4, 4, 4, 4, 4, 4],
-	Y: [17, 17, 10, 4, 4, 4, 4],
-};
 const stationsWithLabels = SHIP_SECTIONS.map(function (section, index) {
-	let advance = 0;
-	let path = '';
-	for (const letter of section.label.toUpperCase()) {
-		const width = letter === ' ' || letter === 'I' ? 3 : 5;
-		glyphs[letter]?.forEach(function (bits, row) {
-			for (let column = 0; column < width; column++) {
-				if (bits & 1 << (width - column - 1)) path += 'M' + (advance + column) + ' ' + row + 'h1v1h-1z';
-			}
-		});
-		advance += width + 1;
-	}
-	const width = advance - 1;
 	const { x, y, w, h } = stations[section.id];
-	return { ...section, index: String(index + 1).padStart(2, '0'), style: '--x:' + x + '%;--y:' + y + '%;--w:' + w + '%;--h:' + h + '%',
-		wordmark: svg`<svg class="command-station-wordmark" width=${width} height="7" viewBox=${'0 0 ' + width + ' 7'} aria-hidden="true"><path d=${path} fill="currentColor"></path></svg>` };
+	return { ...section, index: String(index + 1).padStart(2, '0'), style: '--x:' + x + '%;--y:' + y + '%;--w:' + w + '%;--h:' + h + '%' };
 });
 
 interface BridgeActions {
@@ -79,11 +55,12 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 		const rect = view.getBoundingClientRect(), origin = host.getBoundingClientRect();
 		if (!rect.width || !rect.height) return;
 		const snapshot = document.createElement('canvas');
-		snapshot.width = BRIDGE_WIDTH;
-		snapshot.height = BRIDGE_HEIGHT;
+		snapshot.width = view.width;
+		snapshot.height = view.height;
 		const ctx = snapshot.getContext('2d');
 		if (!ctx) return;
 		ctx.drawImage(view, 0, 0);
+		ctx.scale(BRIDGE_SCALE, BRIDGE_SCALE);
 		drawBridgeTouchCue(ctx, station, day);
 		snapshot.className = 'command-deck-departure';
 		snapshot.setAttribute('aria-hidden', 'true');
@@ -121,8 +98,8 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 				</header>
 				<div class="command-deck-room">
 					<div class="command-deck-map">
-						<canvas class="command-deck-viewport" width=${BRIDGE_WIDTH} height=${BRIDGE_HEIGHT} aria-hidden="true"></canvas>
-						<canvas class="command-deck-cues" width=${BRIDGE_WIDTH} height=${BRIDGE_HEIGHT} aria-hidden="true"></canvas>
+						<canvas class="command-deck-viewport" width=${BRIDGE_WIDTH * BRIDGE_SCALE} height=${BRIDGE_HEIGHT * BRIDGE_SCALE} aria-hidden="true"></canvas>
+						<canvas class="command-deck-cues" width=${BRIDGE_WIDTH * BRIDGE_SCALE} height=${BRIDGE_HEIGHT * BRIDGE_SCALE} aria-hidden="true"></canvas>
 						<nav class="command-deck-stations" aria-label="Bridge stations">
 							${stationsWithLabels.map(function (station) {
 								const orders = station.id === 'engineering' ? ship.workOrders.length : 0;
@@ -145,7 +122,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 										actions.department(station.id);
 									}}>
 									<span class="command-station-tag">
-										<small aria-hidden="true">${station.index}</small>${station.wordmark}
+										<small aria-hidden="true">${station.index}</small><span class="command-station-wordmark" aria-hidden="true">${station.label}</span>
 										${orders ? html`<b class="command-station-orders" aria-label=${`${orders} active work orders`}>${orders}</b>` : ''}
 									</span>
 								</button>`;

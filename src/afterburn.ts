@@ -1,12 +1,11 @@
 import {
 	AdditiveBlending, Color, DirectionalLight, Group, HemisphereLight, Mesh, MeshBasicMaterial,
-	OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial,
+	OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, type WebGLRenderer,
 } from 'three';
 import { createWayfarer } from './launch-ships';
 import { createTransportBay } from './transport-bay';
 import type { OwnedTransport } from './transports';
 import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
-import type { createSolidInk } from './solid-ink';
 import type { PlanetDefinition } from './universe';
 
 const ignition = 2.18;
@@ -70,7 +69,7 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 	const jets = plumeGroup(nozzle), wake = plumeGroup(trace);
 	carrier.root.add(jets); scene.add(wake);
 
-	const render = function (ink: ReturnType<typeof createSolidInk>, seconds: number, width: number, height: number) {
+	const render = function (renderer: WebGLRenderer, seconds: number, width: number, height: number) {
 		if (width <= 0 || height <= 0) return;
 		const aspect = width / height, span = Math.max(6700, 4210 * aspect), tall = span / aspect;
 		camera.left = -span / 2; camera.right = span / 2; camera.top = tall * .46; camera.bottom = -tall * .54;
@@ -96,7 +95,7 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 			for (const streak of wake.children) streak.scale.set((950 + 1850 * leap) * (1 - .32 * fade), 105 - 55 * fade, 1);
 			wakeStrength.value = 1 - fade;
 		}
-		ink.render(scene, camera, width, height, { cell: Math.max(1.2, Math.min(width / 520, height / 300, 3)) });
+		renderer.render(scene, camera);
 	};
 	return { render, dispose: function () {
 		bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();

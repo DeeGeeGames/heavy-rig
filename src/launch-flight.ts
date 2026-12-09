@@ -14,7 +14,6 @@ import { LAUNCH_TIMING } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
-import type { createSolidInk } from './solid-ink';
 
 const clamp = function (value: number) { return Math.max(0, Math.min(1, value)); };
 const ease = function (value: number) { const t = clamp(value); return t * t * (3 - 2 * t); };
@@ -91,7 +90,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		manifest = state; livery = skin;
 	};
 
-	const aim = new Vector3(), inkAnchor = new Vector3();
+	const aim = new Vector3();
 	const cameraFrom = function (group: Group, ex: number, ey: number, ez: number, ax: number, ay: number, az: number) {
 		group.localToWorld(camera.position.set(ex, ey, ez));
 		group.localToWorld(aim.set(ax, ay, az)); camera.lookAt(aim);
@@ -142,7 +141,8 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			redCabinLight.far = (470 + 1500 * ramp) * cabinScale;
 			camera.near = 2 * cabinScale;
 			key.color.set(ramp > .15 ? '#ffe1b7' : '#ef8672');
-			overhead.intensity = .95 + .62 * ramp; key.intensity = 1.65 + 1.5 * ramp;
+			overhead.groundColor.set('#836e62');
+			overhead.intensity = 1.32 + .43 * ramp; key.intensity = 1.65 + 1.5 * ramp;
 			camera.fov = aspect < .86 ? 74 : 63;
 			const eye = DROPSHIP_DECK.height + Math.min(154, shoulderHeight + 17);
 			const tall = ease((shoulderHeight - 105) / 46);
@@ -150,11 +150,11 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			const eyeX = centerline ? -75 : rigs.length === 1 ? -27 : 0;
 			cameraFrom(ship.root, eyeX, eye, commander.z - (leadPod ? 70 : 88),
 				-3 * Math.sign(commander.x), eye - 54 + 10 * tall, 278);
-			ship.root.localToWorld(inkAnchor.set(0, 96, DROPSHIP_DECK.hinge));
 			return;
 		}
 
-		scene.fog = null; key.color.set('#ffe0b3'); key.intensity = 3.1; overhead.intensity = 1.5;
+		scene.fog = null; key.color.set('#ffe0b3'); key.intensity = 3.1;
+		overhead.groundColor.set('#514856'); overhead.intensity = 1.5;
 		camera.near = 12;
 		const approach = ease((seconds - LAUNCH_TIMING.descent) / (LAUNCH_TIMING.approach - LAUNCH_TIMING.descent));
 		const map = plateMaterial.map;
@@ -182,21 +182,15 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			cameraFrom(carrier.bay, -224 - 651 * turn, 421 + 42 * turn + 900 * chase, 2065 - 90 * turn + 85 * follow,
 				MathUtils.lerp(2, x, .8 * follow), MathUtils.lerp(113, aimHeight + 50, .86 * follow), MathUtils.lerp(105, z, .9 * follow));
 		}
-		lead.body.localToWorld(inkAnchor.set(0, 35, 0));
 	};
 	return {
-		render: function (renderer: WebGLRenderer, ink: ReturnType<typeof createSolidInk>, state: CombatStateView, skin: MechFinish, seconds: number, width: number, height: number) {
+		render: function (renderer: WebGLRenderer, state: CombatStateView, skin: MechFinish, seconds: number, width: number, height: number) {
 			if (width <= 0 || height <= 0) return;
 			embark(state, skin);
 			camera.aspect = width / height; shots(seconds, camera.aspect); camera.updateProjectionMatrix();
 			const field = 2 * plateDepth * Math.tan(camera.fov * Math.PI / 360);
 			const cover = Math.max(1, camera.aspect / 1.75); plate.scale.set(field * cover * 1.75, field * cover, 1);
-			// Resolve individual hulls and running lights even in a twelve-pod lineup.
-			const cell = seconds < LAUNCH_TIMING.carrier ? Math.max(1.25, Math.min(width / 320, height / 200, 3.5))
-				: Math.max(1.25, Math.min(width / 700, height / 400, 3.5));
-			// Flight uses the battlefield's existing renderer and ink targets.
-			if (ink.available) ink.render(scene, camera, width, height, { anchor: inkAnchor, cell });
-			else renderer.render(scene, camera);
+			renderer.render(scene, camera);
 		},
 		dispose: function () {
 			emptyBerths(); bay.dispose(); carrier.dispose();
