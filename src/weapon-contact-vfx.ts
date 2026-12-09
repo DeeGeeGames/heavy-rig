@@ -23,7 +23,7 @@ const debris = {
 };
 interface Particle { born: number; life: number; origin: Vector3; color: Color }
 interface Puff extends Particle { velocity: Vector3; size: number; growth: number; opacity: number; roll: number }
-interface Flame extends Particle { axis: Vector3; length: number; radius: number }
+interface Flame extends Particle { axis: Vector3; length: number; radius: number; drift?: Vector3 }
 interface Chip extends Particle { velocity: Vector3; size: number; stretch: number; spin: number; cold: Color }
 interface Mark extends Particle { normal: Vector3; roll: number; radius: number }
 interface Wave extends Particle { radius: number; normal: Vector3 }
@@ -31,10 +31,19 @@ interface Wave extends Particle { radius: number; normal: Vector3 }
 export const createWeaponContactVfx = function () {
 	const root = new Group(); root.name = 'weapon-contacts';
 	let terrain: FieldTerrain | undefined;
-	const flames = createWeaponParticleBatch<Flame>('flame', new ConeGeometry(1, 1, 8), 128, function (p, _age, progress, transform) {
+	const flames = createWeaponParticleBatch<Flame>('flame', new ConeGeometry(1, 1, 8), 192, function (p, age, progress, transform) {
+		transform.quaternion.setFromUnitVectors(up, p.axis);
+		if (p.drift) {
+			// Armor flecks share the flame batch, but move away from the contact.
+			transform.position.copy(p.origin).addScaledVector(p.drift, (1 - Math.exp(-age * 5)) / 5);
+			transform.position.y -= 55 * age * age;
+			const radius = p.radius * (1 - progress * 0.62);
+			transform.scale.set(radius, p.length * (1 - progress * 0.52), radius);
+			return 0.88 * (1 - progress) ** 1.6;
+		}
 		const length = p.length * (1 - 0.78 * progress); const radius = p.radius * (1 - 0.5 * progress);
 		transform.position.copy(p.origin).addScaledVector(p.axis, length / 2);
-		transform.quaternion.setFromUnitVectors(up, p.axis); transform.scale.set(radius, length, radius);
+		transform.scale.set(radius, length, radius);
 		return (1 - progress) ** 2;
 	});
 	const chips = createWeaponParticleBatch<Chip>('solid', new BoxGeometry(1, 1, 1), 768, function (p, age, progress, transform, color) {
@@ -107,15 +116,23 @@ export const createWeaponContactVfx = function () {
 		}
 		flame(time, origin, direction, (light ? 12 : 39) * scale, light ? 2.6 : 9, light ? 0.043 : 0.083, tint.flame);
 		flame(time, origin, direction, (light ? 8 : 21) * scale, light ? 1.6 : 5.4, light ? 0.032 : 0.061, tint.ember);
-		if (!light) {
-			for (const sign of [-1, 1]) flame(time, origin, side.clone().multiplyScalar(sign).addScaledVector(direction, 0.28).normalize(), 16 * scale, 4.4, 0.072, tint.exhaust);
-			for (let i = 0; i < 4; i++) {
-				const velocity = direction.clone().multiplyScalar(47 + i * 16).addScaledVector(side, (i - 1.5) * 19);
-				velocity.y += 9 + random() * 22;
-				cloud('smoke', time, origin, velocity, 0.43 + random() * 0.23, 8, 23 * scale, tint.muzzleSmoke, 0.48);
-			}
+		if (light) {
+			const breech = origin.clone().addScaledVector(direction, -15).addScaledVector(side, 10);
+			const velocity = side.clone().multiplyScalar(111 + 22 * random()).addScaledVector(direction, -49 - 16 * random());
+			velocity.y += 38 + 11 * random();
+			chips.add({ born: time + 0.013, life: 0.54, origin: breech, velocity, size: 2.36, stretch: 2.6, spin: 11 + random() * 5,
+				color: tint.hotMetal, cold: tint.oldBrass });
+			const vapor = direction.clone().multiplyScalar(8).addScaledVector(side, 22).addScaledVector(up, 30);
+			cloud('smoke', time + 0.032, origin, vapor, 0.55, 7, 23, tint.muzzleSmoke, 0.43);
+			return;
 		}
-		const breech = origin.clone().addScaledVector(direction, light ? -15 : -24);
+		for (const sign of [-1, 1]) flame(time, origin, side.clone().multiplyScalar(sign).addScaledVector(direction, 0.28).normalize(), 16 * scale, 4.4, 0.072, tint.exhaust);
+		for (let i = 0; i < 4; i++) {
+			const velocity = direction.clone().multiplyScalar(47 + i * 16).addScaledVector(side, (i - 1.5) * 19);
+			velocity.y += 9 + random() * 22;
+			cloud('smoke', time, origin, velocity, 0.43 + random() * 0.23, 8, 23 * scale, tint.muzzleSmoke, 0.48);
+		}
+		const breech = origin.clone().addScaledVector(direction, -24);
 		flake(time, breech, side.clone().addScaledVector(up, 0.7), true, 'brass');
 	};
 	const impact = function (cue: Extract<WeaponCue, { type: 'impact' }>, origin: Vector3, direction: Vector3, side: Vector3, size: number) {
@@ -129,13 +146,24 @@ export const createWeaponContactVfx = function () {
 			if (cue.surface === 'ground') normal.copy(up); else normal.copy(direction).negate();
 		}
 		const contact = origin.clone().addScaledVector(normal, 0.8);
+		if (light && cue.surface === 'armor') {
+			cloud('glow', time, contact, new Vector3(0, 4, 0), 0.065, 12, 1, tint.ember, 1.14);
+			const sparkOrigin = contact.clone().addScaledVector(normal, 2);
+			for (let i = 0; i < 3; i++) {
+				const drift = normal.clone().multiplyScalar(86 + random() * 42)
+					.addScaledVector(side, (i - 1) * 63 + (random() - 0.5) * 25).addScaledVector(up, 38 + i * 40);
+				flames.add({ born: time, life: 0.113 + i * 0.018, origin: sparkOrigin, axis: drift.clone().normalize(), drift,
+					length: 6.5 + i * 2.6, radius: i === 0 ? 1.47 : 1.04, color: i === 0 ? tint.ember : tint.flame });
+			}
+			return;
+		}
 		// Flat fire fans back from the surface. A steep or overhead shell
 		// spreads its debris across both axes of the ground plane.
 		const cross = new Vector3(side.z, 0, -side.x).multiplyScalar(Math.abs(direction.y));
 		const scatter = function (width: number) {
 			return side.clone().multiplyScalar((random() - 0.5) * width).addScaledVector(cross, (random() - 0.5) * width);
 		};
-		if (cue.surface === 'armor' || explosive) cloud('glow', time, contact, new Vector3(0, 8, 0), light ? 0.075 : 0.16, (light ? 15 : explosive ? 39 : 31) * scale, light ? 1 : 18, explosive ? tint.blast : tint.ember, 1.4);
+		if (cue.surface === 'armor' || explosive) cloud('glow', time, contact, new Vector3(0, 8, 0), 0.16, (explosive ? 39 : 31) * scale, 18, explosive ? tint.blast : tint.ember, 1.4);
 		if (stone) {
 			if (cue.scuff) scuffs.add({ born: time, life: 8, origin: origin.clone().addScaledVector(normal, 0.32), normal, roll: random() * Math.PI,
 				radius: light ? 2.3 : explosive ? 5 : 6, color: tint.pock });

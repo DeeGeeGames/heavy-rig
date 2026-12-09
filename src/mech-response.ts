@@ -44,7 +44,7 @@ export const sampleMechResponses = function (state: Pick<CombatStateView, 'time'
 		return response;
 	};
 	let positions: Map<FeedbackActor, Point> | undefined;
-	const rock = function (id: FeedbackActor, cue: WeaponCue, direction: Point, strength: number) {
+	const rock = function (id: FeedbackActor, cue: Extract<WeaponCue, { type: 'impact' }>, direction: Point, strength: number) {
 		const response = responseFor(id);
 		const age = now - cue.time;
 		const profile = motion[cue.family];
@@ -56,7 +56,8 @@ export const sampleMechResponses = function (state: Pick<CombatStateView, 'time'
 		response.compression += angle * 10;
 		if (angle > 0) response.rockLimit = Math.max(response.rockLimit, peak * 1.6 * 10);
 		response.lastImpact = Math.max(response.lastImpact, cue.time);
-		response.flash = Math.max(response.flash, strength * (light ? 0.36 : 0.83) * Math.max(0, 1 - age / (light ? 0.055 : 0.115)));
+		const flash = light ? (cue.surface === 'armor' ? 0.07 : 0.36) : 0.83;
+		response.flash = Math.max(response.flash, strength * flash * Math.max(0, 1 - age / (light ? 0.055 : 0.115)));
 	};
 	for (const effect of state.effects) {
 		const cue = effect.feedback;

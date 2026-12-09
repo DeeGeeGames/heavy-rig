@@ -415,7 +415,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const smokePositions = new Map<Shot, Vector3>();
 			const visibleShots = state.shots.filter(weaponVfx.trailInSight);
 			sync(feedback, shots, visibleShots.length, createShot, function (value, index) {
-				const shot = visibleShots[index]; if (!shot) return; const style = weaponVfx.styles[shot.kind];
+				const shot = visibleShots[index]; if (!shot) return; const style = weaponVfx.shotStyle(shot);
 				// Simulation owns the complete trajectory. Clamping the tracer to
 				// flight age prevents a new round extending behind its muzzle.
 				const trailTime = weaponVfx.trailTime(shot);

@@ -122,8 +122,15 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		rocket: { surface: amber, trail: amber, duration: 0, width: 1, length: 4, radius: 2.1 },
 		enemy: { surface: emissive('#ff8c5d'), trail: tracer('#f06f37', 0.6), duration: 0.04, width: 0.7, length: 5, radius: 1 },
 	};
+	const dashStyles = {
+		bullet: { ...styles.bullet, trail: tracer('#ffcb70', 0.86), duration: 0.013, width: 1.25 },
+		enemy: { ...styles.enemy, trail: tracer('#ff9d67', 0.86), duration: 0.024, width: 1.25 },
+	};
+	const shotStyle = function (shot: Shot) {
+		return shot.dashTracer && (shot.kind === 'bullet' || shot.kind === 'enemy') ? dashStyles[shot.kind] : styles[shot.kind];
+	};
 	const trailTime = function (shot: Shot) {
-		const duration = styles[shot.kind].duration;
+		const duration = shotStyle(shot).duration;
 		return Math.min(duration, Math.max(0, shot.age ?? duration));
 	};
 	const trailInSight = function (shot: Shot) {
@@ -188,7 +195,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		return { root, trail, head, halo, hardware, body, exhaust, exhaustCore, corona, dispose: function () { corona.dispose(); } };
 	};
 	const updateShot = function (value: ReturnType<typeof createShot>, shot: Shot, time: number, elevation = shot.elevation ?? 42) {
-		const style = styles[shot.kind];
+		const style = shotStyle(shot);
 		value.head.material = style.surface; value.trail.material = style.trail;
 		value.head.geometry = shot.kind === 'missile' || shot.kind === 'rocket' ? nose : sphere;
 		value.head.position.set(shot.x, elevation, shot.y);
@@ -268,7 +275,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		};
 	};
 	return {
-		styles, trailTime, trailInSight, createShot, updateShot, createEffect, afterglowRoot, updateAfterglows, contacts,
+		styles, shotStyle, trailTime, trailInSight, createShot, updateShot, createEffect, afterglowRoot, updateAfterglows, contacts,
 		updateTime: function (time: number) { clock.value = time; },
 		dispose: function () { clearAfterglows(); contacts.dispose(); for (const value of geometries) value.dispose(); for (const value of materials) value.dispose(); },
 	};
