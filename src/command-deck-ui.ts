@@ -3,6 +3,7 @@ import { BRIDGE_HEIGHT, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewp
 import { getPlanet, type Campaign } from './campaign';
 import { carrierName, type CarrierId } from './carriers';
 import { renderShipMenuButton, SHIP_SECTIONS, type ShipDepartment } from './company-ui';
+import { focusMenuControl, menuControls, moveMenuFocus, type MenuDirection } from './menu-focus';
 
 const stations = {
 	calendar: { x: 26.3, y: 32.1, w: 16, h: 17.5 },
@@ -13,6 +14,12 @@ const stations = {
 	engineering: { x: 14.8, y: 45.8, w: 19, h: 19.5 },
 	pilots: { x: 83.9, y: 66.1, w: 19, h: 23 },
 } satisfies Record<ShipDepartment, { x: number; y: number; w: number; h: number }>;
+
+// These diagonal neighbors read as both up and inward on the bridge illustration.
+const stationNeighbors: readonly { from: ShipDepartment; directions: readonly MenuDirection[]; to: ShipDepartment }[] = [
+	{ from: 'engineering', directions: ['up', 'right'], to: 'calendar' },
+	{ from: 'market', directions: ['up', 'left'], to: 'bridge' },
+];
 
 const glyphs: Readonly<Partial<Record<string, readonly number[]>>> = {
 	A: [14, 17, 17, 31, 17, 17, 17], B: [30, 17, 17, 30, 17, 17, 30],
@@ -87,6 +94,15 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 			const canvas = root.querySelector('canvas');
 			if (canvas && !viewport) viewport = mountBridgeViewport(canvas, signal);
 			viewport?.setPlanet(planet);
+		},
+		moveFocus: function (direction: MenuDirection) {
+			const controls = menuControls(root);
+			const current = controls.find(function (control) { return control === document.activeElement; });
+			const station = current?.dataset['bridgeStation'];
+			const neighbor = stationNeighbors.find(function (entry) { return entry.from === station && entry.directions.includes(direction); });
+			const target = neighbor && controls.find(function (control) { return control.dataset['bridgeStation'] === neighbor.to; });
+			if (target) focusMenuControl(target);
+			else moveMenuFocus(root, direction, controls);
 		},
 		draw: function (now: number) { viewport?.draw(now); },
 	};
