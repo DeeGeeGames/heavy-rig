@@ -5,7 +5,7 @@ import { hasTerrainRoute, terrainPathClear, terrainPointClear, terrainWaypoint, 
 import type { Point } from './simulation';
 import { mixSeed, randomSource } from './universe';
 
-export const DEFENSE_PACING = { arrivalRadius: 600, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
+export const DEFENSE_PACING = { arrivalRadius: 1000, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
 export const DEFENSE_APPROACH_BRIEFING = `Approach the relay. Once your rig comes within ${DEFENSE_PACING.arrivalRadius} m, you have nine seconds to set up before the first enemy section is dispatched.`;
 export const DEFENSE_SECTION_INTERVAL = 52;
 export const STAGED_DEFENSE_BRIEFING = `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches. Expect a fresh dispatch every ${DEFENSE_SECTION_INTERVAL} seconds.`;
