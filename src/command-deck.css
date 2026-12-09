@@ -64,8 +64,8 @@
 	aspect-ratio: 3 / 2;
 	position: relative;
 }
-.command-deck-map > canvas { position: absolute; inset: 0; image-rendering: pixelated; pointer-events: none; }
-.command-deck-departure { position: absolute; z-index: 4; image-rendering: pixelated; pointer-events: none; }
+.command-deck-map > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.command-deck-departure { position: absolute; z-index: 4; pointer-events: none; }
 .command-deck-stations { position: absolute; inset: 0; }
 .command-station {
 	position: absolute;
@@ -110,7 +110,11 @@
 	border-inline-end: 1px solid #4a6265;
 	padding-inline-end: 5px;
 }
-.command-station-wordmark { display: block; width: auto; height: clamp(8px, 2.15cqw, 15px); shape-rendering: crispEdges; }
+.command-station-wordmark {
+	font: 700 clamp(10px, 2.7cqw, 19px)/1 var(--display);
+	letter-spacing: .075em;
+	text-transform: uppercase;
+}
 .command-station-orders { position: absolute; top: -8px; right: -4px; padding: 2px 4px; background: var(--cyan); color: #102023; font: 10px/1 var(--mono); }
 .command-station:hover .command-station-tag { background: #243c44; border-color: var(--cyan); }
 :is(.command-station:focus, [data-jump-deck] .command-station[data-menu-initial]) .command-station-tag { z-index: 2; color: #211a12; background: var(--amber); border-color: #ffe0a0; box-shadow: inset 0 0 0 1px #ca8d39, 2px 2px #181107; }

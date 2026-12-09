@@ -12,10 +12,11 @@ import { selectedVariant } from './mission-variants';
 import type { Point } from './simulation';
 import { groundHeight } from './terrain-elevation';
 
-// A fixed raster keeps the projection on the same pixel grid as the hangar art.
-// World coordinates are mission metres. Relief is exaggerated for the survey.
+// Keep the projection in the table's design coordinates and supersample its
+// lines and lettering. World coordinates are mission metres; relief is exaggerated.
 const WIDTH = 320;
 const HEIGHT = 238;
+const SURVEY_RESOLUTION = 3;
 const surveySites = function (contract: Contract, map: MissionMap) {
 	return (map.sites.length ? map.sites : [map.objective]).map(function (at, index) {
 		const optional = isOptionalOutpost(contract, index);
@@ -27,6 +28,7 @@ const surveySites = function (contract: Contract, map: MissionMap) {
 const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites: ReturnType<typeof surveySites>, showPickup: boolean, reserveFlight: boolean) {
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return;
+	ctx.scale(SURVEY_RESOLUTION, SURVEY_RESOLUTION);
 	const low = map.terrain?.elevation?.minHeight ?? 0, high = map.terrain?.elevation?.maxHeight ?? 0;
 	const spanX = map.width * .041 + map.height * .024;
 	const spanY = map.width * .011 + map.height * .024 + (high - low) * .139;
@@ -35,8 +37,8 @@ const paintSurvey = function (canvas: HTMLCanvasElement, map: MissionMap, sites:
 		const dx = at.x - map.width / 2;
 		const dy = at.y - map.height / 2;
 		return {
-			x: Math.round(WIDTH / 2 + (dx * .041 - dy * .024) * scale),
-			y: Math.round(HEIGHT * .54 + (dx * .011 + dy * .024 - (groundHeight(map.terrain, at) - (low + high) / 2) * .139) * scale),
+			x: WIDTH / 2 + (dx * .041 - dy * .024) * scale,
+			y: HEIGHT * .54 + (dx * .011 + dy * .024 - (groundHeight(map.terrain, at) - (low + high) / 2) * .139) * scale,
 		};
 	};
 	const cols = Math.max(1, Math.round(map.width * scale / 132));
@@ -114,7 +116,7 @@ const surveyChart = function (contract: Contract) {
 	const map = generateMissionMap(contract);
 	const canvas = document.createElement('canvas');
 	const planet = getPlanet(contract.planetId).name;
-	canvas.width = WIDTH; canvas.height = HEIGHT;
+	canvas.width = WIDTH * SURVEY_RESOLUTION; canvas.height = HEIGHT * SURVEY_RESOLUTION;
 	canvas.setAttribute('role', 'img');
 	canvas.setAttribute('aria-label', `${planet} terrain and objective locations for ${contract.title}`);
 	const sites = surveySites(contract, map);

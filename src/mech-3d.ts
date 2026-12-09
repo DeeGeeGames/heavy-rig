@@ -23,6 +23,7 @@ import { applyMechSkinMaterial } from './mech-skin-material';
 import { createMechResponseRig, type MechResponse } from './mech-response';
 import type { FieldTerrain } from './field-terrain';
 import { groundHeight, groundNormal } from './terrain-elevation';
+import { finishMiniature } from './painted-miniature';
 
 export interface MechFeedback { recoil: number; hit: number; heat: number; time: number; response?: MechResponse; target?: SpatialPoint; mountDirections?: MountDirections; aimSlope?: number; terrain?: FieldTerrain; authoredPose?: AuthoredPoseContext; legGait?: AuthoredGait; equippedSlots?: readonly number[]; siloDeployment?: number }
 
@@ -43,7 +44,7 @@ export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: 
 
 // Weapon geometry shares its stable rig with combat. Suspension and leg motion
 // remain presentation data; every view uses this same production factory.
-export const createMech = function (kind?: EnemyKind, commander = false, frame: FrameId = 'warden', skin: MechFinish = 'original', entryPlanes?: Plane[], siloWeapon: WeaponId = 'autocannon'): MechAssetModel {
+const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId = 'warden', skin: MechFinish = 'original', entryPlanes?: Plane[], siloWeapon: WeaponId = 'autocannon'): MechAssetModel {
 	if (kind === 'silo-turret') return createSiloTurret(siloWeapon);
 	if (kind === 'artillery') return createArtilleryEmplacement(entryPlanes);
 	if (kind && isVehicleKind(kind)) return createEnemyVehicle(kind, { entryPlanes });
@@ -251,4 +252,10 @@ export const createMech = function (kind?: EnemyKind, commander = false, frame: 
 		},
 		dispose: function () { if (disposed) return; disposed = true; parts.dispose(); root.removeFromParent(); root.clear(); },
 	};
+};
+
+export const createMech = function (...args: Parameters<typeof makeMech>): MechAssetModel {
+	const model = makeMech(...args);
+	finishMiniature(model.root, 'armor');
+	return model;
 };

@@ -5,6 +5,7 @@ import { createFogContour } from './battlefield-fog-contour';
 import type { InkFrameDepth } from './solid-ink';
 import { createHeadlightField, headlightFragment, type HeadlightFrame } from './headlight-field';
 import type { MissionLighting } from './mission-lighting';
+import { createSceneDepth } from './scene-depth';
 
 // Reconstruct the actual world position at each pixel, including the roofs and
 // sloped ground in the terrain atlas. A cell stays put as the camera moves.
@@ -43,6 +44,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	const texture = function (): { value: Texture | null } { return { value: null }; };
 	const headlights = createHeadlightField(renderer);
 	const contour = createFogContour(renderer);
+	const depthPass = createSceneDepth(renderer);
 	const uniforms = {
 		...headlights.uniforms, hasFog: { value: false },
 		hasGrade: { value: false }, preserveEmissives: { value: false },
@@ -101,13 +103,13 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 					uniforms.fieldDepth.value = inkDepth.texture;
 					uniforms.depthUV.value.copy(inkDepth.displayToTexture);
 				} else if (fog || lamps) {
-					// The native fallback has no ink depth buffer. Its ordinary
-					// materials preserve the same alpha/depth-write and clipping rules.
-					const w = Math.max(1, Math.ceil(size.x / 2)), h = Math.max(1, Math.ceil(size.y / 2));
+					// Match the painted scene's pixels so a headlight can't brighten
+					// alternating blocks along a roof or a moving rig silhouette.
+					const w = size.x, h = size.y;
 					nativeDepth ??= new WebGLRenderTarget(w, h, { depthTexture: new DepthTexture(w, h, UnsignedIntType) });
 					nativeDepth.setSize(w, h);
 					renderer.setRenderTarget(nativeDepth); renderer.autoClear = true; renderer.shadowMap.autoUpdate = false;
-					renderer.render(scene, camera);
+					depthPass.draw(scene, camera);
 					renderer.setRenderTarget(target);
 					uniforms.fieldDepth.value = nativeDepth.depthTexture;
 					uniforms.depthUV.value.set(1, 1, 0, 0);
@@ -118,6 +120,6 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				renderer.setRenderTarget(target); renderer.autoClear = autoClear; renderer.shadowMap.autoUpdate = updateShadows;
 			}
 		},
-		dispose: function () { release(); contour.dispose(); headlights.dispose(); quad.dispose(); material.dispose(); },
+		dispose: function () { release(); depthPass.dispose(); contour.dispose(); headlights.dispose(); quad.dispose(); material.dispose(); },
 	};
 };

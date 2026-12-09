@@ -7,7 +7,7 @@ import { createRigHeadlights, type RigHeadlightEmitter } from './rig-headlights'
 import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
 import { clampCombatZoom, DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM, zoomForController, zoomForWheel } from './shared/camera-zoom';
-import { ACESFilmicToneMapping, BufferGeometry, Color, DirectionalLight, Fog, HemisphereLight, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, OrthographicCamera, PCFShadowMap, RingGeometry, Scene, Vector3, WebGLRenderer, type Plane } from 'three';
+import { BufferGeometry, Color, DirectionalLight, Fog, HemisphereLight, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, OrthographicCamera, RingGeometry, Scene, Vector3, WebGLRenderer, type Plane } from 'three';
 import { createGait, createEnemyGait, mechScale, type Gaits } from './gait';
 import { getFrame, type FrameId } from './frames';
 import { FRAME_RIGS } from './frame-rig';
@@ -46,6 +46,7 @@ import { groundAimSlope, groundHeight } from './terrain-elevation';
 import { drapeGroundGeometry } from './terrain-decals';
 import { fieldClippingPlanes } from './field-clipping';
 import { isFixedEmplacement } from './combat-spatial';
+import { configureMiniatureRenderer } from './painted-miniature';
 
 // Instant Action and field trials use the same four-rig lift as their surface landing.
 const simulationLift: readonly OwnedTransport[] = [{ id: 'transport-1', kind: 'dropship' }];
@@ -133,20 +134,20 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		// Dispose GPU allocations and listeners without losing the canvas context;
 		// the same DOM canvas must remain usable when the application hot reloads.
 		allocated.push(function () { renderer.dispose(); });
-		renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
-		renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
+		configureMiniatureRenderer(renderer);
 		renderer.localClippingEnabled = true;
 		canvas.after(labels);
 		const scene = new Scene(); allocated.push(function () { scene.clear(); }); scene.background = new Color('#142329');
 		const fogStart = 1700, fogSpan = 1500;
 		const fog = new Fog('#1c3035', fogStart, fogStart + fogSpan); scene.fog = fog;
 		const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
-		const hemisphere = new HemisphereLight('#c4e5e7', '#28302c', 1.4); scene.add(hemisphere);
-		const sun = new DirectionalLight('#ffd9a0', 3.1); allocated.push(function () { sun.shadow.dispose(); }); sun.castShadow = true;
-		sun.shadow.mapSize.set(1024, 1024); sun.shadow.camera.near = 10;
-		sun.shadow.normalBias = 2; scene.add(sun, sun.target);
+		const daylight = missionLighting(undefined);
+		const hemisphere = new HemisphereLight(daylight.hemisphere, '#28302c', daylight.ambient); scene.add(hemisphere);
+		const sun = new DirectionalLight('#ffd9a0', daylight.key); allocated.push(function () { sun.shadow.dispose(); }); sun.castShadow = true;
+		sun.shadow.mapSize.set(1536, 1536); sun.shadow.camera.near = 10;
+		sun.shadow.normalBias = 1.5; sun.shadow.radius = 2; scene.add(sun, sun.target);
 		const fitShadows = createBattlefieldShadowFit(sun);
-		const fill = new DirectionalLight('#a3d1d8', 1.05); scene.add(fill, fill.target);
+		const fill = new DirectionalLight('#a3d1d8', daylight.fill); scene.add(fill, fill.target);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
 		const driveVectors = createDriveVectors(scene); allocated.push(driveVectors.dispose);
 		const reticleGeometry = new RingGeometry(17, 18.5, 48).rotateX(-Math.PI / 2); allocated.push(function () { reticleGeometry.dispose(); });
@@ -174,11 +175,12 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let weaponKick: { state: CombatStateView; time: number; offset: Point } | undefined;
 		let cameraSample: { state: CombatStateView; time: number; position: Point } | undefined;
 		let biome: Biome | undefined;
-		let lighting = missionLighting(undefined);
+		let lighting = daylight;
 		let relayHp: number | undefined; let relayHitAt = -10;
-		const ink = createSolidInk(renderer);
+		// Solid Ink and its matching terrain atlas remain available in the rig-test comparison.
+		let ink: ReturnType<typeof createSolidInk> | undefined;
 		const inkAnchor = new Vector3();
-		allocated.push(ink.dispose);
+		allocated.push(function () { ink?.dispose(); });
 		const playerContour = createPlayerCoverContour(renderer);
 		allocated.push(playerContour.dispose);
 		const battlefieldFog = createBattlefieldFogPass(renderer);
@@ -203,21 +205,19 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const releasePickup = function () { pickup?.view.dispose(); pickup = undefined; };
 		allocated.push(releasePickup);
 		let comparison: { state: CombatStateView; enabled: boolean; lighter: boolean; bakedYard: boolean } | undefined;
-		const inkEnabled = function (state: CombatStateView) { return comparison?.state !== state || comparison.enabled; };
 		const renderFrame = function () {
 			if (flight && launchOwner && launchTime !== undefined) {
-				flight.render(renderer, ink, launchOwner, playerSkin, launchTime, width, height);
+				flight.render(renderer, launchOwner, playerSkin, launchTime, width, height);
 				return;
 			}
 			if (!overlay) return;
 			const relief = overlay.state.mission?.map.terrain?.elevation;
 			// Include the flat outskirts and the height of battlefield props above relief.
 			fitShadows(camera, lighting.direction, Math.min(0, relief?.minHeight ?? 0), Math.max(0, relief?.maxHeight ?? 0) + 220);
-			const enabled = inkEnabled(overlay.state);
-			const bake = comparison?.state !== overlay.state || comparison.bakedYard;
-			const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color, lighting);
+			const legacy = comparison?.state === overlay.state && comparison.enabled ? ink : undefined;
+			const terrain = objects.bakedTerrainForFrame(Boolean(legacy?.available && comparison?.bakedYard), renderer, camera, sun.color, lighting);
 			const player = overlay.state.player;
-			if (enabled) {
+			if (legacy) {
 				// Match the Warden study's standing reference height. Keep the
 				// anchor independent of chassis pose, look-ahead and camera shake.
 				inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
@@ -226,9 +226,9 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...battlefieldInkCells(camera, width, zoom * camera.zoom),
 					lighterHousing: comparison?.lighter ?? true,
 				};
-				if (!ink.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
+				if (!legacy.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
 					objects.disableTerrainBake();
-					ink.render(scene, camera, width, height, frame);
+					legacy.render(scene, camera, width, height, frame);
 				}
 			} else renderer.render(scene, camera);
 			const cover = objects.buildingCover;
@@ -237,7 +237,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			}
 			const fieldView = launchTime === undefined && !pickup;
 			const lamps = fieldView && overlay.emitters ? { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover } : undefined;
-			battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined,
+			battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, legacy?.frameDepth,
 				lighting, lamps);
 		};
 		const plugin = definePlugin('heavy-rig-presentation')
@@ -415,7 +415,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); },
 			createJumpDeparture: function (origin: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 				const shot = createAfterburn(origin, aboard);
-				return { render: function (seconds: number) { shot.render(ink, seconds, width, height); }, dispose: shot.dispose };
+				return { render: function (seconds: number) { shot.render(renderer, seconds, width, height); }, dispose: shot.dispose };
 			},
 			setSortieTransports: function (state: CombatStateView, transports: LaunchTransports) { complements.set(state, transports); },
 			setLaunchTime: function (seconds: number | undefined, dockHeight = 0) {
@@ -425,7 +425,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			},
 			toGround: function (point: Point) { return toGround(point, camera, width, height, cameraTerrain); },
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
-			canCompareKestrel: function () { return ink.available && !!getMechAssetBinding('kestrel'); },
+			canCompareKestrel: function () { return (ink ??= createSolidInk(renderer)).available && !!getMechAssetBinding('kestrel'); },
 			canBakeYard: objects.canBakeTerrain,
 			resetTerrainBake: function () {
 				objects.resetTerrainBake();

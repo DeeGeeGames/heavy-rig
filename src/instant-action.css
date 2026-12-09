@@ -51,7 +51,7 @@
 .instant-roster-slots b { display: block; font: 22px/1 var(--display); text-transform: uppercase; }
 .instant-slot-number { font: 16px/1 var(--display); }
 .instant-slot-thumb { display: grid; place-items: center; height: 38px; color: inherit; font: 24px/1 var(--display); }
-.instant-slot-thumb img { width: 100%; height: 38px; object-fit: contain; image-rendering: pixelated; }
+.instant-slot-thumb img { width: 100%; height: 38px; object-fit: contain; }
 .instant-stock { margin-block: 2px; }
 .instant-inspection { min-width: 0; display: grid; grid-template-rows: clamp(200px, 53dvh, 448px) auto; }
 .instant-inspection-details {

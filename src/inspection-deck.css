@@ -25,7 +25,7 @@
 .hangar-stage {
 	position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
 	width: min(100cqw, 124cqh); height: min(100cqh, 80.64516cqw);
-	isolation: isolate; image-rendering: pixelated;
+	isolation: isolate;
 	background: #1a1b1b url('../public/brand/wayfarer-service-lift.webp') center / 100% 100% no-repeat;
 }
 .hangar-stage::before {
@@ -35,7 +35,7 @@
 .hangar-stage:has(canvas[data-hangar-state='rendered'] ~ .hangar-lift:not([hidden])) {
 	background-image: url('../public/brand/wayfarer-turntable-bed.webp'), url('../public/brand/wayfarer-service-lift.webp');
 }
-#game .hangar-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; image-rendering: pixelated; }
+#game .hangar-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; }
 .hangar-stage .hangar-lift { visibility: hidden; z-index: -1; pointer-events: none; }
 .hangar-stage canvas[data-hangar-state='rendered'] ~ .hangar-lift { visibility: visible; }
 .hangar-stage canvas[data-hangar-state='rendered'] { cursor: grab; }
@@ -48,8 +48,7 @@
 canvas[data-hangar-state='rendered'] ~ .hangar-turn-hint { display: inline-flex; }
 #game:not([data-input='gamepad']) .hangar-turn-hint .input-glyphs,
 #game[data-input='gamepad'] .hangar-turn-hint > span:first-child { display: none; }
-.rig-preview { background: #181b1b url('../public/brand/wayfarer-service-lift.webp') center / 100% 100% no-repeat; image-rendering: pixelated; }
-.rig-preview canvas { image-rendering: pixelated; }
+.rig-preview { background: #181b1b url('../public/brand/wayfarer-service-lift.webp') center / 100% 100% no-repeat; }
 .mount-pin {
 	position: absolute; pointer-events: none; transform: translate(var(--pin-x, 10px), var(--pin-y, -100%)); z-index: 1;
 	padding: 3px 5px; font: bold clamp(10px, 1.2vw, 16px)/1 var(--mono); color: #201910; background: var(--amber);
@@ -116,10 +115,10 @@ canvas[data-hangar-state='rendered'] ~ .hangar-turn-hint { display: inline-flex;
 #bridge [data-pane='survey'] .page-item, mission-survey { height: 100%; max-height: none; }
 mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .survey-scene {
-	flex: 1; min-height: 0; position: relative; isolation: isolate; overflow: hidden; image-rendering: pixelated;
+	flex: 1; min-height: 0; position: relative; isolation: isolate; overflow: hidden;
 	background: #111314 url('../public/brand/wayfarer-survey-bay.webp') center / 100% 100% no-repeat; border: 1px solid #676962;
 }
-#game #bridge .survey-scene canvas { width: 100%; height: 100%; position: absolute; inset: 0; opacity: 1; image-rendering: pixelated; pointer-events: none; }
+#game #bridge .survey-scene canvas { width: 100%; height: 100%; position: absolute; inset: 0; opacity: 1; pointer-events: none; }
 .survey-scene header { position: absolute; inset: clamp(10px, 2.2vw, 34px) auto auto clamp(10px, 2.2vw, 34px); }
 .survey-scene header span { display: block; color: #f5b55d; font: 11px/1 var(--mono); letter-spacing: .13em; }
 .survey-scene header strong { display: block; color: #f4eddd; font: clamp(33px, 5vw, 86px)/.99 var(--display); text-transform: uppercase; }

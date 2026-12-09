@@ -47,7 +47,7 @@ const trail = function (ctx: CanvasRenderingContext2D, x: number, y: number, dx:
 	ctx.lineWidth = width;
 	ctx.beginPath();
 	ctx.moveTo(x, y);
-	ctx.lineTo(Math.round(x - dx), Math.round(y - dy));
+	ctx.lineTo(x - dx, y - dy);
 	ctx.stroke();
 };
 
@@ -63,19 +63,24 @@ export const paintJumpStars = function (ctx: CanvasRenderingContext2D, frame: Br
 		ctx.fillStyle = glow;
 		ctx.fillRect(0, 0, 384, 92);
 	}
+	ctx.save();
+	ctx.lineCap = 'round';
 	for (const star of stars) {
 		const progress = (star.depth + frame.distance * (.61 + .73 * star.shade)) % 1;
 		const depth = progress ** 1.17;
 		const dx = star.x * (4 + depth * 212), dy = star.y * (3 + depth * 69);
-		const x = Math.round(centerX + dx), y = Math.round(centerY + dy);
+		const x = centerX + dx, y = centerY + dy;
 		const alpha = (.27 + .56 * star.shade) * ease(0, .10, progress);
 		const length = frame.streak * (.24 + .39 * star.trail);
 		if (length >= .035) {
-			trail(ctx, x, y, dx * length, dy * length, `rgb(91 164 247 / ${.62 * alpha})`, star.shade > .93 ? 2 : 1);
-			trail(ctx, x, y, dx * length * .4, dy * length * .4, `rgb(211 235 255 / ${alpha})`);
+			trail(ctx, x, y, dx * length, dy * length, `rgb(91 164 247 / ${.62 * alpha})`, star.shade > .93 ? 1.8 : .85);
+			trail(ctx, x, y, dx * length * .4, dy * length * .4, `rgb(211 235 255 / ${alpha})`, .6);
 		} else {
 			ctx.fillStyle = `rgb(179 204 230 / ${alpha})`;
-			ctx.fillRect(x, y, 1, 1);
+			ctx.beginPath();
+			ctx.arc(x, y, .32 + .24 * star.shade, 0, Math.PI * 2);
+			ctx.fill();
 		}
 	}
+	ctx.restore();
 };

@@ -2,6 +2,7 @@ import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3, type MeshSta
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { DROPSHIP_DECK, podBerthZ } from './launch-berths';
 import { createShipParts } from './launch-ship-parts';
+import { finishMiniature } from './painted-miniature';
 
 type Corner = readonly [x: number, z: number];
 type Ring = readonly [y: number, scale: number];
@@ -111,5 +112,6 @@ export const createDropPod = function () {
 		jets.visible = level > 0; jets.scale.y = Math.max(0, Math.min(1, level));
 	};
 	setRamp(0); setThrust(0);
+	finishMiniature(root, 'structure');
 	return { root, setRamp, setThrust, dispose: function () { root.clear(); exhaust.dispose(); parts.dispose(); } };
 };

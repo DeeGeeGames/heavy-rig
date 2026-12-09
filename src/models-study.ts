@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Box3, Color, CylinderGeometry, DirectionalLight, Fog, GridHelper, Group, HemisphereLight, Mesh, MeshStandardMaterial, PCFShadowMap, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
+import { Box3, Color, CylinderGeometry, DirectionalLight, Fog, GridHelper, Group, HemisphereLight, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, Scene, Vector3, WebGLRenderer, type BufferGeometry } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CHASSIS_IDS, PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { FRAME_RIGS, STANDARD_LEG_RIG } from './frame-rig';
@@ -7,7 +7,7 @@ import { createMech } from './mech-3d';
 import { createStudyPose, runModelStudy } from './model-study-assets';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { advanceStudyTravel, createStudyMuzzleFlash, isStudyMotion, type StudyMotion, type StudyPhase } from './model-study-motion';
-import { createSolidInk } from './solid-ink';
+import { configureMiniatureRenderer } from './painted-miniature';
 import type { EnemyKind } from './simulation';
 
 type View = 'three-quarter' | 'side' | 'game';
@@ -59,10 +59,9 @@ const startStudy = function () {
 	modelInput.value = choice.id;
 	modelInput.disabled = false;
 	const renderer = new WebGLRenderer({ canvas, antialias: true });
-	const ink = createSolidInk(renderer);
+	configureMiniatureRenderer(renderer);
 	renderer.info.autoReset = false;
-	renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
-	renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
+	renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 	const scene = new Scene(); scene.background = new Color('#102027'); scene.fog = new Fog('#102027', 500, 1500);
 	const flash = createStudyMuzzleFlash(scene);
 	const camera = new PerspectiveCamera(33, 1, 1, 2200);
@@ -176,8 +175,7 @@ const startStudy = function () {
 			if (!paused) { accumulator += elapsed * playback; while (accumulator >= 1 / 60) { step(); accumulator -= 1 / 60; } }
 			controls.update(paused ? 0 : elapsed);
 			renderer.info.reset();
-			if (view === 'game') ink.render(scene, camera, canvas.clientWidth, canvas.clientHeight, { anchor: controls.target });
-			else renderer.render(scene, camera);
+			renderer.render(scene, camera);
 			rendered++;
 			label.textContent = phase;
 			timeOutput.textContent = `${time.toFixed(3)} s · frame ${ticks}`;
@@ -193,7 +191,7 @@ const startStudy = function () {
 		if (disposed) return; disposed = true; cancelAnimationFrame(frame); abort.abort(); observer.disconnect(); controls.dispose();
 		model.dispose(); for (const geometry of geometries) geometry.dispose(); for (const value of materials) value.dispose();
 		grid.geometry.dispose(); if (Array.isArray(grid.material)) for (const value of grid.material) value.dispose(); else grid.material.dispose();
-		key.shadow.dispose(); flash.dispose(); scene.clear(); ink.dispose(); renderer.dispose(); renderer.forceContextLoss();
+		key.shadow.dispose(); flash.dispose(); scene.clear(); renderer.dispose(); renderer.forceContextLoss();
 	};
 	pose(model, gait, aim, { recoil: 0, hit: 0, heat: 0, time }); resize(); frame = requestAnimationFrame(tick);
 	return dispose;

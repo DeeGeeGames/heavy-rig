@@ -24,8 +24,8 @@ export interface MissionLighting {
 	fogTint?: { unexplored: Channels; remembered: Channels; relief: number };
 }
 
-// Keep Midday's biome palette and lighting exact. Twilight changes the key
-// direction as well as the field colors, including shadows in the terrain bake.
+// A slightly warm key and cool bounce keep broad plates legible. Twilight uses
+// its own key direction and grade rather than tinting the same daylight render.
 const lighting: Readonly<Record<TimeOfDay, MissionLighting>> = {
 	dawn: {
 		sun: '#ffcfb0', sky: '#605a76', haze: '#9b7e87', hemisphere: '#a1b9df',
@@ -34,8 +34,8 @@ const lighting: Readonly<Record<TimeOfDay, MissionLighting>> = {
 		grade: { shadows: [.78, .83, 1.23], highlights: [1.15, .99, 1.1], lift: [.027, .017, .032] },
 	},
 	day: {
-		hemisphere: '#c4e5e7', key: 3.1, ambient: 1.4, fill: 1.05, atlasKey: 1.75, atlasAmbient: .85,
-		direction: [-420, 900, -500],
+		hemisphere: '#d5e3e7', key: 2.65, ambient: 1.32, fill: .83, atlasKey: 1.75, atlasAmbient: .85,
+		direction: [-490, 900, 515],
 	},
 	dusk: {
 		sun: '#ffac56', sky: '#53343d', haze: '#a67560', hemisphere: '#ac9bcb',

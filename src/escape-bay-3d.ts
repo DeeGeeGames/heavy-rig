@@ -2,6 +2,7 @@ import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandar
 import type { MissionMap, MissionRuntime } from './campaign-types';
 import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE } from './escape-bay';
 import type { TerrainBakeSource } from './terrain-bake';
+import { finishMiniature } from './painted-miniature';
 
 type BayGate = NonNullable<MissionMap['rigBay']>;
 
@@ -143,6 +144,7 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	box(art, brass, map.width - 12, 0, map.height / 2, 4, .6, map.height - 26);
 	box(art, brass, map.width / 2, 0, map.height - 12, map.width - 26, .6, 4);
 	const bakeSource: TerrainBakeSource = { art: [art], ground: slab };
+	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover: [], owner: initial,
 		update: function (mission: MissionRuntime) {

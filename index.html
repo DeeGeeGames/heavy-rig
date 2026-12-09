@@ -12,7 +12,7 @@
 	<meta name="twitter:title" content="Heavy Rig · Frontier Company">
 	<meta name="twitter:description" content="Command a mercenary company aboard the HRV Wayfarer, choose faction contracts, and launch your squad by dropship into surface missions.">
 	<meta name="twitter:image" content="https://heavyrig.deegeegames.com/preview.png">
-	<meta name="twitter:image:alt" content="Isometric gameplay view of a Heavy Rig on a landing pad">
+	<meta name="twitter:image:alt" content="A Heavy Rig squad fires converging lasers at a hostile rig on Cinder at dusk.">
 	<meta name="twitter:player" content="https://heavyrig.deegeegames.com/">
 	<meta name="twitter:player:width" content="640">
 	<meta name="twitter:player:height" content="480">
@@ -46,7 +46,6 @@
 		</div>
 	</div>
 	<canvas id="battlefield" aria-label="Heavy Rig battlefield. W and S set throttle, A and D steer, X stops. Mouse aims; wheel zooms. Left, right, middle and thumb buttons fire weapons 1 to 4. Hold 1 to 4 on the keyboard. V vents coolant. Escape pauses."></canvas>
-	<div class="screen-grain" aria-hidden="true"></div>
 	<button id="mobile-fullscreen" hidden inert title="Full screen">FULL ⛶</button><span id="fullscreen-status"></span>
 	<div id="hud" inert>
 		<header id="combat-strip" class="combat-strip">
@@ -134,7 +133,10 @@
 	</section>
 	<section id="title" class="title-screen menu-surface" aria-labelledby="title-name" hidden>
 		<div class="title-landscape">
-			<img class="title-plate" src="./public/brand/meridian-dusk.webp" width="416" height="234" alt="">
+			<div class="title-art">
+				<img class="title-plate" src="./public/brand/meridian-dusk.webp" width="1672" height="941" alt="">
+				<canvas class="title-signals" width="536" height="116" aria-hidden="true"></canvas>
+			</div>
 		</div>
 		<header id="title-brand" class="title-brand">
 			<span class="title-studio"><img src="./public/brand/deegee-mark-small.svg" width="24" height="24" alt="">DeeGee Games</span>
