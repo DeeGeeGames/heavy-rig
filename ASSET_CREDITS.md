@@ -5,6 +5,11 @@
 The pixel-art bridge deck was created with ImageGen. The live view through its
 window uses the same procedural planet relief as the jump sequence.
 
+## Orbital jump sound
+
+“Field Lock” is an original synthesized cue that follows the ship from the
+exterior departure into the bridge.
+
 ## Mission launch music
 
 “Break the Clamps” uses the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
