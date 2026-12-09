@@ -1,4 +1,4 @@
-import { acquireMissileTarget } from './missile-fixture';
+import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, type WeaponId } from '../src/arsenal';
@@ -72,7 +72,8 @@ test('out-of-arc selection blocks every weapon without spending ammo, heat or co
 	const weapons: readonly WeaponId[] = ['autocannon', 'machine-gun', 'laser', 'ppc', 'stream-missiles', 'cluster-missiles', 'stream-rockets', 'cluster-rockets'];
 	for (const starter of weapons) {
 		const state = createState({ starter }); const p = state.player; p.angle = 0; p.turret = TORSO_LIMIT;
-		const target = enemy(1, 'striker', p.x - 150, p.y); state.enemies = [target];
+		const range = starter === 'stream-missiles' || starter === 'cluster-missiles' ? GUIDED_TEST_RANGE : 300;
+		const target = enemy(1, 'striker', p.x - range, p.y); state.enemies = [target];
 		const supplies = JSON.stringify(state.loadout);
 		const controls: Controls = { ...idle, targetId: 1, fire: [true, true, true, true] };
 		holdTriggers(state, controls, starter === 'laser' ? 31 : 1);
@@ -80,7 +81,7 @@ test('out-of-arc selection blocks every weapon without spending ammo, heat or co
 		expect(state.laserIgnitions).toHaveLength(0);
 		expect(JSON.stringify(state.loadout)).toBe(supplies); expect(p.heat).toBe(0); expect(p.targetId).toBe(1);
 		expect(targetSolution(state, target, target).guided).toBe(false);
-		target.x = p.x + 150; p.turret = 0; acquireMissileTarget(state, 1);
+		target.x = p.x + range; p.turret = 0; acquireMissileTarget(state, 1);
 		holdTriggers(state, controls, starter === 'laser' ? 31 : 1);
 		expect(state.shots.length + state.beams.length).toBeGreaterThan(0); expect(p.heat).toBeGreaterThan(0);
 	}
@@ -88,7 +89,7 @@ test('out-of-arc selection blocks every weapon without spending ammo, heat or co
 
 test('blind-sector free aim cannot fire and missiles require explicit selected acquisition', function () {
 	const state = createState({ starter: 'stream-missiles' }); const p = state.player; p.angle = 0; p.turret = 0;
-	const rear = enemy(1, 'scout', p.x - 100, p.y); const front = enemy(2, 'scout', p.x + 400, p.y);
+	const rear = enemy(1, 'scout', p.x - 100, p.y); const front = enemy(2, 'scout', p.x + GUIDED_TEST_RANGE, p.y);
 	state.enemies = [rear, front];
 	weaponsStep(state, { ...idle, aim: rear, fire: [true, true, true, true] }, dt);
 	expect(state.shots).toHaveLength(0);
@@ -109,11 +110,12 @@ test('blind-sector free aim cannot fire and missiles require explicit selected a
 test('player salvos cancel remaining rounds when a tracked target leaves the arc', function () {
 	for (const starter of ['cluster-rockets', 'stream-missiles-4'] as const) {
 		const state = createState({ starter }); const p = state.player; p.angle = 0; p.turret = 0;
-		const target = enemy(1, 'scout'); state.enemies = [target]; acquireMissileTarget(state, 1);
+		const range = starter === 'stream-missiles-4' ? GUIDED_TEST_RANGE : 300;
+		const target = enemy(1, 'scout', p.x + range, p.y); state.enemies = [target]; acquireMissileTarget(state, 1);
 		weaponsStep(state, { ...idle, targetId: 1, fire: [true, true, true, true] }, dt);
 		const mount = state.loadout[0]; if (!mount?.rocketVolley) throw new Error('Missing salvo');
 		const rounds = mount.rounds; const heat = p.heat; const launched = state.shots.length;
-		target.x = p.x - 100;
+		target.x = p.x - range;
 		weaponsStep(state, { ...idle, targetId: 1 }, 0.5);
 		expect(mount.rocketVolley).toBeUndefined(); expect(mount.rounds).toBe(rounds); expect(p.heat).toBe(heat); expect(state.shots).toHaveLength(launched);
 	}

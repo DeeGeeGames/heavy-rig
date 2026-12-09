@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { WEAPON_MODELS, createMount, getWeapon, weaponIdForTier } from '../src/arsenal';
 import { createState, enemiesStep, projectilesStep, MISSILE_LOCK_SECONDS, type Unit } from '../src/simulation';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import { SILO_DEPLOY_SECONDS } from '../src/silo-turret';
 
 test('every mech weapon fires its own beam or ammunition from a deployed silo', function () {
@@ -11,7 +12,8 @@ test('every mech weapon fires its own beam or ammunition from a deployed silo', 
 		const mount = createMount(weapon.id);
 		const rounds = mount.rounds;
 		// An unobstructed broadside tests traverse as well as the physical firing origin.
-		const at = { x: state.player.x - 350, y: state.player.y };
+		if (weapon.kind === 'missile') state.player.x = 1650;
+		const at = { x: state.player.x - (weapon.kind === 'missile' ? GUIDED_TEST_RANGE : 350), y: state.player.y };
 		const gun: Unit = { ...at, id: 9, kind: 'silo-turret', angle: Math.PI / 2, hullAngle: 0, hp: 300, maxHp: 300, cooldown: 0,
 			heavy: true, stationary: true, silo: { deployment: 0, shotsFired: 0 }, loadout: [mount] };
 		state.enemies = [gun];
@@ -39,7 +41,7 @@ test('every mech weapon fires its own beam or ammunition from a deployed silo', 
 			}
 			expect(rounds - mount.rounds).toBe(weapon.ammunition ? weapon.projectiles : 0);
 			expect(origins.size).toBe(weapon.projectiles);
-			for (let tick = 0; tick < 60 && state.shots.length; tick++) projectilesStep(state, dt);
+			for (let tick = 0; tick < 150 && state.shots.length; tick++) projectilesStep(state, dt);
 		}
 		expect(state.player.hp).toBeLessThan(100);
 		expect(state.stats.shotsFired).toBe(0);

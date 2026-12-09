@@ -1,12 +1,14 @@
 import { expect, test } from 'bun:test';
 import { createMount } from '../src/arsenal';
-import { createState, coolingStep, weaponsStep, projectilesStep, missileTracking, missileLockLabel, type Controls, type Unit } from '../src/simulation';
+import { targetSolution } from '../src/overlay';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
+import { createState, coolingStep, weaponsStep, projectilesStep, missileTracking, missileLockLabel, MISSILE_MIN_RANGE, type Controls, type Unit } from '../src/simulation';
 
 const dt = 1 / 60;
 const target = function (id: number, x: number, y: number): Unit { return { id, x, y, kind: 'striker', hp: 1000, maxHp: 1000, angle: 0, cooldown: 999, heavy: false }; };
 const setup = function () {
-	const state = createState({ frame: 'morrow' }); state.player.angle = 0; state.player.turret = 0;
-	const first = target(101, state.player.x + 400, state.player.y); const second = target(102, state.player.x + 400, state.player.y + 150);
+	const state = createState({ frame: 'morrow' }); Object.assign(state.player, { x: 80, angle: 0, turret: 0 });
+	const first = target(101, state.player.x + GUIDED_TEST_RANGE, state.player.y); const second = target(102, first.x, state.player.y + 150);
 	state.enemies = [first, second];
 	const controls: Controls = { drive: 0, turn: 0, stop: false, aim: first, targetId: first.id, fire: [false, false, false, false], coolant: false };
 	return { state, first, second, controls };
@@ -19,11 +21,11 @@ test('selected tracking gates spending, holds for grace, decays, and never trans
 	track(state, { ...controls, fire: [true, false, false, false] }, 60);
 	expect(state.shots).toHaveLength(0); expect(state.player.heat).toBe(0); expect(JSON.stringify(state.loadout)).toBe(supplies);
 	expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3);
-	first.x = state.player.x - 400;
+	state.player.angle = Math.PI;
 	track(state, controls, 18); expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3);
 	track(state, controls, 9); expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3 - 0.1);
 	expect(missileTracking(state, first.id)).toBe('OUT OF ARC');
-	first.x = state.player.x + 400;
+	state.player.angle = 0;
 	track(state, controls, 60); expect(missileLockLabel(state, first.id)).toContain('LOCKED');
 	track(state, { ...controls, targetId: second.id }, 1); expect(state.player.missileLock?.targetId).toBe(second.id); expect(state.player.missileLock?.progress).toBeCloseTo(1 / 90);
 	track(state, controls, 1); expect(state.player.missileLock?.progress).toBeCloseTo(1 / 90);
@@ -44,6 +46,46 @@ test('visibility and range interrupt acquisition, reload stays independent, and 
 	track(state, { ...controls, targetId: second.id }, 1); track(state, { drive: 0, turn: 0, stop: false, aim: first, fire: [false, false, false, false], coolant: false }, 1);
 	first.y += 180; const before = missile.vy; projectilesStep(state, 0.05);
 	expect(missile.target).toBe(first.id); expect(missile.vy).toBeGreaterThan(before); expect(state.player.missileLock).toBeUndefined();
+});
+
+test('a close contact keeps its lock but cannot spend a shot until the missile can loft', function () {
+	const { state, first, controls } = setup();
+	track(state, controls, 90);
+	const trigger: Controls = { ...controls, fire: [true, false, false, false] };
+	const supplies = JSON.stringify(state.loadout);
+	first.x = state.player.x + MISSILE_MIN_RANGE - 1;
+	track(state, trigger, 1);
+	expect(targetSolution(state, first, first)).toEqual({ guided: false, inRange: false });
+	expect(state.shots).toHaveLength(0);
+	expect(state.player.heat).toBe(0);
+	expect(JSON.stringify(state.loadout)).toBe(supplies);
+	first.x++;
+	track(state, trigger, 1);
+	const missile = state.shots[0];
+	if (!missile) throw new Error('Expected a missile at minimum range');
+	const pitch = function () { return Math.atan2(missile.vElevation ?? 0, Math.hypot(missile.vx, missile.vy)); };
+	expect(pitch()).toBeCloseTo(Math.PI / 6);
+	const launchHeight = missile.elevation ?? 0;
+	let peak = launchHeight;
+	let previousPitch = pitch();
+	let previousTurn = 0;
+	let apexSamples = 0;
+	for (let tick = 0; tick < 120 && state.shots.includes(missile); tick++) {
+		projectilesStep(state, dt);
+		peak = Math.max(peak, missile.elevation ?? 0);
+		const current = pitch();
+		const turn = current - previousPitch;
+		if (Math.abs(current) < Math.PI / 18 && tick > 1) {
+			expect(Math.abs(turn - previousTurn)).toBeLessThan(.01);
+			apexSamples++;
+		}
+		previousPitch = current;
+		previousTurn = turn;
+	}
+	expect(apexSamples).toBeGreaterThan(5);
+	expect(peak).toBeGreaterThan(launchHeight + 15);
+	expect(missile.elevation).toBeLessThan(peak);
+	expect(first.hp).toBeLessThan(first.maxHp);
 });
 
 test.each([15, 30])('standard missiles lock and hit at 2,000 m on a %i° bearing while rockets fall short', function (degrees) {

@@ -1,4 +1,4 @@
-import { acquireMissileTarget } from './missile-fixture';
+import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { describe, expect, test } from 'bun:test';
 import { getEnemyDefense, angleDelta, createState, ENEMY_STATS, step, type Controls, type EnemyKind, type State } from '../src/simulation';
 import { getWaveDefinition, WAVES, type Difficulty } from '../src/operation';
@@ -52,8 +52,10 @@ describe('Heavy Rig combat', function () {
 		run(state, 7); expect(state.player.overheated).toBe(false);
 	});
 	test('missiles lock the selected target and salvo cannot spam', function () {
-		const state = createCombatState(); target(state); target(state, 1000, 550); acquireMissileTarget(state, 2);
-		step(state, { ...idle, targetId: 2, fire: [false, false, true, false], aim: { x: 1000, y: 550 } }, 1 / 60);
+		const state = createCombatState(); Object.assign(state.player, { x: 100, angle: 0, turret: 0 });
+		const aim = { x: state.player.x + GUIDED_TEST_RANGE, y: state.player.y };
+		target(state, 300, 600); target(state, aim.x, aim.y); acquireMissileTarget(state, 2);
+		step(state, { ...idle, targetId: 2, fire: [false, false, true, false], aim }, 1 / 60);
 		expect(state.shots).toHaveLength(2); expect(state.shots.every(function (shot) { return shot.target === 2; })).toBe(true);
 		step(state, { ...idle, targetId: 2, fire: [false, false, true, false] }, 1 / 60); expect(state.shots).toHaveLength(2);
 	});

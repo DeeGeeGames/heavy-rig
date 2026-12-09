@@ -8,7 +8,7 @@ import { getWeapon, withinWeaponRange } from './arsenal';
 import { mechScale, type Gaits } from './gait';
 import { toScreen } from './projection-3d';
 import { groundHeight } from './terrain-elevation';
-import { ARENA, artilleryAimStatus, missileTracking, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type Point, type CombatStateView, type Unit } from './simulation';
+import { ARENA, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type Point, type CombatStateView, type Unit } from './simulation';
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
@@ -89,13 +89,20 @@ export const targetSolution = function (state: CombatStateView, target: Unit, _a
 const solutionFor = function (state: CombatStateView, target: Point, id: number): { guided: boolean; inRange: boolean } {
 	const weapons = state.loadout;
 	const separation = distance(target, state.player);
-	const guided = missileTracking(state, id) === 'TRACKING' && state.player.targetId === id && state.player.missileLock?.targetId === id && state.player.missileLock.progress >= 1 - 1e-9;
-	return { guided, inRange: weapons.some(function (mount, index) { return mortarProfile(state.frame, mount.slot ?? index) ? mortarInRange(separation) : withinWeaponRange(separation, getWeapon(mount.weapon).range); }) };
+	const guided = !insideMissileMinimumRange(separation) && missileTracking(state, id) === 'TRACKING' && state.player.targetId === id && state.player.missileLock?.targetId === id && state.player.missileLock.progress >= 1 - 1e-9;
+	return { guided, inRange: weapons.some(function (mount, index) {
+		if (mortarProfile(state.frame, mount.slot ?? index)) return mortarInRange(separation);
+		const weapon = getWeapon(mount.weapon);
+		return withinWeaponRange(separation, weapon.range) && (weapon.kind !== 'missile' || !insideMissileMinimumRange(separation));
+	}) };
 };
 
 const getWeaponFeedback = function (state: CombatStateView, target: Point, id: number): string {
 	const tracking = missileTracking(state, id);
-	if (tracking !== 'NO GUIDANCE') return tracking === 'TRACKING' ? solutionFor(state, target, id).guided ? 'LOCKED' : 'ACQUIRING' : tracking;
+	if (tracking !== 'NO GUIDANCE') {
+		if (insideMissileMinimumRange(distance(state.player, target))) return 'TOO CLOSE';
+		return tracking === 'TRACKING' ? solutionFor(state, target, id).guided ? 'LOCKED' : 'ACQUIRING' : tracking;
+	}
 	if (!inFiringArc(state.player, state.player.angle, target)) return 'OUT OF ARC';
 	return solutionFor(state, target, id).inRange ? 'IN RANGE' : 'OUT OF RANGE';
 };
@@ -271,14 +278,15 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(target, elevation);
 		const tracking = missileTracking(state, id);
 		const guided = tracking !== 'NO GUIDANCE';
+		const tooClose = guided && insideMissileMinimumRange(distance(state.player, target));
 		const lock = state.player.missileLock;
 		const progress = lock?.targetId === id ? Math.max(0, Math.min(1, lock.progress)) : 0;
-		const locked = guided && tracking === 'TRACKING' && progress >= 1 - 1e-9;
+		const locked = !tooClose && tracking === 'TRACKING' && progress >= 1 - 1e-9;
 		ctx.strokeStyle = guided ? '#91ada480' : '#f3c37d'; ctx.lineWidth = 1.5;
 		bracket(ctx, anchor.x, anchor.y, targetWidth, targetHeight, 10);
 		if (!guided) return { locked, guided, labelOffset: targetHeight / 2 + 11 * scale };
 		const radius = Math.max(targetWidth, targetHeight) * 0.85 * (1.35 - 0.35 * progress);
-		ctx.strokeStyle = locked ? '#ff6863' : '#f3c37d'; ctx.lineWidth = options.couchMode ? 2.5 : 2;
+		ctx.strokeStyle = locked || tooClose ? '#ff6863' : '#f3c37d'; ctx.lineWidth = options.couchMode ? 2.5 : 2;
 		ctx.beginPath();
 		if (locked) {
 			ctx.moveTo(anchor.x, anchor.y - radius); ctx.lineTo(anchor.x + radius, anchor.y);
@@ -287,7 +295,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			ctx.moveTo(anchor.x - radius - 5, anchor.y); ctx.lineTo(anchor.x - radius - 13, anchor.y);
 		} else {
 			// Invalid tracking must open the diamond immediately, including during grace.
-			const closure = 0.15 + 0.85 * (tracking === 'TRACKING' ? progress : Math.min(progress, 0.88));
+			const closure = 0.15 + 0.85 * (tracking === 'TRACKING' && !tooClose ? progress : Math.min(progress, 0.88));
 			for (let corner = 0; corner < 4; corner++) {
 				const angle = corner * Math.PI / 2 - Math.PI / 2;
 				const tip = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };

@@ -392,7 +392,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				cameraOffset = { x: 0, y: 0 };
 			} else if (elapsed > 0) {
 				const velocity = { x: (state.player.x - cameraSample.position.x) / elapsed, y: (state.player.y - cameraSample.position.y) / elapsed };
-				cameraOffset = smoothCameraOffset(cameraOffset, cameraLookAhead({ width, height, velocity, maxSpeed: frame.speed, turret: state.player.turret, pointer }), elapsed);
+				cameraOffset = smoothCameraOffset(cameraOffset, cameraLookAhead({ width, height, velocity, maxSpeed: frame.speed, turret: state.player.turret, pointer, zoom }), elapsed);
 			}
 			cameraSample = { state, time: state.time, position: { x: state.player.x, y: state.player.y } };
 			const clearance = viewScale(width, height) * zoom * frame.size;

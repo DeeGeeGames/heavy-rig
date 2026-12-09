@@ -3,6 +3,7 @@ import { OrthographicCamera } from 'three';
 import { cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from '../src/camera-follow';
 import { alignCamera, toGround, toScreen } from '../src/projection-3d';
 import { createState, type Effect } from '../src/simulation';
+import { MIN_COMBAT_ZOOM } from '../src/shared/camera-zoom';
 
 const viewports = [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }];
 
@@ -67,6 +68,21 @@ test('mouse lead grows from the centered reference and remains bounded far outsi
 		const outside = cameraLookAhead({ ...base, pointer: { x: viewport.width * 10, y: center.y } });
 		expect(Math.hypot(near.x, near.y)).toBeLessThan(Math.hypot(far.x, far.y));
 		expect(outside).toEqual(far);
+	}
+});
+
+test('the widest view adds its travel bias only when aiming along actual movement', function () {
+	for (const viewport of viewports) {
+		const base = { ...viewport, maxSpeed: 100, turret: -Math.PI / 4, pointer: undefined };
+		const still = { x: 0, y: 0 };
+		const forward = { x: 100 * Math.SQRT1_2, y: -100 * Math.SQRT1_2 };
+		const reverse = { x: -forward.x, y: -forward.y };
+		const extraLead = function (velocity: typeof still) {
+			return cameraLookAhead({ ...base, velocity, zoom: MIN_COMBAT_ZOOM }).x - cameraLookAhead({ ...base, velocity }).x;
+		};
+		expect(extraLead(still)).toBeGreaterThan(0);
+		expect(extraLead(reverse)).toBeCloseTo(extraLead(still));
+		expect(extraLead(forward) - extraLead(still)).toBeGreaterThan(0.05);
 	}
 });
 

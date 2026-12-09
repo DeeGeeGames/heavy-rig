@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
+import { createMount } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
-import { angleDelta, createMissionState, distance, enemiesStep, ENEMY_STATS, projectilesStep, type State, type Unit } from '../src/simulation';
+import { angleDelta, createMissionState, distance, enemiesStep, ENEMY_STATS, MISSILE_MIN_RANGE, projectilesStep, type State, type Unit } from '../src/simulation';
 import { TORSO_LIMIT } from '../src/torso-arc';
 
 const contract: Contract = { id: 'tactics-clearance', seed: 123, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Test', briefing: 'Test', reward: 1000, favor: 8, hostility: 5, tier: 1, requiredReputation: 0 };
@@ -13,6 +14,40 @@ const scenario = function (): State {
 	state.enemies = [unit(1, 'scout', 400, 570), unit(2, 'striker', 420, 600), unit(3, 'scout', 400, 630)];
 	return state;
 };
+
+test('a missile-only hostile backs out of its dead zone and fires once it finds standoff range', function () {
+	const state = scenario();
+	if (!state.mission) throw new Error('Missing tactics map');
+	state.mission.map.terrain = { obstacles: [], roads: [] };
+	Object.assign(state.player, { x: 100, y: 700 });
+	const enemy: Unit = { ...unit(1, 'striker', state.player.x + MISSILE_MIN_RANGE - 180, 700), angle: Math.PI, hullAngle: Math.PI, loadout: [createMount('stream-missiles')],
+		catalog: { frameId: 'morrow', shotsFired: 0, speed: 0, throttle: 0 } };
+	state.enemies = [enemy];
+	for (let tick = 0; tick < 1200 && !state.shots.length; tick++) {
+		enemiesStep(state, 1 / 60);
+		if (distance(enemy, state.player) < MISSILE_MIN_RANGE) expect(state.shots).toHaveLength(0);
+	}
+	expect(distance(enemy, state.player)).toBeGreaterThan(MISSILE_MIN_RANGE);
+	expect(state.shots[0]).toMatchObject({ kind: 'missile', owner: enemy.id, target: 0 });
+});
+
+test('a missile-only hostile routes around cover without charging into minimum range', function () {
+	const state = scenario();
+	if (!state.mission) throw new Error('Missing tactics map');
+	state.mission.map.terrain = { obstacles: [{ kind: 'shed', x: 2350, y: 1900, width: 40, depth: 240, height: 160 }], roads: [] };
+	Object.assign(state.player, { x: 500, y: 1900 });
+	const enemy: Unit = { ...unit(1, 'striker', 2400, 1900), angle: Math.PI, hullAngle: Math.PI, loadout: [createMount('stream-missiles')],
+		catalog: { frameId: 'morrow', shotsFired: 0, speed: 0, throttle: 0 } };
+	state.enemies = [enemy];
+	let nearest = distance(enemy, state.player);
+	for (let tick = 0; tick < 2400 && !state.shots.length; tick++) {
+		enemiesStep(state, 1 / 60);
+		nearest = Math.min(nearest, distance(enemy, state.player));
+	}
+	expect(nearest).toBeGreaterThanOrEqual(MISSILE_MIN_RANGE);
+	expect(Math.abs(enemy.y - 1900)).toBeGreaterThan(120);
+	expect(state.shots[0]).toMatchObject({ kind: 'missile', owner: enemy.id, target: 0 });
+});
 
 test('a squad limits final advances to one unit while every member reaches a firing position', function () {
 	const state = scenario();

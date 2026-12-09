@@ -171,7 +171,7 @@ test('a ridge shelters a target from direct fire and missile locks until the fir
 		xs: [0, 450, 675, 735, 860, map.width], ys: [0, map.height],
 		heights: Float32Array.from([...profile, ...profile]), minHeight: -120, maxHeight: 80,
 	} };
-	const target = scout(31, 945); state.enemies = [target];
+	const target = scout(31, 965); state.enemies = [target];
 	state.loadout.push({ ...createMount('autocannon'), slot: 0 });
 	const controls: Controls = { drive: 0, turn: 0, stop: false, aim: target, targetId: target.id, fire: [true, false, true, false], coolant: false };
 	holdTriggers(state, { ...controls, fire: [false, false, true, false] }, 30);

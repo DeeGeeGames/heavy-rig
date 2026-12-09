@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import ECSpresso from 'ecspresso';
 import { getWeapon } from '../src/arsenal';
 import type { Contract, MissionMap } from '../src/campaign-types';
@@ -267,7 +268,7 @@ test('Pathfinder extends contact details from a living squadmate without removin
 
 test('Pursuer accepts a short lock and recycles quickly, Saturation disperses successive rounds reproducibly', function () {
 	const state = createState({ frame: 'morrow-pursuer' });
-	const target = hostile(96, { x: state.player.x, y: state.player.y - 420 }); state.enemies = [target];
+	const target = hostile(96, { x: state.player.x, y: state.player.y - GUIDED_TEST_RANGE }); state.enemies = [target];
 	const tracking = input(target, true, target.id);
 	weapons(state, tracking, 47); expect(state.shots).toHaveLength(0);
 	weapons(state, tracking, 1); expect(state.shots[0]?.target).toBe(target.id);

@@ -717,7 +717,8 @@ still lands.
 
 Procedural Demolition and Raid contracts can also post one underground silo
 turret near an installation. A closed hatch opens when you or a squadmate
-comes within 500 m. The turret rises before it can fire. Each silo carries
+comes within 500 m, or within the weapon's maximum range for a guided missile
+silo. The turret rises before it can fire. Each silo carries
 one weapon from the mech arsenal at the contract's weapon tier.
 
 ## Frame Training
@@ -784,9 +785,10 @@ nothing. The mouse thumb binding uses browser button 3; keys provide all four
 slots on mice without extra buttons. Browser context menus, middle-click, and
 back-button actions are suppressed over the battlefield.
 
-Wheel zoom ranges from 0.35× to 2.5×. The controller cycles from 1× to 0.60×
-to 0.35×, then returns to 1×. Zoom survives pause and resizing. A new mission
-or training session restores the default.
+Wheel zoom ranges from 0.32× to 2.5×. The controller cycles from 1× to 0.60×
+to 0.32×, then returns to 1×. Wider views look farther along the torso's aim,
+especially when the rig is travelling in that direction. Zoom survives pause
+and resizing. A new mission or training session restores the default.
 Company screens and dialogs fit the available window. Tabs select content panes.
 Longer panels use Previous/Next buttons or scroll within the panel.
 Ctrl/Command + wheel retains browser zoom.
@@ -1122,6 +1124,11 @@ Open `/?rig-test=mouse-centering` to try soft mouse centering with Arcade legs.
 Aim freely at the stationary scout and use WASD to circle or back away. Open
 **Arcade Mouse Playtest** and switch to **Stock** for the same run without
 mouse-driven leg facing. The comparison setting is local to the yard.
+
+Open `/?rig-test=guided-missiles` to start with a loaded Morrow and a near and
+distant scout. Try a shot at the near scout, then zoom out to acquire and fire
+at the distant one. Guided missiles won't launch inside 1,000 m. Unguided
+rockets don't use this limit.
 
 Open `/?rig-test=kestrel` to compare finishes on the blue Kestrel A. Toggle
 **Lighter gun housing** during a run to compare the receiver at the same speed

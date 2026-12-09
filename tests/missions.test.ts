@@ -1,4 +1,4 @@
-import { acquireMissileTarget } from './missile-fixture';
+import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { describe, expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, getWeapon, WEAPON_MODELS, WEAPONS, type WeaponModelId } from '../src/arsenal';
@@ -14,7 +14,7 @@ import { SILO_TRIGGER_RADIUS } from '../src/silo-turret';
 import { getMissionTier, MISSION_TIERS } from '../src/reputation';
 import { RESERVE_FLIGHT_ETA } from '../src/recovery-reserve';
 import { stockPackage } from '../src/hardpoints';
-import { ARENA, createState, createMissionState, distance, outcomeStep, spawningStep, step, type Controls, type State } from '../src/simulation';
+import { ARENA, createState, createMissionState, distance, missileTracking, outcomeStep, spawningStep, step, type Controls, type Point, type State } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { TANK_DELAY_SECONDS } from '../src/strategic-impact';
 
@@ -24,6 +24,19 @@ const contract = function (kind: MissionKind, seed = 123): Contract {
 const idle: Controls = { drive: 0, turn: 0, stop: false, fire: [false, false, false, false], coolant: false, aim: { x: 0, y: 0 } };
 const run = function (state: State, seconds: number, controls = idle) { for (let tick = 0; tick < Math.ceil(seconds * 60); tick++) step(state, controls, 1 / 60); };
 const missionOf = function (state: State) { if (!state.mission) throw new Error('Expected mission state'); return state.mission; };
+const aimAtFacility = function (state: State, point: Point, targetId: number, guided: boolean) {
+	if (!guided) { Object.assign(state.player, { x: point.x - 300, y: point.y, angle: 0, turret: 0 }); return; }
+	const { map } = missionOf(state);
+	for (let index = 0; index < 16; index++) {
+		const angle = index * Math.PI / 8;
+		const x = point.x - Math.cos(angle) * GUIDED_TEST_RANGE;
+		const y = point.y - Math.sin(angle) * GUIDED_TEST_RANGE;
+		if (x < 40 || x > map.width - 40 || y < 40 || y > map.height - 40) continue;
+		Object.assign(state.player, { x, y, angle, turret: angle });
+		if (missileTracking(state, targetId) === 'TRACKING') { acquireMissileTarget(state, targetId); return; }
+	}
+	throw new Error('No clear missile lane to the facility');
+};
 
 describe('Heavy Rig surface contracts', function () {
 	test('reinforcements guard required targets and are included in the Defense and Clearance quotas', function () {
@@ -481,12 +494,12 @@ describe('Heavy Rig surface contracts', function () {
 			const state = createMissionState(contract('demolition'), { frame }); const mission = missionOf(state); const structure = mission.structure;
 			if (!structure) throw new Error('Missing facility');
 			state.enemies = []; state.loadout = [createMount(weapon.id)];
-			state.player.x = structure.x - 300; state.player.y = structure.y; state.player.angle = 0; state.player.turret = 0;
-			acquireMissileTarget(state, FACILITY_TARGET_ID);
+			aimAtFacility(state, structure, FACILITY_TARGET_ID, weapon.kind === 'missile');
 			const input = { ...idle, targetId: FACILITY_TARGET_ID, aim: structure, fire: [true, false, false, false] as const };
 			step(state, input, 1 / 60);
 			if (weapon.kind === 'missile') expect(state.shots.every(function (shot) { return shot.target === FACILITY_TARGET_ID; })).toBe(true);
-			run(state, 2, input); expect(structure.hp).toBeLessThan(structure.maxHp);
+			for (let tick = 0; tick < 120 && structure.hp === structure.maxHp; tick++) step(state, input, 1 / 60);
+			expect(structure.hp).toBeLessThan(structure.maxHp);
 		}
 	});
 
@@ -514,12 +527,13 @@ test('raid requires all three sites, supports every weapon and independent guida
 		for (const target of [...targets].reverse()) {
 			state.loadout = [createMount(weapon.id)]; state.player.heat = 0; state.player.overheated = false; state.shots = [];
 			// Isolate weapon/objective behavior from guards while retaining living opposition.
-			for (const enemy of state.enemies) { enemy.x = 50; enemy.y = 50; enemy.cooldown = 1000; }
-			state.player.x = target.body.x - 300; state.player.y = target.body.y; state.player.angle = 0; state.player.turret = 0;
+			for (const enemy of state.enemies) { enemy.x = 50; enemy.y = 50; enemy.cooldown = 1000; enemy.stationary = true; }
+			aimAtFacility(state, target.body, target.id, weapon.kind === 'missile');
 			const controls = { ...idle, aim: target.body, targetId: target.id, fire: [true, false, false, false] as const };
 			step(state, controls, 1 / 60);
 			if (weapon.kind === 'missile') expect(state.shots.filter(function (shot) { return shot.kind === 'missile'; }).every(function (shot) { return shot.target === target.id; })).toBe(true);
-			run(state, 2, controls); expect(target.body.hp).toBeLessThan(target.body.maxHp);
+			for (let tick = 0; tick < 120 && target.body.hp === target.body.maxHp; tick++) step(state, controls, 1 / 60);
+			expect(target.body.hp).toBeLessThan(target.body.maxHp);
 			target.body.hp = 0; step(state, idle, 1 / 60);
 			expect(mission.stage).toBe(mission.progress === 3 ? 'extract' : 'active');
 		}

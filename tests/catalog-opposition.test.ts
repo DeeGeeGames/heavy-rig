@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { GUIDED_TEST_RANGE } from './missile-fixture';
 import { getWeapon } from '../src/arsenal';
 import type { Contract, MissionMap } from '../src/campaign-types';
 import { frameWeight } from '../src/combat-resources';
@@ -50,7 +51,7 @@ test('a stock enemy rig shares its player counterpart’s weight, PPC behavior, 
 });
 
 test('catalog missiles must acquire lock and can hit past the old enemy firing range', function () {
-	const { state, enemy, stock } = duel('warden', 1200);
+	const { state, enemy, stock } = duel('warden', GUIDED_TEST_RANGE);
 	enemy.loadout = stock.filter(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; });
 	for (let tick = 1; tick < MISSILE_LOCK_SECONDS / dt; tick++) enemiesStep(state, dt);
 	expect(state.shots).toHaveLength(0);
@@ -58,7 +59,7 @@ test('catalog missiles must acquire lock and can hit past the old enemy firing r
 	const shot = state.shots[0];
 	if (!shot?.weapon) throw new Error('Catalog rig never launched its missile');
 	expect(shot).toMatchObject({ owner: enemy.id, kind: 'missile', target: 0 });
-	projectilesStep(state, 1.5);
+	for (let tick = 0; tick < 150 && state.shots.length; tick++) projectilesStep(state, dt);
 	expect(state.player.hp).toBeCloseTo(100 - rigIntegrityDamage(state.frame, getWeapon(shot.weapon).damage));
 	expect(enemy.hp).toBe(100);
 });
