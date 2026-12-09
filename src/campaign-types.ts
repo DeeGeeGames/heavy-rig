@@ -80,6 +80,8 @@ export interface MissionRuntime {
 	contract: Contract;
 	map: MissionMap;
 	stage: 'active' | 'extract';
+	/** Generated sorties may replace their surveyed fallback when the objective clears. */
+	fieldPickup?: Point;
 	structure: MissionStructure | undefined;
 	raidTargets?: MissionStructure[];
 	reserveFlight?: { status: 'standby' | 'grounded' | 'eliminated' } | { status: 'inbound'; dispatchedAt: number };
@@ -98,3 +100,5 @@ export interface MissionRuntime {
 	required: number;
 	extractTime: number;
 }
+
+export const missionPickup = function (mission: MissionRuntime): Point { return mission.fieldPickup ?? mission.map.extraction; };

@@ -1,7 +1,7 @@
 import { createFissureDetails, paintFissureGround } from './fissure-art';
 import { CONVOY_RELEASE_RADIUS } from './convoy';
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
-import type { Biome, MissionRuntime } from './campaign-types';
+import { missionPickup, type Biome, type MissionRuntime } from './campaign-types';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
 import { hasBiomeGround, paintBiomeGround, paintWindblownGround } from './biome-ground';
@@ -175,12 +175,31 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		// Keep objective rings and progress ticks at display resolution over the terrain.
 		const markings = new Group(); markings.userData['nativeEffects'] = true; value.add(markings);
 		const outline = new Mesh(geometry(new RingGeometry(radius - 3, radius, 64)), surface); outline.rotation.x = -Math.PI / 2; outline.position.y = 0.12; markings.add(outline);
-		for (const x of [-1, 1]) for (const z of [-1, 1]) box(markings, surface, x * radius * 0.58, 0.15, z * radius * 0.58, 26, 0.3, 6);
-		return { value, markings };
+		const ticks = [-1, 1].flatMap(function (x) {
+			return [-1, 1].map(function (z) { return box(markings, surface, x * radius * 0.58, 0.15, z * radius * 0.58, 26, 0.3, 6); });
+		});
+		return { value, markings, outline, ticks };
 	};
 	pad('drop-zone', map.drop, paint, 110);
 	const extraction = pad('extraction-zone', map.extraction, green, EXTRACTION_RADIUS);
 	const progress = new Mesh(geometry(new RingGeometry(EXTRACTION_RADIUS - 12, EXTRACTION_RADIUS - 7, 64)), green); progress.rotation.x = -Math.PI / 2; progress.position.y = 0.16; extraction.markings.add(progress);
+	let renderedPickup = map.extraction;
+	const placePickup = function (at: Point) {
+		if (at === renderedPickup) return;
+		renderedPickup = at;
+		const height = groundHeight(map.terrain, at);
+		const relief = function (x: number, y: number) { return groundHeight(map.terrain, { x: at.x + x, y: at.y + y }) - height; };
+		extraction.value.position.set(at.x, height, at.y);
+		// The fallback circle is graded at map generation, but a field pickup
+		// can be on natural relief. Lay its markings on the surface.
+		for (const mesh of [extraction.outline, progress]) {
+			const vertices = mesh.geometry.getAttribute('position');
+			for (let i = 0; i < vertices.count; i++) vertices.setZ(i, relief(vertices.getX(i), -vertices.getY(i)) + 1);
+			vertices.needsUpdate = true;
+			mesh.geometry.computeBoundingSphere();
+		}
+		for (const tick of extraction.ticks) tick.position.y = relief(tick.position.x, tick.position.z) + 1;
+	};
 	const objective = pad('mission-objective', map.objective, orange, 100).value;
 	const transferCrossing = map.commanderRoute && pad('transfer-crossing', map.commanderRoute.crossing, orange, 78).value;
 	const transferDeparture = map.commanderRoute && pad('transfer-departure', map.commanderRoute.departure, orange, 74).value;
@@ -315,15 +334,23 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			if (disposed) return;
 			field?.rotors?.update(time, inSight);
 			const ready = mission.stage === 'extract';
+			if (ready) placePickup(missionPickup(mission));
 			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition' || Boolean(mission.convoy?.released) || Boolean(map.commanderRoute));
 			if (map.commanderRoute && transferCrossing && transferDeparture) {
 				const routeTime = commanderRouteTime(mission, combatTime);
 				transferCrossing.visible = !ready && routeTime < map.commanderRoute.crossing.time;
 				transferDeparture.visible = !ready && routeTime < map.commanderRoute.departure.time;
 			}
-			extraction.value.scale.setScalar(1 + Math.sin(time * 2) * 0.015);
 			progress.visible = mission.extractTime > 0;
-			progress.scale.setScalar(Math.max(0.03, Math.min(1, mission.extractTime / EXTRACTION_SECONDS)));
+			const fraction = Math.min(1, mission.extractTime / EXTRACTION_SECONDS);
+			if (renderedPickup === map.extraction) {
+				extraction.value.scale.setScalar(1 + Math.sin(time * 2) * 0.015);
+				progress.scale.setScalar(Math.max(0.03, fraction));
+			} else {
+				extraction.value.scale.setScalar(1);
+				progress.scale.setScalar(1);
+				progress.geometry.setDrawRange(0, 6 * Math.ceil(64 * fraction));
+			}
 			for (const [index, { value, standing, debris }] of raidFacilities.entries()) {
 				const target = mission.raidTargets?.[index]; value.visible = Boolean(target);
 				if (target && inSight(target)) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }

@@ -11,6 +11,7 @@ import { drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
 import { drawCommanderRoute } from './commander-transfer';
 import { drawTacticalMapFog } from './tactical-map-fog';
+import { missionPickup } from './campaign-types';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
@@ -83,9 +84,10 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 			drawConvoyRoute(ctx, mission.map.convoyRoute, point);
 			for (const truck of mission.convoy?.haulers ?? []) dot(truck, truck.hp <= 0 ? '#c9836b' : '#a7ffdd', 3);
 		}
-		if (mission.reserveFlight) {
-			if (showReserveApproach(mission, state.time)) drawRecoveryFlightPath(ctx, mission.map, point);
-			dot(mission.map.extraction, '#b9f5ca', 4, true);
+		if (mission.reserveFlight && (!mission.fieldPickup || mission.stage === 'extract')) {
+			const pickup = missionPickup(mission);
+			if (showReserveApproach(mission, state.time)) drawRecoveryFlightPath(ctx, mission.map, point, pickup);
+			dot(pickup, '#b9f5ca', 4, true);
 		}
 		for (const { body } of structures) {
 			const operationColor = mission.reserveFlight ? '#f1b398' : '#ffd199';

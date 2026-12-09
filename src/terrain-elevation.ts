@@ -28,6 +28,7 @@ export interface TerrainElevation extends HeightGrid {
 	readonly minHeight: number;
 	readonly maxHeight: number;
 	readonly gully?: GullySurvey;
+	readonly pickupSites?: readonly Point[];
 }
 type Surface = Pick<FieldTerrain, 'elevation'> | undefined;
 interface Cell {

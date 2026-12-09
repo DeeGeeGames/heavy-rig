@@ -21,7 +21,7 @@ import { objectiveSitePlan, placeObjectiveSite } from './objective-sites';
 import { generateElevation } from './mission-elevation';
 import { landingFootprint } from './landing-site';
 import { hasLevelFoundation, type TerrainElevation } from './terrain-elevation';
-import type { Contract, Landmark, MissionMap, MissionRuntime, MissionStructure } from './campaign-types';
+import { missionPickup, type Contract, type Landmark, type MissionMap, type MissionRuntime, type MissionStructure } from './campaign-types';
 import type { EnemyKind, Point, CombatStateView, PresetEnemyKind } from './simulation';
 
 export const EXTRACTION_RADIUS = 150;
@@ -496,7 +496,7 @@ const surveyElevation = function (contract: Contract, map: TerrainMap, garrison:
 	const siteRadius = contract.kind === 'defend' ? 68 : contract.kind === 'demolition' || contract.kind === 'raid' ? FACILITY_RADIUS
 		: contract.kind === 'acquisition' || contract.kind === 'recovery' ? 24 : 0;
 	const sites = siteRadius ? map.sites.map(function (p) { return landingFootprint(p, siteRadius); }) : [];
-	return generateElevation(map, map.terrain.obstacles, [map.drop, ...slots], [...guards, ...sites], [...emplacements, ...defenseLandingFootings(map)]);
+	return generateElevation(map, map.terrain.obstacles, [map.drop, ...slots], [...guards, ...sites], [...emplacements, ...defenseLandingFootings(map)], EXTRACTION_RADIUS);
 };
 
 const finishMissionField = function (contract: Contract, base: TerrainMap, obstacles: readonly TerrainObstacle[], random: () => number, compounds: readonly MissionCompound[]) {
@@ -643,13 +643,13 @@ export const missionObjective = function (state: CombatStateView): string {
 	if (!mission) return 'Protect Relay 09';
 	const flight = mission.reserveFlight ? ` · ${reserveFlightStatus(mission, state.time)}` : '';
 	if (mission.stage === 'extract') {
-		const range = separation(state.player, mission.map.extraction);
+		const range = separation(state.player, missionPickup(mission));
 		if (mission.extractTime >= EXTRACTION_SECONDS) return `Extraction ready · reach pickup ${Math.round(range)} m${flight}`;
 		if (mission.extractTime > 0) return range <= EXTRACTION_RADIUS
 			? `Extraction ${Math.ceil(EXTRACTION_SECONDS - mission.extractTime)}s · hold the landing zone${flight}`
 			: `Squad holding pickup · ${Math.round(range)} m to extraction${flight}`;
 		if (mission.warzone) return `Evac open · ${Math.round(range)} m to pickup · stay for bounties`;
-		return `Return to extraction · ${Math.round(range)} m${flight}`;
+		return `Reach extraction · ${Math.round(range)} m${flight}`;
 	}
 	if (mission.warzone) return `Warzone ${mission.progress}/${mission.required} · destroy hostiles to open evac`;
 	if (mission.convoy) {

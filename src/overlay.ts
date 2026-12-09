@@ -15,6 +15,7 @@ import { drawTacticalRadar, fieldContacts } from './tactical-radar';
 import { isFixedEmplacement, playerVolume, siloTargetElevation } from './combat-spatial';
 import { getFrame, type FrameId } from './frames';
 import { commanderRouteTime } from './commander-transfer';
+import { missionPickup } from './campaign-types';
 
 export interface ScreenRect { left: number; right: number; top: number; bottom: number }
 export const targetElevation = function (target: Point & { catalog?: { frameId: FrameId }; silo?: { deployment: number } }): number {
@@ -119,7 +120,7 @@ export const missionNavigation = function (state: CombatStateView, enemies = fie
 		if (enemies.length) return { point: mission.map.objective, label: 'MOTOR POOL', color: '#ffd199' };
 		return undefined;
 	}
-	if (mission.stage === 'extract') return { point: mission.map.extraction, label: 'EXTRACT', color: '#b9f5ca' };
+	if (mission.stage === 'extract') return { point: missionPickup(mission), label: 'EXTRACT', color: '#b9f5ca' };
 	if (mission.convoy) {
 		const dispatch = mission.map.convoyRoute?.[0] ?? mission.map.drop;
 		const truck = mission.convoy.haulers.find(function (hauler) { return hauler.hp > 0 && !hauler.delivered; });
@@ -327,11 +328,12 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	}
 	if (showInfo && mission?.stage === 'extract') {
 		const remaining = Math.max(0, EXTRACTION_SECONDS - mission.extractTime);
-		const outside = distance(state.player, mission.map.extraction) > EXTRACTION_RADIUS;
+		const pickup = missionPickup(mission);
+		const outside = distance(state.player, pickup) > EXTRACTION_RADIUS;
 		const label = mission.extractTime === 0 ? 'EXTRACTION / ENTER THE GREEN ZONE'
 			: outside ? remaining === 0 ? 'PICKUP READY / ENTER THE ZONE' : `SQUAD HOLDING ${remaining.toFixed(1)}s / ENTER THE ZONE`
 				: `SECURING PICKUP ${remaining.toFixed(1)}s · HOLD POSITION`;
-		text(label, mission.map.extraction, 40, '#b9f5ca', 12);
+		text(label, pickup, 40, '#b9f5ca', 12);
 	}
 	const inbound = state.warnings.filter(function (warning) { return pointInSquadSight(state, warning); });
 	for (const warning of showInfo ? inbound : []) {

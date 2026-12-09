@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { stockPackage } from '../src/hardpoints';
-import type { Contract } from '../src/campaign-types';
+import { missionPickup, type Contract } from '../src/campaign-types';
 import { terrainPathClear } from '../src/field-terrain';
 import { generateMissionMap } from '../src/missions';
 import { createMissionState, distance, outcomeStep, step, type Controls } from '../src/simulation';
@@ -48,7 +48,7 @@ test('dispatch releases an independent column; one disabled hauler still leaves 
 	expect([lead.delivered, second.delivered, third.delivered]).toEqual([true, true, false]);
 	expect(mission.stage).toBe('extract');
 	expect(state.outcome).toBe('playing');
-	Object.assign(state.player, mission.map.extraction);
+	Object.assign(state.player, missionPickup(mission));
 	outcomeStep(state, 3);
 	expect(state.outcome).toBe('won');
 });

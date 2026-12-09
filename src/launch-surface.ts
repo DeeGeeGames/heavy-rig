@@ -1,6 +1,6 @@
 import { Group, IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, Object3D, type Scene } from 'three';
 import type { WeaponMount } from './arsenal';
-import type { MissionMap } from './campaign-types';
+import { missionPickup, type MissionMap } from './campaign-types';
 import { terrainPointClear, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { altitude, approachDescent, approachRun, flightClearanceFor, flightPosition, landingFootprint, landingSites, supportRange, type LandingSite } from './landing-site';
 import { groundHeight } from './terrain-elevation';
@@ -553,7 +553,8 @@ export const createFleetLanding = function (scene: Scene, state: CombatStateView
 };
 
 export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[] = []) {
-	const manifest = planComplement(state, map, craft, 'pickup');
+	const extraction = state.mission ? missionPickup(state.mission) : map.extraction;
+	const manifest = planComplement(state, extraction === map.extraction ? map : { ...map, extraction }, craft, 'pickup');
 	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, kind); });
 	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
 };

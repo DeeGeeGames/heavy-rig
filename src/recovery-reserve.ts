@@ -13,12 +13,12 @@ export const RESERVE_TITLE = 'Recover the alarmed cache';
 export const RESERVE_BRIEFING = `Copy the cache for five seconds, then extract. If the road outpost transmitter is online when the copy finishes, two helicopters will head for pickup. Estimated flight time is ${RESERVE_FLIGHT_ETA} seconds. Destroy the transmitter first to ground them.`;
 
 interface FlightLeg { start: Point; arrival: Point }
-const flightPlans = new WeakMap<MissionMap, readonly FlightLeg[]>();
+const flightPlans = new WeakMap<MissionMap, { extraction: Point; legs: readonly FlightLeg[] }>();
 
-export const recoveryFlightPlan = function (map: MissionMap): readonly FlightLeg[] {
+export const recoveryFlightPlan = function (map: MissionMap, extraction = map.extraction): readonly FlightLeg[] {
 	const known = flightPlans.get(map);
-	if (known) return known;
-	const { extraction, objective, width, height } = map;
+	if (known?.extraction === extraction) return known.legs;
+	const { objective, width, height } = map;
 	const bearing = Math.atan2(objective.y - extraction.y, objective.x - extraction.x);
 	const distance = RESERVE_FLIGHT_SPEED * RESERVE_FLIGHT_ETA;
 	const terrain = { obstacles: (map.terrain?.obstacles ?? []).map(sceneryFlightBounds).filter(function (feature) {
@@ -40,7 +40,7 @@ export const recoveryFlightPlan = function (map: MissionMap): readonly FlightLeg
 		return legs.every(function (leg) { return terrainPathClear(terrain, leg.start, leg.arrival, 36); });
 	}) ?? approaches[0];
 	if (!best) throw new RangeError('Recovery pickup is too far from the field perimeter');
-	flightPlans.set(map, best.legs);
+	flightPlans.set(map, { extraction, legs: best.legs });
 	return best.legs;
 };
 

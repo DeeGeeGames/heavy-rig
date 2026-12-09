@@ -15,7 +15,7 @@ import { createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNI
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
-import type { Contract, MissionMap, MissionRuntime } from './campaign-types';
+import { missionPickup, type Contract, type MissionMap, type MissionRuntime } from './campaign-types';
 import type { TimeOfDay } from './time-of-day';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, warzoneSection, type MissionSpawn } from './missions';
 import { advanceConvoy, CONVOY_REQUIRED, convoyGuardPoint, createConvoy, liveHaulers, type Hauler } from './convoy';
@@ -38,6 +38,8 @@ import { pilotCombatMultiplier, type PilotCoordination } from './pilot-relations
 import { TANK_DELAY_SECONDS } from './strategic-impact';
 import { vehicleLanding, type VehicleDefeat } from './vehicle-destruction';
 import { isVehicleKind, VEHICLE_TARGET_ELEVATION } from './vehicle-dimensions';
+import { nearbyFieldPickup } from './field-pickup';
+import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point> }
@@ -199,6 +201,7 @@ export const createMissionState = function (contract: Contract, options: Mission
 	state.mission = {
 		fog: createBattlefieldFog(map.width, map.height, map.timeOfDay === 'night'),
 		contract, map, stage: 'active', structure,
+		...(options.map === undefined ? { fieldPickup: map.extraction } : {}),
 		...(contract.kind === 'escort' ? { convoy: createConvoy(map) } : {}),
 		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),
 		...(contract.warzone ? { warzone: { extraKills: {}, sections: 0, bonusSections: 0 } } : {}),
@@ -1289,11 +1292,12 @@ const squadmateDestination = function (state: CombatStateView, active: readonly 
 	if (mate.order?.kind === 'guard-convoy' && mission?.convoy) {
 		const guard = convoyGuardPoint(mission.convoy, index);
 		if (guard) return guard;
-		return mission.map.extraction;
+		return missionPickup(mission);
 	}
 	if (!mate.order) {
 		if (mission?.stage === 'extract') {
-			const { objective, extraction } = mission.map;
+			const { objective } = mission.map;
+			const extraction = missionPickup(mission);
 			return squadDestination(extraction, Math.atan2(extraction.y - objective.y, extraction.x - objective.x), index, 48, 58);
 		}
 		const nearestSite = mission?.captureSites?.filter(function (site) { return !site.complete && distance(player, site) < CAPTURE_RADIUS + 210; })
@@ -2074,7 +2078,7 @@ const updateRecoveryFlight = function (state: CombatStateView, mission: MissionR
 	}
 	if (mission.stage !== 'extract') return;
 	mission.reserveFlight = { status: 'inbound', dispatchedAt: state.time };
-	for (const { start, arrival } of recoveryFlightPlan(mission.map)) {
+	for (const { start, arrival } of recoveryFlightPlan(mission.map, missionPickup(mission))) {
 		const enemy = createEnemy(state, { ...start, kind: 'helicopter' });
 		enemy.reserveFlight = true;
 		enemy.entry = arrival;
@@ -2082,6 +2086,20 @@ const updateRecoveryFlight = function (state: CombatStateView, mission: MissionR
 		state.enemies.push(enemy);
 		state.spawned++;
 	}
+};
+
+const openFieldPickup = function (state: CombatStateView, mission: MissionRuntime) {
+	const driveField = groundNavigation(state) ?? { obstacles: [] };
+	const landingField = { obstacles: [
+		...driveField.obstacles,
+		...combatTargets(state).filter(function (target) { return target.kind === 'enemy' && target.body.kind !== 'helicopter' && target.body.kind !== 'vtol'; })
+			.map(function (target) { return landingFootprint(target.body, target.radius); }),
+		...missionStructures(mission).map(function ({ body }) { return landingFootprint(body, FACILITY_RADIUS); }),
+		...(mission.captureSites ?? []).map(function (site) { return landingFootprint(site, 24); }),
+		...state.wrecks.map(function (wreck) { return landingFootprint(wreck, wreck.rig ? 48 : 30); }),
+		...(mission.contract.kind === 'defend' ? [landingFootprint(mission.map.objective, 68)] : []),
+	] };
+	mission.fieldPickup = nearbyFieldPickup(mission.map, state.player, EXTRACTION_RADIUS, driveField, landingField);
 };
 
 export const outcomeStep = function (state: CombatStateView, dt: number) {
@@ -2120,13 +2138,15 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			if (mission.acquisitionTime === 0) { state.outcome = 'lost'; state.events.push('defeat'); return; }
 		}
 		if (mission.stage === 'active' && mission.progress >= mission.required && (mission.contract.kind !== 'defend' || state.spawned === mission.required && state.warnings.length === 0)) {
+			if (mission.fieldPickup) openFieldPickup(state, mission);
 			mission.stage = 'extract'; mission.extractTime = 0;
-			burst(state, mission.map.extraction, 180, '#93e9e1'); state.events.push('objective-complete');
+			burst(state, missionPickup(mission), 180, '#93e9e1'); state.events.push('objective-complete');
 		}
 		if (mission.reserveFlight) updateRecoveryFlight(state, mission);
 		if (mission.stage === 'extract') {
-			const playerAtPickup = distance(p, mission.map.extraction) <= EXTRACTION_RADIUS;
-			const occupied = playerAtPickup || alliesInZone(mission.map.extraction, EXTRACTION_RADIUS);
+			const pickup = missionPickup(mission);
+			const playerAtPickup = distance(p, pickup) <= EXTRACTION_RADIUS;
+			const occupied = playerAtPickup || alliesInZone(pickup, EXTRACTION_RADIUS);
 			mission.extractTime = occupied ? Math.min(EXTRACTION_SECONDS, mission.extractTime + dt) : 0;
 			if (mission.extractTime >= EXTRACTION_SECONDS - 1e-9) {
 				mission.extractTime = EXTRACTION_SECONDS;

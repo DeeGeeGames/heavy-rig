@@ -2,7 +2,7 @@ import { acquireMissileTarget } from './missile-fixture';
 import { describe, expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { createMount, getWeapon, WEAPON_MODELS, WEAPONS, type WeaponModelId } from '../src/arsenal';
-import type { Contract, MissionKind, MissionMap } from '../src/campaign-types';
+import { missionPickup, type Contract, type MissionKind, type MissionMap } from '../src/campaign-types';
 import { createOpeningProgress, getChainStatus } from '../src/contract-chains';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { isFieldContact } from '../src/enemy-perimeter';
@@ -88,7 +88,7 @@ describe('Heavy Rig surface contracts', function () {
 		for (const kind of ['recovery', 'assassination', 'demolition'] as const) {
 			const state = createSituationMission({ kind, planetId: 'cinder', tier: 1, frame: 'kestrel', wing: [] }, 123, 'standard');
 			const mission = missionOf(state);
-			const { drop, objective, extraction, sites } = mission.map;
+			const { drop, objective, sites } = mission.map;
 			expect(distance(drop, objective)).toBeGreaterThan(5000);
 			for (const site of sites.slice(0, 2)) {
 				expect(distance(site, objective)).toBeGreaterThan(3000);
@@ -104,7 +104,7 @@ describe('Heavy Rig surface contracts', function () {
 			}
 			outcomeStep(state, RECOVERY_SECONDS);
 			expect(mission.stage).toBe('extract');
-			Object.assign(state.player, extraction);
+			Object.assign(state.player, missionPickup(mission));
 			outcomeStep(state, EXTRACTION_SECONDS);
 			expect(state.outcome).toBe('won');
 			expect(state.enemies.length).toBeGreaterThan(1);
@@ -126,7 +126,7 @@ describe('Heavy Rig surface contracts', function () {
 			expect(mission.stage).toBe(i < 4 ? 'active' : 'extract');
 		}
 		const remaining = mission.acquisitionTime;
-		Object.assign(state.player, map.extraction);
+		Object.assign(state.player, missionPickup(mission));
 		outcomeStep(state, EXTRACTION_SECONDS);
 		expect(mission.acquisitionTime).toBe(remaining);
 		expect(state.outcome).toBe('won');
@@ -438,10 +438,10 @@ describe('Heavy Rig surface contracts', function () {
 			const target = state.enemies.find(function (enemy) { return enemy.id === mission.targetId; }); if (target) target.hp = 0;
 			step(state, idle, 1 / 60);
 			expect(mission.stage).toBe('extract'); expect(state.outcome).toBe('playing'); expect(state.enemies.length).toBeGreaterThan(0);
-			state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+			Object.assign(state.player, missionPickup(mission));
 			run(state, 1.5); expect(mission.extractTime).toBeGreaterThan(1); expect(state.outcome).toBe('playing');
 			state.player.x += EXTRACTION_RADIUS + 1; step(state, idle, 1 / 60); expect(mission.extractTime).toBe(0);
-			state.player.x = mission.map.extraction.x; run(state, EXTRACTION_SECONDS + 0.1);
+			Object.assign(state.player, missionPickup(mission)); run(state, EXTRACTION_SECONDS + 0.1);
 			expect(state.outcome).toBe('won'); expect(state.phase).toBe('combat'); expect(state.wave).toBe(1);
 		}
 	});
@@ -453,7 +453,7 @@ describe('Heavy Rig surface contracts', function () {
 		expect(state.kills).toBe(getMissionTier(2).assault - 1);
 		for (const enemy of state.enemies) enemy.hp = 0;
 		step(state, idle, 1 / 60); expect(mission.stage).toBe('extract'); expect(mission.progress).toBe(mission.required);
-		state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+			Object.assign(state.player, missionPickup(mission));
 		mission.extractTime = EXTRACTION_SECONDS - 0.001; state.player.hp = 1;
 		state.shots.push({ x: state.player.x, y: state.player.y, vx: 0, vy: 0, life: 1, kind: 'enemy', target: undefined, damage: 10 });
 		step(state, idle, 1 / 60); expect(state.outcome).toBe('lost'); expect(state.events).not.toContain('victory');
@@ -524,7 +524,7 @@ test('raid requires all three sites, supports every weapon and independent guida
 			expect(mission.stage).toBe(mission.progress === 3 ? 'extract' : 'active');
 		}
 		expect(state.enemies.length).toBeGreaterThan(0);
-		state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+		Object.assign(state.player, missionPickup(mission));
 		run(state, EXTRACTION_SECONDS + .1); expect(state.outcome).toBe('won');
 	}
 });
@@ -533,14 +533,24 @@ test('recovery requires an uninterrupted pickup and extraction rather than kills
 	const state = createMissionState(contract('recovery')); const mission = missionOf(state);
 	const site = mission.captureSites?.[0]; if (!site) throw new Error('Missing cache');
 	for (const enemy of state.enemies) { enemy.x = 50; enemy.y = 50; }
-	state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+		Object.assign(state.player, missionPickup(mission));
 	run(state, 4); expect(state.outcome).toBe('playing'); expect(mission.stage).toBe('active');
 	state.player.x = site.x; state.player.y = site.y;
 	run(state, 2); expect(site.complete).toBe(false); expect(site.holdTime).toBeGreaterThan(1);
 	state.player.x += CAPTURE_RADIUS + 1; step(state, idle, 1 / 60); expect(site.holdTime).toBe(0);
 	state.player.x = site.x; run(state, RECOVERY_SECONDS + .1);
 	expect(site.complete).toBe(true); expect(mission.stage).toBe('extract'); expect(state.kills).toBe(0);
-	state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+	const pickup = missionPickup(mission);
+	const terrain = mission.map.terrain;
+	if (!terrain) throw new Error('Missing generated terrain');
+	expect(distance(state.player, pickup)).toBeGreaterThan(EXTRACTION_RADIUS);
+	expect(distance(state.player, pickup)).toBeLessThan(distance(state.player, mission.map.extraction));
+	expect(distance(state.player, pickup)).toBeLessThanOrEqual(1500);
+	expect(terrainPathClear(terrain, state.player, pickup, RIG_RADIUS)).toBe(true);
+	Object.assign(state.player, mission.map.extraction);
+	run(state, EXTRACTION_SECONDS + .1); expect(state.outcome).toBe('playing');
+	expect(missionPickup(mission)).toBe(pickup);
+	Object.assign(state.player, pickup);
 	run(state, EXTRACTION_SECONDS + .1); expect(state.outcome).toBe('won');
 });
 
@@ -577,9 +587,9 @@ test('a completed cache copy dispatches the reserved helicopters once and keeps 
 	expect(state.spawned).toBe(posted + 2);
 	for (const enemy of flight) {
 		expect(enemy.entry).toBeUndefined();
-		expect(distance(enemy, mission.map.extraction)).toBeLessThan(EXTRACTION_RADIUS);
+		expect(distance(enemy, missionPickup(mission))).toBeLessThan(EXTRACTION_RADIUS);
 	}
-	Object.assign(state.player, mission.map.extraction);
+	Object.assign(state.player, missionPickup(mission));
 	run(state, EXTRACTION_SECONDS + .05);
 	expect(state.outcome).toBe('won');
 	expect(flight.every(function (enemy) { return enemy.hp > 0; })).toBe(true);
@@ -616,7 +626,7 @@ test('only an explicit wing attack selects the optional transmitter and groundin
 		for (let tick = 0; tick < RECOVERY_SECONDS * 60; tick++) world.update(dt);
 		expect(mission.stage).toBe('extract');
 		expect(state.enemies).toHaveLength(0);
-		Object.assign(state.player, mission.map.extraction);
+		Object.assign(state.player, missionPickup(mission));
 		for (let tick = 0; tick < EXTRACTION_SECONDS * 60; tick++) world.update(dt);
 		expect(state.outcome).toBe('won');
 	} finally { await world.dispose(); }
@@ -633,7 +643,7 @@ test('acquisition preserves activated beacons, requires all three, stops its clo
 		expect(mission.stage).toBe(mission.progress === 3 ? 'extract' : 'active');
 	}
 	mission.acquisitionTime = .001; run(state, 1); expect(state.outcome).toBe('playing'); expect(mission.acquisitionTime).toBe(.001);
-	state.player.x = mission.map.extraction.x; state.player.y = mission.map.extraction.y;
+	Object.assign(state.player, missionPickup(mission));
 	run(state, EXTRACTION_SECONDS + .1); expect(state.outcome).toBe('won');
 	const expired = createMissionState(contract('acquisition')); const late = missionOf(expired);
 	late.acquisitionTime = .001; step(expired, idle, 1 / 60);
