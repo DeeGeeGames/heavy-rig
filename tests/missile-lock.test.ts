@@ -15,6 +15,41 @@ const setup = function () {
 };
 const track = function (state: ReturnType<typeof createState>, controls: Controls, ticks: number) { for (let tick = 0; tick < ticks; tick++) weaponsStep(state, controls, dt); };
 
+test('dual Needle pods stream the Trident fan without skipping ahead when short on ammo', function () {
+	const launch = function (weapon: 'stream-missiles-4' | 'cluster-missiles-4') {
+		const { state, first, controls } = setup();
+		state.loadout = [{ ...createMount(weapon), slot: 0 }, { ...createMount(weapon), slot: 1, rounds: 2 }];
+		track(state, controls, 90);
+		track(state, { ...controls, fire: [true, true, false, false] }, 1);
+		return { state, first, controls };
+	};
+	const trident = launch('cluster-missiles-4');
+	expect(trident.state.shots).toHaveLength(6);
+	const needle = launch('stream-missiles-4');
+	expect(needle.state.shots.map(function (shot) { return shot.slot; })).toEqual([0, 1]);
+	track(needle.state, needle.controls, 5);
+	expect(needle.state.shots).toHaveLength(2);
+	track(needle.state, needle.controls, 1);
+	expect(needle.state.shots.map(function (shot) { return shot.slot; })).toEqual([0, 1, 0, 1]);
+	track(needle.state, needle.controls, 12);
+	expect(needle.state.shots.map(function (shot) { return shot.slot; })).toEqual([0, 1, 0, 1, 0, 0]);
+	for (const slot of [0, 1]) {
+		const bearings = function (state: typeof needle.state) {
+			return state.shots.filter(function (shot) { return shot.slot === slot; })
+				.map(function (shot) { return Math.atan2(shot.vy, shot.vx); });
+		};
+		const expected = bearings(trident.state);
+		const actual = bearings(needle.state);
+		expect(actual).toHaveLength(expected.length);
+		expected.forEach(function (bearing, index) { expect(actual[index]).toBeCloseTo(bearing, 10); });
+	}
+	expect(needle.state.shots.every(function (shot) { return shot.target === needle.first.id; })).toBe(true);
+	expect(needle.state.loadout[1]?.rocketVolley).toBeUndefined();
+	for (const [volley, speed] of [[needle, 2400], [trident, 2160]] as const) {
+		for (const shot of volley.state.shots) expect(Math.hypot(shot.vx, shot.vy, shot.vElevation ?? 0)).toBeCloseTo(speed, 8);
+	}
+});
+
 test('selected tracking gates spending, holds for grace, decays, and never transfers acquisition between targets', function () {
 	const { state, first, second, controls } = setup();
 	const supplies = JSON.stringify(state.loadout);

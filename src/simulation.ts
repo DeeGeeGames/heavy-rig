@@ -538,6 +538,7 @@ const isEnemyMech = function (enemy: Pick<Unit, 'kind'>): boolean { return enemy
 const enemyRigSpeedMultiplier = function (enemy: Unit) { return rigSpeedMultiplier(isEnemyMech(enemy) && enemy.reactor?.overheated === true); };
 const enemyCanFire = function (enemy: Unit, target: Point): boolean { return !isEnemyMech(enemy) || inFiringArc(enemy, enemy.hullAngle ?? enemy.angle, target); };
 const volleySpacing = function (weapon: WeaponDefinition): number { return 0.1 * getWeaponTier(weapon.tier).interval; };
+const fanPosition = function (projectile: number, count: number): number { return projectile - (count - 1) / 2; };
 const tubeIndex = function (count: number, sequence: number): number { return count > 0 ? sequence % count : 0; };
 const weaponBase = function (body: WeaponBody, terrain: FieldTerrain | undefined, aim?: Point): WeaponBody {
 	if (!terrain?.elevation) return body;
@@ -1124,11 +1125,13 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			volley.nextIn -= fireDt;
 			while (volley.remaining > 0 && volley.nextIn <= 1e-9) {
 				if (!consumeFire(mount, p)) { volley.remaining = 0; break; }
-				launchWeapon(state, gunner, base, mount, p.turret, slot, selected, weapon.projectiles - volley.remaining);
+				const round = weapon.projectiles - volley.remaining;
+				const spread = weapon.kind === 'missile' ? fanPosition(round, weapon.projectiles) * weapon.spread * gunner.spread : 0;
+				launchWeapon(state, gunner, base, mount, p.turret + spread, slot, selected, round);
 				volley.remaining--; volley.nextIn += volleySpacing(weapon); mount.firing = true;
 				if (!automated) state.events.push(weapon.kind === 'missile' ? 'missile' : 'rocket');
 			}
-			if (volley.remaining === 0) delete mount.rocketVolley;
+			if (volley.remaining === 0 || !usableMount(mount)) delete mount.rocketVolley;
 			return;
 		}
 		if (p.overheated || !usableMount(mount) || !input.fire[slot]) return;
@@ -1162,11 +1165,15 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		for (let projectile = 0; projectile < (weapon.kind === 'rocket' || weapon.stream ? 1 : weapon.projectiles); projectile++) {
 			if (!consumeFire(mount, p)) break;
 			const sequence = gunner.shots();
-			const dispersion = weapon.kind === 'bullet' ? bulletSpread(sequence) : weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : projectile - (weapon.projectiles - 1) / 2;
+			const dispersion = weapon.kind === 'bullet' ? bulletSpread(sequence) : weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
 			const spread = dispersion * weapon.spread;
 			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected);
 		}
-		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) mount.rocketVolley = { remaining: Math.min(weapon.projectiles - 1, mount.rounds), nextIn: volleySpacing(weapon) };
+		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) {
+			// A partly loaded missile pod starts at the same edge of the fan and stops when empty.
+			const remaining = weapon.kind === 'missile' ? weapon.projectiles - 1 : Math.min(weapon.projectiles - 1, mount.rounds);
+			mount.rocketVolley = { remaining, nextIn: volleySpacing(weapon) };
+		}
 		mount.cooldown = frame ? mountInterval(frame, slot, weapon) : weapon.interval; mount.firing = true;
 		if (!automated) {
 			if (weapon.kind === 'cannon' || weapon.kind === 'ppc') state.cannonIn = 0.65;

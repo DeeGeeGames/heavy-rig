@@ -649,6 +649,11 @@ missile consumes one round. A partly loaded launcher fires only its remaining
 rounds; staggered rounds obey heat lock at emission. Already launched ordnance
 continues to resolve.
 
+Needle missiles launch one at a time along different paths before converging
+on the selected target. Trident missiles release the whole fan at once. Their
+base projectile speeds are 2,400 m/s and 2,160 m/s respectively, with a 2,000 m
+base range for both.
+
 Weapon quality runs from **tier 0 through tier 5**. The Market stocks eight of
 the 16 weapon models, each at your company's highest unlocked grade.
 Weapons have no hull-style wear or repair costs. The item panel displays damage,

@@ -72,13 +72,14 @@ type HardwareWeapon = Omit<WeaponDefinition, 'modelId' | 'tier' | 'id'> & { id: 
 type BaseWeapon = Omit<WeaponDefinition, 'mass' | 'ammunition' | 'modelId' | 'tier' | 'id'> & { id: WeaponModelId };
 const RATTLER_SPREAD = 2.75 * Math.PI / 180;
 const RATTLER_SPREAD_PER_TIER = 0.9985;
+const GUIDED_FAN_SPREAD = 0.28;
 const BASE_WEAPONS: readonly BaseWeapon[] = [
 	{ id: 'autocannon', family: 'ballistic', size: 'medium', name: 'AC/38', type: 'Auto Cannon', role: 'Precise impact', description: 'Heavy, accurate shells. Reliable opening fire with modest reactor demand.', color: '#ffd28b', icon: '╋', kind: 'cannon', damage: 38, interval: 1, heat: 7, range: 845, speed: 2600, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'laser', family: 'energy', size: 'small', name: 'ARC', type: 'Laser', role: 'Continuous beam', description: 'Hold for half a second to charge the emitter. Keep holding to cut into the first target the beam touches.', color: '#8ff5e7', icon: 'ϟ', kind: 'laser', damage: 56, interval: 0, heat: 40, range: 1240, speed: 0, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'machine-gun', family: 'ballistic', size: 'small', name: 'RATTLER', type: 'Machine Gun', role: 'Cool sustained fire', description: 'Rapid low-heat tracers. Rounds spread wider the farther they travel.', color: '#fff2ba', icon: '≋', kind: 'bullet', damage: 4, interval: 0.16, heat: 0.45, range: 700, speed: 4000, projectiles: 1, spread: RATTLER_SPREAD, splash: 0 },
 	{ id: 'ppc', family: 'energy', size: 'medium', name: 'TEMPEST', type: 'Particle Projection Cannon', role: 'Piercing pulse', description: 'A fast charged particle bolt punches through a line of rigs. Long recharge; heavy heat.', color: '#b1a0ff', icon: '◉', kind: 'ppc', damage: 160, interval: 2.4, heat: 36, range: 1000, speed: 2200, projectiles: 1, spread: 0, splash: 0 },
-	{ id: 'stream-missiles', family: 'launcher', size: 'small', name: 'NEEDLE', type: 'Stream Missiles', role: 'Guided pressure', description: 'A steady stream of guided missiles follows your selected target after acquisition.', color: '#9be99e', icon: '↗', kind: 'missile', damage: 25, interval: 1.8, heat: 2.5, range: 2000, speed: 1200, projectiles: 1, spread: 0, splash: 0 },
-	{ id: 'cluster-missiles', family: 'launcher', size: 'small', name: 'TRIDENT', type: 'Cluster Missiles', role: 'Guided area salvo', description: 'Guided warheads fan out, converge and burst against clustered enemies.', color: '#b7e876', icon: '⋀', kind: 'missile', damage: 30, interval: 1.4, heat: 5, range: 2000, speed: 1080, projectiles: 3, spread: 0.28, splash: 65 },
+	{ id: 'stream-missiles', family: 'launcher', size: 'small', name: 'NEEDLE', type: 'Stream Missiles', role: 'Guided pressure', description: 'A steady stream of guided missiles fans out, then converges on the selected target.', color: '#9be99e', icon: '↗', kind: 'missile', damage: 25, interval: 1.8, heat: 2.5, range: 2000, speed: 2400, projectiles: 1, spread: GUIDED_FAN_SPREAD, splash: 0 },
+	{ id: 'cluster-missiles', family: 'launcher', size: 'small', name: 'TRIDENT', type: 'Cluster Missiles', role: 'Guided area salvo', description: 'Guided warheads fan out, converge and burst against clustered enemies.', color: '#b7e876', icon: '⋀', kind: 'missile', damage: 30, interval: 1.4, heat: 5, range: 2000, speed: 2160, projectiles: 3, spread: GUIDED_FAN_SPREAD, splash: 65 },
 	{ id: 'stream-rockets', family: 'launcher', size: 'small', name: 'LANCE', type: 'Stream Rockets', role: 'Unguided pressure', description: 'Fast rockets fly straight along the turret bearing. Lead moving targets.', color: '#ffad6a', icon: '⇢', kind: 'rocket', damage: 31, interval: 1.7, heat: 2.5, range: 1000, speed: 2080, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'cluster-rockets', family: 'launcher', size: 'small', name: 'HAILSTORM', type: 'Cluster Rockets', role: 'Unguided area volley', description: 'Unguided rockets fire straight forward from random tubes in the pod. Lead moving targets.', color: '#ff837a', icon: '⋔', kind: 'rocket', damage: 32, interval: 1.3, heat: 4.5, range: 900, speed: 1880, projectiles: 5, spread: 0, splash: 80 },
 ];
@@ -96,8 +97,9 @@ const MODELS = BASE_WEAPONS.map(hardware).flatMap(function (weapon): HardwareWea
 	return ([2, 4, 6] as const).map(function (rounds): HardwareWeapon {
 		const id: WeaponModelId = rounds === 2 ? weapon.id : `${launcherId}-${rounds}`;
 		const stream = weapon.id.startsWith('stream-');
+		const pattern = weapon.kind === 'missile' ? stream ? 'in a sequential fan' : 'together in a fan' : stream ? 'in sequence' : 'in a staggered volley';
 		return { ...weapon, id, size: LAUNCHER_SIZES[rounds], name: `${weapon.name}/${rounds}`, type: `${weapon.type} ${rounds}`, projectiles: rounds, stream,
-			description: `${rounds} ${weapon.kind === 'missile' ? 'guided missiles' : 'unguided rockets'} fire ${stream ? 'in sequence' : weapon.kind === 'rocket' ? 'in a staggered volley' : 'together in a fan'}. ${weapon.splash ? 'Explosions damage nearby enemies.' : 'Direct impact damage.'}`,
+			description: `${rounds} ${weapon.kind === 'missile' ? 'guided missiles' : 'unguided rockets'} fire ${pattern}. ${weapon.splash ? 'Explosions damage nearby enemies.' : 'Direct impact damage.'}`,
 			// Heat is specified per warhead; larger pods trade burst damage for reactor demand.
 			mass: weapon.mass + (rounds - 2) * 1.5, interval: Math.max(weapon.interval, rounds * 0.1), heat: weapon.heat * rounds };
 	});
