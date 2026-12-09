@@ -3,10 +3,12 @@ import type { FrameId } from './frames';
 import { nightHeadlightSight, NIGHT_AWARENESS_RANGE } from './night-sight';
 import type { CombatStateView, Point } from './simulation';
 
-export const VISUAL_CONTACT_RANGE = 1593.75;
+export const VISUAL_CONTACT_RANGE = 2093.75;
 export const FOG_HOLD_SECONDS = 3;
 export const FOG_FADE_SECONDS = 2;
 const CELL_SIZE = 64;
+// Night awareness is tuned independently of daylight spotting distances.
+const SPECTER_NIGHT_AWARENESS_RANGE = NIGHT_AWARENESS_RANGE * 22 / 17;
 
 export interface BattlefieldFog {
 	readonly columns: number;
@@ -40,8 +42,8 @@ export const fogFreshness = function (lastSeen: number, time: number): number {
 };
 
 export const sightRangeForFrame = function (frame: FrameId, night = false): number {
-	const range = frame === 'specter' ? SPECTER_SURVEY_RANGE : VISUAL_CONTACT_RANGE;
-	return night ? range * NIGHT_AWARENESS_RANGE / VISUAL_CONTACT_RANGE : range;
+	if (night) return frame === 'specter' ? SPECTER_NIGHT_AWARENESS_RANGE : NIGHT_AWARENESS_RANGE;
+	return frame === 'specter' ? SPECTER_SURVEY_RANGE : VISUAL_CONTACT_RANGE;
 };
 
 export const forEachSightSource = function (state: CombatStateView, visit: (point: Point, range: number) => void) {
