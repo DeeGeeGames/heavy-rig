@@ -1,9 +1,11 @@
 import { randomSource } from './universe';
 
+// The jump-field-lock recording follows the bridge cut and streak timing.
 export const JUMP_BRIDGE_CUT = 70 / 30;
-export const JUMP_STREAK_SECONDS = 1.5;
+export const JUMP_STREAK_SECONDS = 2;
 export const JUMP_ORBIT_START = JUMP_BRIDGE_CUT + JUMP_STREAK_SECONDS;
-export const JUMP_DURATION = 6.5;
+const JUMP_ARRIVAL_SECONDS = 80 / 30;
+export const JUMP_DURATION = JUMP_ORBIT_START + JUMP_ARRIVAL_SECONDS;
 export const JUMP_WINDOW_CENTER = { x: 193, y: 49 } as const;
 
 const brakeAt = JUMP_STREAK_SECONDS - .38;
