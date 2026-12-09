@@ -54,6 +54,22 @@ at the department. **Esc** backs out one level or opens the Game Menu at the
 department root. Training setup returns to the department or Training menu
 that opened it.
 
+## Install the web game
+
+Open **Heavy Rig** online and wait for **Ready for offline play** on the title
+screen. Select **Install game** when offered, or use your browser’s install
+command. On iPhone and iPad, use Safari’s **Share → Add to Home Screen**.
+Open the installed game once while online and wait for the same status there
+before disconnecting. Where the browser opens an app window instead of going
+straight to full screen, select **Full** on the title screen or use
+**Settings → Display**.
+
+Once ready, you can cold-launch, load a company, or play Instant Action and
+Training without a connection. The first visit downloads about 30 MB. Saves
+remain local to your browser or app profile. Use **Saved companies** to export
+a backup before clearing site data or moving to another profile. The game
+downloads updates when online and switches after the old game windows close.
+
 ## Company operations
 
 The ship header shows your funds and location in every department.

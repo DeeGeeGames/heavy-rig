@@ -1,10 +1,10 @@
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 export const projectRoot = join(import.meta.dir, '..');
 
-export const buildGame = async function (outdir: string, extraPages: readonly string[] = []): Promise<void> {
+const buildPages = async function (outdir: string, pages: readonly string[]) {
 	const result = await Bun.build({
-		entrypoints: ['index.html', ...extraPages].map(function (page) { return join(projectRoot, page); }),
+		entrypoints: pages.map(function (page) { return join(projectRoot, page); }),
 		outdir,
 		target: 'browser',
 		minify: true,
@@ -12,7 +12,13 @@ export const buildGame = async function (outdir: string, extraPages: readonly st
 		define: { 'process.env.NODE_ENV': '"production"' },
 	});
 	if (!result.success) throw new AggregateError(result.logs, 'Heavy Rig build failed');
+	return result.outputs.map(function (output) { return relative(outdir, output.path); });
+};
 
+export const buildGame = async function (outdir: string, extraPages: readonly string[] = []): Promise<string[]> {
+	// Keep the playable game's output graph separate from the optional studies.
+	const gameFiles = await buildPages(outdir, ['index.html']);
+	if (extraPages.length > 0) await buildPages(outdir, extraPages);
 	const publicDir = join(projectRoot, 'public');
 	for await (const path of new Bun.Glob('**/*').scan({ cwd: publicDir, onlyFiles: true })) {
 		const file = Bun.file(join(publicDir, path));
@@ -20,5 +26,7 @@ export const buildGame = async function (outdir: string, extraPages: readonly st
 			throw new Error(`Unresolved Git LFS asset: public/${path}; run git lfs pull --include='public/**' --exclude=''`);
 		}
 		await Bun.write(join(outdir, path), file);
+		gameFiles.push(path);
 	}
+	return gameFiles;
 };

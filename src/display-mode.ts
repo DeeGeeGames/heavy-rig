@@ -25,17 +25,23 @@ export const mountDisplayMode = function (container: HTMLElement, desktop: Deskt
 	}
 
 	let touch = false; let controller = false; let busy = false; let initialized = false;
-	const standalone = window.matchMedia('(display-mode: standalone)');
+	// Desktop Chromium opens installed games in an app window even when the
+	// manifest requests fullscreen. Keep a one-click title shortcut in that window.
+	const standaloneWindow = window.matchMedia('(display-mode: standalone)').matches;
+	const installedFullscreen = window.matchMedia('(display-mode: fullscreen)');
 	const unavailable = 'Full screen is not available in this browser or view.';
+	const alreadyFullscreen = 'The game is already in full screen.';
 	const update = function () {
 		const active = document.fullscreenElement === container;
-		const available = active || (!standalone.matches && document.fullscreenEnabled && typeof container.requestFullscreen === 'function');
+		const managedFullscreen = !active && installedFullscreen.matches;
+		const available = active || (!managedFullscreen && document.fullscreenEnabled && typeof container.requestFullscreen === 'function');
 		button.disabled = !available;
-		button.textContent = active ? 'EXIT FULL SCREEN' : 'ENTER FULL SCREEN';
-		if (!available) status.textContent = unavailable;
-		else if (status.textContent === unavailable) status.textContent = '';
-		shortcut.hidden = !touch || (!active && (controller || !available));
-		container.classList.toggle('has-mobile-fullscreen', !shortcut.hidden);
+		button.textContent = active ? 'EXIT FULL SCREEN' : managedFullscreen ? 'FULL SCREEN' : 'ENTER FULL SCREEN';
+		if (!available) status.textContent = managedFullscreen ? alreadyFullscreen : unavailable;
+		else if (status.textContent === unavailable || status.textContent === alreadyFullscreen) status.textContent = '';
+		shortcut.hidden = (!touch && !standaloneWindow) || (!active && (!available || touch && controller));
+		container.classList.toggle('has-mobile-fullscreen', touch && !shortcut.hidden);
+		container.classList.toggle('has-app-fullscreen', !touch && !shortcut.hidden);
 		shortcut.setAttribute('aria-label', active ? 'Exit full screen' : 'Enter full screen');
 		shortcut.title = active ? 'Exit full screen' : 'Full screen';
 		shortcut.textContent = active ? 'EXIT ⛶' : 'FULL ⛶';
@@ -61,7 +67,7 @@ export const mountDisplayMode = function (container: HTMLElement, desktop: Deskt
 	button.addEventListener('click', toggle, { signal });
 	shortcut.addEventListener('click', toggle, { signal });
 	document.addEventListener('fullscreenchange', function () { clearStatus(); update(); }, { signal });
-	standalone.addEventListener('change', update, { signal });
+	installedFullscreen.addEventListener('change', update, { signal });
 	update();
 	return function (hasTouch: boolean, hasController: boolean) {
 		if (initialized && touch === hasTouch && controller === hasController) return;
