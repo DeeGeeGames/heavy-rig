@@ -18,6 +18,8 @@ test('missile and rocket smoke survives projectile removal, freezes on pause, an
 			world.update(state);
 			const smoke = smokeIn(scene);
 			expect(smoke.geometry.instanceCount).toBe(1);
+			const launchCenter = smoke.geometry.getAttribute('smokeCenter').getX(0);
+			expect(launchCenter).toBeLessThan(800);
 			const projectile = scene.getObjectByName('projectile');
 			expect(projectile?.children[0]?.visible).toBe(false);
 			state.shots = []; state.time = 2.5; world.update(state);
@@ -25,6 +27,7 @@ test('missile and rocket smoke survives projectile removal, freezes on pause, an
 			expect(smoke.root.visible).toBe(true);
 			expect(smoke.geometry.getAttribute('smokeAgeSeed').getX(0)).toBe(0.5);
 			const center = new Vector3().fromBufferAttribute(smoke.geometry.getAttribute('smokeCenter'), 0);
+			expect(center.x).toBeLessThan(launchCenter);
 			for (let i = 0; i < 3; i++) world.update(state);
 			expect(smoke.geometry.instanceCount).toBe(1);
 			expect(smoke.geometry.getAttribute('smokeAgeSeed').getX(0)).toBe(0.5);
@@ -36,7 +39,7 @@ test('missile and rocket smoke survives projectile removal, freezes on pause, an
 	}
 });
 
-test('smoke records the flown path through turns, keeps old streaks fixed, and interpolates emission times', function () {
+test('smoke launches backwards through a turn without changing the heading of earlier puffs', function () {
 	const scene = new Scene(); const world = createWorldObjects(scene); const state = createState();
 	const shot = { x: 800, y: 700, vx: 160, vy: 0, life: 2, kind: 'missile' as const, target: undefined, damage: 1 };
 	state.shots.push(shot);
@@ -48,9 +51,9 @@ test('smoke records the flown path through turns, keeps old streaks fixed, and i
 		world.update(state);
 		const smoke = smokeIn(scene); const centers = smoke.geometry.getAttribute('smokeCenter');
 		expect(smoke.geometry.instanceCount).toBe(21);
-		expect(new Vector3().fromBufferAttribute(centers, 0).toArray()).toEqual([800, 42, 700]);
-		expect(new Vector3().fromBufferAttribute(centers, 10).toArray()).toEqual([840, 42, 700]);
-		expect(new Vector3().fromBufferAttribute(centers, 20).toArray()).toEqual([840, 42, 740]);
+		expect(new Vector3().fromBufferAttribute(centers, 0).toArray()).toEqual([643, 42, 700]);
+		expect(new Vector3().fromBufferAttribute(centers, 10).toArray()).toEqual([683, 42, 700]);
+		expect(new Vector3().fromBufferAttribute(centers, 20).toArray()).toEqual([840, 42, 727]);
 		expect(smoke.geometry.getAttribute('smokeAgeSeed').getX(10)).toBeCloseTo(0.25, 6);
 		expect(smoke.geometry.getAttribute('smokeAgeSeed').getX(20)).toBe(0);
 		state.shots = []; state.time = 1; world.update(state);
