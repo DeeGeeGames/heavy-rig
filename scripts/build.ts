@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildGame, projectRoot } from './build-game';
+import { buildPwa } from './build-pwa';
 
 const dist = join(projectRoot, 'dist');
 const measurementId = Bun.env['GA_MEASUREMENT_ID']?.trim();
@@ -10,7 +11,7 @@ if (measurementId && !/^G-[A-Z0-9]+$/.test(measurementId)) {
 
 await rm(dist, { recursive: true, force: true });
 
-await buildGame(dist, ['warden-preview.html', 'models-preview.html', 'warden-stress.html', 'authored-mech-study.html', 'kestrel-study.html', 'maul-study.html']);
+const gameFiles = await buildGame(dist, ['warden-preview.html', 'models-preview.html', 'warden-stress.html', 'authored-mech-study.html', 'kestrel-study.html', 'maul-study.html']);
 
 for (const alias of ['kestrel-preview.html', 'maul-preview.html']) {
 	await Bun.write(join(dist, alias), Bun.file(join(dist, 'index.html')));
@@ -46,6 +47,7 @@ if (location.origin === ${JSON.stringify(origin)}) {
 	await Bun.write(index, html.replace('<head>', `<head>\n${tag}`));
 }
 
+await buildPwa(dist, gameFiles);
 console.log('Built Heavy Rig in dist/');
 await import('./build-warden-study');
 await import('./build-models-study');

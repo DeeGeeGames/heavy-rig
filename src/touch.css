@@ -104,6 +104,7 @@
 #mobile-fullscreen { position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right)); z-index: 20; min-height: 44px; padding: 8px; border-color: var(--rig-edge); background: var(--rig-panel); font: 10px var(--mono); }
 #fullscreen-status { position: absolute; top: 66px; right: 14px; z-index: 20; max-width: 230px; padding: 8px; background: var(--rig-panel); font: 11px/1.5 var(--mono); }
 #fullscreen-status:empty { display: none; }
+#game.has-app-fullscreen:not([data-screen='title']) :is(#mobile-fullscreen, #fullscreen-status) { display: none; }
 
 /* The portrait dock owns canvas height despite inline renderer dimensions.
    Keep control geometry independent of browser chrome and fullscreen height. */

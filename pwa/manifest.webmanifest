@@ -1,0 +1,22 @@
+{
+	"name": "Heavy Rig · Frontier Company",
+	"short_name": "Heavy Rig",
+	"description": "Pilot a combat rig, command a mercenary squad, and take faction contracts across the frontier. Play the full game offline after the first download.",
+	"start_url": "./",
+	"scope": "./",
+	"display": "fullscreen",
+	"background_color": "#181c1a",
+	"theme_color": "#181c1a",
+	"categories": ["games", "entertainment"],
+	"icons": [
+		{ "src": "./pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "./pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "./pwa/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	],
+	"screenshots": [
+		{ "src": "./pwa/borealis-convoy.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "A squad escorts a freight convoy across snowy Borealis" },
+		{ "src": "./pwa/kestrel-loadout.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "A Kestrel on the Wayfarer’s Rig Bay turntable with its weapon loadout" },
+		{ "src": "./pwa/iolith-night-ambush.webp", "sizes": "1280x720", "type": "image/webp", "form_factor": "wide", "label": "Rig searchlights pick out an ambush on Iolith at night" },
+		{ "src": "./pwa/touch-sortie.webp", "sizes": "824x1648", "type": "image/webp", "form_factor": "narrow", "label": "A convoy escort in portrait with on-screen drive and fire controls" }
+	]
+}

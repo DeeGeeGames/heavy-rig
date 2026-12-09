@@ -37,5 +37,6 @@
 		"src",
 		"scripts",
 		"tests"
-	]
+	],
+	"exclude": ["src/pwa/service-worker.ts"]
 }
