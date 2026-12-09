@@ -2208,6 +2208,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (direction === 'right') current.stepUp(steps); else current.stepDown(steps);
 			current.dispatchEvent(new Event('input', { bubbles: true }));
 		} else if (root.classList.contains('workspace')) moveWorkspaceFocus(root, direction);
+		else if (root.id === 'command-deck') commandDeck.moveFocus(direction);
 		else moveMenuFocus(root, direction);
 		if (current !== document.activeElement) audio.cue('focus');
 	};
