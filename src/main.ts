@@ -193,7 +193,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clockTarget = undefined; clockResumeTarget = undefined; clockNotice = '';
 	};
 	const aboard = function (source = campaign) { return carrierCompany(source, shipId) ?? source; };
-	let jumpArrival: { departure?: ReturnType<typeof presentation.createJumpDeparture>; transmission: boolean; drive: number } | undefined;
+	let jumpArrival: { departure?: ReturnType<typeof presentation.createJumpDeparture>; transmission: boolean } | undefined;
 	const abort = new AbortController(); const listenerOptions = { signal: abort.signal };
 	onCleanup(function () { abort.abort(); });
 	onCleanup(disconnectPilotPortraits);
@@ -1448,7 +1448,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			jumpArrival = {
 				departure: presentation.createJumpDeparture(origin, next.transports),
 				transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })),
-				drive: 0,
 			};
 			// Prepare the actual deck behind the jump so the arriving view and the
 			// eventual station menu share the same live canvas and controls.
@@ -2643,12 +2642,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const finishing = sortieEnding?.owner === state && battlefieldActive();
 		const result = finishing || navigation.screen === 'result' || navigation.screen === 'situation-result';
 		const launching = navigation.screen === 'launch';
+		const jumping = navigation.screen === 'jump' && jumpArrival !== undefined && !navigation.transitioning && !navigation.auxiliary;
 		const briefing = usesMenuScore(navigation.screen);
 		const audibleMenu = (launching && !navigation.transitioning && !navigation.auxiliary) || briefing || (result && (finishing || now < terminalUntil + 30000));
 		return { speed: combat ? state.player.speed : 0, laser: combat && !!state.beam, heat: state.player.heat,
 			theme: escape && !bayLesson ? 'pursuit' as const : 'standard' as const,
 			alarm: combat && escape && !bayLesson,
-			jumpDrive: navigation.screen === 'jump' && !navigation.auxiliary ? jumpArrival?.drive : undefined,
+			jumpTime: jumping && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			launchTime: launching && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			jogTime: navigation.screen === 'intro' && narrativePart === 'before' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary && [1, 2].includes(introDialogue.frame().index)
 				? introDialogue.elapsed - (INTRO_LINES[0].length / 10 + 3) : undefined,
@@ -2670,7 +2670,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			queueMicrotask(function () { finishJump(true); }); return;
 		}
 		if (elapsed < JUMP_BRIDGE_CUT) {
-			jumpArrival.drive = jumpArrival.departure?.render(elapsed) ?? 0;
+			jumpArrival.departure?.render(elapsed);
 			// Give the first draw (including shader compilation) its full opening hold.
 			cinematicStartedAt ??= performance.now() - elapsed * 1000;
 			return;
@@ -2689,7 +2689,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const frame = bridgeJumpFrame(elapsed), showStations = !jumpArrival.transmission && shipId === 'wayfarer';
 		commandDeck.drawJump(frame, frameTime, showStations);
 		jumpPanel.style.setProperty('--jump-caption', String(showStations ? 1 - frame.stations : 1));
-		jumpArrival.drive = .6 * frame.streak;
 		cinematicStartedAt ??= performance.now() - elapsed * 1000;
 	});
 	world.addSystem('mission-launch').inScreens(['launch']).inPhase('preUpdate').setProcess(function () {

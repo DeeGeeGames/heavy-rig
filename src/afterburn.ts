@@ -71,7 +71,7 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 	carrier.root.add(jets); scene.add(wake);
 
 	const render = function (ink: ReturnType<typeof createSolidInk>, seconds: number, width: number, height: number) {
-		if (width <= 0 || height <= 0) return 0;
+		if (width <= 0 || height <= 0) return;
 		const aspect = width / height, span = Math.max(6700, 4210 * aspect), tall = span / aspect;
 		camera.left = -span / 2; camera.right = span / 2; camera.top = tall * .46; camera.bottom = -tall * .54;
 		camera.updateProjectionMatrix();
@@ -97,7 +97,6 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 			wakeStrength.value = 1 - fade;
 		}
 		ink.render(scene, camera, width, height, { cell: Math.max(1.2, Math.min(width / 520, height / 300, 3)) });
-		return power;
 	};
 	return { render, dispose: function () {
 		bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();

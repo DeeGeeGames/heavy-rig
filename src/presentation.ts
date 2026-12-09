@@ -415,7 +415,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); },
 			createJumpDeparture: function (origin: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 				const shot = createAfterburn(origin, aboard);
-				return { render: function (seconds: number) { return shot.render(ink, seconds, width, height); }, dispose: shot.dispose };
+				return { render: function (seconds: number) { shot.render(ink, seconds, width, height); }, dispose: shot.dispose };
 			},
 			setSortieTransports: function (state: CombatStateView, transports: LaunchTransports) { complements.set(state, transports); },
 			setLaunchTime: function (seconds: number | undefined, dockHeight = 0) {

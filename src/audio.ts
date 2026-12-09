@@ -21,8 +21,8 @@ export interface AudioFrame {
 	victory?: boolean;
 	alarm?: boolean;
 	theme?: AudioTheme;
-	/** Current thrust of the four orbital carrier drives. */
-	jumpDrive?: number | undefined;
+	/** Seconds on the orbital jump cinematic's clock. */
+	jumpTime?: number | undefined;
 	/** Seconds on the mission launch cinematic's clock. */
 	launchTime?: number | undefined;
 	/** Seconds since the Rig Bay line started; undefined stops the recorded footsteps. */
@@ -156,6 +156,8 @@ export const createAudio = function () {
 	const jog: Recording = { file: 'boots-concrete-cleaned.wav' };
 	const hatch: Recording = { file: 'mech-hatch-close.wav' };
 	const launchScore: Recording = { file: 'break-the-clamps.flac' };
+	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
+	const recordings = [jog, hatch, launchScore, jumpSound];
 	let nextCombatTrack = 0;
 	let combatScore: CombatRecording | undefined;
 	let combatPlayback: { voice: Voice; origin: number } | undefined;
@@ -165,6 +167,8 @@ export const createAudio = function () {
 	let jogVoice: Voice | undefined;
 	let hatchVoice: Voice | undefined;
 	let hatchComplete = false;
+	let jumpVoice: Voice | undefined;
+	let jumpComplete = false;
 	const recordingRequests = new AbortController();
 	const voices = new Set<Voice>();
 	const lastEvent = new Map<CombatEvent, number>();
@@ -177,6 +181,7 @@ export const createAudio = function () {
 		voices.delete(voice);
 		if (jogVoice === voice) jogVoice = undefined;
 		if (hatchVoice === voice) hatchVoice = undefined;
+		if (jumpVoice === voice) jumpVoice = undefined;
 		if (combatPlayback?.voice === voice) {
 			combatOffset = voice.source.context.currentTime - combatPlayback.origin;
 			combatPlayback = undefined;
@@ -205,6 +210,7 @@ export const createAudio = function () {
 		voices.add(voice);
 		voice.source.onended = function () {
 			if (hatchVoice === voice) hatchComplete = true;
+			if (jumpVoice === voice) jumpComplete = true;
 			finish(voice);
 		};
 		if ('buffer' in voice.source) voice.source.start(at, offset);
@@ -278,7 +284,7 @@ export const createAudio = function () {
 	const reset = function () {
 		clearVoices(); lastEvent.clear();
 		combatOffset = 0;
-		hatchComplete = false;
+		hatchComplete = false; jumpComplete = false;
 		nextWarning = 0; nextAlarm = 0; nextMusic = 0; musicStep = 0; intensity = 0; musicDuckUntil = 0; lastCue = -10;
 	};
 	const beginSortie = function () {
@@ -347,7 +353,7 @@ export const createAudio = function () {
 				engine.start(); mechanical.start();
 			}
 			const current = synth;
-			for (const recording of [jog, hatch, launchScore]) void preload(current.context, recording);
+			for (const recording of recordings) void preload(current.context, recording);
 			await current.context.resume();
 			return !disposed && current.context.state === 'running';
 		} catch {
@@ -435,6 +441,25 @@ export const createAudio = function () {
 		source.connect(synth.ui);
 		hatchVoice = { source, nodes: [], bus: 'narrative' };
 		register(hatchVoice, synth.context.currentTime, hatchBuffer.duration - time, time);
+	};
+	const updateJump = function (time: number | undefined) {
+		if (time === undefined) {
+			jumpComplete = false;
+			if (jumpVoice) stopVoice(jumpVoice);
+			return;
+		}
+		const buffer = jumpSound.buffer;
+		if (!synth || !buffer || jumpVoice || jumpComplete || !Number.isFinite(time) || time < 0 || time >= buffer.duration) return;
+		// One recording spans both perspectives. Seek on late decode or resume
+		// without replaying the departure over the bridge view.
+		const at = synth.context.currentTime;
+		const source = synth.context.createBufferSource(); source.buffer = buffer;
+		const gain = synth.context.createGain();
+		gain.gain.setValueAtTime(0, at);
+		gain.gain.linearRampToValueAtTime(1, at + 0.01);
+		source.connect(gain).connect(synth.effectsInput);
+		jumpVoice = { source, nodes: [gain], bus: 'effects' };
+		register(jumpVoice, at, buffer.duration - time, time);
 	};
 	const typeText = function (text: string) {
 		if (!synth || disposed || !uiActive || muted || mix.effects === 0 || mix.master === 0 || synth.context.state !== 'running') return;
@@ -579,6 +604,7 @@ export const createAudio = function () {
 		mixLevels();
 		updateJog(frame.jogTime, frame.jogDuration);
 		updateHatch(frame.hatchTime);
+		updateJump(audible && mix.effects > 0 ? frame.jumpTime : undefined);
 		const driving = audible && phase === 'combat';
 		const alarm = driving && frame.alarm && mix.effects > 0;
 		if (!alarm) { clearVoices('alarm'); nextAlarm = 0; }
@@ -590,11 +616,10 @@ export const createAudio = function () {
 			nextAlarm = at + 2.6;
 		}
 		const speed = clamp(Math.abs(frame.speed) / 90);
-		const burn = audible ? frame.jumpDrive ?? 0 : 0;
-		engine.frequency.setTargetAtTime(34 + speed * 31 + burn * 106, at, 0.1);
-		engineFilter.frequency.setTargetAtTime(95 + speed * 105 + burn * 715, at, 0.1);
-		engineGain.gain.setTargetAtTime(driving ? 0.035 + speed * 0.055 : burn * 0.23, at, 0.06);
-		mechanicalGain.gain.setTargetAtTime(driving ? speed * 0.045 : burn * 0.17, at, 0.08);
+		engine.frequency.setTargetAtTime(34 + speed * 31, at, 0.1);
+		engineFilter.frequency.setTargetAtTime(95 + speed * 105, at, 0.1);
+		engineGain.gain.setTargetAtTime(driving ? 0.035 + speed * 0.055 : 0, at, 0.06);
+		mechanicalGain.gain.setTargetAtTime(driving ? speed * 0.045 : 0, at, 0.08);
 		laser.update(at, driving && frame.laser && mix.effects > 0, clamp(frame.heat, 0, 100));
 		if (!uiActive) clearVoices('ui');
 		if (!audible) { clearVoices('music'); clearVoices('effects'); nextMusic = 0; return; }
@@ -859,7 +884,7 @@ export const createAudio = function () {
 		recordingRequests.abort();
 		combatScore?.request?.abort();
 		combatScore = undefined;
-		for (const recording of [jog, hatch, launchScore]) delete recording.buffer;
+		for (const recording of recordings) delete recording.buffer;
 		if (!synth) return;
 		const current = synth; synth = undefined;
 		for (const source of [current.engine, current.mechanical]) {
