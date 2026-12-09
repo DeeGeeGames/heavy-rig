@@ -1,3 +1,5 @@
+import type { HairColor } from './hair-color';
+
 export const width = 96;
 export const height = 112;
 export const portraitWidth = width / 2;
@@ -18,6 +20,7 @@ export interface PortraitRecipe {
 	readonly mouth: Donor;
 	readonly hair: Donor | -1;
 	readonly facial: Donor | -1;
+	readonly hairColor: HairColor;
 }
 export interface PortraitLibrary {
 	readonly art: readonly Layers[];

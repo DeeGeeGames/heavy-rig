@@ -1,3 +1,5 @@
+import { browMatte, femaleBrows } from './brows';
+import { hairPalettes, mixRgb, pigmentLightRange, shadeHair, type HairColor } from './hair-color';
 import { at as get, height, portraitHeight as nativeHeight, portraitWidth as nativeWidth, width, type Point, type RGB as Color } from './model';
 
 export const femaleDonors = ['F01', 'F03', 'F05', 'F06', 'F07', 'F08', 'F09', 'F10', 'F11', 'F12', 'F13'] as const;
@@ -23,6 +25,7 @@ export interface FemalePortraitRecipe {
 	readonly nose: FemaleDonor;
 	readonly mouth: FemaleDonor;
 	readonly hair: FemaleHair;
+	readonly hairColor: HairColor;
 }
 type PixelBuffer = Uint8ClampedArray<ArrayBuffer>;
 type Eyes = readonly [leftX: number, rightX: number, y: number];
@@ -39,14 +42,15 @@ export interface FemalePortraitSource {
 	readonly id: FemaleDonor;
 	readonly marks: FemalePortraitLandmarks;
 	readonly master: PixelBuffer;
-	readonly native: PixelBuffer;
 }
 interface Entry extends FemalePortraitSource {
 	readonly mask: Uint8Array;
 	readonly outlines: readonly (Bounds | undefined)[];
 	readonly tone: readonly Color[];
 	readonly skinPalette: readonly Color[];
-	readonly hairPalette: readonly Color[];
+	readonly brows: Uint8Array;
+	readonly hairLight: ReturnType<typeof pigmentLightRange>;
+	readonly browLight: ReturnType<typeof pigmentLightRange>;
 }
 export type FemalePortraitLibrary = ReadonlyMap<FemaleDonor, Entry>;
 const skinFair: readonly Color[] = [
@@ -138,7 +142,8 @@ const colorRamp = function (samples: Color[], levels: readonly number[]): Color[
 };
 const prepare = function (source: FemalePortraitSource): Entry {
 	const { mask, outlines } = rowsFor(source);
-	const skin: Color[] = [], hair: Color[] = [];
+	const skin: Color[] = [];
+	let hair = 0;
 	for (let y = 0; y < height; y++) {
 		for (let x = 0; x < width; x++) {
 			const i = y * width + x;
@@ -153,18 +158,21 @@ const prepare = function (source: FemalePortraitSource): Entry {
 					skin.push(rgb);
 			}
 			else
-				hair.push(rgb);
+				hair++;
 		}
 	}
-	if (skin.length < 85 || hair.length < 70)
+	if (skin.length < 85 || hair < 70)
 		throw new Error('Insufficient registered layers for ' + source.id);
 	const tone = colorRamp(skin, [0.04, 0.17, 0.33, 0.52, 0.68, 0.84, 0.97]);
-	return { ...source, mask, outlines, tone, skinPalette: tone.map(rounded), hairPalette: colorRamp(hair, [0.1, 0.4, 0.7, 0.94]).map(rounded) };
+	const brows = browMatte(femaleBrows[source.id]);
+	const hairLight = pigmentLightRange(source.master, function (offset) { return !get(mask, offset / 4) && get(source.master, offset + 3) >= 245; });
+	const browLight = pigmentLightRange(source.master, function (offset) { return Boolean(get(mask, offset / 4)) && get(brows, offset / 4) >= 160; });
+	return { ...source, mask, outlines, tone, skinPalette: tone.map(rounded), brows, hairLight, browLight };
 };
 export const createFemalePortraitLibrary = function (sources: readonly FemalePortraitSource[]): FemalePortraitLibrary {
 	const library = new Map<FemaleDonor, Entry>();
 	for (const source of sources) {
-		if (library.has(source.id) || source.master.length !== width * height * 4 || source.native.length !== nativeWidth * nativeHeight * 4) {
+		if (library.has(source.id) || source.master.length !== width * height * 4) {
 			throw new Error('Invalid working sprite ' + source.id);
 		}
 		library.set(source.id, prepare(source));
@@ -277,7 +285,7 @@ const smoothRow = function (entry: Entry, y: number): Bounds {
 	}
 	return [left, right];
 };
-const layHair = function (library: FemalePortraitLibrary, base: Entry, hair: Entry): Layout {
+const layHair = function (library: FemalePortraitLibrary, base: Entry, hair: Entry, hairColor: HairColor): Layout {
 	if (base.id === hair.id)
 		return { pixels: new Uint8ClampedArray(base.master), skin: base.mask.slice() };
 	const pixels = new Uint8ClampedArray(width * height * 4);
@@ -345,8 +353,10 @@ const layHair = function (library: FemalePortraitLibrary, base: Entry, hair: Ent
 			// Use the donor's forehead only where the receiving source had hair coverage.
 			if (owned)
 				copy(pixels, off, base.master, off);
-			else
-				setColor(pixels, off, mappedTone(color(hair.master, so), hair.tone, tone));
+			else {
+				const original = color(hair.master, so);
+				setColor(pixels, off, shadeBrow(hair, si, original, mappedTone(original, hair.tone, tone), hairColor));
+			}
 			skin[i] = 1;
 		}
 	}
@@ -394,8 +404,26 @@ const sealTempleJoins = function (layout: Layout, marks: FemalePortraitLandmarks
 		}
 	}
 };
+const shadeBrow = function (source: Entry, index: number, original: Color, under: Color, hairColor: HairColor): Color {
+	const amount = get(source.brows, index);
+	return amount ? mixRgb(under, shadeHair(original, source.browLight, hairColor, 0.66), amount / 255) : under;
+};
+const tintHairLayout = function (layout: Layout, base: Entry, hair: Entry, hairColor: HairColor): void {
+	const { pixels, skin } = layout;
+	for (let i = 0; i < skin.length; i++) {
+		const offset = i * 4;
+		if (!get(pixels, offset + 3)) continue;
+		const rgb = color(pixels, offset);
+		if (!get(skin, i)) {
+			const tinted = shadeHair(rgb, hair.hairLight, hairColor);
+			pixels.set(tinted, offset);
+		} else if (get(base.mask, i) && get(base.brows, i)) {
+			pixels.set(shadeBrow(base, i, rgb, rgb, hairColor), offset);
+		}
+	}
+};
 type Donatable = 'eyes' | 'nose' | 'mouth';
-const mixFeature = function (library: FemalePortraitLibrary, out: Layout, target: Entry, source: Entry, feat: Donatable): void {
+const mixFeature = function (library: FemalePortraitLibrary, out: Layout, target: Entry, source: Entry, feat: Donatable, hairColor: HairColor): void {
 	if (target.id === source.id)
 		return;
 	const a = target.marks, b = source.marks;
@@ -432,12 +460,9 @@ const mixFeature = function (library: FemalePortraitLibrary, out: Layout, target
 			const aperture = aEye ? (1 - smooth((Math.abs(dx) - 4.6) / 2.3)) * (1 - smooth((Math.abs(dy) - 1.9) / 2)) : 0;
 			const ink = 1 - smooth((luminance(original) - 20) / 31);
 			const preserve = Math.max(aperture, ink * 0.84);
-			const c: Color = [
-				mix(dest[0], mix(retint[0], original[0], preserve), weight),
-				mix(dest[1], mix(retint[1], original[1], preserve), weight),
-				mix(dest[2], mix(retint[2], original[2], preserve), weight),
-			];
-			setColor(arr, 4 * i, c);
+			const tinted = mixRgb(retint, original, preserve);
+			const feature = aEye ? shadeBrow(source, j, original, tinted, hairColor) : tinted;
+			setColor(arr, 4 * i, mixRgb(dest, feature, weight));
 		}
 	}
 };
@@ -461,41 +486,39 @@ const fitNeck = function (pixels: PixelBuffer, marks: FemalePortraitLandmarks): 
 };
 const compose = function (library: FemalePortraitLibrary, recipe: FemalePortraitRecipe): PixelBuffer {
 	const base = requireEntry(library, recipe.head);
-	if (isOriginal(recipe))
-		return new Uint8ClampedArray(base.master);
 	const fittedHair = requireEntry(library, recipe.hair === originalHair[base.id] ? base.id : recipe.hair);
-	const out = layHair(library, base, fittedHair);
+	const out = layHair(library, base, fittedHair, recipe.hairColor);
 	if (base.id !== fittedHair.id)
 		sealTempleJoins(out, base.marks);
+	tintHairLayout(out, base, fittedHair, recipe.hairColor);
 	for (const part of ['eyes', 'nose', 'mouth'] as const)
-		mixFeature(library, out, base, requireEntry(library, recipe[part]), part);
-	return fitNeck(out.pixels, base.marks);
+		mixFeature(library, out, base, requireEntry(library, recipe[part]), part, recipe.hairColor);
+	return isOriginal(recipe) ? out.pixels : fitNeck(out.pixels, base.marks);
 };
 type EyeLayout = {
 	readonly litSide: Side;
 	readonly white: Color;
 };
-const paletteFor = function (base: Entry, hair: Entry, recipe: FemalePortraitRecipe, eyes: EyeLayout | undefined): readonly Color[] {
+const paletteFor = function (base: Entry, recipe: FemalePortraitRecipe, eyes: EyeLayout | undefined) {
 	const skin = base.id === 'F05' || base.id === 'F06' ? skinFair : base.skinPalette;
-	const palette: Color[] = [];
-	const used = new Set<number>();
 	// Reserve tinted iris pigments for the aperture instead of letting the
 	// nearest-color pass map an entire row of eye pixels to the iris color.
 	const eyeColors = eyes
 		? [eyes.white]
 		: [[231, 205, 192] as const, iris[recipe.eyes]];
-	for (const raw of [eyeInk, ...skin, ...hair.hairPalette, ...eyeColors, [145, 66, 63] as const]) {
+	const swatches = new Map<number, Color>();
+	const add = function (raw: Color) {
 		const rgb = rounded(raw);
 		const k = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
-		if (!used.has(k)) {
-			palette.push(rgb);
-			used.add(k);
-		}
-	}
+		swatches.set(k, rgb);
+	};
+	[eyeInk, ...skin, ...eyeColors, [145, 66, 63] as const].forEach(add);
+	const face = [...swatches.values()];
+	hairPalettes[recipe.hairColor].forEach(add);
 	const reserved = eyes ? 1 : 0;
-	if (palette.length + reserved > 15)
+	if (swatches.size + reserved > 15)
 		throw new Error('Palette overflow');
-	return palette;
+	return { palette: [...swatches.values()], face };
 };
 const closest = function (rgb: Color, colors: readonly Color[]): Color {
 	let best = get(colors, 0), lowest = Infinity;
@@ -552,16 +575,23 @@ const pairedEyeLayout = function (donor: Entry): EyeLayout | undefined {
 	const left = pairOpening(donor, -1), right = pairOpening(donor, 1);
 	return { litSide: right > left + 5 ? 1 : -1, white: Math.max(left, right) >= 108 ? eyeWhite : quietEyeWhite };
 };
-const restoreEyeOpening = function (output: PixelBuffer, anchors: Eyes, eyeId: FemaleDonor, layout: EyeLayout | undefined): void {
-	if (!layout)
-		return;
-	const { litSide, white } = layout;
+const restoreEyeOpening = function (
+	output: PixelBuffer, raw: PixelBuffer, anchors: Eyes, eyeId: FemaleDonor,
+	layout: EyeLayout | undefined, facePalette: readonly Color[],
+): void {
 	const y = Math.floor(anchors[2] / 2);
 	for (const centerX of [anchors[0], anchors[1]]) {
 		const x = Math.floor(centerX / 2);
 		const center = (y * nativeWidth + x) * 4;
 		if (!get(output, center + 3))
 			continue;
+		if (!layout) {
+			for (const i of [center - 4, center, center + 4]) {
+				if (get(raw, i + 3)) setColor(output, i, closest(color(raw, i), facePalette));
+			}
+			continue;
+		}
+		const { litSide, white } = layout;
 		const light = center + 4 * litSide, accent = center - 4 * litSide;
 		setColor(output, center, rounded(eyeInk));
 		if (get(output, accent + 3))
@@ -572,16 +602,14 @@ const restoreEyeOpening = function (output: PixelBuffer, anchors: Eyes, eyeId: F
 };
 export const renderFemalePortrait = function (library: FemalePortraitLibrary, recipe: FemalePortraitRecipe): PixelBuffer {
 	const base = requireEntry(library, recipe.head);
-	if (isOriginal(recipe))
-		return new Uint8ClampedArray(base.native);
 	const master = compose(library, recipe);
 	const raw = downsample(master);
 	const eyes = pairedEyeLayout(requireEntry(library, recipe.eyes));
-	const colors = paletteFor(base, requireEntry(library, recipe.hair === originalHair[base.id] ? base.id : recipe.hair), recipe, eyes);
+	const { palette, face } = paletteFor(base, recipe, eyes);
 	const output = new Uint8ClampedArray(raw.length);
 	for (let i = 0; i < raw.length; i += 4)
 		if (get(raw, i + 3))
-			setColor(output, i, closest(color(raw, i), colors));
-	restoreEyeOpening(output, base.marks.eyes, recipe.eyes, eyes);
+			setColor(output, i, closest(color(raw, i), palette));
+	restoreEyeOpening(output, raw, base.marks.eyes, recipe.eyes, eyes, face);
 	return output;
 };
