@@ -2,8 +2,9 @@
 
 The Steam builds package the same offline game as the web build, without the
 browser-only studies or development pages. Linux and Windows use the same
-Electron release and Gamepad API. The app does not require a browser, Bun,
-Node, Steamworks runtime libraries, or a network connection to play.
+Electron release. Direct launches use the Gamepad API without a separate
+browser, Bun, Node, Steam client, or network connection. Steam depots also
+carry an optional native Steam Input adapter.
 
 ## Store artwork
 
@@ -103,8 +104,49 @@ Steam before treating the build as tested.
 ## Steam Deck controller layouts
 
 Use Steam Input’s **Gamepad** template as the default. It keeps Heavy Rig’s
-twin-stick controls and uses gamepad outputs for all actions. The Steam build
-does not need a native Steam Input action manifest.
+twin-stick controls and uses gamepad outputs for all actions. That layout and
+Steam Input-off play use the existing Gamepad API and saved Heavy Rig mappings.
+
+### Test the native layout from Steam
+
+Use the exact build on `internal-test`. `steam:prepare --internal-test` stamps
+the app identity into unpacked depots before upload. Native input only starts
+when that identity matches the Steam launch environment. Browser and direct
+desktop play do not load the Steam SDK. The depot carries only the platform's
+Steamworks SDK 1.64 redistributable and the controller bridge. No SDK download
+or manual install is required on the player machine.
+
+1. Enable Steam Input for Heavy Rig in its Steam controller properties if it
+   is disabled. Add `--steam-input-native` to **Launch Options** and start the
+   installed game. The flag tells the local Steam client to use the bundled
+   manifest without publishing a Steamworks configuration. If needed, turn on
+   **Steam Input Layout Dev Mode** in Steam's developer settings to see layout
+   errors. See [Valve's manifest guide](https://partner.steamgames.com/doc/features/steam_controller/action_manifest_file#debugging).
+2. In **Controller Layout**, select **Heavy Rig - Native Steam Input** if Steam
+   retained a personal or Gamepad layout. Look for **Menus** and **Gameplay**
+   with named actions. Once using the native layout, the in-game Controller
+   mappings screen should point to Steam. If it still offers the game's normal
+   remapping buttons, the controller is using the conventional route.
+3. Navigate from the title into Frame Training. Drive and aim at the same
+   time, try each weapon independently, then pause and resume with a trigger
+   held. It must not fire until released and pressed again. Rebind a weapon
+   or menu action in Steam and check that its in-game prompt changes. Repeat
+   after opening the overlay and after swapping between the Deck and an
+   external pad. Disconnecting the active pad should pause the game.
+4. Remove the launch option and restart the Steam client to clear the local
+   manifest override. Repeat with the Gamepad layout, with Steam Input disabled
+   where the controller is available directly, and in a direct launch. Native
+   bindings live in Steam and do not change Heavy Rig's saved gamepad mappings.
+
+The test layouts use digital fire actions so Steam can move them to buttons or
+triggers. Native gamepad vibration is not connected yet. Use a native layout
+or a legacy Gamepad layout per controller. A controller Steam reports as
+emulating an Xbox pad is handled by the conventional path.
+
+After verifying the native layout, Steamworks can select **Custom Configuration
+(Bundled with Game)** and `resources/steam-input/game_actions.vdf` for both
+depots. Do not change the app-wide template or controller opt-ins just to try
+this test.
 
 To try an optional **Heavy Rig – Precision Aim** layout in Steam's Controller
 Layout editor, start with Gamepad and make these changes:
@@ -129,13 +171,17 @@ On Steam Deck, set **Launch Options** temporarily to:
 HEAVY_RIG_INPUT_DIAGNOSTICS=1 %command% >> /home/deck/heavy-rig-input.log 2>&1
 ```
 
+Use `HEAVY_RIG_INPUT_DIAGNOSTICS=1 %command% --steam-input-native` to include
+the local native manifest override in the same Deck diagnostic session. The
+`steam-route` records distinguish native controllers from the browser path.
+
 The `[controller-input]` lines identify the packaged revision, gamepad IDs and
 indices exposed by Chromium, raw buttons and axes, focus, ownership, neutral
 gating, sampled actions, and current prompts. Button, ownership and focus changes
 are recorded immediately, analog-only updates at most five times a second, and
 unchanged state once a second when the game is rendering. At the 4 MiB per-process
-sample limit the log records a limit marker and stops. This does not capture
-Steam's internal action data or alter controller routing.
+sample limit the renderer log records a limit marker and stops. Diagnostics
+do not alter controller routing.
 
 In Gaming Mode, start with the built-in controls and play from the title
 through the Starmap, a sortie, and Quit without using touch or a keyboard.
@@ -176,5 +222,5 @@ emulation. Do not use the Deck fullscreen flag to label external controllers.
 - Set the release version and settle the existing alpha notice and save
   compatibility messaging. Finish the store page, platform requirements and
   controller disclosures from tested builds, then submit the store and build
-  checklists for Valve review. macOS, Steam Cloud, achievements, and native
-  Steam Input actions are outside this packaging baseline.
+  checklists for Valve review. macOS, Steam Cloud, and achievements are outside
+  this packaging baseline.

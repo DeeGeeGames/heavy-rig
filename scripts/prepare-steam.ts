@@ -18,6 +18,12 @@ for (const { directory, executable } of config.depots) {
 		await access(join(depot, executable), constants.X_OK);
 		await access(join(depot, 'chrome_crashpad_handler'), constants.X_OK);
 	}
+	const steamInput = join(depot, 'resources', 'steam-input');
+	if (mode && await Bun.file(join(steamInput, 'game_actions.vdf')).exists()) {
+		// An install marker, deliberately not Steam's development steam_appid.txt.
+		// It identifies the depot's app without initializing Steam on direct launches.
+		await Bun.write(join(steamInput, 'app-id'), `${app}\n`);
+	}
 }
 const path = join(outputDir, 'steampipe', config.file);
 await Bun.write(path, config.body);

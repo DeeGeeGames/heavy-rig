@@ -51,7 +51,7 @@ import { missionNavigation, targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
 import { createSprintInput } from './sprint';
 import { createArcadeThrottle } from './arcade-throttle';
-import { createGamepadInput, type PadInput } from './gamepad';
+import { createGamepadInput, steamControllerBindings, type GamepadSnapshot, type PadInput } from './gamepad';
 import { createControllerDiagnostics } from './controller-diagnostics';
 import { createControllerFeedback } from './controller-feedback';
 import { createTraining, touchDrillCue, trainingCopy, trainingFireSlot, type Training, type TrainingSetup } from './training';
@@ -373,8 +373,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const clearRigPreviews = function () { for (const view of rigPreviews.values()) view.dispose(); rigPreviews.clear(); };
 	onCleanup(clearRigPreviews);
 	const promptDevice = function (): PromptDevice { return inputMode === 'gamepad' ? controllerFamily : inputMode; };
+	const steamPrompts = function () { return inputMode === 'gamepad' ? currentPad?.steamInput : undefined; };
+	const combatBindings = function () { return steamPrompts() ? steamControllerBindings : profile.settings.controller; };
+	const gameplayGlyphs = function () { const steam = steamPrompts(); return steam?.context === 'gameplay' ? steam.glyphs : undefined; };
 	const escapePrompts = function () {
-		return { ...profile.settings, device: inputMode, buttonLabel: function (index: number) { return controllerButtonLabel(controllerFamily, index); }, touch: inputMode === 'touch' };
+		return { ...profile.settings, controller: combatBindings(), device: inputMode, buttonLabel: function (index: number) {
+			return gameplayGlyphs()?.[index]?.label ?? controllerButtonLabel(controllerFamily, index);
+		}, touch: inputMode === 'touch' };
 	};
 	const hasRefitDraft = function () { const mech = getOwnedMech(aboard()); return Boolean(mech && (editor.loadout.some(function (weapon, index) { return weapon !== mech.loadout[index]; }) || editor.reserves.some(function (rounds, index) { return rounds !== mech.reserves[index]; }))); };
 	const companyOpen = function () { return isShipScreen(navigation.screen) && !navigation.auxiliary; };
@@ -507,16 +512,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const updateMenuHint = function () {
 		const device = promptDevice();
-		refreshNavigationGlyphs(container, device);
+		const steam = steamPrompts();
+		const menuGlyph = function (action: Parameters<typeof renderGlyph>[1], stickDirections = true) { return renderGlyph(device, action, stickDirections, steam?.glyphs); };
+		refreshNavigationGlyphs(container, device, steam);
 		for (const node of container.querySelectorAll<HTMLElement>('[data-controller-bindings]')) {
 			const names = node.dataset['controllerBindings']?.split(' ') ?? [];
 			const bindings = names.flatMap(function (name) {
 				const action = CONTROLLER_ACTIONS.find(function (action) { return action === name; });
 				return action === undefined ? [] : [profile.settings.controller[action]];
 			});
-			render(html`${bindings.map(function (index) { return renderControllerButton(controllerFamily, index); })}`, node);
+			render(steam ? html`<span>Set in Steam Input</span>` : html`${bindings.map(function (index) { return renderControllerButton(controllerFamily, index); })}`, node);
 		}
-		for (const node of container.querySelectorAll<HTMLElement>('[data-controller-button]')) render(renderControllerButton(controllerFamily, Number(node.dataset['controllerButton'])), node);
+		for (const node of container.querySelectorAll<HTMLElement>('[data-controller-button]')) render(renderControllerButton(controllerFamily, Number(node.dataset['controllerButton']), steam?.glyphs), node);
 		const root = menu();
 		const focusedElement = document.activeElement;
 		const onChart = root?.matches('#starmap[data-view="route"]');
@@ -541,17 +548,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const backLabel = choicePicker.root || capture || pickingOrder || navigation.auxiliary === 'confirm' ? 'Cancel'
 			: navigation.auxiliary === 'rig-bay-briefing' || navigation.auxiliary === 'dialogue' ? 'Pause' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : backToBridge && !detailBack ? 'Bridge' : 'Back';
 		render(html`
-			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${renderGlyph(device, 'move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
-			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderRightStickGlyph()}<span class="key-label">Scroll</span></span>` : ''}
+			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${menuGlyph('move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
+			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderRightStickGlyph(steam?.glyphs)}<span class="key-label">Scroll</span></span>` : ''}
 			${root?.matches('#confirm, .action-menu') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
 				event.preventDefault();
 				if (root && root === menu() && availableMenuControl(target)) { focusMenuControl(target); selectMenuControl(root, target); }
-			}}>${device === 'keyboard' && toggling ? renderKeyboardBindings(['Space']) : renderGlyph(device, 'confirm')}<span class="key-label">Select</span></button>` : ''}
-			${canGoBack ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) { event.preventDefault(); back(); }}>${renderGlyph(device, 'back')}<span class="key-label">${backLabel}</span></button>` : ''}
-			${menuShortcut ? html`<button class="menu-key" @click=${openGameMenu}>${renderGlyph(device, 'menu')}<span class="key-label">Game Menu</span></button>` : ''}
-			${companyShortcuts ? html`<button class="menu-key" @click=${function () { showAuxiliary('handbook'); }}>${renderGlyph(device, 'help')}<span class="key-label">Handbook</span></button>` : ''}
-			${companyShortcuts && hasRefitDraft() ? html`<button class="menu-key" @click=${discardDraft}>${renderGlyph(device, 'discard')}<span class="key-label">Discard draft</span></button>` : ''}
+			}}>${device === 'keyboard' && toggling ? renderKeyboardBindings(['Space']) : menuGlyph('confirm')}<span class="key-label">Select</span></button>` : ''}
+			${canGoBack ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) { event.preventDefault(); back(); }}>${menuGlyph('back')}<span class="key-label">${backLabel}</span></button>` : ''}
+			${menuShortcut ? html`<button class="menu-key" @click=${openGameMenu}>${menuGlyph('menu')}<span class="key-label">Game Menu</span></button>` : ''}
+			${companyShortcuts ? html`<button class="menu-key" @click=${function () { showAuxiliary('handbook'); }}>${menuGlyph('help')}<span class="key-label">Handbook</span></button>` : ''}
+			${companyShortcuts && hasRefitDraft() ? html`<button class="menu-key" @click=${discardDraft}>${menuGlyph('discard')}<span class="key-label">Discard draft</span></button>` : ''}
 		`, element('menu-input-hint'));
 	};
 	const setInputMode = function (value: typeof inputMode) {
@@ -575,7 +582,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		inputMode = value; container.dataset['input'] = value; container.dataset['promptDevice'] = promptDevice();
 		container.classList.toggle('using-gamepad', value === 'gamepad');
 		container.classList.toggle('couch-ui', value === 'gamepad' || profile.settings.couchUI);
-		render(touchLayout ? '' : renderGlyph(promptDevice(), 'menu'), element('pause-prompt'));
+		render(touchLayout ? '' : renderGlyph(promptDevice(), 'menu', true, steamPrompts()?.glyphs), element('pause-prompt'));
 		renderControllerMappings();
 		if (navigation.auxiliary === 'rig-bay-briefing') renderBayBriefing();
 		updateMenuHint();
@@ -1913,6 +1920,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		event.preventDefault(); event.stopPropagation(); consumedMouseButtons.add(event.button); assignKey(`Mouse${event.button}`);
 	}, listenerOptions);
 	const renderControllerMappings = function () {
+		const mappings = element('controller-mappings');
+		const steam = Boolean(steamPrompts());
+		const explanation = mappings.parentElement?.querySelector<HTMLElement>('[data-dialog-text]');
+		if (explanation) explanation.hidden = steam;
+		element('reset-controller').hidden = steam;
+		if (steam) {
+			render(html`<p>Rebind this controller in Steam → Controller Layout. Standard gamepads still use the mappings saved in Heavy Rig.</p>`, mappings);
+			return;
+		}
 		render(CONTROLLER_ACTIONS.map(function (action) {
 			const options = CONTROLLER_BUTTONS.map(function (index) {
 				const assigned = CONTROLLER_ACTIONS.filter(function (other) { return other !== action && profile.settings.controller[other] === index; });
@@ -1926,7 +1942,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				profile.settings.controller[action] = next;
 				resetInput(); save(); syncControllerMappings();
 			});
-		}), element('controller-mappings'));
+		}), mappings);
 	};
 	const syncControllerMappings = function () { renderControllerMappings(); updateMenuHint(); };
 	const applyControlSettings = function () {
@@ -1947,7 +1963,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 	}
 	listen('reset-keyboard', function () { capture = undefined; profile.settings.keyboard = defaultKeyboard(); resetInput(); save(); renderMappings(); });
-	listen('reset-controller', function () { profile.settings.controller = defaultController(); resetInput(); save(); syncControllerMappings(); });
+	listen('reset-controller', function () {
+		if (steamPrompts()) return;
+		profile.settings.controller = defaultController(); resetInput(); save(); syncControllerMappings();
+	});
 	renderMappings();
 	for (const tab of element('settings').querySelectorAll('[data-dialog-tab]')) tab.addEventListener('click', function () { capture = undefined; renderMappings(); }, listenerOptions);
 	listen('close-settings', function () { capture = undefined; renderMappings(); closeAuxiliary(); }); listen('close-handbook', closeAuxiliary);
@@ -2448,7 +2467,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return [key, mouse].filter(function (code) { return code !== undefined; });
 	};
 	const combatPrompt = function (action: Action & keyof ControllerBindings) {
-		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, profile.settings.controller[action]) : renderKeyboardBindings(keysForPrompt(action));
+		return inputMode === 'gamepad' ? renderControllerButton(controllerFamily, combatBindings()[action], gameplayGlyphs()) : renderKeyboardBindings(keysForPrompt(action));
 	};
 	let shownWarzoneKills: WarzoneKills | undefined;
 	const updateHud = function () {
@@ -2488,7 +2507,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		ui.bayContinue.hidden = !bayPractice?.canContinue || !playing();
 		const continuePrompt = ui.bayContinue.querySelector<HTMLElement>('.combat-prompt');
-		if (continuePrompt && !ui.bayContinue.hidden) render(inputMode === 'touch' ? nothing : renderGlyph(promptDevice(), 'confirm'), continuePrompt);
+		if (continuePrompt && !ui.bayContinue.hidden) render(inputMode === 'touch' ? nothing : renderGlyph(promptDevice(), 'confirm', true, steamPrompts()?.glyphs), continuePrompt);
 		const extraKills = state.mission?.stage === 'extract' ? state.mission.warzone?.extraKills : undefined;
 		if (extraKills !== shownWarzoneKills) {
 			shownWarzoneKills = extraKills;
@@ -2568,9 +2587,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
-		const occupied = Object.values(profile.settings.controller);
+		const occupied = Object.values(combatBindings());
 		for (const [button, node] of [[DPAD_UP, radarShortcut], [VIEW_BUTTON, ordersShortcut]] as const) {
-			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button) : nothing, node);
+			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button, gameplayGlyphs()) : nothing, node);
 		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
 			: p.overheated && !bayHeatDrill ? 'REACTOR LOCKOUT / SPEED HALVED / VENT COOLANT' : showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
@@ -2670,10 +2689,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!inputActive) padInput.suspend();
 		const mapRoot = menu();
 		const mapActive = mapRoot?.matches('#starmap[data-view="route"]');
-		const pad = padInput.read(pads, now, profile.settings.controller, !mapActive);
+		const steamPads = window.heavyRigDesktop?.steamInput?.snapshot(playing() ? 'gameplay' : 'menu');
+		const allPads: readonly (GamepadSnapshot | null)[] = steamPads?.length ? [...pads, ...steamPads] : pads;
+		const pad = padInput.read(allPads, now, profile.settings.controller, !mapActive);
+		const steamChanged = currentPad?.steamInput?.glyphKey !== pad.steamInput?.glyphKey || currentPad?.steamInput?.context !== pad.steamInput?.context;
 		const rotateAim = (bayLesson?.torso(profile.settings.torsoAim) ?? profile.settings.torsoAim) === 'rotate';
 		currentPad = pad;
-		updateFullscreenShortcut(container.classList.contains('touch-enabled') && hasTouch(), pads.some(function (candidate) { return Boolean(candidate?.connected); }));
+		updateFullscreenShortcut(container.classList.contains('touch-enabled') && hasTouch(), allPads.some(function (candidate) { return Boolean(candidate?.connected); }));
 		if (pad.lost) { controllerLost = true; setInputMode(primaryPointer.matches ? 'touch' : 'keyboard'); setPaused(true); }
 		feedback.update(pads.find(function (candidate) { return candidate?.index === pad.index; }) ?? undefined, playing() && profile.settings.vibration && inputMode === 'gamepad');
 		if (pad.claimed) {
@@ -2686,7 +2708,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (rotateAim && pad.claimed) aimMode = 'gamepad';
 			setInputMode('gamepad');
 		}
-		reportControllerInput?.(now, pads, pad, {
+		if (steamChanged && inputMode === 'gamepad') {
+			render(renderGlyph(promptDevice(), 'menu', true, steamPrompts()?.glyphs), element('pause-prompt'));
+			renderControllerMappings(); updateMenuHint(); lastHud = 0;
+		}
+		reportControllerInput?.(now, allPads, pad, {
 			screen: navigation.auxiliary ?? navigation.screen, focused, hidden: document.hidden, contextLost, pollFailed,
 			prompts: promptDevice(), aim: aimMode,
 		});

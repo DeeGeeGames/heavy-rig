@@ -1,5 +1,6 @@
 import { html, type TemplateResult } from 'lit-html';
 import { keyLabel } from './bindings';
+import type { SteamInputGlyph } from './steam-input';
 
 export type ControllerFamily = 'xbox' | 'playstation' | 'switch' | 'steamdeck' | 'generic';
 export type PromptDevice = 'keyboard' | 'touch' | ControllerFamily;
@@ -112,13 +113,25 @@ const renderSpec = function (glyph: PromptGlyph): TemplateResult {
 	return html`<kbd class="input-keycap" aria-label=${glyph.label} title=${glyph.label}>${glyph.text}</kbd>`;
 };
 
-export const renderGlyph = function (device: PromptDevice, action: PromptAction, stickDirections = true): TemplateResult {
+export type SteamGlyphs = readonly (SteamInputGlyph | null)[];
+const renderSteamGlyph = function (glyph: SteamInputGlyph | null | undefined) {
+	if (glyph?.origin) return renderSpec({ kind: 'image', src: `./steam-glyphs/${glyph.origin}.png`, label: glyph.label });
+	return renderSpec(key(glyph?.label ?? 'Unbound'));
+};
+
+export const renderGlyph = function (device: PromptDevice, action: PromptAction, stickDirections = true, steam?: SteamGlyphs): TemplateResult {
 	const move = stickDirections && device !== 'keyboard' && device !== 'touch' && (action === 'move' || action === 'tabMove');
+	if (steam && device !== 'keyboard' && device !== 'touch') {
+		const navigation = action === 'move' || action === 'tabMove';
+		return html`<span class="input-glyphs" data-prompt-device=${device} data-prompt-action=${action}>${navigation
+			? move && steam[16] ? renderSteamGlyph(steam[16]) : steam.slice(12, 16).filter(Boolean).map(renderSteamGlyph)
+			: renderSteamGlyph(steam[buttonForAction[action]])}</span>`;
+	}
 	return html`<span class="input-glyphs" data-prompt-device=${device} data-prompt-action=${action}>${renderSpec(promptGlyph(device, action))}${move ? renderSpec(leftStick) : ''}</span>`;
 };
 
-export const renderControllerButton = function (family: ControllerFamily, index: number): TemplateResult {
-	return html`<span class="input-glyphs" data-prompt-device=${family}>${renderSpec(controllerButtonGlyph(family, index))}</span>`;
+export const renderControllerButton = function (family: ControllerFamily, index: number, steam?: SteamGlyphs): TemplateResult {
+	return html`<span class="input-glyphs" data-prompt-device=${family}>${steam ? renderSteamGlyph(steam[index]) : renderSpec(controllerButtonGlyph(family, index))}</span>`;
 };
 
 export const renderKeyboardBindings = function (codes: readonly string[]): TemplateResult {
@@ -129,8 +142,8 @@ export const renderAimGlyph = function (device: PromptDevice): TemplateResult {
 	return html`<span class="input-glyphs" data-prompt-device=${device}>${renderSpec(device === 'keyboard' ? mouse : rightStick)}</span>`;
 };
 
-export const renderRightStickGlyph = function (): TemplateResult {
-	return html`<span class="input-glyphs">${renderSpec(rightStick)}</span>`;
+export const renderRightStickGlyph = function (steam?: SteamGlyphs): TemplateResult {
+	return html`<span class="input-glyphs">${steam ? renderSteamGlyph(steam[17]) : renderSpec(rightStick)}</span>`;
 };
 
 export const renderZoomGlyph = function (): TemplateResult {
