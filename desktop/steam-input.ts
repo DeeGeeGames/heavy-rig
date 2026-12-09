@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import type { SteamworksSDK } from 'steamworks-ffi-node';
 import { steamActions, steamActionSets, type SteamAction } from './steam-input-actions';
 import type { SteamInputContext, SteamInputGlyph, SteamPad } from '../src/steam-input';
+import type { openSteamSession } from './steam-session';
+
+export { steamLaunchAppId } from './steam-session';
 
 type Input = Pick<SteamworksSDK['input'], 'getActionSetHandle' | 'getDigitalActionHandle' | 'getAnalogActionHandle' |
 	'getConnectedControllers' | 'getGamepadIndexForController' | 'getInputTypeForHandle' | 'activateActionSet' | 'getCurrentActionSet' |
@@ -29,11 +32,6 @@ const validHandle = function (value: unknown): bigint | undefined {
 	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? BigInt(value) : undefined;
 };
 const emptyGlyphs = function (): (SteamInputGlyph | null)[] { return Array.from({ length: 18 }, function () { return null; }); };
-
-export const steamLaunchAppId = function (installedId: string, environment: Readonly<NodeJS.ProcessEnv>): number | undefined {
-	const launched = environment['SteamAppId'] ?? environment['SteamGameId'];
-	return installedId === launched && /^[1-9]\d{0,9}$/.test(installedId) && Number(installedId) <= 0xffffffff ? Number(installedId) : undefined;
-};
 
 export const createSteamInputSampler = function (input: Input) {
 	const sets = new Map<SteamInputContext, ActionSet>();
@@ -156,28 +154,14 @@ export const createSteamInputSampler = function (input: Input) {
 	return { sample, glyph };
 };
 
-export const openSteamInput = async function (resources: string, environment: Readonly<NodeJS.ProcessEnv>, override: boolean) {
-	const path = join(resources, 'steam-input');
-	let installedId: string;
-	try { installedId = readFileSync(join(path, 'app-id'), 'utf8').trim(); } catch { return undefined; }
-	const appId = steamLaunchAppId(installedId, environment);
-	if (!appId) return undefined;
-	const { SteamworksSDK: SDK } = await import('steamworks-ffi-node');
-	const steam = SDK.getInstance();
-	steam.setSdkPath(join(path, 'sdk'));
-	if (!steam.init({ appId })) return undefined;
-	try {
-		if (override && !steam.input.setInputActionManifestFilePath(join(path, 'game_actions.vdf'))) throw new Error('Steam rejected the local action manifest.');
-		if (!steam.input.init(true)) throw new Error('ISteamInput initialization failed.');
-	} catch (error) {
-		steam.shutdown();
-		throw error;
-	}
+export const openSteamInput = function ({ steam, path }: Awaited<ReturnType<typeof openSteamSession>>, override: boolean) {
+	if (override && !steam.input.setInputActionManifestFilePath(join(path, 'game_actions.vdf'))) throw new Error('Steam rejected the local action manifest.');
+	if (!steam.input.init(true)) throw new Error('ISteamInput initialization failed.');
 	const sampler = createSteamInputSampler(steam.input);
 	const sample = function (context: SteamInputContext, focused: boolean, now: number) {
 		steam.runCallbacks();
 		return sampler.sample(context, focused, now);
 	};
-	const close = function () { try { steam.input.shutdown(); } finally { steam.shutdown(); } };
+	const close = function () { steam.input.shutdown(); };
 	return { sample, glyph: sampler.glyph, close };
 };

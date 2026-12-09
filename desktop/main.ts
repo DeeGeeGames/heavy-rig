@@ -4,6 +4,9 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gameAssetPath, gameScheme, gameUrl } from './game-url';
 import { openSteamInput } from './steam-input';
+import { companyCloudAppId, installedSteamLaunch, openSteamSession } from './steam-session';
+import { createSteamCompanySaves, isLegacyCompanies } from './steam-company-saves';
+import { isCompanySlot } from '../src/company-saves';
 import type { SteamInputContext, SteamInputFrame } from '../src/steam-input';
 
 declare const HEAVY_RIG_REVISION: string;
@@ -77,10 +80,23 @@ if (!app.requestSingleInstanceLock()) {
 		if (process.platform === 'win32') app.setAppUserModelId('com.deegeegames.heavyrig');
 		const inputDiagnostics = process.env['HEAVY_RIG_INPUT_DIAGNOSTICS'] === '1';
 		const manifestOverride = process.argv.includes('--steam-input-native');
-		let steamInput = await openSteamInput(process.resourcesPath, process.env, manifestOverride).catch(function (error: unknown) {
-			console.warn('Steam Input unavailable. Keeping conventional controls.', error);
+		const steamLaunch = installedSteamLaunch(process.resourcesPath, process.env);
+		const steamCloud = steamLaunch?.appId === companyCloudAppId;
+		const session = steamLaunch && await openSteamSession(steamLaunch).catch(function (error: unknown) {
+			console.warn('Steamworks unavailable. Keeping conventional controls.', error);
 			return undefined;
 		});
+		if (session) app.once('will-quit', session.close);
+		let steamInput: ReturnType<typeof openSteamInput> | undefined;
+		let steamSaves: ReturnType<typeof createSteamCompanySaves>;
+		if (session) {
+			if (steamCloud) {
+				try { steamSaves = createSteamCompanySaves(userData, session.steam.getStatus().steamId); }
+				catch (error) { console.warn('Steam account unavailable for company saves.', error); }
+			}
+			try { steamInput = openSteamInput(session, manifestOverride); }
+			catch (error) { console.warn('Steam Input unavailable. Keeping conventional controls.', error); }
+		}
 		protocol.handle(gameScheme, function (request) { return loadAsset(request, steamInput?.glyph); });
 		const window = new BrowserWindow({
 			width: 1280, height: 800,
@@ -97,6 +113,7 @@ if (!app.requestSingleInstanceLock()) {
 				additionalArguments: [
 					...(inputDiagnostics ? ['--heavy-rig-input-diagnostics'] : []),
 					...(steamInput ? ['--heavy-rig-steam-input'] : []),
+					...(steamCloud ? ['--heavy-rig-steam-saves'] : []),
 				],
 				// Native play, including controller-only boot, has no browser audio gate.
 				autoplayPolicy: 'no-user-gesture-required',
@@ -143,6 +160,22 @@ if (!app.requestSingleInstanceLock()) {
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
 		});
+		if (steamCloud) {
+			// Synchronous transactions preserve the game's checkpoint and quit semantics.
+			ipcMain.on('heavy-rig:steam-company', function (event, operation: unknown, slot: unknown, expected: unknown, next: unknown) {
+				try {
+					if (fromGame(event) && steamSaves) {
+						if (operation === 'read' && isCompanySlot(slot)) { event.returnValue = steamSaves.read(slot); return; }
+						if (operation === 'write' && isCompanySlot(slot) && (expected === null || typeof expected === 'string') && typeof next === 'string') {
+							event.returnValue = steamSaves.write(slot, expected, next); return;
+						}
+						if (operation === 'needs-migration') { event.returnValue = steamSaves.needsMigration(); return; }
+						if (operation === 'migrate' && isLegacyCompanies(slot)) steamSaves.migrate(slot);
+					}
+				} catch (error) { console.warn('Steam company storage operation failed.', error); }
+				event.returnValue = null;
+			});
+		}
 		if (steamInput) {
 			let context: SteamInputContext = 'menu';
 			let revision = 0;
