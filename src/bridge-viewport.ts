@@ -63,6 +63,7 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 	let globe: HTMLCanvasElement | undefined;
 	let lastX: number | undefined;
 	let lastY: number | undefined;
+	let lastStarX: number | undefined;
 
 	const plate = new Image();
 	plate.addEventListener('load', function () {
@@ -89,20 +90,22 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 		},
 		draw: function (milliseconds: number) {
 			if (!ctx) return;
-			// A slow orbital drift moves at most a few native pixels. Repaint
-			// only when a whole pixel changes instead of resampling the globe.
+			// Keep motion on whole native pixels and repaint only when an offset changes.
 			const x = globe ? 146 + Math.round(5 * Math.sin(milliseconds / 6500)) : 0;
 			const y = globe ? 14 + Math.round(2 * Math.cos(milliseconds / 6500)) : 0;
-			if (!dirty && x === lastX && y === lastY) return;
+			const starX = globe ? 0 : -(Math.floor(milliseconds / 1000) % stars.width);
+			if (!dirty && x === lastX && y === lastY && starX === lastStarX) return;
 			dirty = false;
 			lastX = x;
 			lastY = y;
+			lastStarX = starX;
 			ctx.fillStyle = '#0c131d';
 			ctx.fillRect(0, 0, BRIDGE_WIDTH, BRIDGE_HEIGHT);
 			if (loaded) ctx.drawImage(deck, 0, 0);
 			ctx.save();
 			ctx.clip(aperture);
-			ctx.drawImage(stars, 0, 0);
+			ctx.drawImage(stars, starX, 0);
+			if (starX < 0) ctx.drawImage(stars, starX + stars.width, 0);
 			if (globe) ctx.drawImage(globe, x, y);
 			ctx.restore();
 		},
