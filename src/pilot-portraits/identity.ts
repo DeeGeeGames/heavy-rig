@@ -1,6 +1,7 @@
 import type { PilotId } from '../pilots';
 import { mixSeed, randomSource } from '../universe';
 import { femaleDonors, femaleHairStyles, type FemalePortraitRecipe } from './female';
+import { hairColors } from './hair-color';
 import { at, donors, type PortraitRecipe } from './model';
 
 const hair = [-1, 0, 1, 2, 3, 5, 6, 7] as const;
@@ -15,7 +16,10 @@ export const portraitRecipe = function (id: PilotId): PortraitRecipe {
 	const pick = function <T>(pool: readonly T[]): T {
 		return at(pool, Math.floor(random() * pool.length));
 	};
-	return { base: pick(donors), eyes: pick(donors), nose: pick(donors), mouth: pick(donors), hair: pick(hair), facial: pick(facialHair) };
+	return {
+		base: pick(donors), eyes: pick(donors), nose: pick(donors), mouth: pick(donors), hair: pick(hair),
+		facial: pick(facialHair), hairColor: pick(hairColors),
+	};
 };
 
 // An independent seed and stable feature pools preserve the first female
@@ -29,6 +33,6 @@ export const femalePortraitRecipe = function (id: PilotId): FemalePortraitRecipe
 	};
 	return {
 		head: pick(femaleDonors), eyes: pick(femaleDonors), nose: pick(femaleDonors),
-		mouth: pick(femaleDonors), hair: pick(femaleHairStyles),
+		mouth: pick(femaleDonors), hair: pick(femaleHairStyles), hairColor: pick(hairColors),
 	};
 };

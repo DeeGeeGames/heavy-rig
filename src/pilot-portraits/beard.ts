@@ -179,7 +179,7 @@ export const fitFullBeard = function(
 	native: Uint8ClampedArray,
 	mask: Uint8ClampedArray,
 	targetIndex: Donor,
-	tintEdge: (rgb: RGB, amount: number) => RGB,
+	colorAt: (rgb: RGB, offset: number, skin: number) => RGB,
 ): Uint8ClampedArray<ArrayBuffer> {
 	const source = makeMesh(sourceIndex);
 	const target = makeMesh(targetIndex);
@@ -194,7 +194,7 @@ export const fitFullBeard = function(
 		if (!amount) return;
 		const rgb: RGB = [at(native, from), at(native, from + 1), at(native, from + 2)];
 		const tint = (1 - core) * at(mask, from + 2) / 255;
-		const color = tint ? tintEdge(rgb, tint) : rgb;
+		const color = colorAt(rgb, from, tint);
 		layer[into] = color[0];
 		layer[into + 1] = color[1];
 		layer[into + 2] = color[2];

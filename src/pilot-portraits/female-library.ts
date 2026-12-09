@@ -2,7 +2,7 @@ import {
 	createFemalePortraitLibrary, femaleDonors, type FemalePortraitLibrary, type FemalePortraitSource,
 } from './female';
 import { femaleLandmarks } from './female-landmarks';
-import { height, portraitHeight, portraitWidth, width } from './model';
+import { height, portraitHeight, width } from './model';
 
 const readFemaleAtlas = async function (): Promise<FemalePortraitLibrary> {
 	const image = new Image();
@@ -23,7 +23,6 @@ const readFemaleAtlas = async function (): Promise<FemalePortraitLibrary> {
 			id,
 			marks: femaleLandmarks[id],
 			master: context.getImageData(x, 0, width, height).data,
-			native: context.getImageData(x, height, portraitWidth, portraitHeight).data,
 		};
 	}));
 };

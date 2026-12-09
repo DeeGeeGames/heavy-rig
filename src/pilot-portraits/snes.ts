@@ -1,3 +1,4 @@
+import { hairPalettes } from './hair-color';
 import { at, height, portraitHeight, portraitWidth, pupils, width } from './model';
 import type { Donor, PortraitRecipe, RGB } from './model';
 
@@ -16,7 +17,7 @@ interface ToneBin {
 const maxColors = 15;
 const pixelCount = portraitWidth * portraitHeight;
 
-// The skin ramp follows the head. The hair, brows and eyes keep their donor colors.
+// Skin and irises keep their own ramps. All hair pigment uses the recipe's ramp.
 const skinRamps = [
 	['422532', '633239', '844035', 'a65034', 'c36b44', 'e2915c', 'fac084'],
 	['4c2c39', '733846', '994d51', 'c56353', 'e98163', 'f9a77c', 'ffd2a6'],
@@ -28,16 +29,6 @@ const skinRamps = [
 	['58333e', '80434a', 'a65751', 'cc705b', 'eb8e6c', 'fcb087', 'ffd1aa'],
 ] as const;
 const ink = '191321';
-const swatches = {
-	black: ['2c2235', '4b364d', '684d64', '907186'],
-	silver: ['655363', '95818b', 'c1aab0', 'eeddda'],
-	copper: ['4a282d', '773a26', 'ae542a', 'd9803b', 'e9a057'],
-	graying: ['322732', '57434c', '816c76', 'b19a9e'],
-	sand: ['704530', 'a26836', 'ce8c46', 'f1bb70'],
-} as const;
-type HairFamily = keyof typeof swatches;
-const hairFamily = ['black', 'silver', 'black', 'copper', null, 'black', 'graying', 'sand'] as const;
-const facialFamily: Readonly<Partial<Record<Donor, HairFamily>>> = { 1: 'silver', 3: 'copper', 6: 'black' };
 const irises = ['49302e', '646775', '442f2c', '557069', '452e2b', '352a36', '775335', '526451'] as const;
 const lightIrises: ReadonlySet<Donor> = new Set<Donor>([1, 3, 6, 7]);
 const eyeWhites = ['d8b8a6', 'e5cdbe', 'e1c5ac', 'e5cbbb', 'ceb5a6', 'e8ccba', 'd8bba5', 'e5ccbb'] as const;
@@ -66,10 +57,14 @@ const colorDistance = function (a: ColorSpace, b: ColorSpace): number {
 	return 2.4 * light * light + 0.70 * warm * warm + 0.92 * cool * cool;
 };
 
+const paletteColor = function ([r, g, b]: RGB): PaletteColor {
+	const rgb: RGB = [rgb5(r), rgb5(g), rgb5(b)];
+	return { rgb, space: colorSpace(...rgb) };
+};
+
 const rgb555Color = function (hex: string): PaletteColor {
 	const packed = Number.parseInt(hex, 16);
-	const rgb: RGB = [rgb5(packed >> 16), rgb5(packed >> 8 & 255), rgb5(packed & 255)];
-	return { rgb, space: colorSpace(...rgb) };
+	return paletteColor([packed >> 16, packed >> 8 & 255, packed & 255]);
 };
 
 const nearestColorIndex = function (space: ColorSpace, palette: readonly PaletteColor[]): number {
@@ -85,22 +80,11 @@ const nearestColorIndex = function (space: ColorSpace, palette: readonly Palette
 	return chosen;
 };
 
-const choosePalette = function (bins: ReadonlyMap<number, ToneBin>, recipe: PortraitRecipe): PaletteColor[] {
-	const hair = recipe.hair === -1 ? null : hairFamily[recipe.hair];
-	const facial = recipe.facial === -1 ? null : facialFamily[recipe.facial];
-	const brows: HairFamily | null = recipe.eyes === 1 ? 'silver' : recipe.eyes === 7 ? 'sand' : null;
-	const families = [...new Set([hair, facial, brows].filter(function (family) { return family != null; }))];
-	const midtones = families.map(function (family) {
-		return swatches[family][family === 'silver' || family === 'sand' ? 2 : 1];
-	});
-	// Guarantee a midtone even for a very small contrasting moustache.
-	const fixed = new Set<string>([ink, ...skinRamps[recipe.base], eyeWhites[recipe.base], ...midtones]);
-	if (lightIrises.has(recipe.eyes)) fixed.add(irises[recipe.eyes]);
-	const palette = Array.from(fixed, rgb555Color);
-	const candidates = [
-		...families.flatMap(function (family) { return swatches[family]; }),
-		...skinAccents, irises[recipe.eyes], 'efc6a6',
-	];
+const choosePalette = function (bins: ReadonlyMap<number, ToneBin>, recipe: PortraitRecipe) {
+	const fixed = new Set<string>([ink, ...skinRamps[recipe.base], eyeWhites[recipe.base], irises[recipe.eyes]]);
+	const face = Array.from(fixed, rgb555Color);
+	const palette = [...face, ...hairPalettes[recipe.hairColor].map(paletteColor)];
+	const candidates = [...skinAccents, 'efc6a6'];
 	const extras = [...new Set(candidates)].filter(function (hex) { return !fixed.has(hex); }).map(rgb555Color);
 	const samples = [...bins.values()];
 	const costs = samples.map(function (bin) {
@@ -132,7 +116,7 @@ const choosePalette = function (bins: ReadonlyMap<number, ToneBin>, recipe: Port
 			costs[sample] = Math.min(at(costs, sample), colorDistance(at(samples, sample).space, chosen.space));
 		}
 	}
-	return palette;
+	return { palette, face };
 };
 
 const halfSize = function (master: Uint8ClampedArray): Uint8ClampedArray {
@@ -228,7 +212,8 @@ const eyeSample = function (master: Uint8ClampedArray, x: number, y: number, sid
 };
 
 const preserveEyes = function (
-	master: Uint8ClampedArray, recipe: PortraitRecipe, indices: Int8Array, palette: readonly PaletteColor[],
+	master: Uint8ClampedArray, recipe: PortraitRecipe, indices: Int8Array,
+	spaces: readonly (ColorSpace | undefined)[], face: readonly PaletteColor[],
 ): void {
 	const [left, right, y] = at(pupils, recipe.base);
 	const white = rgb555Color(eyeWhites[recipe.base]).space;
@@ -237,6 +222,11 @@ const preserveEyes = function (
 	for (const x of [left, right]) {
 		const center = Math.floor(y / 2) * portraitWidth + Math.floor(x / 2);
 		if (at(indices, center) < 0) continue;
+		// Do not let a nearby hair swatch replace an iris or sclera color.
+		for (const index of [center - 1, center, center + 1]) {
+			const sample = spaces[index];
+			if (sample) indices[index] = nearestColorIndex(sample, face);
+		}
 		const leftLight = eyeSample(master, x, y, -1);
 		const rightLight = eyeSample(master, x, y, 1);
 		const bright = Math.max(leftLight, rightLight);
@@ -246,11 +236,11 @@ const preserveEyes = function (
 		// a lit sclera and a quieter highlight on the shaded side.
 		const quiet = Math.min(leftLight, rightLight);
 		const lit = Math.min(white[0], bright + 25);
-		indices[center] = nearestColorIndex([pigment[0] * pupil, pigment[1], pigment[2]], palette);
-		indices[center + litSide] = nearestColorIndex([lit, white[1], white[2]], palette);
+		indices[center] = nearestColorIndex([pigment[0] * pupil, pigment[1], pigment[2]], face);
+		indices[center + litSide] = nearestColorIndex([lit, white[1], white[2]], face);
 		if (quiet > 75) {
 			const shade = clamp(0.70 * quiet + 14, 72, lit - 35);
-			indices[center - litSide] = nearestColorIndex([shade, white[1] * 0.70, white[2] * 0.70], palette);
+			indices[center - litSide] = nearestColorIndex([shade, white[1] * 0.70, white[2] * 0.70], face);
 		}
 	}
 };
@@ -261,13 +251,13 @@ export const finishPortrait = function (master: Uint8ClampedArray, recipe: Portr
 		!Number.isInteger(recipe.eyes) || !irises[recipe.eyes]) throw new RangeError('Unknown pilot face or eyes');
 	if (master.length !== width * height * 4) throw new RangeError('Expected one 96 by 112 RGBA portrait');
 	const { spaces, bins } = collectTones(halfSize(master));
-	const palette = choosePalette(bins, recipe);
+	const { palette, face } = choosePalette(bins, recipe);
 	const indices = new Int8Array(pixelCount).fill(-1);
 	for (let pixel = 0; pixel < spaces.length; pixel++) {
 		const space = spaces[pixel];
 		if (space) indices[pixel] = nearestColorIndex(space, palette);
 	}
-	preserveEyes(master, recipe, indices, palette);
+	preserveEyes(master, recipe, indices, spaces, face);
 	const pixels = new Uint8ClampedArray(pixelCount * 4);
 	for (let pixel = 0; pixel < indices.length; pixel++) {
 		const index = at(indices, pixel);

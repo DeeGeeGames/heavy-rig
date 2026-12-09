@@ -1,4 +1,6 @@
 import { fitFullBeard, headContours } from './beard';
+import { browMatte, maleBrows } from './brows';
+import { mixRgb as interpolate, pigmentLightRange, shadeHair, type HairColor } from './hair-color';
 import { anchors, at, height, layerOrder, pupils, width } from './model';
 import type { Donor, LayerName, PortraitLibrary, PortraitRecipe, RGB } from './model';
 
@@ -9,6 +11,7 @@ type EyeGroup = readonly [left: number, right: number, y: number];
 type Anchor = (typeof anchors)[number];
 type Feature = Exclude<LayerName, 'base'>;
 type CentralFeature = 'eyes' | 'nose' | 'mouth';
+type Tint = (rgb: RGB, offset: number, under: RGB, weight?: number) => RGB;
 const colorChannels: readonly Channel[] = [0, 1, 2];
 
 const clamp = function (value: number, min: number, max: number): number {
@@ -26,12 +29,6 @@ const luminance = function (rgb: RGB): number {
 
 const mapRgb = function (rgb: RGB, map: (value: number, channel: Channel) => number): RGB {
 	return [map(rgb[0], 0), map(rgb[1], 1), map(rgb[2], 2)];
-};
-
-const interpolate = function (a: RGB, b: RGB, t: number): RGB {
-	return mapRgb(a, function (value, channel) {
-		return value + (b[channel] - value) * t;
-	});
 };
 
 const skinColor = function (rgb: RGB, source: readonly RGB[], target: readonly RGB[]) {
@@ -53,6 +50,25 @@ const skinColor = function (rgb: RGB, source: readonly RGB[], target: readonly R
 
 const pixel = function (pixels: Pixels, offset: number): RGB {
 	return [at(pixels, offset), at(pixels, offset + 1), at(pixels, offset + 2)];
+};
+
+const browMattes = maleBrows.map(browMatte);
+const lightRanges = new WeakMap<Pixels, ReturnType<typeof pigmentLightRange>>();
+const pigmentTint = function (part: Feature, donor: Donor, source: Pixels, mask: Pixels, color: HairColor | null): Tint | undefined {
+	if (color === null || part === 'nose' || part === 'mouth') return;
+	const brows = part === 'eyes' ? at(browMattes, donor) : null;
+	let range = lightRanges.get(source);
+	if (!range) {
+		range = pigmentLightRange(source, function (offset) {
+			return brows ? at(brows, offset / 4) >= 160 : at(mask, offset + 1) >= 220 && at(mask, offset + 2) < 32;
+		});
+		lightRanges.set(source, range);
+	}
+	const light = range;
+	return function (rgb, offset, under, weight = 1) {
+		const amount = brows ? at(brows, offset / 4) / 255 : weight;
+		return amount ? interpolate(under, shadeHair(rgb, light, color, brows ? 0.66 : 1), amount) : under;
+	};
 };
 
 const copyPixel = function (output: Pixels, offset: number, source: Pixels, from: number): void {
@@ -85,17 +101,31 @@ const eyePigment = function (x: number, y: number, group: EyeGroup, rgb: RGB, un
 	return Math.max(opening, brow * Math.max(dark, smooth((chroma - 18) / 32)));
 };
 
-const restoreNative = function (output: Pixels, source: Pixels, mask: Pixels, editedFeatures: Uint8Array | null = null): void {
+const restoreNative = function (
+	output: Pixels, source: Pixels, mask: Pixels, tint: Tint | undefined,
+	editedFeatures: Uint8Array | null = null, underlyingBrows?: Tint,
+): void {
 	for (let offset = 0; offset < output.length; offset += 4) {
 		const ownsPixel = at(mask, offset);
 		if (!ownsPixel) continue;
 		const coverage = at(mask, offset + 1);
-		if (!editedFeatures || !at(editedFeatures, offset / 4) || !at(source, offset + 3) || coverage === 255) {
+		const opaque = Boolean(at(source, offset + 3));
+		const rgb = pixel(source, offset);
+		const skin = at(mask, offset + 2) / 255;
+		const color = tint && opaque ? tint(rgb, offset, rgb, coverage / 255 * (1 - skin)) : rgb;
+		if (!editedFeatures || !at(editedFeatures, offset / 4) || !opaque || coverage === 255) {
 			copyPixel(output, offset, source, offset);
+			if (tint && opaque) {
+				// This cut also restores the original skin at the hairline. Its
+				// eyebrow pixels still need tinting where scalp hair does not cover them.
+				const restored = underlyingBrows && coverage < 255
+					? interpolate(color, underlyingBrows(rgb, offset, color), 1 - coverage / 255) : color;
+				for (const channel of colorChannels) output[offset + channel] = restored[channel];
+			}
 			continue;
 		}
 		// Native hair also owns the recovered forehead. Only its pigment should cover a transplanted feature.
-		if (coverage) blendPixel(output, offset, pixel(source, offset), coverage / 255);
+		if (coverage) blendPixel(output, offset, color, coverage / 255);
 	}
 };
 
@@ -157,27 +187,29 @@ const capRows = function (target: Anchor, source: Anchor, targetBase: Pixels, so
 };
 
 const fullBeardDonor = 3;
-const beardFits = new WeakMap<PortraitLibrary, { readonly native: Pixels; readonly layers: Map<Donor, Pixels> }>();
+const beardFits = new WeakMap<PortraitLibrary, { readonly native: Pixels; readonly layers: Map<string, Pixels> }>();
 
-const fittedBeard = function (lib: PortraitLibrary, target: Donor): Pixels {
+const fittedBeard = function (lib: PortraitLibrary, target: Donor, hairColor: HairColor | null, tint: Tint | undefined): Pixels {
 	let cache = beardFits.get(lib);
 	if (!cache) {
-		const native = composePortrait(lib, {
+		const native = compose(lib, {
 			base: fullBeardDonor, eyes: fullBeardDonor, nose: fullBeardDonor, mouth: fullBeardDonor,
 			hair: fullBeardDonor, facial: fullBeardDonor,
-		});
+		}, null);
 		cache = { native, layers: new Map() };
 		beardFits.set(lib, cache);
 	}
-	const cached = cache.layers.get(target);
+	const key = `${target}/${hairColor ?? 'native'}`;
+	const cached = cache.layers.get(key);
 	if (cached) return cached;
 	const sourceRamp = at(lib.ramps, fullBeardDonor);
 	const targetRamp = at(lib.ramps, target);
-	const edgeColor = function (rgb: RGB, amount: number): RGB {
-		return interpolate(rgb, skinColor(rgb, sourceRamp, targetRamp).mixed, amount);
+	const beardColor = function (rgb: RGB, offset: number, skin: number): RGB {
+		const hair = tint ? tint(rgb, offset, rgb) : rgb;
+		return skin ? interpolate(hair, skinColor(rgb, sourceRamp, targetRamp).mixed, skin) : hair;
 	};
-	const layer = fitFullBeard(cache.native, at(lib.masks, fullBeardDonor).facial, target, edgeColor);
-	cache.layers.set(target, layer);
+	const layer = fitFullBeard(cache.native, at(lib.masks, fullBeardDonor).facial, target, beardColor);
+	cache.layers.set(key, layer);
 	return layer;
 };
 
@@ -241,7 +273,7 @@ const tintFeature = function (
 	return interpolate(rgb, changed.mixed, 0.94 * smooth((luminance(rgb) - 16) / 25));
 };
 
-export const composePortrait = function (lib: PortraitLibrary, recipe: PortraitRecipe): Uint8ClampedArray<ArrayBuffer> {
+const compose = function (lib: PortraitLibrary, recipe: Omit<PortraitRecipe, 'hairColor'>, hairColor: HairColor | null): Uint8ClampedArray<ArrayBuffer> {
 	const target = recipe.base;
 	const targetAnchor = at(anchors, target);
 	const targetArt = at(lib.art, target);
@@ -263,21 +295,23 @@ export const composePortrait = function (lib: PortraitLibrary, recipe: PortraitR
 		const mask = at(lib.masks, donor)[part];
 		const local = targetArt[part];
 		const localMask = targetMasks[part];
+		const tint = pigmentTint(part, donor, source, mask, hairColor);
 		const central = isCentral(part);
 		const crossSet = crossesAtlasSets(target, donor);
 		// Native facial ownership includes hidden skin. Use the pigment matte instead when that skin was edited.
 		const mixedNativeFacial = part === 'facial' && target === donor &&
 			(mixesWithNative(recipe.mouth) || mixesWithNative(recipe.nose));
 		if (target === donor && !mixedNativeFacial) {
-			restoreNative(output, local, localMask, part === 'hair' ? editedFeatures : null);
+			const brows = part === 'hair' ? pigmentTint('eyes', donor, donorArt.eyes, targetMasks.eyes, hairColor) : undefined;
+			restoreNative(output, local, localMask, tint, part === 'hair' ? editedFeatures : null, brows);
 			continue;
 		}
 		if (part === 'facial' && donor === fullBeardDonor) {
-			paintFittedBeard(output, fittedBeard(lib, target));
+			paintFittedBeard(output, fittedBeard(lib, target, hairColor, tint));
 			continue;
 		}
 		if (!hasStyle(part, donor)) continue;
-		if (central) restoreNative(output, local, localMask);
+		if (central) restoreNative(output, local, localMask, pigmentTint(part, target, local, localMask, hairColor));
 
 		const donorAnchor = at(anchors, donor);
 		const ratio = donorAnchor.s / targetAnchor.s;
@@ -324,9 +358,11 @@ export const composePortrait = function (lib: PortraitLibrary, recipe: PortraitR
 						eyes: transferEyes ? { group: donorEyes, x: sx, y: sy } : null,
 					} : null;
 					wanted = tintFeature(part, rgb, sourceRamp, targetRamp, y, targetAnchor, localSkin);
+					if (tint) wanted = tint(rgb, from, wanted);
 				} else {
 					const skinCoverage = at(mask, from + 2);
-					if (skinCoverage) wanted = interpolate(rgb, skinColor(rgb, sourceRamp, targetRamp).mixed, skinCoverage / 255);
+					if (tint) wanted = tint(rgb, from, rgb);
+					if (skinCoverage) wanted = interpolate(wanted, skinColor(rgb, sourceRamp, targetRamp).mixed, skinCoverage / 255);
 				}
 				blendPixel(output, to, wanted, occupied ? amount : 1);
 				if (central && editedFeatures) editedFeatures[to / 4] = 1;
@@ -334,4 +370,8 @@ export const composePortrait = function (lib: PortraitLibrary, recipe: PortraitR
 		}
 	}
 	return output;
+};
+
+export const composePortrait = function (lib: PortraitLibrary, recipe: PortraitRecipe): Uint8ClampedArray<ArrayBuffer> {
+	return compose(lib, recipe, recipe.hairColor);
 };

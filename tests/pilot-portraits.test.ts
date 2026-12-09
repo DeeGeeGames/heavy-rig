@@ -1,18 +1,63 @@
 import { expect, test } from 'bun:test';
+import { composePortrait } from '../src/pilot-portraits/compose';
 import { femalePortraitRecipe, portraitRecipe } from '../src/pilot-portraits/identity';
+import { at, height, width, type Layers, type RGB } from '../src/pilot-portraits/model';
 import { cachedPortrait, helmetPortrait } from '../src/pilot-portraits/portrait';
 import { getPilot } from '../src/pilots';
 
-test('authored pilots and both saved recruit registries keep their assigned facial features', function () {
-	expect(portraitRecipe('kite')).toEqual({ base: 5, eyes: 3, nose: 3, mouth: 3, hair: 2, facial: 1 });
-	expect(portraitRecipe('recruit:42:meridian:0')).toEqual({ base: 7, eyes: 2, nose: 4, mouth: 6, hair: 6, facial: 6 });
-	expect(portraitRecipe('recruit-v2:42:meridian:0')).toEqual({ base: 0, eyes: 5, nose: 4, mouth: 4, hair: 2, facial: 3 });
+test('authored pilots and both saved recruit registries keep their assigned facial features and hair color', function () {
+	expect(portraitRecipe('kite')).toEqual({ base: 5, eyes: 3, nose: 3, mouth: 3, hair: 2, facial: 1, hairColor: 'brown' });
+	expect(portraitRecipe('recruit:42:meridian:0')).toEqual({ base: 7, eyes: 2, nose: 4, mouth: 6, hair: 6, facial: 6, hairColor: 'silver' });
+	expect(portraitRecipe('recruit-v2:42:meridian:0')).toEqual({ base: 0, eyes: 5, nose: 4, mouth: 4, hair: 2, facial: 3, hairColor: 'auburn' });
 });
 
 test('female portrait recipes stay fixed for authored pilots and both saved recruit registries', function () {
-	expect(femalePortraitRecipe('flint')).toEqual({ head: 'F09', eyes: 'F06', nose: 'F13', mouth: 'F01', hair: 'F12' });
-	expect(femalePortraitRecipe('recruit:0:meridian:1')).toEqual({ head: 'F05', eyes: 'F08', nose: 'F10', mouth: 'F06', hair: 'F11' });
-	expect(femalePortraitRecipe('recruit-v2:0:meridian:1')).toEqual({ head: 'F03', eyes: 'F05', nose: 'F12', mouth: 'F06', hair: 'F12' });
+	expect(femalePortraitRecipe('flint')).toEqual({ head: 'F09', eyes: 'F06', nose: 'F13', mouth: 'F01', hair: 'F12', hairColor: 'black' });
+	expect(femalePortraitRecipe('recruit:0:meridian:1')).toEqual({ head: 'F05', eyes: 'F08', nose: 'F10', mouth: 'F06', hair: 'F11', hairColor: 'auburn' });
+	expect(femalePortraitRecipe('recruit-v2:0:meridian:1')).toEqual({ head: 'F03', eyes: 'F05', nose: 'F12', mouth: 'F06', hair: 'F12', hairColor: 'blond' });
+});
+
+test('a new hair color reaches the brows and moustache without tinting the eyes or recovered forehead', function () {
+	const emptyLayers = function (): Layers {
+		return {
+			base: new Uint8ClampedArray(width * height * 4), eyes: new Uint8ClampedArray(width * height * 4),
+			nose: new Uint8ClampedArray(width * height * 4), mouth: new Uint8ClampedArray(width * height * 4),
+			hair: new Uint8ClampedArray(width * height * 4), facial: new Uint8ClampedArray(width * height * 4),
+		};
+	};
+	const art = emptyLayers();
+	const masks = emptyLayers();
+	const brow = (44 * width + 35) * 4;
+	const pupil = (50 * width + 37) * 4;
+	const crown = (22 * width + 46) * 4;
+	const forehead = (35 * width + 47) * 4;
+	const moustache = (71 * width + 47) * 4;
+	const pigment = [92, 85, 82, 255];
+	const eye = [40, 57, 66, 255];
+	const skin = [219, 138, 111, 255];
+	art.eyes.set(pigment, brow);
+	art.eyes.set(eye, pupil);
+	art.hair.set(pigment, crown);
+	art.hair.set(skin, forehead);
+	art.hair.set(pigment, brow);
+	art.facial.set(pigment, moustache);
+	masks.eyes.set([255, 255, 255, 255], brow);
+	masks.eyes.set([255, 255, 255, 255], pupil);
+	masks.hair.set([255, 255, 0, 255], crown);
+	masks.hair.set([255, 0, 230, 255], forehead);
+	masks.hair.set([255, 0, 230, 255], brow);
+	masks.facial.set([255, 255, 0, 255], moustache);
+	const tone: readonly RGB[] = [[70, 30, 35], [219, 138, 111]];
+	const library = { art: [art, art], masks: [masks, masks], ramps: [tone, tone] };
+	const recipe = { base: 1, eyes: 1, nose: 1, mouth: 1, hair: 1, facial: 1 } as const;
+	const black = composePortrait(library, { ...recipe, hairColor: 'black' });
+	const silver = composePortrait(library, { ...recipe, hairColor: 'silver' });
+	for (const offset of [crown, brow, moustache]) {
+		expect(at(silver, offset)).toBeGreaterThan(at(black, offset));
+		expect(at(silver, offset + 3)).toBe(255);
+	}
+	expect([...silver.subarray(pupil, pupil + 4)]).toEqual(eye);
+	expect([...silver.subarray(forehead, forehead + 4)]).toEqual(skin);
 });
 
 test('the Company Commander keeps the helmet while men and women await their generated portraits', function () {
