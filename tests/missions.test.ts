@@ -159,7 +159,7 @@ describe('Heavy Rig surface contracts', function () {
 		}
 	});
 
-	test('the long approach holds enemy drops until the player comes within 600 m, then counts down even if they move away', function () {
+	test('the long approach holds enemy drops until the player comes within 1,000 m, then counts down even if they move away', function () {
 		const state = createFieldTrial(DEFENSE_TRIAL_SEED, true);
 		const { drop, objective } = missionOf(state).map;
 		run(state, 20);
@@ -169,9 +169,9 @@ describe('Heavy Rig surface contracts', function () {
 		const [wingmate] = state.squadmates;
 		if (!wingmate) throw new Error('Missing test wingmate');
 		Object.assign(wingmate, objective);
-		Object.assign(state.player, { x: objective.x - 601, y: objective.y });
+		Object.assign(state.player, { x: objective.x - 1001, y: objective.y });
 		step(state, idle, 1 / 60);
-		expect(missionObjective(state)).toBe('Reach the relay · 601 m');
+		expect(missionObjective(state)).toBe('Reach the relay · 1001 m');
 
 		state.player.x += 1;
 		step(state, idle, 1 / 60);
