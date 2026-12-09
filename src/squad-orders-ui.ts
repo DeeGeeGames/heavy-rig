@@ -9,7 +9,7 @@ import { isOptionalOutpost, missionFacilityName, missionSiteName } from './missi
 import { convoyGuardPoint, drawConvoyRoute } from './convoy';
 import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
 import { drawCommanderRoute } from './commander-transfer';
-import type { MissionRuntime } from './campaign-types';
+import { missionPickup, type MissionRuntime } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
 import { directionalControl, focusMenuControl, type MenuDirection } from './menu-focus';
 import { EXTRACTION_RADIUS, CAPTURE_RADIUS, FACILITY_RADIUS, isPriorityTarget } from './missions';
@@ -124,16 +124,17 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		ctx.strokeStyle = color;
 		ctx.stroke();
 	};
-	if (map) {
+	if (map && state.mission) {
+		const mission = state.mission;
 		if (state.mission?.stage === 'active' && map.commanderRoute) drawCommanderRoute(ctx, map.commanderRoute, function (point) { return project(projection, point); });
 		if (map.convoyRoute) {
 			drawConvoyRoute(ctx, map.convoyRoute, function (point) { return project(projection, point); });
 			for (const truck of state.mission?.convoy?.haulers ?? []) ring(truck, 35, truck.hp <= 0 ? '#c9836b' : '#73e3c5');
 		}
 		if (showReserveApproach(state.mission, state.time)) {
-			drawRecoveryFlightPath(ctx, map, function (point) { return project(projection, point); });
+			drawRecoveryFlightPath(ctx, map, function (point) { return project(projection, point); }, missionPickup(mission));
 		}
-		ring(map.extraction, EXTRACTION_RADIUS, '#92d6c5');
+		if (!mission.fieldPickup || mission.stage === 'extract') ring(missionPickup(mission), EXTRACTION_RADIUS, '#92d6c5');
 		for (const site of state.mission?.captureSites ?? []) ring(site, CAPTURE_RADIUS, site.complete ? '#90b79c' : '#e6c38b');
 	}
 	for (const strike of state.strikes) {
@@ -322,7 +323,7 @@ export const mountSquadOrders = function (
 			const order = orderFor(mate);
 			const point = order?.kind === 'attack' ? contactFor(order.targetId)?.body
 				: order?.kind === 'move' || order?.kind === 'hold' ? order.point
-					: order?.kind === 'guard-convoy' && state.mission?.convoy ? convoyGuardPoint(state.mission.convoy, state.squadmates.indexOf(mate)) ?? state.mission.map.extraction
+					: order?.kind === 'guard-convoy' && state.mission?.convoy ? convoyGuardPoint(state.mission.convoy, state.squadmates.indexOf(mate)) ?? missionPickup(state.mission)
 					: order?.kind === 'form' ? state.player : undefined;
 			if (!point || !order) continue;
 			const from = project(projection, mate);
@@ -437,7 +438,7 @@ export const mountSquadOrders = function (
 			${sites.filter(function (site) { return !contacts.some(function (contact) { return contact.kind === 'structure' && distance(contact.body, site) < 12; }); }).map(function (site) {
 				return html`<span class="squad-mark map-objective" style=${markerStyle(project(projection, site))} aria-hidden="true">◈</span>`;
 			})}
-			${mission ? html`<span class="squad-mark map-pickup" style=${markerStyle(project(projection, mission.map.extraction))} aria-hidden="true">△</span>` : nothing}
+			${mission && (!mission.fieldPickup || mission.stage === 'extract') ? html`<span class="squad-mark map-pickup" style=${markerStyle(project(projection, missionPickup(mission)))} aria-hidden="true">△</span>` : nothing}
 			${pendingSearchWaypoints(current).map(function (waypoint) {
 				return html`<span class="squad-mark map-search" style=${markerStyle(project(projection, waypoint.point))} title=${`Scout ${waypoint.number}`}>◇</span>`;
 			})}

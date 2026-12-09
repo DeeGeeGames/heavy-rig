@@ -4,6 +4,7 @@ import { fissureTreatment } from './terrain-treatments';
 import type { Biome, MissionMap } from './campaign-types';
 import { fieldStructureKinds, terrainPathClear, type ObstacleField, type TerrainObstacle } from './field-terrain';
 import { surveyLandingPads } from './landing-site';
+import { surveyFieldPickups } from './field-pickup';
 import type { Point } from './simulation';
 import type { GullySurvey, TerrainElevation } from './terrain-elevation';
 import { randomSource } from './universe';
@@ -20,6 +21,8 @@ const smooth = function (v: number) {
 	return t * t * (3 - 2 * t);
 };
 const surveySpacing = 96;
+const triangleMargin = Math.SQRT2 * surveySpacing;
+const pickupBlend = 180;
 const reliefScale: Readonly<Record<Biome, number>> = {
 	badlands: 1.08, volcanic: 1.16, tundra: .87, wetlands: .72, forest: .92, steppe: .81, crystal: 1.05,
 };
@@ -128,7 +131,8 @@ const surveyGully = function (map: MissionMap, obstacles: readonly TerrainObstac
 	};
 	return { survey, profileAt };
 };
-export const generateElevation = function (map: MissionMap, obstacles: readonly TerrainObstacle[], formation: readonly Point[], reserves: ObstacleField['obstacles'], emplacements: ObstacleField['obstacles'] = []): TerrainElevation {
+export const generateElevation = function (map: MissionMap, obstacles: readonly TerrainObstacle[], formation: readonly Point[], reserves: ObstacleField['obstacles'],
+	emplacements: ObstacleField['obstacles'] = [], fieldPickupRadius?: number): TerrainElevation {
 	const random = randomSource(map.seed ^ 0x5ed174e3);
 	const approach = map.terrain?.roads[0]?.[0] ?? map.drop;
 	const heading = Math.atan2(map.objective.y - approach.y, map.objective.x - approach.x) + (random() - .5) * 1.35;
@@ -163,6 +167,17 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 		return Math.sqrt(squared);
 	};
 	const gully = surveyGully(map, reservedCorridors, clearingDistance, random);
+	const pickups = fieldPickupRadius === undefined ? [] : surveyFieldPickups(map, { obstacles },
+		{ obstacles: [...reservedCorridors, ...reserves, ...emplacements] }, fieldPickupRadius, function (pad) {
+			if (!gully) return false;
+			// Keep the grades and their blend out of the traversable valley.
+			const { center, direction, halfLength, bank, bend } = gully.survey;
+			const dx = pad.x - center.x, dy = pad.y - center.y;
+			const cos = Math.abs(direction.x * pad.c + direction.y * pad.s), sin = Math.abs(direction.y * pad.c - direction.x * pad.s);
+			const margin = triangleMargin + pickupBlend + surveySpacing;
+			return Math.abs(dx * direction.x + dy * direction.y) < halfLength + pad.halfLength * cos + pad.halfWidth * sin + margin
+				&& Math.abs(dy * direction.x - dx * direction.y) < bank + Math.abs(bend) + 210 + pad.halfLength * sin + pad.halfWidth * cos + margin;
+		});
 	const natural = function (x: number, y: number) {
 		const height = ridges(x, y);
 		return gully ? gully.profileAt(x, y, height) : height;
@@ -187,7 +202,14 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 		let height = natural(x, y);
 		// Protect the entire triangle under a pad or body of water, including
 		// corners whose nearest grid vertex lies outside the requested area.
-		height *= smooth((clearingDistance(x, y) - Math.SQRT2 * surveySpacing) / 280);
+		height *= smooth((clearingDistance(x, y) - triangleMargin) / 280);
+		for (const { pad } of pickups) {
+			const dx = x - pad.x, dy = y - pad.y;
+			const reach = pad.halfLength + pad.halfWidth + triangleMargin + pickupBlend;
+			if (Math.abs(dx) > reach || Math.abs(dy) > reach) continue;
+			const distance = Math.sqrt(boxDistanceSquared(dx * pad.c + dy * pad.s, dx * pad.s - dy * pad.c, pad.halfLength, pad.halfWidth));
+			height *= smooth((distance - triangleMargin) / pickupBlend);
+		}
 		for (const cut of legacyCuts) {
 			const vertical = cut.depth > cut.width, short = Math.min(cut.width, cut.depth), long = Math.max(cut.width, cut.depth);
 			const along = vertical ? y - cut.y : x - cut.x, u = (vertical ? x - cut.x : y - cut.y) / short + .5;
@@ -206,7 +228,8 @@ export const generateElevation = function (map: MissionMap, obstacles: readonly 
 		const h = surface - (depths?.[index] ?? 0); heights[index] = h;
 		minHeight = Math.min(minHeight, h); maxHeight = Math.max(maxHeight, h);
 	}
-	const base = { xs, ys, heights, minHeight: Math.floor(minHeight), maxHeight: Math.ceil(maxHeight), ...(gully ? { gully: gully.survey } : {}) };
+	const base = { xs, ys, heights, minHeight: Math.floor(minHeight), maxHeight: Math.ceil(maxHeight), ...(gully ? { gully: gully.survey } : {}),
+		...(pickups.length ? { pickupSites: pickups.map(function ({ at }) { return at; }) } : {}) };
 	if (map.biome !== 'volcanic' && map.biome !== 'tundra' && map.biome !== 'badlands') return base;
 	const style = fissureTreatment(map.seed, map.biome);
 	const patches = cuts.flatMap(function (cut) {

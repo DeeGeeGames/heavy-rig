@@ -4,12 +4,13 @@ import type { Point } from './simulation';
 
 export const showReserveApproach = function (mission: MissionRuntime | undefined, time: number) {
 	const flight = mission?.reserveFlight;
-	return flight?.status === 'standby' || flight?.status === 'inbound' && time < flight.dispatchedAt + RESERVE_FLIGHT_ETA;
+	return flight?.status === 'standby' && !mission?.fieldPickup
+		|| flight?.status === 'inbound' && time < flight.dispatchedAt + RESERVE_FLIGHT_ETA;
 };
 
 // Link the reserve's actual entry edge to pickup on each map projection.
-export const drawRecoveryFlightPath = function (ctx: CanvasRenderingContext2D, map: MissionMap, project: (point: Point) => Point) {
-	const lead = recoveryFlightPlan(map)[0];
+export const drawRecoveryFlightPath = function (ctx: CanvasRenderingContext2D, map: MissionMap, project: (point: Point) => Point, pickup = map.extraction) {
+	const lead = recoveryFlightPlan(map, pickup)[0];
 	if (!lead) return;
 	const { start, arrival: end } = lead;
 	const tx = start.x < 0 ? -start.x / (end.x - start.x) : start.x > map.width ? (map.width - start.x) / (end.x - start.x) : 0;

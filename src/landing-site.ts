@@ -129,6 +129,51 @@ const touchdownVariation = function (terrain: FieldTerrain | undefined, site: La
 	return Math.max(0, high - low);
 };
 
+const landingPlacement = function (origin: Point, heading: number, back: number, shift: number, runout: number,
+	clearance: (origin: Point, heading: number) => FlightClearance): LandingSite {
+	const dx = Math.cos(heading), dz = Math.sin(heading);
+	const offset = back - DROPSHIP_DECK.toe - runout;
+	const at = function (side: number, aft: number): Point {
+		return { x: origin.x + dx * (offset + aft) + dz * (side + shift), y: origin.y + dz * (offset + aft) - dx * (side + shift) };
+	};
+	const aftAt = function (p: Point) { return (p.x - origin.x) * dx + (p.y - origin.y) * dz - offset; };
+	return { heading, at, aftAt, flight: clearance(at(0, 0), heading) };
+};
+
+const touchdownObstructions = function (map: MissionMap, terrain: ObstacleField, site: LandingSite) {
+	const inField = function (p: Point) { return p.x >= 0 && p.x <= map.width && p.y >= 0 && p.y <= map.height; };
+	const fits = [-1, 1].every(function (side) {
+		return inField(site.at(side * DROPSHIP_WIDTH / 2, -233)) && inField(site.at(side * DROPSHIP_WIDTH / 2, DROPSHIP_DECK.hinge))
+			&& inField(site.at(side * 160, DROPSHIP_DECK.toe));
+	});
+	// Overlapping strips cover the whole hull and its wide nacelles.
+	const occupied = [-.4, -.2, 0, .2, .4].filter(function (fraction) {
+		const side = DROPSHIP_WIDTH * fraction;
+		return !terrainPathClear(terrain, site.at(side, -190), site.at(side, DROPSHIP_DECK.hinge), DROPSHIP_WIDTH * .105);
+	}).length;
+	const ramp = terrainPathClear(terrain, site.at(0, DROPSHIP_DECK.hinge), site.at(0, DROPSHIP_DECK.toe), DROPSHIP_DECK.halfWidth);
+	return occupied + site.flight.padContacts + (fits ? 0 : 1) + (ramp ? 0 : 1);
+};
+
+const pickupHeadings = Array.from({ length: 24 }, function (_, i) { return i * Math.PI / 12; })
+	.sort(function (a, b) {
+		// Rear three-quarter view keeps the open hatch and boarding lane visible.
+		return Math.cos(b - Math.PI / 4) - Math.cos(a - Math.PI / 4);
+	});
+const pickupBack = -120;
+
+export const findPickupLanding = function (map: MissionMap, field: ObstacleField, at: Point, clearance: ReturnType<typeof flightClearanceFor>, ground?: FieldTerrain) {
+	// Check a short approach to the rally circle using the same hull and ramp
+	// envelope as the boarding cinematic. Favor broad, nearly level clearings.
+	for (const heading of pickupHeadings) {
+		const site = landingPlacement(at, heading, pickupBack, 0, 36, clearance);
+		if (touchdownObstructions(map, field, site) === 0
+			&& terrainPathClear(field, site.at(0, DROPSHIP_DECK.toe), at, 64)
+			&& touchdownVariation(ground, site) <= 16) return site;
+	}
+	return undefined;
+};
+
 export const landingSites = function* (map: MissionMap, terrain: ObstacleField, formation: readonly Point[], facing: number,
 	clearance: (origin: Point, heading: number) => FlightClearance, ground?: FieldTerrain, pickup = false, occupiedPads: readonly Point[] = []): Generator<LandingSite> {
 	// Keep the ramp facing the camera. Where terrain permits, point it toward
@@ -139,13 +184,8 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 	const candidates = [...preferred, ...[15, 45, 75].map(function (degrees) { return degrees * Math.PI / 180; })];
 	const placement = function (heading: number, shift: number, runout: number) {
 		const dx = Math.cos(heading), dz = Math.sin(heading);
-		const back = pickup ? -120 : Math.min(...formation.map(function (actor) { return (actor.x - map.drop.x) * dx + (actor.y - map.drop.y) * dz; }));
-		const offset = back - DROPSHIP_DECK.toe - runout;
-		const at = function (side: number, aft: number): Point {
-			return { x: map.drop.x + dx * (offset + aft) + dz * (side + shift), y: map.drop.y + dz * (offset + aft) - dx * (side + shift) };
-		};
-		const aftAt = function (p: Point) { return (p.x - map.drop.x) * dx + (p.y - map.drop.y) * dz - offset; };
-		return { heading, at, aftAt, flight: clearance(at(0, 0), heading) };
+		const back = pickup ? pickupBack : Math.min(...formation.map(function (actor) { return (actor.x - map.drop.x) * dx + (actor.y - map.drop.y) * dz; }));
+		return landingPlacement(map.drop, heading, back, shift, runout, clearance);
 	};
 	let fallback: LandingSite | undefined, best = Infinity;
 	const clearsOtherCraft = function (site: LandingSite) {
@@ -153,22 +193,11 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 		return occupiedPads.every(function (other) { return Math.hypot(other.x - center.x, other.y - center.y) >= DROPSHIP_WIDTH * 1.42; });
 	};
 	const extraOffsets = occupiedPads.length ? [-850, 850, -1200, 1200, -1550, 1550, -1900, 1900] : [];
-	const inField = function (p: Point) { return p.x >= 0 && p.x <= map.width && p.y >= 0 && p.y <= map.height; };
 	const offsets = [0, -120, 120, -240, 240, -350, 350, -490, 490, -630, 630, ...extraOffsets];
 	const score = function (site: ReturnType<typeof placement>) {
-		const fits = [-1, 1].every(function (side) {
-			return inField(site.at(side * DROPSHIP_WIDTH / 2, -233)) && inField(site.at(side * DROPSHIP_WIDTH / 2, DROPSHIP_DECK.hinge))
-				&& inField(site.at(side * 160, DROPSHIP_DECK.toe));
-		});
-		// Overlapping strips cover the whole hull and its wide nacelles.
-		const occupied = [-.4, -.2, 0, .2, .4].filter(function (fraction) {
-			const side = DROPSHIP_WIDTH * fraction;
-			return !terrainPathClear(terrain, site.at(side, -190), site.at(side, DROPSHIP_DECK.hinge), DROPSHIP_WIDTH * .105);
-		}).length;
 		const blocked = formation.filter(function (actor) { return !terrainPathClear(terrain, site.at(0, DROPSHIP_DECK.toe), actor, 30); }).length;
-		const ramp = terrainPathClear(terrain, site.at(0, DROPSHIP_DECK.hinge), site.at(0, DROPSHIP_DECK.toe), DROPSHIP_DECK.halfWidth);
 		const shortenedFlight = (2 - site.flight.arrival - site.flight.departure) * .25;
-		const obstructions = occupied + site.flight.padContacts + (fits ? 0 : 1) + (ramp ? 0 : 1);
+		const obstructions = touchdownObstructions(map, terrain, site);
 		const variation = pickup && obstructions > 0 ? 0 : touchdownVariation(ground, site);
 		const uneven = variation > .01 ? 1 + variation / 20 : 0;
 		// Once the hull and ramp are clear, curved disembarkation paths can
@@ -181,13 +210,8 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 	const angles = function (degrees: number[]) { return degrees.map(function (angle) { return angle * Math.PI / 180; }); };
 	const views = [candidates, angles([-45, 135, -60, 150]), angles([-75, 165, -90, 180])];
 	if (pickup) {
-		const headings = Array.from({ length: 24 }, function (_, i) { return i * Math.PI / 12; })
-			.sort(function (a, b) {
-				// Rear three-quarter view keeps the open hatch and boarding lane visible.
-				return Math.cos(b - Math.PI / 4) - Math.cos(a - Math.PI / 4);
-			});
 		const choices: { site: LandingSite; cost: number }[] = [];
-		for (const runout of [36, 128, 240, 380]) for (const shift of [0, -120, 120, -260, 260, -450, 450, -650, 650, ...extraOffsets]) for (const heading of headings) {
+		for (const runout of [36, 128, 240, 380]) for (const shift of [0, -120, 120, -260, 260, -450, 450, -650, 650, ...extraOffsets]) for (const heading of pickupHeadings) {
 			const site = placement(heading, shift, runout);
 			if (!clearsOtherCraft(site)) continue;
 			const merit = score(site);
@@ -213,6 +237,10 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 };
 
 interface LandingPad extends Point { c: number; s: number; halfLength: number; halfWidth: number }
+export const gradedLandingPad = function (site: LandingSite): LandingPad {
+	return { ...site.at(0, (DROPSHIP_DECK.toe - 233) / 2), c: Math.cos(site.heading), s: Math.sin(site.heading),
+		halfLength: (233 + DROPSHIP_DECK.toe) / 2 + 32, halfWidth: DROPSHIP_WIDTH / 2 + 32 };
+};
 
 // Grade representative clear touchdown sites before adding relief. Survey the
 // same camera-facing approaches used by the transport for each squad size.
@@ -225,10 +253,9 @@ export const surveyLandingPads = function (map: MissionMap, obstacles: readonly 
 		const sites = landingSites(map, field, formation.slice(0, count), facing, clearance);
 		let surveyed = 0;
 		for (const site of sites) {
-			const center = site.at(0, (DROPSHIP_DECK.toe - 233) / 2);
-			const c = Math.cos(site.heading), s = Math.sin(site.heading);
-			if (!pads.some(function (pad) { return Math.hypot(pad.x - center.x, pad.y - center.y) < 64 && c * pad.c + s * pad.s > .96; })) {
-				pads.push({ ...center, c, s, halfLength: (233 + DROPSHIP_DECK.toe) / 2 + 32, halfWidth: DROPSHIP_WIDTH / 2 + 32 });
+			const { x, y, c, s, ...size } = gradedLandingPad(site);
+			if (!pads.some(function (pad) { return Math.hypot(pad.x - x, pad.y - y) < 64 && c * pad.c + s * pad.s > .96; })) {
+				pads.push({ x, y, c, s, ...size });
 			}
 			if (++surveyed >= 3) break;
 		}
@@ -236,10 +263,9 @@ export const surveyLandingPads = function (map: MissionMap, obstacles: readonly 
 	const pickups = landingSites({ ...map, drop: map.extraction }, field, [map.extraction], facing, clearance, undefined, true);
 	let pickupCount = 0;
 	for (const site of pickups) {
-		const center = site.at(0, (DROPSHIP_DECK.toe - 233) / 2);
-		const c = Math.cos(site.heading), s = Math.sin(site.heading);
-		if (pads.some(function (pad) { return Math.hypot(pad.x - center.x, pad.y - center.y) < 110 && c * pad.c + s * pad.s > .85; })) continue;
-		pads.push({ ...center, c, s, halfLength: (233 + DROPSHIP_DECK.toe) / 2 + 32, halfWidth: DROPSHIP_WIDTH / 2 + 32 });
+		const graded = gradedLandingPad(site);
+		if (pads.some(function (pad) { return Math.hypot(pad.x - graded.x, pad.y - graded.y) < 110 && graded.c * pad.c + graded.s * pad.s > .85; })) continue;
+		pads.push(graded);
 		if (++pickupCount >= 3) break;
 	}
 	return pads;

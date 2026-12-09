@@ -118,7 +118,7 @@ const surveyChart = function (contract: Contract) {
 	canvas.setAttribute('role', 'img');
 	canvas.setAttribute('aria-label', `${planet} terrain and objective locations for ${contract.title}`);
 	const sites = surveySites(contract, map);
-	const showPickup = contract.fieldLayout === 'spread-sites' || contract.fieldLayout === 'staged-defense';
+	const showPickup = Boolean(contract.reserveFlight) || contract.fieldLayout === 'spread-sites' || contract.fieldLayout === 'staged-defense';
 	const flightEdge = paintSurvey(canvas, map, sites, showPickup, Boolean(contract.reserveFlight));
 	return { canvas, planet, flightEdge, transfer: map.commanderRoute, biome: BIOME_NAMES[map.biome], sites: sites.filter(function (site) { return site.name; }),
 		hasOutposts: sites.some(function (site) { return site.optional; }), showPickup,
@@ -166,13 +166,13 @@ export class MissionSurvey extends HTMLElement {
 				<header><span>FIELD SURVEY</span><strong>${chart.planet}</strong></header>
 				<div class="survey-legend"><span><i></i> DROP</span>${contract.warzone ? '' : html`<span class="objective"><i></i> OBJECTIVE</span>`}
 					${chart.hasOutposts ? html`<span class="outpost"><i></i> OPTIONAL OUTPOST</span>` : ''}
-					${chart.showPickup ? html`<span class="pickup"><i></i> PICKUP</span>` : ''}</div>
+					${chart.showPickup ? html`<span class="pickup"><i></i> FALLBACK PICKUP</span>` : ''}</div>
 			</div><div class="survey-scale"><b>${chart.biome}</b><span>${chart.dimensions}</span></div>
 			${chart.sites.length ? html`<div class="survey-sites">${chart.sites.map(function (site) {
 				return html`<span class=${site.optional ? 'outpost' : ''}><b>${site.index + 1}</b> ${site.name}</span>`;
 			})}${contract.kind === 'escort' ? html`<span class="survey-flight">⇢ Freight road · dispatch to landing yard</span>` : ''}
 			${chart.transfer ? html`<span>⇢ After touchdown · departs ${chart.transfer.departure.time}s · crossing ${Math.ceil(chart.transfer.crossing.time)}s · garrison ${Math.ceil(chart.transfer.destination.time)}s</span>` : ''}
-			${chart.flightEdge ? html`<span class="survey-flight">⇢ Reserve from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s from download to pickup</span>` : ''}</div>` : ''}`, this);
+			${chart.flightEdge ? html`<span class="survey-flight">⇢ Fallback approach from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s flight time</span>` : ''}</div>` : ''}`, this);
 			this.drawn = key;
 			this.dataset['contract'] = contract.id;
 		});

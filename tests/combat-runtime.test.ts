@@ -4,7 +4,7 @@ import { createMount, getWeapon } from '../src/arsenal';
 import { fogFreshness, fogLastSeenAt, pointInSquadSight } from '../src/battlefield-fog';
 import { createBattlefieldIntel, pendingSearchWaypoints } from '../src/battlefield-intel';
 import { createCombatRuntime } from '../src/combat-runtime';
-import type { Contract } from '../src/campaign-types';
+import { missionPickup, type Contract } from '../src/campaign-types';
 import { defaultReserves, frameWeight } from '../src/combat-resources';
 import { createStarterLoadout } from '../src/hardpoints';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS } from '../src/missions';
@@ -110,7 +110,9 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 		remote.hp = 0;
 		world.update(1 / 60);
 		expect(pendingSearchWaypoints(state)).toHaveLength(0);
-		expect(missionNavigation(state)?.point).toBe(mission.map.extraction);
+		const liveMission = state.mission;
+		if (!liveMission) throw new Error('Missing live Clearance field');
+		expect(missionNavigation(state)?.point).toBe(missionPickup(liveMission));
 		expect(pendingSearchWaypoints(combat.attach(initial))).toEqual([first, second]);
 	} finally { await world.dispose(); }
 });
@@ -648,12 +650,15 @@ test('live squadmates take field damage, recover the objective, and prepare pick
 		for (let i = 0; i < 301; i++) world.update(1 / 60);
 		expect(site.complete).toBe(true);
 		expect(mission.stage).toBe('extract');
-		Object.assign(wing, mission.map.extraction);
+		const pickup = missionPickup(mission);
+		expect(pickup).not.toBe(mission.map.extraction);
+		expect(distance(pickup, state.player)).toBeLessThan(distance(mission.map.extraction, state.player));
+		Object.assign(wing, pickup);
 		for (let i = 0; i < 181; i++) world.update(1 / 60);
 		expect(mission.extractTime).toBe(EXTRACTION_SECONDS);
 		expect(state.outcome).toBe('playing');
-		expect(distance(straggler, mission.map.extraction)).toBeGreaterThan(EXTRACTION_RADIUS);
-		Object.assign(state.player, mission.map.extraction);
+		expect(distance(straggler, pickup)).toBeGreaterThan(EXTRACTION_RADIUS);
+		Object.assign(state.player, pickup);
 		world.update(1 / 60);
 		expect(state.outcome).toBe('won');
 		expect(straggler.hp).toBe(second.integrity);
