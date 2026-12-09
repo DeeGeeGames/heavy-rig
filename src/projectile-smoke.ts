@@ -3,8 +3,12 @@ import type { Shot, CombatStateView } from './simulation';
 
 const LIFETIME = 1;
 const SPACING = 4;
-interface Puff { position: Vector3; born: number; seed: number }
-interface Track { position: Vector3; time: number; remaining: number }
+const NOZZLE_OFFSET = 13; // The projectile model's exhaust starts 13 units aft of its head.
+const JET_SPEED = 1200;
+const JET_TIME = 0.24;
+const JET_DISTANCE = JET_SPEED * JET_TIME / 2; // Linear slowdown to zero over JET_TIME.
+interface Puff { nozzle: Vector3; backward: Vector3; born: number; seed: number }
+interface Track { position: Vector3; backward: Vector3; time: number; remaining: number }
 
 // Smoke belongs to the world, not the projectile mesh: a hit must leave the
 // existing streak behind. One instanced draw handles all soft, camera-facing puffs.
@@ -65,6 +69,7 @@ export const createProjectileSmoke = function () {
 	let ages = new InstancedBufferAttribute(new Float32Array(0), 2);
 	let puffs: Puff[] = [];
 	let tracks = new Map<Shot, Track>();
+	const center = new Vector3();
 	let previousState: CombatStateView | undefined;
 	let previousTime = 0; let sequence = 0; let disposed = false;
 	return {
@@ -74,25 +79,27 @@ export const createProjectileSmoke = function () {
 			if (previousState !== state || state.time < previousTime) { puffs = []; tracks.clear(); sequence = 0; }
 			previousState = state; previousTime = state.time;
 			puffs = puffs.filter(function (puff) { return state.time - puff.born < LIFETIME; });
-			const emit = function (position: Vector3, born: number) {
-				if (state.time - born < LIFETIME) puffs.push({ position, born, seed: sequence++ * 2.399963 });
+			const emit = function (position: Vector3, backward: Vector3, born: number) {
+				if (state.time - born < LIFETIME) puffs.push({ nozzle: position.addScaledVector(backward, NOZZLE_OFFSET), backward, born, seed: sequence++ * 2.399963 });
 			};
 			const nextTracks = new Map<Shot, Track>();
 			for (const [shot, position] of positions) {
 				const previous = tracks.get(shot);
+				const backward = new Vector3(-shot.vx, -(shot.vElevation ?? 0), -shot.vy).normalize();
 				let remaining = previous?.remaining ?? SPACING;
-				if (!previous) emit(position.clone(), state.time);
+				if (!previous) emit(position.clone(), backward, state.time);
 				else if (state.time > previous.time) {
 					const distance = previous.position.distanceTo(position);
 					// Space emissions along the actual rendered path, interpolating their
 					// age so low frame rates cannot leave gaps or extend smoke lifetime.
 					for (; remaining <= distance; remaining += SPACING) {
 						const fraction = remaining / distance;
-						emit(previous.position.clone().lerp(position, fraction), previous.time + (state.time - previous.time) * fraction);
+						const heading = previous.backward.clone().lerp(backward, fraction).normalize();
+						emit(previous.position.clone().lerp(position, fraction), heading, previous.time + (state.time - previous.time) * fraction);
 					}
 					remaining -= distance;
 				}
-				nextTracks.set(shot, { position: position.clone(), time: state.time, remaining });
+				nextTracks.set(shot, { position: position.clone(), backward, time: state.time, remaining });
 			}
 			tracks = nextTracks;
 			if (puffs.length > centers.count) {
@@ -104,9 +111,13 @@ export const createProjectileSmoke = function () {
 			}
 			let drawn = 0;
 			for (const puff of puffs) {
-				if (inSight && !inSight(puff.position.x, puff.position.z)) continue;
-				centers.setXYZ(drawn, puff.position.x, puff.position.y, puff.position.z);
-				ages.setXY(drawn++, (state.time - puff.born) / LIFETIME, puff.seed);
+				const age = state.time - puff.born;
+				// Each puff keeps its launch heading and coasts to a stop in world space.
+				const jetRemaining = Math.max(0, 1 - age / JET_TIME);
+				center.copy(puff.nozzle).addScaledVector(puff.backward, JET_DISTANCE * (1 - jetRemaining * jetRemaining));
+				if (inSight && !inSight(center.x, center.z)) continue;
+				centers.setXYZ(drawn, center.x, center.y, center.z);
+				ages.setXY(drawn++, age / LIFETIME, puff.seed);
 			}
 			geometry.instanceCount = drawn; root.visible = drawn > 0;
 			centers.needsUpdate = ages.needsUpdate = true;
