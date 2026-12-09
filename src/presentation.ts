@@ -204,53 +204,50 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		allocated.push(releasePickup);
 		let comparison: { state: CombatStateView; enabled: boolean; lighter: boolean; bakedYard: boolean } | undefined;
 		const inkEnabled = function (state: CombatStateView) { return comparison?.state !== state || comparison.enabled; };
+		const renderFrame = function () {
+			if (flight && launchOwner && launchTime !== undefined) {
+				flight.render(renderer, ink, launchOwner, playerSkin, launchTime, width, height);
+				return;
+			}
+			if (!overlay) return;
+			const relief = overlay.state.mission?.map.terrain?.elevation;
+			// Include the flat outskirts and the height of battlefield props above relief.
+			fitShadows(camera, lighting.direction, Math.min(0, relief?.minHeight ?? 0), Math.max(0, relief?.maxHeight ?? 0) + 220);
+			const enabled = inkEnabled(overlay.state);
+			const bake = comparison?.state !== overlay.state || comparison.bakedYard;
+			const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color, lighting);
+			const player = overlay.state.player;
+			if (enabled) {
+				// Match the Warden study's standing reference height. Keep the
+				// anchor independent of chassis pose, look-ahead and camera shake.
+				inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
+				const frame = {
+					anchor: inkAnchor,
+					...battlefieldInkCells(camera, width, zoom * camera.zoom),
+					lighterHousing: comparison?.lighter ?? true,
+				};
+				if (!ink.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
+					objects.disableTerrainBake();
+					ink.render(scene, camera, width, height, frame);
+				}
+			} else renderer.render(scene, camera);
+			const cover = objects.buildingCover;
+			if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
+				playerContour.draw(overlay.player.model.root, cover, camera, width, height);
+			}
+			const fieldView = launchTime === undefined && !pickup;
+			const lamps = fieldView && overlay.emitters ? { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover } : undefined;
+			battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined,
+				lighting, lamps);
+		};
 		const plugin = definePlugin('heavy-rig-presentation')
 			.withComponentTypes<Renderer3DComponentTypes & { mechView: MechView; enemy: Unit; wreck: Wreck; combatOrder: number }>()
 			.withEventTypes<Renderer3DEventTypes>()
 			.withResourceTypes<Renderer3DResourceTypes>()
 			.withGroups<'renderer3d'>()
-			.withLabels<'renderer3d-render' | 'battlefield-render'>()
 			.install(function (world, onCleanup) {
 				if (views) throw new Error('Presentation is already attached to a world');
-				world.installPlugin(createRenderer3DPlugin({ renderer, scene, camera, startLoop: false }));
-				// The plugin still owns scene graph and transform synchronization.
-				world.removeSystem('renderer3d-render');
-				world.addSystem('battlefield-render').inPhase('render').inGroup('renderer3d').setProcess(function () {
-					if (flight && launchOwner && launchTime !== undefined) {
-						flight.render(renderer, ink, launchOwner, playerSkin, launchTime, width, height);
-						return;
-					}
-					if (!overlay) return;
-					const relief = overlay.state.mission?.map.terrain?.elevation;
-					// Include the flat outskirts and the height of battlefield props above relief.
-					fitShadows(camera, lighting.direction, Math.min(0, relief?.minHeight ?? 0), Math.max(0, relief?.maxHeight ?? 0) + 220);
-					const enabled = inkEnabled(overlay.state);
-					const bake = comparison?.state !== overlay.state || comparison.bakedYard;
-					const terrain = objects.bakedTerrainForFrame(enabled && bake && ink.available, renderer, camera, sun.color, lighting);
-					const player = overlay.state.player;
-					if (enabled) {
-						// Match the Warden study's standing reference height. Keep the
-						// anchor independent of chassis pose, look-ahead and camera shake.
-						inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
-						const frame = {
-							anchor: inkAnchor,
-							...battlefieldInkCells(camera, width, zoom * camera.zoom),
-							lighterHousing: comparison?.lighter ?? true,
-						};
-						if (!ink.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
-							objects.disableTerrainBake();
-							ink.render(scene, camera, width, height, frame);
-						}
-					} else renderer.render(scene, camera);
-					const cover = objects.buildingCover;
-					if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
-						playerContour.draw(overlay.player.model.root, cover, camera, width, height);
-					}
-					const fieldView = launchTime === undefined && !pickup;
-					const lamps = fieldView && overlay.emitters ? { emitters: overlay.emitters, terrain: objects.headlightTerrain, buildings: cover } : undefined;
-					battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, enabled ? ink.frameDepth : undefined,
-						lighting, lamps);
-				});
+				world.installPlugin(createRenderer3DPlugin({ renderer, scene, camera, startLoop: false, renderFrame }));
 				world.registerDispose('mechView', function ({ value }) { value.headlights?.dispose(); value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
 				const ensure: ViewBindings['ensure'] = function (id, kind, commander = false, frame = 'warden', skin = 'original', entryPlanes, siloWeapon) {
