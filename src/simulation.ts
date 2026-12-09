@@ -1,4 +1,4 @@
-import { BASTION_PLATE_DAMAGE, HARROW_BRACE_SECONDS, HARROW_MAX_RANGE, HARROW_MIN_RANGE, SPECTER_JAM_RANGE, SPECTER_JAM_RATE, SPECTER_MARK_DAMAGE, SPECTER_MARK_RANGE, SPECTER_MARK_SECONDS, SPECTER_SURVEY_RANGE, hasBastionPlate, incomingArmor, mortarInRange, mortarProfile, mountInterval } from './frame-tactics';
+import { BASTION_PLATE_DAMAGE, HARROW_BRACE_SECONDS, HARROW_MAX_RANGE, HARROW_MIN_RANGE, SPECTER_JAM_RANGE, SPECTER_JAM_RATE, SPECTER_MARK_DAMAGE, SPECTER_MARK_RANGE, SPECTER_MARK_SECONDS, SPECTER_NIGHT_SURVEY_RANGE, SPECTER_SURVEY_RANGE, hasBastionPlate, incomingArmor, mortarInRange, mortarProfile, mountInterval } from './frame-tactics';
 import { createBattlefieldIntel, updateBattlefieldIntel } from './battlefield-intel';
 import { createBattlefieldFog, pointInSquadSight } from './battlefield-fog';
 import { commanderRouteTime, moveTransferringCommander } from './commander-transfer';
@@ -769,7 +769,8 @@ export const targetMarked = function (state: CombatStateView, id: number, hostil
 	return Boolean(target && sources.some(function (rig) { return canDesignate(state, rig, rig.angle, 'specter-c', target); }));
 };
 export const surveyed = function (state: CombatStateView, enemy: Unit): boolean {
-	const near = function (source: Point & { hp: number }) { return source.hp > 0 && distance(enemy, source) <= SPECTER_SURVEY_RANGE; };
+	const range = state.mission?.map.timeOfDay === 'night' ? SPECTER_NIGHT_SURVEY_RANGE : SPECTER_SURVEY_RANGE;
+	const near = function (source: Point & { hp: number }) { return source.hp > 0 && distance(enemy, source) <= range; };
 	return enemy.hp > 0 && (state.frame === 'specter' && near(state.player) || state.squadmates.some(function (mate) { return mate.frameId === 'specter' && near(mate); }));
 };
 
