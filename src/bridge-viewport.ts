@@ -1,8 +1,13 @@
+import { JUMP_WINDOW_CENTER, paintJumpStars, type BridgeJumpFrame } from './bridge-jump';
 import { createOrbitDisc } from './orbit-plate';
 import { randomSource, type PlanetDefinition } from './universe';
 
 export const BRIDGE_WIDTH = 384;
 export const BRIDGE_HEIGHT = 256;
+
+const orbitX = function (milliseconds: number) { return 146 + Math.round(5 * Math.sin(milliseconds / 6500)); };
+const orbitY = function (milliseconds: number) { return 14 + Math.round(2 * Math.cos(milliseconds / 6500)); };
+const mix = function (from: number, to: number, t: number) { return from + (to - from) * t; };
 
 const canvasAt = function (width: number, height: number) {
 	const canvas = document.createElement('canvas');
@@ -76,6 +81,12 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 	}, { once: true, signal });
 	plate.src = './assets/bridge/wayfarer.webp';
 
+	const drawDeck = function (target: CanvasRenderingContext2D) {
+		target.fillStyle = '#0c131d';
+		target.fillRect(0, 0, BRIDGE_WIDTH, BRIDGE_HEIGHT);
+		if (loaded) target.drawImage(deck, 0, 0);
+	};
+
 	return {
 		setPlanet: function (planet: PlanetDefinition | undefined) {
 			if (planet?.id === planetId) return;
@@ -91,22 +102,56 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 		draw: function (milliseconds: number) {
 			if (!ctx) return;
 			// Keep motion on whole native pixels and repaint only when an offset changes.
-			const x = globe ? 146 + Math.round(5 * Math.sin(milliseconds / 6500)) : 0;
-			const y = globe ? 14 + Math.round(2 * Math.cos(milliseconds / 6500)) : 0;
+			const x = globe ? orbitX(milliseconds) : 0;
+			const y = globe ? orbitY(milliseconds) : 0;
 			const starX = globe ? 0 : -(Math.floor(milliseconds / 1000) % stars.width);
 			if (!dirty && x === lastX && y === lastY && starX === lastStarX) return;
 			dirty = false;
 			lastX = x;
 			lastY = y;
 			lastStarX = starX;
-			ctx.fillStyle = '#0c131d';
-			ctx.fillRect(0, 0, BRIDGE_WIDTH, BRIDGE_HEIGHT);
-			if (loaded) ctx.drawImage(deck, 0, 0);
+			drawDeck(ctx);
 			ctx.save();
 			ctx.clip(aperture);
 			ctx.drawImage(stars, starX, 0);
 			if (starX < 0) ctx.drawImage(stars, starX + stars.width, 0);
 			if (globe) ctx.drawImage(globe, x, y);
+			ctx.restore();
+		},
+		drawJump: function (frame: BridgeJumpFrame, milliseconds: number) {
+			if (!ctx) return;
+			dirty = true;
+			drawDeck(ctx);
+			ctx.save();
+			ctx.clip(aperture);
+			if (frame.orbitSky < 1) paintJumpStars(ctx, frame);
+			if (frame.orbitSky > 0) {
+				ctx.globalAlpha = frame.orbitSky;
+				ctx.drawImage(stars, 0, 0);
+				ctx.globalAlpha = 1;
+			}
+			if (globe && frame.growth > 0) {
+				const diameter = Math.max(1, Math.round(globe.width * frame.growth)), radius = globe.width / 2;
+				// Keep the approach centered on the trails' vanishing point.
+				// The idle drift takes over only as the view pulls back.
+				const x = mix(JUMP_WINDOW_CENTER.x, orbitX(milliseconds) + radius, frame.planetSettle);
+				const y = mix(JUMP_WINDOW_CENTER.y, orbitY(milliseconds) + radius, frame.planetSettle);
+				ctx.imageSmoothingEnabled = diameter < 23;
+				ctx.imageSmoothingQuality = 'high';
+				ctx.drawImage(globe, Math.round(x - diameter / 2), Math.round(y - diameter / 2), diameter, diameter);
+			}
+			ctx.restore();
+
+			const reflection = .28 * frame.streak + .15 * Math.sin(Math.PI * frame.growth);
+			if (reflection < .008) return;
+			ctx.save();
+			ctx.globalCompositeOperation = 'screen';
+			const light = ctx.createLinearGradient(0, 83, 0, 166);
+			light.addColorStop(0, 'rgb(64 126 220 / 0)');
+			light.addColorStop(.14, `rgb(66 134 220 / ${reflection})`);
+			light.addColorStop(1, 'rgb(39 83 163 / 0)');
+			ctx.fillStyle = light;
+			ctx.fillRect(15, 83, 354, 84);
 			ctx.restore();
 		},
 	};
