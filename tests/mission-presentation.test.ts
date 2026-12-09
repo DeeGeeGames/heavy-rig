@@ -26,7 +26,7 @@ test('Priority Target navigation and touch targeting follow shared squad sight b
 	if (!waypoint) throw new Error('Missing search area');
 	const targetsOnScreen = function () { return visibleTouchContacts(state, function () { return { x: 100, y: 100 }; }, 400, 400, []); };
 	const { x, y } = target;
-	target.x += 1750;
+	target.x += 2750;
 	expect(missionNavigation(state)).toMatchObject({ point: waypoint.point, search: true });
 	expect(targetsOnScreen().some(function (entry) { return entry.id === target.id; })).toBe(false);
 	Object.assign(state.player, waypoint.point);
@@ -80,6 +80,7 @@ test('facility art retains the squad’s last observation until reacquired and r
 			for (const surface of Array.isArray(object.material) ? object.material : [object.material]) assets.add(surface);
 		});
 		for (const asset of assets) asset.addEventListener('dispose', function () { disposed.set(asset, (disposed.get(asset) ?? 0) + 1); });
+		state.player.x += 500;
 		mate.x = state.player.x; mate.y = state.player.y;
 		mission.structure.hp *= .5;
 		expect(missionObjective(state)).toBe('Destroy the facility');

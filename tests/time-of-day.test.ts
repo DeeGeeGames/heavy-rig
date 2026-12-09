@@ -23,6 +23,14 @@ test('Instant Action applies its time to the same seeded field and starts with l
 	}
 });
 
+test('Pathfinder keeps its short passive awareness at Night with headlights off', function () {
+	const state = createSituationMission({ kind: 'defend', planetId: 'cinder', tier: 1, frame: 'specter', wing: [], timeOfDay: 'night' }, 123, 'standard');
+	state.player.headlightsOn = false;
+	const { x, y } = state.player;
+	expect(pointInSquadSight(state, { x: x + 420, y })).toBe(true);
+	expect(pointInSquadSight(state, { x: x + 425, y })).toBe(false);
+});
+
 test('Night search and hull lights reveal separate lanes, share contacts with the squad and respect cover and memory', function () {
 	const drop = { x: 1024, y: 1600 }, objective = { x: 1850, y: 1600 };
 	const contract: Contract = { id: 'night-test', kind: 'demolition', seed: 17, planetId: 'cinder', tier: 1,
