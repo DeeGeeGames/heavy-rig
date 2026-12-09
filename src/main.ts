@@ -158,9 +158,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const reserveTrialSeed = !rigTestEnabled && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;
 	const sessionOnly = rigTestEnabled || trialSeed !== undefined || reserveTrialSeed !== undefined;
 	const desktop = window.heavyRigDesktop;
+	const steamSaves = desktop?.steamCompanySaves;
 	const reportControllerInput = desktop?.reportControllerInput && createControllerDiagnostics(desktop.reportControllerInput);
 	presentation.setSkin(profile.settings.mechSkin);
-	const companies = createCompanySession(sessionOnly);
+	const companies = createCompanySession(sessionOnly, steamSaves);
+	if (steamSaves) {
+		element('save-conflict-title').textContent = 'COMPANY SAVE CHANGED.';
+		const message = element('save-conflict').querySelector('[data-dialog-text]');
+		if (message) message.textContent = 'The Steam company file changed since it was opened. Play is paused to protect it. Reload the saved company.';
+	}
 	onCleanup(companies.close);
 	let campaign = companies.current.company ?? createCampaign();
 	let campaignSaved = companies.saved;
@@ -497,6 +503,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return element('title-continue');
 	};
 	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
+	const steamSaveIssue = function (save: SlotSave) {
+		if (save.steamStorage === 'rejected') return 'This Steam save is unsupported or unreadable. It was left untouched.';
+		return save.steamStorage === 'unavailable' ? 'Steam company storage is unavailable. Relaunch from Steam to try again.' : undefined;
+	};
 	const refreshTitleCompany = function () {
 		const career = element('title-direct-career');
 		const careerHadFocus = document.activeElement === career;
@@ -511,11 +521,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const deployment = save.company.deployed && save.company.active ? ` · ${save.company.active.title} · Restart sortie` : '';
 				element(`title-${slot}-summary`).textContent = `Day ${save.company.day} · ${savedLocation(save.company)}${deployment}${save.recovered ? ' · Backup recovered' : ''}`;
 			}
-			element(`title-${slot}-detail`).textContent = unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Begin with the escape, then follow campaign contracts.';
+			element(`title-${slot}-detail`).textContent = steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Begin with the escape, then follow campaign contracts.');
 		}
 		element('title-company-label').textContent = !current.company ? 'New campaign' : current.company.deployed ? 'Restart sortie' : campaign.introComplete ? `Continue ${slotName(current.slot)}` : 'Continue escape';
+		if (!current.company && companies.get('campaign').steamStorage) {
+			element('title-company-label').textContent = 'Campaign unavailable';
+			element('title-company-detail').textContent = 'See Saved companies for details.';
+		}
+		else element('title-company-detail').textContent = 'Begin with the escape.';
 		const storage = current.recovered ? 'Recovered save' : campaignSaved ? slotName(current.slot) : 'Session only · storage unavailable';
-		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${savedLocation(campaign)}` : unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started';
+		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${savedLocation(campaign)}` : steamSaveIssue(current) ?? (unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started');
 		if (careerHadFocus && career.hidden) element('title-company').focus();
 	};
 	const updateMenuHint = function () {
@@ -1693,8 +1708,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 	};
 	let openingCompany = false;
+	const showSteamSaveIssue = function (save: SlotSave) {
+		const issue = steamSaveIssue(save);
+		if (!issue) return false;
+		setTitleGroup('company'); refreshTitleCompany(); titleInitial().focus();
+		titleFileStatus(`${slotName(save.slot)} · ${issue}`);
+		return true;
+	};
 	const selectCompany = async function (expected: SlotSave, enter: () => void) {
 		if (openingCompany || contextLost || navigation.screen !== 'title') return;
+		if (showSteamSaveIssue(expected)) return;
 		openingCompany = true;
 		const revision = screenRevision;
 		try {
@@ -1702,8 +1725,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (result === 'cancelled') return;
 			if (result !== 'opened') {
 				if (result === 'stale') refreshSlot(expected.slot);
+				if (showSteamSaveIssue(companies.get(expected.slot))) return;
 				setTitleGroup('company'); refreshTitleCompany(); titleInitial().focus();
-				titleFileStatus(result === 'busy' ? `${slotName(expected.slot)} is open in another tab. Return that company to the title or close its tab to continue here.` : 'That company changed in another tab. Its latest save is ready to select.');
+				titleFileStatus(result === 'busy' ? `${slotName(expected.slot)} is open in another tab. Return that company to the title or close its tab to continue here.` : steamSaves ? 'That company save changed. Review the slot and try again.' : 'That company changed in another tab. Its latest save is ready to select.');
 				return;
 			}
 			if (expected.company) useCompany(expected.company);
@@ -1729,6 +1753,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const startCompany = function (slot: CompanySlot) {
 		const save = companies.get(slot);
+		if (showSteamSaveIssue(save)) return;
 		const start = function () {
 			void selectCompany(save, function () {
 				if (!replaceCampaign(createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
@@ -1740,7 +1765,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		};
 		if (!save.company && !unreadableSlot(save)) { start(); return; }
 		const mode = slotName(slot);
-		const copy = save.company ? `Replace your day ${save.company.day} ${mode} company on this device with a fresh start? Use Back up ${mode} to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
+		const copy = save.company ? `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up ${mode} to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
 		confirm(start, `START NEW ${mode.toUpperCase()}`, copy, `REPLACE ${mode.toUpperCase()} COMPANY?`);
 	};
 	listen('title-continue', function () { if (companies.current.company) continueCompany(companies.current); else startCompany('campaign'); });
@@ -1771,6 +1796,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const backup = importCompanyBackup(contents);
 		if (!backup) { titleFileStatus('Could not read a valid Heavy Rig company backup from this file.'); return; }
 		const save = companies.get(backup.slot);
+		if (showSteamSaveIssue(save)) return;
 		const name = slotName(backup.slot);
 		confirm(function () {
 			void selectCompany(save, function () {
@@ -1779,7 +1805,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				companies.close(); setTitleGroup('company'); refreshTitleCompany(); titleInitial().focus();
 				titleFileStatus(companies.saved ? `${name} restored to day ${campaign.day}.` : `${name} restored for this session. Device storage is unavailable.`);
 			});
-		}, 'RESTORE BACKUP', `Restore the day ${backup.company.day} ${name} company from this file?${save.company ? ' This replaces the day ' + save.company.day + ' ' + name + ' company on this device.' : ''}`, `RESTORE ${name.toUpperCase()}?`);
+		}, 'RESTORE BACKUP', `Restore the day ${backup.company.day} ${name} company from this file?${save.company ? ` This replaces the day ${save.company.day} ${name} company${steamSaves ? '. Steam Cloud can sync this replacement to other devices.' : ' on this device.'}` : ''}`, `RESTORE ${name.toUpperCase()}?`);
 	}, listenerOptions);
 	listen('title-situation', showSituationSetup);
 	listen('situation-next', function () {
@@ -1902,7 +1928,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('confirm-cancel', closeAuxiliary);
 	listen('reload-company', function () { window.location.reload(); });
 	window.addEventListener('storage', function (event) {
-		if (sessionOnly || campaignConflict) return;
+		if (sessionOnly || campaignConflict || steamSaves) return;
 		for (const slot of companySlots) {
 			const key = companySlotKey(slot);
 			if (event.key !== null && event.key !== CAMPAIGN_STORAGE_KEY && event.key !== key && event.key !== key + ':backup') continue;

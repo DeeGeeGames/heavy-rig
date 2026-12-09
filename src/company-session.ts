@@ -1,11 +1,17 @@
 import type { Campaign } from './campaign';
-import { claimCompanySlot, emptyCompanySlot, lastCompanySlot, readCompanySlot, rememberCompanySlot, slotChanged, writeCompanySlot, type CompanySlot, type SlotSave } from './company-saves';
+import { claimCompanySlot, emptyCompanySlot, lastCompanySlot, readCompanySlot, readLegacyCompanies, rememberCompanySlot, slotChanged, steamCompanyStore, writeCompanySlot, type CompanySlot, type SlotSave } from './company-saves';
+import type { SteamCompanySaves } from './steam-company-saves';
 
 export const companySlots = ['campaign', 'career'] as const;
 export const slotName = function (slot: CompanySlot): string { return slot === 'career' ? 'Career' : 'Campaign'; };
 
-export const createCompanySession = function (isolated: boolean) {
-	const read = isolated ? emptyCompanySlot : readCompanySlot;
+export const createCompanySession = function (isolated: boolean, bridge?: SteamCompanySaves) {
+	const steam = !isolated && bridge ? steamCompanyStore(bridge) : undefined;
+	if (steam && bridge) {
+		try { if (bridge.needsMigration()) bridge.migrate(readLegacyCompanies()); }
+		catch { /* Do not mark unreadable localStorage as migrated. Existing Steam saves can still load. */ }
+	}
+	const read = isolated ? emptyCompanySlot : steam?.read ?? readCompanySlot;
 	const saves: Record<CompanySlot, SlotSave> = { campaign: read('campaign'), career: read('career') };
 	const sessionOnly = new Set<CompanySlot>();
 	let slot: CompanySlot = isolated ? 'campaign' : lastCompanySlot(saves);
@@ -13,7 +19,7 @@ export const createCompanySession = function (isolated: boolean) {
 	let acquiring = false;
 
 	const close = function () { release?.(); release = undefined; };
-	const changed = function (save: SlotSave) { return !isolated && slotChanged(save); };
+	const changed = function (save: SlotSave) { return !isolated && (steam?.changed ?? slotChanged)(save); };
 	return {
 		get current() { return saves[slot]; },
 		get openForPlay() { return release !== undefined; },
@@ -41,7 +47,7 @@ export const createCompanySession = function (isolated: boolean) {
 		},
 		write: function (company: Campaign) {
 			const previous = saves[slot];
-			const result = isolated ? undefined : writeCompanySlot(previous, company);
+			const result = isolated ? undefined : (steam?.write ?? writeCompanySlot)(previous, company);
 			if (result?.status === 'conflict') return false;
 			if (result?.status === 'saved') {
 				saves[slot] = result.save;

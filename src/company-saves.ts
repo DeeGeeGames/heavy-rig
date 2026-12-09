@@ -1,5 +1,6 @@
 import { CAMPAIGN_STORAGE_KEY, createCampaign, parseSavedCompany, type Campaign } from './campaign';
 import { rewindDeployment } from './company';
+import type { LegacyCompanies, SteamCompanySaves } from './steam-company-saves';
 
 export type CompanySlot = NonNullable<Campaign['mode']>;
 export interface CompanyBackup {
@@ -15,11 +16,12 @@ export interface SlotSave {
 	readonly backupToken?: string | null;
 	readonly legacyToken?: string;
 	readonly recovered: boolean;
+	readonly steamStorage?: 'rejected' | 'unavailable';
 }
 type SlotWrite = { status: 'saved'; save: SlotSave } | { status: 'conflict' | 'unavailable' };
 const LAST_SLOT_KEY = 'heavy-rig:company:last-slot';
 export const companySlotKey = function (slot: CompanySlot): string { return `heavy-rig:company:${slot}:v1`; };
-const isSlot = function (value: unknown): value is CompanySlot { return value === 'campaign' || value === 'career'; };
+export const isCompanySlot = function (value: unknown): value is CompanySlot { return value === 'campaign' || value === 'career'; };
 // Unmarked v8 companies retain their original mode and progression inside the Campaign slot.
 const slotOf = function (company: Campaign): CompanySlot { return company.mode ?? 'campaign'; };
 export const emptyCompanySlot = function (slot: CompanySlot): SlotSave {
@@ -35,7 +37,7 @@ const decode = function (text: string | null): CompanyBackup | undefined {
 	try {
 		const value: unknown = JSON.parse(text);
 		if (typeof value !== 'object' || !value || !('format' in value) || value.format !== 'heavy-rig-company'
-			|| !('version' in value) || value.version !== 1 || !('slot' in value) || !isSlot(value.slot) || !('company' in value)) return undefined;
+			|| !('version' in value) || value.version !== 1 || !('slot' in value) || !isCompanySlot(value.slot) || !('company' in value)) return undefined;
 		const company = parseSavedCompany(value.company);
 		if (!company || slotOf(company) !== value.slot) return undefined;
 		// The optional battlefield snapshot from older saves is no longer used.
@@ -54,22 +56,59 @@ const readLegacyCompany = function (text: string | null): Campaign | undefined {
 		return company && rewindDeployment(company);
 	} catch { return undefined; }
 };
-export const readCompanySlot = function (slot: CompanySlot): SlotSave {
+const readLocalCompanySlot = function (slot: CompanySlot): SlotSave {
 	const empty = emptyCompanySlot(slot);
-	try {
-		const key = companySlotKey(slot);
-		const token = localStorage.getItem(key);
-		const primary = decode(token);
-		if (primary?.slot === slot) return { slot, company: primary.company, token, recovered: false };
-		const backupToken = localStorage.getItem(key + ':backup');
-		const backup = decode(backupToken);
-		if (backup?.slot === slot) return { slot, company: backup.company, token, backupToken, recovered: true };
-		const legacyToken = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
-		const company = readLegacyCompany(legacyToken);
-		return legacyToken && company && slotOf(company) === slot
-			? { ...empty, company, token, backupToken, legacyToken }
-			: { ...empty, token, backupToken };
-	} catch { return empty; }
+	const key = companySlotKey(slot);
+	const token = localStorage.getItem(key);
+	const primary = decode(token);
+	if (primary?.slot === slot) return { slot, company: primary.company, token, recovered: false };
+	const backupToken = localStorage.getItem(key + ':backup');
+	const backup = decode(backupToken);
+	if (backup?.slot === slot) return { slot, company: backup.company, token, backupToken, recovered: true };
+	const legacyToken = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+	const company = readLegacyCompany(legacyToken);
+	return legacyToken && company && slotOf(company) === slot
+		? { ...empty, company, token, backupToken, legacyToken }
+		: { ...empty, token, backupToken };
+};
+
+export const readCompanySlot = function (slot: CompanySlot): SlotSave {
+	try { return readLocalCompanySlot(slot); } catch { return emptyCompanySlot(slot); }
+};
+
+export const readLegacyCompanies = function (): LegacyCompanies {
+	const candidate = function (slot: CompanySlot) {
+		const save = readLocalCompanySlot(slot);
+		if (!save.company) return null;
+		return (save.recovered ? save.backupToken : save.legacyToken ? exportCompanyBackup(save) : save.token) ?? null;
+	};
+	return { campaign: candidate('campaign'), career: candidate('career') };
+};
+
+export const steamCompanyStore = function (bridge: SteamCompanySaves) {
+	const read = function (slot: CompanySlot): SlotSave {
+		const current = bridge.read(slot);
+		if (current.status !== 'ready') return { ...emptyCompanySlot(slot), steamStorage: current.status };
+		if (current.token === null) return { ...emptyCompanySlot(slot), token: null };
+		const saved = decode(current.token);
+		return saved?.slot === slot ? { ...saved, token: current.token, recovered: false } : { ...emptyCompanySlot(slot), steamStorage: 'rejected' };
+	};
+	return {
+		read,
+		changed: function (previous: SlotSave) {
+			const current = bridge.read(previous.slot);
+			if (current.status === 'unavailable') return false;
+			if (current.status === 'rejected') return previous.steamStorage !== 'rejected';
+			return previous.steamStorage !== undefined || current.token !== (previous.token ?? null);
+		},
+		write: function (previous: SlotSave, company: Campaign): SlotWrite {
+			if (previous.steamStorage || slotOf(company) !== previous.slot) return { status: 'unavailable' };
+			const slot = previous.slot;
+			const token = encode({ slot, company });
+			const status = bridge.write(slot, previous.token ?? null, token);
+			return status === 'saved' ? { status, save: { slot, company, token, recovered: false } } : { status };
+		},
+	};
 };
 
 let lastSelected: CompanySlot | undefined;
@@ -81,7 +120,7 @@ export const lastCompanySlot = function (slots?: Readonly<Record<CompanySlot, Sl
 	let preferred = lastSelected;
 	try {
 		const stored = localStorage.getItem(LAST_SLOT_KEY);
-		if (isSlot(stored)) preferred = stored;
+		if (isCompanySlot(stored)) preferred = stored;
 	} catch { return preferred ?? 'campaign'; }
 	const first = preferred ?? 'campaign';
 	const other = first === 'career' ? 'campaign' : 'career';

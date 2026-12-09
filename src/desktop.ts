@@ -1,4 +1,5 @@
 import type { SteamInputContext, SteamPad } from './steam-input';
+import type { SteamCompanySaves } from './steam-company-saves';
 
 export interface DesktopControls {
 	readonly quit: () => void;
@@ -7,6 +8,7 @@ export interface DesktopControls {
 	readonly onFullscreenChanged: (listener: (active: boolean) => void) => () => void;
 	readonly reportControllerInput?: (sample: string) => void;
 	readonly steamInput?: { readonly snapshot: (context: SteamInputContext) => readonly SteamPad[] };
+	readonly steamCompanySaves?: SteamCompanySaves;
 }
 
 declare global {

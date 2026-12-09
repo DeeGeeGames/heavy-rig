@@ -42,11 +42,43 @@ local assets and Quit against its unpacked package using a temporary profile.
 
 Desktop saves and settings persist in the Heavy Rig application profile
 (`%APPDATA%\heavy-rig` on Windows, `${XDG_CONFIG_HOME:-$HOME/.config}/heavy-rig`
-on Linux). Browser and desktop storage remain separate. Use Companies →
-Back up / Restore to move a company between them. Steam Cloud is not enabled.
-Do not point Auto-Cloud at Chromium's Local Storage database. If cross-device
-sync is added, use a versioned portable company file and keep device settings
-local.
+on Linux). Browser and standalone desktop builds still use their own local
+storage. Use Saved companies → Back up / Restore to move a company between
+builds. When launched through Steam, Campaign and Career use the account-scoped
+files below. Actual transfer requires the Steamworks configuration and client
+acceptance described here.
+
+## Steam Cloud company saves
+
+The full-game Steam App ID (`5769650`) reads and writes `steam-saves/<64-bit Steam ID>/campaign.json`
+and `career.json` beneath the application profile. Both use the same versioned
+format as manual company backups. Writes happen at the existing save points,
+even offline if Steam can identify the account. The first Steam account on an
+existing installation imports each valid legacy company only into a missing
+slot. The original desktop data is left intact. A downloaded Steam file takes
+precedence and a later account never inherits the same local data.
+
+Unsupported, malformed and oversized Steam files are left as-is. Those slots
+cannot be opened, started over or restored over in this build. No automated
+recovery or version conversion is provided. If Steam identity is unavailable,
+the Steam build does not fall back to another account's or the standalone save.
+
+Configure [Steam Auto-Cloud](https://partner.steamgames.com/doc/features/cloud)
+for the full-game App ID using two nonrecursive, cross-platform rules. Both
+use `WinAppDataRoaming` with subdirectory `heavy-rig/steam-saves/{64BitSteamID}`.
+Match `campaign.json` and `career.json` exactly, one pattern per rule. Map the
+Windows root to `LinuxXdgConfigHome` with no path change, and check Steamworks'
+path preview for both platforms. Allow two files and 8,388,608 bytes per user
+(4 MiB per slot). Do not sync temporary files, the installation's
+`steam-company-migration.json`, preferences, records, or Chromium storage.
+
+Keep Dynamic Cloud Sync disabled. Close the game before switching devices.
+Demo save sharing is not part of this setup. Before public enablement, verify
+both slots in both directions using the same Steam account on Windows and
+Steam Deck running the Linux build. Test offline play, Steam's conflict flow,
+a second Steam account on the same machine, and upgrade from an older build.
+A manually transferred file or packaged desktop smoke check does not prove
+live Steam transfer.
 
 ## First SteamPipe build
 
@@ -222,5 +254,5 @@ emulation. Do not use the Deck fullscreen flag to label external controllers.
 - Set the release version and settle the existing alpha notice and save
   compatibility messaging. Finish the store page, platform requirements and
   controller disclosures from tested builds, then submit the store and build
-  checklists for Valve review. macOS, Steam Cloud, and achievements are outside
-  this packaging baseline.
+  checklists for Valve review. macOS and achievements are outside this packaging
+  baseline. Verify live Steam Cloud transfer before claiming it on the store.
