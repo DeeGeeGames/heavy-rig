@@ -1,6 +1,26 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { DesktopControls } from '../src/desktop';
 import { isSteamInputFrame, type SteamInputContext, type SteamInputFrame } from '../src/steam-input';
+import type { SteamCompanySaves } from '../src/steam-company-saves';
+
+const steamCompanySaves: SteamCompanySaves = {
+	read: function (slot) {
+		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'read', slot);
+		if (result && typeof result === 'object' && 'status' in result) {
+			if (result.status === 'rejected') return { status: 'rejected' };
+			if (result.status === 'ready' && 'token' in result && (result.token === null || typeof result.token === 'string')) {
+				return { status: 'ready', token: result.token };
+			}
+		}
+		return { status: 'unavailable' };
+	},
+	write: function (slot, expected, next) {
+		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'write', slot, expected, next);
+		return result === 'saved' || result === 'conflict' ? result : 'unavailable';
+	},
+	needsMigration: function () { return ipcRenderer.sendSync('heavy-rig:steam-company', 'needs-migration') === true; },
+	migrate: function (legacy) { ipcRenderer.sendSync('heavy-rig:steam-company', 'migrate', legacy); },
+};
 
 const steamInput = function (): NonNullable<DesktopControls['steamInput']> {
 	let frame: SteamInputFrame = { revision: 0, pads: [] };
@@ -48,5 +68,6 @@ const controls: DesktopControls = {
 		reportControllerInput: function (sample: string) { ipcRenderer.send('heavy-rig:controller-input', sample); },
 	} : {}),
 	...(process.argv.includes('--heavy-rig-steam-input') ? { steamInput: steamInput() } : {}),
+	...(process.argv.includes('--heavy-rig-steam-saves') ? { steamCompanySaves } : {}),
 };
 contextBridge.exposeInMainWorld('heavyRigDesktop', controls);
