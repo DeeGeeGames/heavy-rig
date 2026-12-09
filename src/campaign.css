@@ -85,6 +85,10 @@
 #game[data-screen="bridge"] canvas { opacity: 0; }
 #game[data-screen="jump"] .menu-controls { visibility: hidden; }
 .jump-panel { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 0 max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); background: linear-gradient(0deg, #071017c9, transparent 25%); }
+.jump-panel[data-jump-view] { background: none; }
+.jump-panel[data-jump-view='bridge'] .jump-caption { visibility: hidden; }
+.jump-panel[data-jump-view='arrival'] .jump-caption { opacity: var(--jump-caption, 1); }
+#game[data-screen='jump'] > #ship-toast { display: none; }
 .jump-caption { color: #f1eee3; text-shadow: 0 1px 4px #0b111b; }
 .jump-caption span { font: 11px/1.4 var(--mono); letter-spacing: .13em; }
 .jump-caption h2 { margin: 0; font: 700 clamp(25px, 3vw, 42px)/1.1 var(--display); text-transform: uppercase; }

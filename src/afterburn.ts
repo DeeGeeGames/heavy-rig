@@ -11,9 +11,6 @@ import type { PlanetDefinition } from './universe';
 
 const ignition = 2.18;
 const dash = 0.045;
-export const AFTERBURN_CUT = 3.05;
-export const AFTERBURN_DURATION = 5.8;
-const entry = AFTERBURN_CUT + 0.18;
 const progress = function (time: number, start: number, duration: number) {
 	return Math.max(0, Math.min(1, (time - start) / duration));
 };
@@ -40,11 +37,7 @@ const createPlumeMaterial = function (headTaper: number, strength = { value: 1 }
 	});
 };
 
-const orbit = function (planet: PlanetDefinition) {
-	return createOrbitPlate(planet.biome, orbitalPlanetSeed(planet), 'broadside');
-};
-
-export const createAfterburn = function (origin: PlanetDefinition, destination: PlanetDefinition, aboard: readonly OwnedTransport[]) {
+export const createAfterburn = function (origin: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 	const scene = new Scene(); scene.background = new Color('#101827');
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 40000);
 	// Sight through the starboard opening so the roof clears the aft berths.
@@ -58,8 +51,8 @@ export const createAfterburn = function (origin: PlanetDefinition, destination: 
 	const carrier = createWayfarer();
 	const bay = createTransportBay(carrier.bay, aboard, []);
 	scene.add(carrier.root);
-	const plates = [orbit(origin), orbit(destination)] as const;
-	const plateMaterial = new MeshBasicMaterial({ map: plates[0], toneMapped: false });
+	const map = createOrbitPlate(origin.biome, orbitalPlanetSeed(origin), 'broadside');
+	const plateMaterial = new MeshBasicMaterial({ map, toneMapped: false });
 	const plate = new Mesh(new PlaneGeometry(1, 1), plateMaterial);
 	plate.position.z = -30000; camera.add(plate);
 
@@ -82,33 +75,18 @@ export const createAfterburn = function (origin: PlanetDefinition, destination: 
 		const aspect = width / height, span = Math.max(6700, 4210 * aspect), tall = span / aspect;
 		camera.left = -span / 2; camera.right = span / 2; camera.top = tall * .46; camera.bottom = -tall * .54;
 		camera.updateProjectionMatrix();
-		const arrival = seconds >= AFTERBURN_CUT;
-		const map = arrival ? plates[1] : plates[0];
-		const planet = arrival ? destination : origin;
-		if (plateMaterial.map !== map) {
-			plateMaterial.map = map; plateMaterial.needsUpdate = true;
-			sky.groundColor.set(planet.color);
-			key.color.set(planet.color).lerp(daylight, .5);
-			key.position.x = arrival ? 1700 : -1700;
-		}
 		plate.scale.set(span, tall, 1); plate.position.y = -.04 * tall;
 		// Crop in texture pixels so the planet keeps its curvature on a tall screen.
 		const cropY = Math.min(.60, .875 / aspect), cropX = cropY * aspect / .875;
-		map.repeat.set(arrival ? -cropX : cropX, cropY);
+		map.repeat.set(cropX, cropY);
 		map.offset.set((1 - map.repeat.x) / 2, 1 - .363 - .36 * cropY);
 
 		const spool = progress(seconds, .63, ignition - .63);
 		const leap = progress(seconds, ignition, dash);
-		const brake = progress(seconds, entry, .84);
 		const departureX = -.105 + .095 * Math.pow(progress(seconds, 0, ignition), 1.7);
-		// Both fixed cameras point across the starboard side. The carrier leaves and
-		// enters the frame heading right; the cut happens while both orbits are empty.
-		const position = arrival ? -.026 - 1.43 * Math.pow(1 - brake, 5) + .044 * progress(seconds, entry + .84, 1.75)
-			: departureX + 1.48 * leap * leap;
-		carrier.root.position.x = span * position;
-		carrier.root.visible = arrival ? seconds >= entry : leap < 1;
-		const power = arrival ? (seconds < entry ? 0 : .14 + .86 * Math.pow(1 - brake, 1.8))
-			: leap === 1 ? 0 : .14 + .86 * spool * spool;
+		carrier.root.position.x = span * (departureX + 1.48 * leap * leap);
+		carrier.root.visible = leap < 1;
+		const power = leap === 1 ? 0 : .14 + .86 * spool * spool;
 		const flicker = 1 + .045 * Math.sin(seconds * 51);
 		for (const jet of jets.children) jet.scale.set((100 + 1420 * power * power) * flicker, 60 + 97 * power, 1);
 		wake.visible = seconds >= ignition && seconds < ignition + .57;
@@ -123,7 +101,7 @@ export const createAfterburn = function (origin: PlanetDefinition, destination: 
 	};
 	return { render, dispose: function () {
 		bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();
-		for (const texture of plates) texture.dispose();
+		map.dispose();
 		plate.geometry.dispose(); plateMaterial.dispose(); scene.clear();
 	} };
 };

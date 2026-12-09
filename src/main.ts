@@ -43,7 +43,7 @@ import { artilleryAimStatus, playerCombatTargets, createMissionState, createStat
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
-import { AFTERBURN_CUT, AFTERBURN_DURATION } from './afterburn';
+import { bridgeJumpFrame, JUMP_BRIDGE_CUT, JUMP_DURATION, JUMP_ORBIT_START } from './bridge-jump';
 import { LAUNCH_DURATION, launchSceneTime } from './launch-timing';
 import { advanceGaits, createGaits } from './gait';
 import { viewScale } from './projection-3d';
@@ -192,14 +192,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clockTarget = undefined; clockResumeTarget = undefined; clockNotice = '';
 	};
 	const aboard = function (source = campaign) { return carrierCompany(source, shipId) ?? source; };
-	let jumpArrival: { view: ReturnType<typeof presentation.createJump>; transmission: boolean; arriving: boolean; drive: number } | undefined;
-	const releaseJump = function () { jumpArrival?.view.dispose(); jumpArrival = undefined; };
-	onCleanup(releaseJump);
-	world.onScreenExit('jump', releaseJump);
+	let jumpArrival: { departure?: ReturnType<typeof presentation.createJumpDeparture>; transmission: boolean; drive: number } | undefined;
 	const abort = new AbortController(); const listenerOptions = { signal: abort.signal };
 	onCleanup(function () { abort.abort(); });
 	onCleanup(disconnectPilotPortraits);
 	const commandDeck = mountCommandDeck(element('command-deck'), abort.signal);
+	const jumpPanel = element('jump');
+	const releaseJump = function () {
+		jumpArrival?.departure?.dispose();
+		jumpArrival = undefined;
+		delete jumpPanel.dataset['jumpView'];
+		jumpPanel.style.removeProperty('--jump-caption');
+		commandDeck.endJump();
+	};
+	onCleanup(releaseJump);
+	world.onScreenExit('jump', releaseJump);
 	const updateWorkspaceLayout = mountWorkspaceLayout(container, abort.signal);
 	const updateDialogLayout = mountDialogLayout(container, abort.signal);
 	const keys = new Set<string>(); const pending = new Set<string>(); const held = new Map<number, string>();
@@ -671,7 +678,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const surface = screenSurface();
 		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'command-deck', 'bridge', 'calendar', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = id === surface;
-			node.hidden = !visible; node.inert = !visible || !startupCover.hidden;
+			const jumpBackdrop = id === 'command-deck' && surface === 'jump' && jumpPanel.hasAttribute('data-jump-view');
+			node.hidden = !visible && !jumpBackdrop; node.inert = !visible || !startupCover.hidden;
 		}
 		if (navigation.screen !== 'rig-bay') clearRigPreviews();
 		situationSetup.showInspection(navigation.screen === 'situation-team');
@@ -1158,8 +1166,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		refreshCompany();
 		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
+	const showCommandDeck = function (ship = aboard(), id = shipId, focus = lastBridgeStation) {
+		commandDeck.show(ship, id, focus, { department: navigateShip, openGameMenu });
+	};
 	const refreshShip = function () {
-		if (navigation.screen === 'command-deck') commandDeck.show(aboard(), shipId, lastBridgeStation, { department: navigateShip, openGameMenu });
+		if (navigation.screen === 'command-deck') showCommandDeck();
 		else if (navigation.screen === 'bridge' || navigation.screen === 'starmap') refreshCampaign();
 		else if (navigation.screen === 'calendar') refreshCalendar();
 		else refreshCompany();
@@ -1432,7 +1443,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		} else if (next.planetId !== before.planetId) {
 			const origin = getPlanet(before.planetId), target = getPlanet(next.planetId);
 			cinematicElapsed = 0;
-			jumpArrival = { view: presentation.createJump(origin, target, next.transports), transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })), arriving: false, drive: 0 };
+			jumpArrival = {
+				departure: presentation.createJumpDeparture(origin, next.transports),
+				transmission: Boolean(getTransmission(next)?.offers.some(function (step) { return step.contract.planetId === target.id; })),
+				drive: 0,
+			};
+			// Prepare the actual deck behind the jump so the arriving view and the
+			// eventual station menu share the same live canvas and controls.
+			showCommandDeck(next, 'wayfarer', 'starmap');
 			element('jump-location').textContent = origin.name;
 			element('jump-copy').textContent = `DEPARTURE ORBIT · DAY ${next.day - tripDays(origin.id, target.id)}`;
 			transition(navigation.setScreen('jump'));
@@ -1537,7 +1555,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		renderBridge(element('bridge'), campaign, destination, selectedContract, actions, briefingOrigin);
 		renderStarmap(element('starmap'), campaign, destination, actions);
 	};
-	const navigateShip = function (target: ShipScreen, view?: ShipView, focusRoute = false, reveal?: string) {
+	const navigateShip = function (target: ShipScreen, view?: ShipView, focusRoute = false, reveal?: string, settle?: () => void) {
 		if (campaignConflict || navigation.auxiliary || navigation.transitioning || editor.slot !== null) return;
 		const source = navigation.screen;
 		if (isShipScreen(source) && source !== 'command-deck') {
@@ -1550,6 +1568,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		transition(navigation.setScreen(target), function () {
 			refreshShip();
 			syncScreen();
+			settle?.();
 			const root = element(target);
 			if (view) selectWorkspacePane(root, view, view === 'transmission' || view === 'loadout' || view === 'operations');
 			if (view === 'transmission') root.querySelector<HTMLElement>('[data-pane="transmission"] .pane-actions button')?.focus({ preventScroll: true });
@@ -1566,13 +1585,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			presentShipDecision();
 		});
 	};
-	const toShip = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('command-deck'); };
+	const toShip = function (settle?: () => void) { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('command-deck', undefined, false, undefined, settle); };
 	const toStarmap = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
 	const toTransmission = function () { destination = campaign.planetId; selectedContract = undefined; navigateShip('bridge', 'transmission'); };
-	const finishJump = function () {
+	const finishJump = function (automatic = false) {
 		if (!jumpArrival || navigation.screen !== 'jump' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !focused || document.hidden) return;
 		if (jumpArrival.transmission && getTransmission(campaign)?.offers.some(function (step) { return step.contract.planetId === campaign.planetId; })) toTransmission();
-		else toStarmap();
+		else {
+			if (shipId === 'wayfarer') lastBridgeStation = 'starmap';
+			toShip(automatic && shipId === 'wayfarer' ? commandDeck.arrivalHandoff() : undefined);
+		}
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
 		clearShipToast(); resetClock();
@@ -2632,19 +2654,33 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.addSystem('orbital-jump').inScreens(['jump']).inPhase('render').setProcess(function () {
 		if (!jumpArrival || navigation.transitioning || !focused || document.hidden || contextLost || campaignConflict) return;
 		const elapsed = cinematicTimeNow();
-		if (elapsed >= AFTERBURN_DURATION) {
+		if (elapsed >= JUMP_DURATION) {
 			// The company screen attaches its own entities. Leave this screen-scoped
 			// system before navigating so the jump's cleanup cannot remove them.
-			queueMicrotask(finishJump); return;
+			queueMicrotask(function () { finishJump(true); }); return;
 		}
-		jumpArrival.drive = jumpArrival.view.render(elapsed);
-		// Give the first draw (including shader compilation) its full opening hold.
-		cinematicStartedAt ??= performance.now() - elapsed * 1000;
-		if (!jumpArrival.arriving && elapsed >= AFTERBURN_CUT) {
-			jumpArrival.arriving = true;
+		if (elapsed < JUMP_BRIDGE_CUT) {
+			jumpArrival.drive = jumpArrival.departure?.render(elapsed) ?? 0;
+			// Give the first draw (including shader compilation) its full opening hold.
+			cinematicStartedAt ??= performance.now() - elapsed * 1000;
+			return;
+		}
+		if (jumpArrival.departure) {
+			jumpArrival.departure.dispose();
+			delete jumpArrival.departure;
+			jumpPanel.dataset['jumpView'] = 'bridge';
+			syncScreen(false);
+		}
+		if (jumpPanel.dataset['jumpView'] === 'bridge' && elapsed >= JUMP_ORBIT_START) {
+			jumpPanel.dataset['jumpView'] = 'arrival';
 			element('jump-location').textContent = getPlanet(campaign.planetId).name;
 			element('jump-copy').textContent = `ARRIVAL ORBIT · DAY ${campaign.day}`;
 		}
+		const frame = bridgeJumpFrame(elapsed), showStations = !jumpArrival.transmission && shipId === 'wayfarer';
+		commandDeck.drawJump(frame, frameTime, showStations);
+		jumpPanel.style.setProperty('--jump-caption', String(showStations ? 1 - frame.stations : 1));
+		jumpArrival.drive = .6 * frame.streak;
+		cinematicStartedAt ??= performance.now() - elapsed * 1000;
 	});
 	world.addSystem('mission-launch').inScreens(['launch']).inPhase('preUpdate').setProcess(function () {
 		if (navigation.transitioning || !focused || document.hidden || contextLost || campaignConflict) return;

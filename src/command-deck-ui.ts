@@ -1,4 +1,5 @@
 import { html, render, svg } from 'lit-html';
+import type { BridgeJumpFrame } from './bridge-jump';
 import { drawBridgeTouchCue, hasBridgeStationCue, mountBridgeStationCues } from './bridge-station-cues';
 import { BRIDGE_HEIGHT, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewport';
 import { getPlanet, type Campaign } from './campaign';
@@ -58,8 +59,11 @@ interface BridgeActions {
 
 export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal) {
 	let viewport: ReturnType<typeof mountBridgeViewport> | undefined;
+	let viewportCanvas: HTMLCanvasElement | undefined;
+	let viewportMap: HTMLElement | undefined;
 	let cues: ReturnType<typeof mountBridgeStationCues> | undefined;
 	let departure: { canvas: HTMLCanvasElement; fade: Animation } | undefined;
+	let arrival: Animation | undefined;
 	const discardDeparture = function () {
 		if (!departure) return;
 		departure.fade.cancel();
@@ -67,6 +71,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 		departure = undefined;
 	};
 	signal.addEventListener('abort', discardDeparture, { once: true });
+	signal.addEventListener('abort', function () { arrival?.cancel(); }, { once: true });
 	const touchDeparture = function (station: ShipDepartment, day: number) {
 		const host = root.parentElement;
 		const view = root.querySelector('canvas.command-deck-viewport');
@@ -151,7 +156,11 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 			`, root);
 			const canvas = root.querySelector('canvas.command-deck-viewport');
 			const cueCanvas = root.querySelector('canvas.command-deck-cues');
-			if (canvas instanceof HTMLCanvasElement && !viewport) viewport = mountBridgeViewport(canvas, signal);
+			if (canvas instanceof HTMLCanvasElement && !viewport) {
+				viewportCanvas = canvas;
+				viewportMap = canvas.parentElement ?? undefined;
+				viewport = mountBridgeViewport(canvas, signal);
+			}
 			if (cueCanvas instanceof HTMLCanvasElement && !cues) cues = mountBridgeStationCues(cueCanvas);
 			viewport?.setPlanet(planet);
 		},
@@ -165,5 +174,52 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 			else moveMenuFocus(root, direction, controls);
 		},
 		draw: function (now: number) { viewport?.draw(now); cues?.draw(now); },
+		drawJump: function (frame: BridgeJumpFrame, now: number, showStations: boolean) {
+			const screen = root.parentElement;
+			if (!screen || !viewportCanvas || !viewportMap) return;
+			root.toggleAttribute('data-jump-deck', true);
+			root.style.setProperty('--jump-stations', String(showStations ? frame.stations : 0));
+			if (frame.pullback === 1) viewportCanvas.style.removeProperty('transform');
+			else {
+				const field = screen.getBoundingClientRect(), map = viewportMap.getBoundingClientRect();
+				if (map.width > 0) {
+					// Match the forward crop on wide screens. Keep the center of the
+					// window and the navigation table together on tall screens.
+					const scale = Math.min(Math.max(field.width / (342 - 9 * frame.push), field.height / 232),
+						field.width / 210, field.height / 122);
+					const left = field.left + (field.width - BRIDGE_WIDTH * scale) / 2;
+					const top = field.top + Math.max((field.height - BRIDGE_HEIGHT * scale) / 2, -(2 + .9 * frame.push) * scale);
+					const close = 1 - frame.pullback;
+					viewportCanvas.style.transform = `translate(${(left - map.left) * close}px, ${(top - map.top) * close}px) scale(${1 + (BRIDGE_WIDTH * scale / map.width - 1) * close})`;
+				}
+			}
+			viewport?.drawJump(frame, now);
+		},
+		endJump: function () {
+			root.removeAttribute('data-jump-deck');
+			root.style.removeProperty('--jump-stations');
+			viewportCanvas?.style.removeProperty('transform');
+		},
+		arrivalHandoff: function () {
+			const map = viewportMap;
+			if (!map || root.hidden || !root.hasAttribute('data-jump-deck')) return;
+			const before = map.getBoundingClientRect();
+			return function () {
+				const after = map.getBoundingClientRect();
+				if (!before.width || !after.width) return;
+				const x = before.left - after.left, y = before.top - after.top;
+				if (Math.max(Math.abs(x), Math.abs(y), Math.abs(before.width - after.width)) < 1) return;
+				// The live menu footer can change the amount of room reserved below
+				// the deck. Keep the artwork and its hit targets together as it does.
+				arrival?.cancel();
+				const animation = map.animate([
+					{ transformOrigin: 'top left', transform: `translate(${x}px, ${y}px) scale(${before.width / after.width})` },
+					{ transformOrigin: 'top left', transform: 'none' },
+				], { duration: 160, easing: 'ease-out', fill: 'backwards' });
+				arrival = animation;
+				const finish = function () { if (arrival === animation) arrival = undefined; };
+				void animation.finished.then(finish, finish);
+			};
+		},
 	};
 };
