@@ -15,6 +15,10 @@ export interface AuthoredRunProfile {
 	readonly bodyPitch: number;
 	readonly footPitch: number;
 	readonly landingLead?: number;
+	readonly toeOffPitch?: number;
+	readonly pushOffRise?: number;
+	readonly steadyPushOff?: boolean;
+	readonly flightStride?: { readonly rearReach: number; readonly rearSweep: number; readonly forwardReach: number; readonly forwardLift: number };
 }
 export const WARDEN_RUN_PROFILE: AuthoredRunProfile = {
 	cycleSeconds: 0.94, stanceFraction: 0.32, referenceSpeed: 90,
@@ -30,9 +34,9 @@ export const runSwingRate = function (speed: number, stopping: boolean, profile:
 };
 
 interface Landing { readonly x: number; readonly y: number; readonly angle: number }
-interface RunSwing { readonly from: Foot; readonly elapsed: number; readonly duration: number; readonly target?: Landing }
-interface RunLeg { readonly swing: RunSwing | undefined; readonly swingPhase: boolean }
-interface RunState { readonly phase: number; readonly swingRate: number; readonly legs: readonly [RunLeg, RunLeg]; readonly stopping: boolean }
+interface RunSwing { readonly from: Foot; readonly elapsed: number; readonly duration: number; readonly target?: Landing; readonly toeOff?: number }
+interface RunLeg { readonly swing: RunSwing | undefined; readonly swingPhase: boolean; readonly toeOff?: number; readonly rearStretch?: number }
+interface RunState { readonly phase: number; readonly swingRate: number; readonly legs: readonly [RunLeg, RunLeg]; readonly stopping: boolean; readonly flightStretch?: number }
 export interface AuthoredGait extends WalkerGait { readonly running?: RunState }
 
 const smooth = function (value: number) { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
@@ -56,7 +60,7 @@ const beginRun = function (gait: WalkerGait, speed: number, rig: LegRig, profile
 
 // Each leg has a shorter stance than half a cycle. Their swings overlap, giving
 // two genuine flight intervals while stance contacts remain fixed in the world.
-export const advanceAuthoredRun = function (previous: AuthoredGait, actual: WalkerGait['body'], dt: number, rig: LegRig, profile: AuthoredRunProfile = WARDEN_RUN_PROFILE): AuthoredGait {
+export const advanceAuthoredRun = function (previous: AuthoredGait, actual: WalkerGait['body'], dt: number, rig: LegRig, profile: AuthoredRunProfile = WARDEN_RUN_PROFILE, grade = 0): AuthoredGait {
 	const { cycleSeconds, stanceFraction } = profile;
 	if (dt <= 0) return previous;
 	const body = { ...actual, angle: advanceGaitHeading(previous.body.angle, actual.angle, dt) };
@@ -69,16 +73,47 @@ export const advanceAuthoredRun = function (previous: AuthoredGait, actual: Walk
 	// supporting partner stretched ahead of a reversing hull.
 	// Cover higher ground speeds with cadence after extending the stride, so
 	// planted contacts remain inside the measured legs' reach at 180 m/s.
-	const rate = runSwingRate(speed, stopping, profile);
+	// Do not yank a fully stretched heavy foot forward on the first brake
+	// tick. Restore the quicker landing rate as the extra reach fades.
+	const rate = runSwingRate(speed, stopping, profile) - (stopping && profile.steadyPushOff ? 0.6 * (before.flightStretch ?? 0) : 0);
 	const phase = (before.phase + dt * rate / cycleSeconds) % 1;
 	const turn = angleDelta(previous.body.angle, body.angle) / dt;
+	const flightStride = profile.flightStride;
+	// Blend back toward the shorter stride during sharp steering, braking,
+	// or when a long recovery swing would bring the guard into an uphill bank.
+	const turning = Math.abs(turn) / (profile.steadyPushOff ? 0.8 : 1);
+	const gradeBlend = profile.steadyPushOff ? (grade - 0.20) / 0.22 : (grade - 0.30) / 0.20;
+	const desiredStretch = flightStride && !stopping
+		? smooth((speed - profile.enterSpeed) / Math.max(1, profile.referenceSpeed - profile.enterSpeed))
+			* (1 - smooth(turning)) * (1 - smooth(gradeBlend))
+		: 0;
+	const previousStretch = before.flightStretch ?? 0;
+	const stretch = flightStride ? previousStretch + (desiredStretch - previousStretch) * (1 - Math.exp(-dt * 12)) : 0;
+	const flightStretch = profile.steadyPushOff && stretch < 1e-4 ? 0 : stretch;
+	// The heavier rigs also restore their regular contact placement and
+	// heel action as the longer stride fades out.
+	const pushOffScale = profile.steadyPushOff ? flightStretch : 1;
+	const landingLead = profile.landingLead ?? 0.5;
+	const contactLead = profile.steadyPushOff ? 0.5 + (landingLead - 0.5) * pushOffScale : landingLead;
+	const settling = profile.steadyPushOff && stopping && before.legs.every(function (leg) { return !leg.swing; });
 	let landed = false;
 	const advanceLeg = function (index: 0 | 1): { foot: Foot; leg: RunLeg } {
 		const old = before.legs[index]; const local = phaseOf(phase, index); const swingPhase = local >= stance;
-		const swing = old.swing ?? (!old.swingPhase && swingPhase ? { from: previous.feet[index], elapsed: 0, duration: (1 - local) * cycleSeconds } : undefined);
-		if (!swing) return { foot: previous.feet[index], leg: { swing: undefined, swingPhase } };
+		const swing = old.swing ?? (!settling && !old.swingPhase && swingPhase ? { from: previous.feet[index], elapsed: 0, duration: (1 - local) * cycleSeconds, toeOff: old.toeOff ?? 0 } : undefined);
+		const leg = function (next: RunSwing | undefined, desiredToeOff: number, rearStretch = 0): RunLeg {
+			if (profile.toeOffPitch === undefined) return { swing: next, swingPhase };
+			const current = old.toeOff ?? 0;
+			// Keep the ankle continuous if the run begins partway through stance
+			// or the hull brakes suddenly on a raised heel.
+			const change = (stopping ? 0 : desiredToeOff) - current;
+			return { swing: next, swingPhase, toeOff: current + Math.max(-dt * 8, Math.min(dt * 8, change)), ...(flightStride ? { rearStretch } : {}) };
+		};
+		if (!swing) {
+			const toeOff = swingPhase ? 0 : (profile.toeOffPitch ?? 0) * pushOffScale * smooth((local / stance - 0.3) / 0.7);
+			return { foot: previous.feet[index], leg: leg(undefined, toeOff) };
+		}
 		const elapsed = Math.min(swing.duration, swing.elapsed + dt * rate); const progress = elapsed / swing.duration;
-		const lead = (swing.duration - elapsed + cycleSeconds * stance * (profile.landingLead ?? 0.5)) / rate;
+		const lead = (swing.duration - elapsed + cycleSeconds * stance * contactLead) / rate;
 		const heading = body.angle + turn * lead; const side = index === 0 ? -1 : 1;
 		const forward = rig.footForward ?? rig.hipForward + 5; const width = rig.footWidth ?? rig.hipWidth;
 		const desired = { x: body.x + dx * lead + Math.cos(heading) * forward - Math.sin(heading) * side * width, y: body.y + dy * lead + Math.sin(heading) * forward + Math.cos(heading) * side * width, angle: heading };
@@ -89,23 +124,45 @@ export const advanceAuthoredRun = function (previous: AuthoredGait, actual: Walk
 		const response = Math.min(1, dt * 10, dt * 180 / Math.max(correction, 1e-8));
 		const target = { x: prior.x + (desired.x - prior.x) * response, y: prior.y + (desired.y - prior.y) * response, angle: prior.angle + angleDelta(prior.angle, desired.angle) * response };
 		const blend = smooth(progress);
-		const arc = Math.sin(Math.PI * progress) * smooth(Math.min(progress, 1 - progress) / 0.12);
+		// Give the rolling toe a quicker release as it leaves the ground.
+		const liftEase = profile.toeOffPitch === undefined ? 0.12
+			: profile.steadyPushOff ? 0.12 - 0.045 * pushOffScale : 0.075;
+		const arc = Math.sin(Math.PI * progress) * smooth(Math.min(progress, 1 - progress) / liftEase);
+		// Extend the trailing leg just after release as the other reaches out.
+		// Both offsets vanish at touchdown, so the landing plan stays planted.
+		const launched = flightStretch > 0 && profile.toeOffPitch ? smooth((swing.toeOff ?? 0) / (profile.toeOffPitch * 0.85)) : 0;
+		const rearStretch = launched > 0 ? flightStretch * launched * smooth(progress / 0.17) * (1 - smooth((progress - 0.20) / 0.26)) : 0;
+		// The heavier feet reach earlier, then settle back over more of the
+		// recovery so their longer struts do not snap forward at touchdown.
+		const forwardStretch = flightStretch <= 0 ? 0 : flightStretch * (profile.steadyPushOff
+			? smooth((progress - 0.28) / 0.40) * (1 - smooth((progress - 0.71) / 0.29))
+			: smooth((progress - 0.43) / 0.31) * (1 - smooth((progress - 0.77) / 0.23)));
+		const reach = flightStride ? flightStride.forwardReach * forwardStretch - flightStride.rearReach * rearStretch : 0;
 		const foot: Foot = {
-			x: swing.from.x + (target.x - swing.from.x) * blend, y: swing.from.y + (target.y - swing.from.y) * blend,
+			x: swing.from.x + (target.x - swing.from.x) * blend + Math.cos(body.angle) * reach,
+			y: swing.from.y + (target.y - swing.from.y) * blend + Math.sin(body.angle) * reach,
 			angle: swing.from.angle + angleDelta(swing.from.angle, target.angle) * blend,
-			lift: progress === 1 ? 0 : swing.from.lift * (1 - blend) + arc * profile.swingLift,
+			lift: progress === 1 ? 0 : swing.from.lift * (1 - blend) + arc * profile.swingLift + (flightStride?.forwardLift ?? 0) * forwardStretch,
 		};
 		if (progress === 1) landed = true;
-		return { foot, leg: { swingPhase, swing: progress === 1 ? undefined : { ...swing, elapsed, target } } };
+		// Carry the planted heel rise into early flight, then release it as
+		// the ankle folds through recovery. Touchdown remains close to level.
+		const toeOff = (swing.toeOff ?? 0) * (1 - smooth(progress / 0.46));
+		return { foot, leg: leg(progress === 1 ? undefined : { ...swing, elapsed, target }, toeOff, rearStretch) };
 	};
 	const left = advanceLeg(0); const right = advanceLeg(1);
 	const impact = landed ? 1 : previous.motion.impact * Math.exp(-dt * 14);
 	const halfPhase = phase * 2 % 1; const flight = (halfPhase - stanceFraction * 2) / (1 - stanceFraction * 2);
-	const flightLift = !stopping && flight > 0 ? Math.sin(Math.PI * flight) ** 2 * profile.bodyLift : 0;
-	const motion = { lift: (flightLift - impact * 0.8) / 0.3, roll: Math.sin(phase * Math.PI * 2) * profile.bodyRoll, pitch: -Math.min(1, Math.max(-1, speed / profile.referenceSpeed)) * profile.bodyPitch, impact };
+	const flightWeight = !stopping && flight > 0 ? Math.sin(Math.PI * flight) ** 2 : 0;
+	const heelRise = Math.max(left.leg.toeOff ?? 0, right.leg.toeOff ?? 0);
+	// Unload the rear leg as it pushes. Blend into the existing flight lift
+	// so the hull rises earlier without stacking a second bounce on top.
+	const pushRise = profile.toeOffPitch ? (profile.pushOffRise ?? 0) * heelRise / profile.toeOffPitch : 0;
+	const lift = (1 - flightWeight) * pushRise + flightWeight * profile.bodyLift;
+	const motion = { lift: (lift - impact * 0.8) / 0.3, roll: Math.sin(phase * Math.PI * 2) * profile.bodyRoll, pitch: -Math.min(1, Math.max(-1, speed / profile.referenceSpeed)) * profile.bodyPitch, impact };
 	const gait: WalkerGait = { body, feet: [left.foot, right.foot], swing: undefined, nextFoot: phase < 0.5 ? 1 : 0, travelSpeed: Math.hypot(dx, dy), motion };
-	if (stopping && !left.leg.swing && !right.leg.swing && left.foot.lift === 0 && right.foot.lift === 0) return gait;
-	return { ...gait, running: { phase, swingRate: rate, legs: [left.leg, right.leg], stopping } };
+	if (stopping && !left.leg.swing && !right.leg.swing && left.foot.lift === 0 && right.foot.lift === 0 && (!profile.steadyPushOff || heelRise === 0)) return gait;
+	return { ...gait, running: { phase, swingRate: rate, legs: [left.leg, right.leg], stopping, ...(flightStride ? { flightStretch } : {}) } };
 };
 
 export const authoredRunFootPitch = function (gait: AuthoredGait, index: 0 | 1, amplitude = 0.18): number {

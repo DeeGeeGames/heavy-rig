@@ -3,12 +3,15 @@ import { FileLoader, Mesh, Raycaster, Vector3, type Object3D } from 'three';
 import { createMount, getWeapon, type FireInputs } from '../src/arsenal';
 import { authoredMuzzleError, loadPlayableMechFamily, playableMechUrl } from '../src/authored-mech';
 import { createGait } from '../src/gait';
-import { canEquipWeapon, getHardpoints } from '../src/hardpoints';
+import { canEquipWeapon, getHardpoints, stockPackage } from '../src/hardpoints';
 import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { createRigHeadlights } from '../src/rig-headlights';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
 import { CHASSIS_IDS, PLAYABLE_FRAMES } from '../src/frames';
+import { frameWeight, loadedMounts } from '../src/combat-resources';
+import type { FieldTerrain } from '../src/field-terrain';
+import { groundHeight } from '../src/terrain-elevation';
 import { createState, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { holdTriggers } from './weapon-ticks';
 
@@ -185,6 +188,106 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 			expect(maxSlide).toBeLessThan(1e-5);
 			expect(maxMuzzleError).toBeLessThan(1e-6);
 		} finally { model.dispose(); uninstall(); }
+	} finally { for (const factory of factories) factory.dispose(); }
+});
+
+test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the planted toe, with a rear sweep and forward recovery', async function (chassis) {
+	const load = loadLocalMechs();
+	const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis)).finally(function () { load.mockRestore(); });
+	const verticesOf = function (joint: Object3D) {
+		const vertices: { mesh: Mesh; point: Vector3 }[] = [];
+		joint.traverse(function (mesh) {
+			if (!(mesh instanceof Mesh)) return;
+			const position = mesh.geometry.getAttribute('position');
+			for (let index = 0; index < position.count; index++) vertices.push({ mesh, point: new Vector3().fromBufferAttribute(position, index) });
+		});
+		return vertices;
+	};
+	try {
+		expect(factories).toHaveLength(PLAYABLE_FRAMES.filter(function (frame) { return frame.chassisId === chassis; }).length);
+		for (const factory of factories) {
+			const model = factory.create();
+			try {
+				const legs = (['left', 'right'] as const).map(function (side) {
+					const hip = model.root.getObjectByName(`rig_leg_${side}_thigh`);
+					const shin = model.root.getObjectByName(`rig_leg_${side}_shin`);
+					const shoe = model.root.getObjectByName(`rig_leg_${side}_foot`);
+					if (!hip || !shin || !shoe) throw new Error(`Missing ${factory.frame} leg`);
+					const sole = verticesOf(shoe);
+					const tip = sole.reduce(function (lowest, { mesh, point }) {
+						const vertex = point.clone().applyMatrix4(mesh.matrixWorld);
+						return vertex.y - vertex.x * .18 < lowest.y - lowest.x * .18 ? vertex : lowest;
+					}, new Vector3(0, Infinity, 0));
+					if (!Number.isFinite(tip.y)) throw new Error(`Missing ${factory.frame} sole`);
+					return { hip, shin, shoe, sole, toe: shoe.worldToLocal(tip) };
+				});
+				const point = new Vector3();
+				const heel = function (leg: typeof legs[number]) { return leg.shoe.getWorldPosition(point).y; };
+				const standingAnkles = legs.map(heel);
+				const previousToes = legs.map(function () { return new Vector3(); });
+				const kit = stockPackage(factory.frame);
+				const speed = frameWeight(factory.frame, loadedMounts(kit.loadout, kit.reserves)).speed;
+				let body = { x: 0, y: 0, angle: 0 }; let context = factory.advancePose(undefined, body, 0);
+				let rise = 0; let slide = 0; let low = Infinity; let trailingAndLeading = 0; let forwardReach = 0;
+				for (let tick = 1; tick <= 300; tick++) {
+					const before = context.gait;
+					if (tick <= 220) body = { ...body, x: body.x + speed / 60 };
+					context = factory.advancePose(context, body, tick / 60);
+					const gait = context.gait; if (!gait) throw new Error('Missing heavy run contacts');
+					model.root.position.set(body.x, 0, body.y);
+					model.pose(gait, 0, { recoil: 0, hit: 0, heat: 0, time: tick / 60, authoredPose: context });
+					const toes = legs.map(function (leg) {
+						const at = leg.shoe.localToWorld(leg.toe.clone());
+						return { at, reach: at.x - leg.hip.getWorldPosition(point).x };
+					});
+					for (const [index, leg] of legs.entries()) {
+						const toe = toes[index]; const priorToe = previousToes[index]; const standing = standingAnkles[index];
+						const beforeFoot = before?.feet[index]; const foot = gait.feet[index]; const opposite = toes[index === 0 ? 1 : 0];
+						if (!toe || !priorToe || !foot || standing === undefined || !opposite) throw new Error('Incomplete heavy run pose');
+						if (tick > 60) {
+							for (const vertex of leg.sole) low = Math.min(low, point.copy(vertex.point).applyMatrix4(vertex.mesh.matrixWorld).y);
+							if (tick <= 220 && foot.lift > .5) {
+								forwardReach = Math.max(forwardReach, toe.reach);
+								if (toe.reach < -factory.height * .18 && opposite.reach > factory.height * .12) trailingAndLeading++;
+							}
+							if (foot.lift === 0 && beforeFoot?.lift === 0 && foot.x === beforeFoot.x && foot.y === beforeFoot.y && foot.angle === beforeFoot.angle) {
+								rise = Math.max(rise, heel(leg) - standing);
+								slide = Math.max(slide, Math.hypot(toe.at.x - priorToe.x, toe.at.z - priorToe.z));
+							}
+						}
+						priorToe.copy(toe.at);
+					}
+				}
+				expect(rise).toBeGreaterThan(2);
+				expect(slide).toBeLessThan(.02);
+				expect(low).toBeGreaterThan(-1e-5);
+				expect(trailingAndLeading).toBeGreaterThan(5);
+				expect(forwardReach / factory.height).toBeGreaterThan(.38);
+				expect(context.gait?.running).toBeUndefined();
+				expect(context.gait?.feet.every(function (foot) { return foot.lift === 0; })).toBe(true);
+				if (factory.frame !== 'harrow') continue;
+				// Harrow's short shins can hit the uphill bank if it tries the
+				// long recovery here. Verify the support-biased stride clears it.
+				const terrain: FieldTerrain = { roads: [], obstacles: [], elevation: { xs: [0, 5000], ys: [0, 5000],
+					heights: new Float32Array([0, 1500, -1500, 0]), minHeight: -1500, maxHeight: 1500 } };
+				const guards = legs.flatMap(function ({ shin }) { return verticesOf(shin); });
+				body = { x: 2500, y: 2500, angle: .05 }; context = factory.advancePose(undefined, body, 0, terrain);
+				let clearance = Infinity;
+				for (let tick = 1; tick <= 180; tick++) {
+					const angle = body.angle + (tick >= 85 ? .82 / 60 : 0);
+					body = { x: body.x + Math.cos(angle) * speed / 60, y: body.y + Math.sin(angle) * speed / 60, angle };
+					context = factory.advancePose(context, body, tick / 60, terrain);
+					const gait = context.gait; if (!gait) throw new Error('Missing slope contacts');
+					model.root.position.set(body.x, groundHeight(terrain, body), body.y);
+					model.pose(gait, angle, { recoil: 0, hit: 0, heat: 0, time: tick / 60, authoredPose: context, terrain });
+					for (const vertex of guards) {
+						const world = point.copy(vertex.point).applyMatrix4(vertex.mesh.matrixWorld);
+						clearance = Math.min(clearance, world.y - groundHeight(terrain, { x: world.x, y: world.z }));
+					}
+				}
+				expect(clearance).toBeGreaterThan(-.01);
+			} finally { model.dispose(); }
+		}
 	} finally { for (const factory of factories) factory.dispose(); }
 });
 

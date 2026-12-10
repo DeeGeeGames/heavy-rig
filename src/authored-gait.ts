@@ -19,14 +19,38 @@ export interface AuthoredLocomotionOptions {
 	readonly walkExtension: number;
 	readonly walkLiftScale?: number;
 	readonly stableKneeBend?: boolean;
+	readonly sagittalKnee?: boolean;
 	readonly run: AuthoredRunProfile;
 }
 const wardenLocomotion: AuthoredLocomotionOptions = { walkStride: 0.5, walkExtension: 0.4, run: WARDEN_RUN_PROFILE };
+
+const hullPoints = function (points: Vector3[]): readonly Vector3[] {
+	if (points.length < 4) return points;
+	const hull = new ConvexHull().setFromPoints(points);
+	return [...new Set(hull.faces.flatMap(function (face) { return [face.getEdge(0).head().point, face.getEdge(1).head().point, face.getEdge(2).head().point]; }))];
+};
+
+// Map both the bone and its transverse hinge. Pointing the bone alone leaves
+// twist unconstrained, so the rigid thigh and shin plates can turn inward.
+const hingeFrame = function (direction: Vector3, normal: Vector3): Quaternion {
+	const across = direction.clone().cross(normal).normalize();
+	return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(across, direction, across.clone().cross(direction)));
+};
+
+const sagittalPole = function (axis: Vector3, bendSide: number): Vector3 {
+	// An uphill shoe can reach hip height and sit almost directly sideways
+	// during a turn. Retain a rearward bend there instead of flipping the hock.
+	const down = Math.min(axis.y, -Math.abs(axis.z) * 0.3);
+	const pole = new Vector3(down, -axis.x, 0).multiplyScalar(bendSide);
+	return pole.addScaledVector(axis, -pole.dot(axis));
+};
 
 // Measure neutral rigid assemblies once. Fixed-step sampling below only reads
 // these private measurements, never a live render graph or animation mixer.
 export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: readonly AuthoredLegNodes[], scale: number, options: AuthoredLocomotionOptions = wardenLocomotion) {
 	if (nodes.length !== 2) throw new Error('Authored locomotion requires two legs');
+	const up = new Vector3(0, 1, 0); const lateral = new Vector3(0, 0, 1);
+	const toeOffPitch = options.run.toeOffPitch;
 	const legs = nodes.map(function (leg) {
 		if (leg.thigh.parent !== pelvis || leg.shin.parent !== leg.thigh || leg.foot.parent !== leg.shin) throw new Error('Invalid authored leg hierarchy');
 		for (const joint of [pelvis, leg.thigh, leg.shin, leg.foot]) {
@@ -38,13 +62,26 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		const upper = hip.distanceTo(knee); const lower = knee.distanceTo(ankle);
 		if (![upper, lower].every(function (length) { return Number.isFinite(length) && length > 0; })) throw new Error('Invalid authored limb lengths');
 		const inverse = leg.foot.matrixWorld.clone().invert(); const bounds = new Box3(); const point = new Vector3();
+		const footPoints: Vector3[] = [];
 		leg.foot.traverse(function (part) {
 			if (!(part instanceof Mesh)) return;
 			const position = part.geometry.getAttribute('position');
-			for (let index = 0; index < position.count; index++) bounds.expandByPoint(point.fromBufferAttribute(position, index).applyMatrix4(part.matrixWorld).applyMatrix4(inverse));
+			for (let index = 0; index < position.count; index++) {
+				bounds.expandByPoint(point.fromBufferAttribute(position, index).applyMatrix4(part.matrixWorld).applyMatrix4(inverse));
+				if (toeOffPitch !== undefined) footPoints.push(point.clone().multiplyScalar(scale));
+			}
 		});
 		if (bounds.isEmpty()) throw new Error('Authored foot has no sole geometry');
 		const corners = [bounds.min.x, bounds.max.x].flatMap(function (x) { return [bounds.min.y, bounds.max.y].flatMap(function (y) { return [bounds.min.z, bounds.max.z].map(function (z) { return new Vector3(x, y, z).multiplyScalar(scale); }); }); });
+		const footRotation = leg.foot.getWorldQuaternion(new Quaternion());
+		const sole = toeOffPitch === undefined ? undefined : hullPoints(footPoints);
+		let toePivot: Vector3 | undefined; let toeHeight = Infinity;
+		// Find the actual toe edge supporting a pitched shoe, not the empty
+		// corner of its bounding box.
+		if (sole && toeOffPitch !== undefined) for (const vertex of sole) {
+			const height = point.copy(vertex).applyQuaternion(footRotation).applyAxisAngle(lateral, -toeOffPitch / 2).y;
+			if (height < toeHeight) { toeHeight = height; toePivot = vertex; }
+		}
 		const shinPoints: Vector3[] = []; const inverseShin = leg.shin.matrixWorld.clone().invert();
 		leg.shin.traverse(function (part) {
 			if (!(part instanceof Mesh)) return;
@@ -56,19 +93,29 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		});
 		// A convex hull preserves the lowest point for every rigid rotation while
 		// keeping the per-step guard clearance check independent of mesh density.
-		const hull = shinPoints.length >= 4 ? new ConvexHull().setFromPoints(shinPoints) : undefined;
-		const guard = hull ? [...new Set(hull.faces.flatMap(function (face) { return [face.getEdge(0).head().point, face.getEdge(1).head().point, face.getEdge(2).head().point]; }))] : shinPoints;
+		const guard = hullPoints(shinPoints);
 		const neutralAxis = ankle.clone().sub(hip).normalize();
 		const bendPole = knee.clone().sub(hip);
 		// The bend offset keeps its anatomical side as the foot passes forward.
 		// The full thigh vector can reverse when projected onto the moving axis.
 		bendPole.addScaledVector(neutralAxis, -bendPole.dot(neutralAxis));
 		if (options.stableKneeBend && bendPole.lengthSq() < 1e-10) throw new Error('Authored leg has no neutral knee bend direction');
+		const bindHinge = function () {
+			const bias = bendPole.dot(neutralAxis.clone().cross(lateral));
+			if (Math.abs(bias) < 1e-6) throw new Error('Authored leg has no sagittal knee bend');
+			const bendSide = Math.sign(bias);
+			const bindNormal = bendPole.clone().cross(neutralAxis).normalize().multiplyScalar(bendSide);
+			return {
+				bendSide,
+				thigh: hingeFrame(knee.clone().sub(hip).normalize(), bindNormal).invert().multiply(leg.thigh.getWorldQuaternion(new Quaternion())),
+				shin: hingeFrame(ankle.clone().sub(knee).normalize(), bindNormal).invert().multiply(leg.shin.getWorldQuaternion(new Quaternion())),
+			};
+		};
 		return {
 			index: leg.index, hip, ankle, upper, lower, corners, guard,
 			hipPosition: leg.thigh.position.clone(), upperVector: leg.shin.position.clone(), lowerVector: leg.foot.position.clone(),
 			thighRotation: leg.thigh.quaternion.clone(), shinRotation: leg.shin.quaternion.clone(),
-			footRotation: leg.foot.getWorldQuaternion(new Quaternion()),
+			footRotation, sole, toePivot, hinge: options.sagittalKnee ? bindHinge() : undefined,
 			pole: options.stableKneeBend ? bendPole : knee.clone().sub(hip),
 		};
 	});
@@ -79,12 +126,25 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		footForward: average(function (leg) { return leg.ankle.x; }), footWidth: average(function (leg) { return Math.abs(leg.ankle.z); }), kneeDirection: 1,
 	};
 	const neutral = createGait({ x: 0, y: 0, angle: 0 }, 1, rig);
-	const up = new Vector3(0, 1, 0);
 	const target = function (gait: AuthoredGait, leg: typeof legs[number], hullAngle: number, terrain?: FieldTerrain) {
 		const contact = gait.feet[leg.index]; const rest = neutral.feet[leg.index];
 		const relative = contact.angle - hullAngle;
-		const pitch = gait.running ? authoredRunFootPitch(gait, leg.index, options.run.footPitch) : gait.swing?.index === leg.index ? Math.max(-0.2, Math.min(0.2, footPose(gait, leg.index, 1, rig).pitch * 0.5)) : 0;
-		const rotation = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -relative).multiply(leg.footRotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch));
+		const toeOff = gait.running?.legs[leg.index].toeOff ?? 0;
+		const rearStretch = gait.running?.legs[leg.index].rearStretch ?? 0;
+		const pushOffScale = options.run.steadyPushOff ? gait.running?.flightStretch ?? 0 : 1;
+		const swingPitch = gait.running ? authoredRunFootPitch(gait, leg.index, options.run.footPitch) : 0;
+		const walkPitch = !gait.running && gait.swing?.index === leg.index ? footPose(gait, leg.index, 1, rig).pitch * 0.5 : 0;
+		const pitch = gait.running ? (leg.toePivot && swingPitch < 0 ? swingPitch * (1 - pushOffScale) : swingPitch) : Math.max(-0.2, Math.min(0.2, walkPitch));
+		const yaw = new Quaternion().setFromAxisAngle(up, -relative);
+		const rotation = yaw.clone();
+		const plantedRotation = toeOff > 0 ? yaw.clone().multiply(leg.footRotation) : undefined;
+		if (toeOff > 0) rotation.multiply(new Quaternion().setFromAxisAngle(lateral, -toeOff));
+		rotation.multiply(leg.footRotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch));
+		const rearSweep = rearStretch * (options.run.flightStride?.rearSweep ?? 0);
+		const pivotRotation = rearSweep > 0 && plantedRotation ? rotation.clone() : rotation;
+		// In flight, sweep the toe back about the ankle without the extra
+		// horizontal shift that would come from pivoting about a planted toe.
+		if (rearSweep > 0) rotation.premultiply(new Quaternion().setFromAxisAngle(lateral.clone().applyQuaternion(yaw), -rearSweep));
 		const dx = contact.x - gait.body.x; const dz = contact.y - gait.body.y;
 		// Preserve source asymmetry without moving a supporting contact with the hull.
 		const offset = new Vector3(leg.ankle.x - rest.x, 0, leg.ankle.z - rest.y).applyAxisAngle(new Vector3(0, 1, 0), -relative);
@@ -98,21 +158,38 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 			const localNormal = new Vector3(normal.x * cos + normal.y * sin, normal.elevation, -normal.x * sin + normal.y * cos);
 			position.y = groundHeight(terrain, sole) - groundHeight(terrain, gait.body);
 			floor = new Plane().setFromNormalAndCoplanarPoint(localNormal, position);
-			rotation.premultiply(new Quaternion().setFromUnitVectors(up, localNormal));
+			const tilt = new Quaternion().setFromUnitVectors(up, localNormal);
+			rotation.premultiply(tilt);
+			if (pivotRotation !== rotation) pivotRotation.premultiply(tilt);
+			plantedRotation?.premultiply(tilt);
 		}
-		const support = Math.min(...leg.corners.map(function (corner) {
+		if (leg.toePivot && plantedRotation) {
+			// Raise the heel about the toe without sliding the toe along the
+			// ground. Keep the offset on the sampled plane on uneven terrain.
+			const shift = leg.toePivot.clone().applyQuaternion(plantedRotation).sub(leg.toePivot.clone().applyQuaternion(pivotRotation));
+			position.x += shift.x; position.z += shift.z;
+			if (floor) position.y -= (floor.normal.x * shift.x + floor.normal.z * shift.z) / floor.normal.y;
+		}
+		const supportPoints = gait.running && leg.sole && (pushOffScale > 0 || toeOff > 0) ? leg.sole : leg.corners;
+		const support = Math.min(...supportPoints.map(function (corner) {
 			const rotated = corner.clone().applyQuaternion(rotation);
 			return floor ? floor.normal.dot(rotated) / floor.normal.y : rotated.y;
 		}));
 		position.y += lift - support;
-		return { leg, position, rotation, floor };
+		return { leg, position, rotation, floor, rearStretch };
 	};
-	const advance = function (previous: AuthoredGait | undefined, body: WeaponBody, dt: number): AuthoredGait {
+	const advance = function (previous: AuthoredGait | undefined, body: WeaponBody, dt: number, terrain?: FieldTerrain): AuthoredGait {
 		const actual = { x: body.x, y: body.y, angle: body.angle ?? 0 };
 		if (!previous || Math.hypot(actual.x - previous.body.x, actual.y - previous.body.y) > 80 || dt <= 0 && (actual.x !== previous.body.x || actual.y !== previous.body.y || actual.angle !== previous.body.angle)) return createGait(actual, 1, rig);
 		if (dt <= 0) return previous;
 		const speed = ((actual.x - previous.body.x) * Math.cos(actual.angle) + (actual.y - previous.body.y) * Math.sin(actual.angle)) / dt;
-		if (previous.running || speed >= options.run.enterSpeed) return advanceAuthoredRun(previous, actual, dt, rig, options.run);
+		if (previous.running || speed >= options.run.enterSpeed) {
+			const grade = options.run.flightStride && terrain?.elevation ? [actual, ...previous.feet].reduce(function (steepest, at) {
+				const normal = groundNormal(terrain, at);
+				return Math.max(steepest, Math.hypot(normal.x, normal.y) / normal.elevation);
+			}, 0) : 0;
+			return advanceAuthoredRun(previous, actual, dt, rig, options.run, grade);
+		}
 		// Extend forward straights while retaining the tighter contact envelope for
 		// reverse and steering, where the ankle guards need more frequent steps.
 		const turn = Math.abs(angleDelta(previous.body.angle, actual.angle)) / dt;
@@ -128,15 +205,29 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 			const { leg } = foot;
 			const hip = leg.hipPosition.clone().applyMatrix4(pelvisMatrix);
 			const delta = foot.position.clone().sub(hip); const distance = delta.length();
-			const axis = delta.clone().normalize(); const pole = leg.pole.clone().addScaledVector(axis, -leg.pole.dot(axis));
-			if (pole.lengthSq() < 1e-10) pole.set(1, 0, 0).addScaledVector(axis, -axis.x);
+			const axis = leg.hinge && distance < 1e-8 ? new Vector3(0, -1, 0) : delta.normalize();
+			// Keep the hock bending in the direction of travel. A planted foot
+			// can still sit off-center on a turn without swiveling the knee.
+			const pole = leg.hinge
+				? sagittalPole(axis, leg.hinge.bendSide)
+				: leg.pole.clone().addScaledVector(axis, -leg.pole.dot(axis));
+			if (pole.lengthSq() < 1e-10) pole.set(-(leg.hinge?.bendSide ?? -1), 0, 0).addScaledVector(axis, -pole.dot(axis));
 			if (pole.lengthSq() < 1e-10) pole.set(0, 0, 1).addScaledVector(axis, -axis.z);
 			const along = Math.max(-leg.upper, Math.min(leg.upper, (leg.upper ** 2 - leg.lower ** 2 + distance ** 2) / (2 * Math.max(distance, 1e-8))));
 			const knee = hip.clone().addScaledVector(axis, along).addScaledVector(pole.normalize(), Math.sqrt(Math.max(0, leg.upper ** 2 - along ** 2)));
-			const upperReference = pelvisRotation.clone().multiply(leg.thighRotation);
-			const lowerReference = upperReference.clone().multiply(leg.shinRotation);
-			const upper = new Quaternion().setFromUnitVectors(leg.upperVector.clone().applyQuaternion(upperReference).normalize(), knee.clone().sub(hip).normalize()).multiply(upperReference);
-			const lower = new Quaternion().setFromUnitVectors(leg.lowerVector.clone().applyQuaternion(lowerReference).normalize(), foot.position.clone().sub(knee).normalize()).multiply(lowerReference);
+			const upperDirection = knee.clone().sub(hip).normalize();
+			const lowerDirection = foot.position.clone().sub(knee).normalize();
+			let upper: Quaternion; let lower: Quaternion;
+			if (leg.hinge) {
+				const normal = pole.clone().cross(axis).normalize().multiplyScalar(leg.hinge.bendSide);
+				upper = hingeFrame(upperDirection, normal).multiply(leg.hinge.thigh);
+				lower = hingeFrame(lowerDirection, normal).multiply(leg.hinge.shin);
+			} else {
+				const upperReference = pelvisRotation.clone().multiply(leg.thighRotation);
+				const lowerReference = upperReference.clone().multiply(leg.shinRotation);
+				upper = new Quaternion().setFromUnitVectors(leg.upperVector.clone().applyQuaternion(upperReference).normalize(), upperDirection).multiply(upperReference);
+				lower = new Quaternion().setFromUnitVectors(leg.lowerVector.clone().applyQuaternion(lowerReference).normalize(), lowerDirection).multiply(lowerReference);
+			}
 			return { index: leg.index, knee, lower, thigh: pelvisRotation.clone().invert().multiply(upper), shin: upper.clone().invert().multiply(lower), foot: lower.clone().invert().multiply(foot.rotation) };
 		});
 	};
@@ -145,9 +236,12 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 	};
 	const pelvisDrop = function (gait: WalkerGait, pelvisMatrix: Matrix4, hullAngle: number, terrain?: FieldTerrain): number {
 		const feet = footTargets(gait, hullAngle, terrain);
-		const reachDrop = feet.reduce(function (drop, { leg, position: ankle }) {
+		const reachDrop = feet.reduce(function (drop, { leg, position: ankle, rearStretch }) {
 			const hip = leg.hipPosition.clone().applyMatrix4(pelvisMatrix);
-			const reach = Math.sqrt(leg.upper ** 2 + leg.lower ** 2 + 2 * leg.upper * leg.lower * Math.cos(Math.PI / 6));
+			// Let the trailing hock approach extension in flight but retain
+			// a flexion margin instead of locking the two links straight.
+			const bend = Math.PI / 6 - rearStretch * Math.PI / 12;
+			const reach = Math.sqrt(leg.upper ** 2 + leg.lower ** 2 + 2 * leg.upper * leg.lower * Math.cos(bend));
 			const horizontal = (ankle.x - hip.x) ** 2 + (ankle.z - hip.z) ** 2;
 			return Math.min(drop, ankle.y + Math.sqrt(Math.max(0, reach ** 2 - horizontal)) - hip.y);
 		}, 0);
