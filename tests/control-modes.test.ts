@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { createState, movementStep, step, type Controls } from '../src/simulation';
-import { getFrame } from '../src/frames';
+import { getFrame, type FrameId } from '../src/frames';
 import { frameWeight } from '../src/combat-resources';
 import { parseProfile } from '../src/profile';
 import { inFiringArc } from '../src/torso-arc';
+import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
 
 const idle: Controls = { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 0 }, fire: [false, false, false, false], coolant: false };
 
@@ -40,6 +41,31 @@ describe('control modes', function () {
 			step(state, { ...idle, heading, throttleTarget: 1 }, 1 / 60);
 			expect(state.player.angle).toBeCloseTo(heading);
 		}
+	});
+	test('Kestrel tapers the Arcade sprint boost without steering travel or slowing a forward sprint', function () {
+		const measure = function (frame: FrameId, heading: number, sprint: boolean) {
+			const state = createState({ frame });
+			const p = state.player;
+			const cruise = frameWeight(frame, state.loadout).speed;
+			p.angle = p.turret = 0;
+			for (let tick = 0; tick < 210; tick++) {
+				const aim = { x: p.x + 500, y: p.y };
+				movementStep(state, { ...idle, aim, arcadeMouseAim: aim, heading, throttleTarget: 1, sprint }, 1 / 60);
+			}
+			expect(p.travelAngle).toBeCloseTo(heading, 8);
+			expect(p.angle).toBeCloseTo(0, 8);
+			expect(Math.abs(p.turret)).toBeLessThan(.01);
+			return p.speed / cruise;
+		};
+		const side = Math.PI / 2;
+		const forwardSprint = measure('kestrel', 0, true);
+		const diagonalSprint = measure('kestrel', side / 2, true);
+		expect(forwardSprint).toBeCloseTo(SPRINT_SPEED_MULTIPLIER, 2);
+		expect(diagonalSprint).toBeGreaterThan(1.05);
+		expect(diagonalSprint).toBeLessThan(forwardSprint);
+		expect(measure('kestrel', side, true)).toBeCloseTo(measure('kestrel', side, false), 7);
+		expect(measure('kestrel-b', -side, true)).toBeCloseTo(1, 2);
+		expect(measure('warden', side, true)).toBeCloseTo(SPRINT_SPEED_MULTIPLIER, 1);
 	});
 	test('Arcade starts sideways on the first tick and coasts on that line when released mid-turn', function () {
 		const state = createState(); const p = state.player;

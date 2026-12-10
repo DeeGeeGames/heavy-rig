@@ -76,7 +76,7 @@ const kestrelDescriptor: AuthoredDescriptor = {
 	chassis: 'kestrel', height: 74.82, weapons: kestrelWeaponSpecs,
 	// Kestrel's long forefoot still lands ahead of the hip with the ankle
 	// target biased back. That leaves more rearward reach on the planted toe.
-	locomotion: { walkStride: 0.6, walkExtension: 0.2, sagittalKnee: true,
+	locomotion: { walkStride: 0.6, walkExtension: 0.2, lateralSteps: { flatStride: .38, bankStride: .27 }, sagittalKnee: true,
 		run: { ...KESTREL_RUN_PROFILE, landingLead: -0.33, toeOffPitch: 0.64, pushOffRise: 4.2, flightStride: {
 			rearReach: 6.5, rearSweep: 1.52, forwardReach: 17, forwardLift: 4.5,
 		} },

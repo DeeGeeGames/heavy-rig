@@ -682,7 +682,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const frame = getFrame(state.frame);
 			const weight = frameWeight(state.frame, state.loadout);
 			const speedLimit = p.arcadeBacking || p.speed < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
-			const speed = `${Math.abs(p.speed).toFixed(0)} / ${(speedLimit * rigSpeedMultiplier(p.overheated, p.sprinting)).toFixed(0)} m/s`;
+			const topSpeed = !p.overheated ? p.driveVectors?.speedLimit : undefined;
+			const speed = `${Math.abs(p.speed).toFixed(0)} / ${(topSpeed ?? speedLimit * rigSpeedMultiplier(p.overheated, p.sprinting)).toFixed(0)} m/s`;
 			const load = `${massLabel(weight.total)} / ${massLabel(weight.recommended)} REC · ${weight.modifier < .9999 ? 'OVERLOAD' : weight.modifier > 1.0001 ? 'LIGHT' : 'NOMINAL'}`;
 			element('pause-mission').textContent = [operation, ui.phase.textContent, detail, `${frame.chassisName} ${frame.variant}`, speed, load, ...squad].filter(Boolean).join(' · ');
 			updateRadar();
