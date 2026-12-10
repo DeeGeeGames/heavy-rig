@@ -26,8 +26,8 @@ Controls appear during live play; alarms sound through the escape, whose map now
 covers three times the original area with six guards along the route. Hold the
 green evacuation zone for three seconds to finish.
 The borrowed rig, combat damage, and kills do not carry into the company.
-Completion is saved per company. REPLAY ESCAPE
-on the title menu repeats the full sequence without changing company progress.
+Completion is saved per company. **Training Mission** in the title screen's
+Training menu repeats the full sequence without changing company progress.
 
 Completing a new Campaign escape opens a Bridge transmission. Its optional
 contract chain, **The Cinder Signal**, offers a recorder recovery on Cinder.
@@ -42,8 +42,9 @@ Campaign** for the escape or **New Career** to start aboard the Wayfarer. With
 a saved company, the main action continues your last company. **Saved companies**
 lets you switch between Campaign and Career, start either one again, and back
 up or restore each company. **Instant Action** is a separate title-screen option
-for a one-off sortie. **Training** contains guided drills, the firing range,
-and Replay Escape. The arrow keys or Tab move between actions and Enter selects.
+for a one-off sortie. **Training** contains **Training Mission** and **Test a
+loadout**. Guided drills are available from the firing range setup. The arrow
+keys or Tab move between actions and Enter selects.
 Controller and touch prompts follow the active input device. Aboard ship,
 the top-left menu icon or **Start / Menu** opens the Game Menu. Its first
 action returns to the current department. **Training** opens the firing range
