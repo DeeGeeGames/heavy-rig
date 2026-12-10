@@ -65,10 +65,10 @@ interface AuthoredDescriptor {
 }
 const wardenDescriptor: AuthoredDescriptor = {
 	chassis: 'warden', height: 101.75, weapons: wardenWeaponSpecs,
-	locomotion: { walkStride: 0.5, walkExtension: 0.4, stableKneeBend: true, run: {
+	locomotion: { walkStride: 0.5, walkExtension: 0.4, walkHipLead: 2.4, stableKneeBend: true, run: {
 		...WARDEN_RUN_PROFILE, steadyPushOff: true, fullPushOffSpeed: getFrame('warden').speed * SPRINT_SPEED_MULTIPLIER,
-		landingLead: .04, toeOffPitch: .46, pushOffRise: 2.2,
-		flightStride: { rearReach: 10, rearSweep: .34, forwardReach: 4, forwardLift: 2 },
+		stanceFraction: .29, referenceSpeed: 106, landingLead: .53, toeOffPitch: .46, pushOffRise: 2.2,
+		flightStride: { rearReach: 17, rearSweep: .34, forwardReach: 12, forwardLift: 6 },
 	} },
 };
 const kestrelDescriptor: AuthoredDescriptor = {
@@ -89,13 +89,12 @@ const maulDescriptor: AuthoredDescriptor = {
 	// Procedural Maul posed on FRAME_RIGS.maul at its own scale: floor 0.
 	chassis: 'maul', height: 153.65404829172167, weapons: maulWeaponSpecs,
 	tubeMapping: MAUL_LOGICAL_TUBE_MAPPING, launcherExitPrefix: '',
-	// Land the long boot closer to the body so the hip passes its ankle before release.
-	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, stableKneeBend: true, run: {
-		cycleSeconds: 1.15, stanceFraction: 0.36, referenceSpeed: 65, enterSpeed: 42, exitSpeed: 34,
+	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, walkHipLead: 1.25, stableKneeBend: true, run: {
+		cycleSeconds: 1.15, stanceFraction: 0.30, referenceSpeed: 112, enterSpeed: 42, exitSpeed: 34,
 		swingLift: 8, bodyLift: 2.4, bodyRoll: 0.025, bodyPitch: 0, footPitch: 0.1,
 		steadyPushOff: true, fullPushOffSpeed: getFrame('maul').speed * SPRINT_SPEED_MULTIPLIER,
-		landingLead: -.36, toeOffPitch: .58, pushOffRise: 3,
-		flightStride: { rearReach: 16, rearSweep: .43, forwardReach: 6, forwardLift: 3 },
+		landingLead: .52, toeOffPitch: .58, pushOffRise: 3,
+		flightStride: { rearReach: 26, rearSweep: .43, forwardReach: 16, forwardLift: 13 },
 	} },
 };
 export const authoredMaulUrl = function (): string {

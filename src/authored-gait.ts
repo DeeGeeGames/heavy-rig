@@ -18,6 +18,8 @@ export interface AuthoredLocomotionOptions {
 	readonly walkStride: number;
 	readonly walkExtension: number;
 	readonly walkLiftScale?: number;
+	/** Neutral forward offset from the hip for a straight walking step. */
+	readonly walkHipLead?: number;
 	readonly stableKneeBend?: boolean;
 	readonly sagittalKnee?: boolean;
 	readonly run: AuthoredRunProfile;
@@ -183,7 +185,9 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		const actual = { x: body.x, y: body.y, angle: body.angle ?? 0 };
 		if (!previous || Math.hypot(actual.x - previous.body.x, actual.y - previous.body.y) > 80 || dt <= 0 && (actual.x !== previous.body.x || actual.y !== previous.body.y || actual.angle !== previous.body.angle)) return createGait(actual, 1, rig);
 		if (dt <= 0) return previous;
-		const speed = ((actual.x - previous.body.x) * Math.cos(actual.angle) + (actual.y - previous.body.y) * Math.sin(actual.angle)) / dt;
+		const dx = actual.x - previous.body.x, dy = actual.y - previous.body.y;
+		const facingX = Math.cos(actual.angle), facingY = Math.sin(actual.angle);
+		const speed = (dx * facingX + dy * facingY) / dt;
 		if (previous.running || speed >= options.run.enterSpeed) {
 			const grade = options.run.flightStride && terrain?.elevation ? [actual, ...previous.feet].reduce(function (steepest, at) {
 				const normal = groundNormal(terrain, at);
@@ -195,14 +199,21 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		// reverse and steering, where the ankle guards need more frequent steps.
 		const turn = Math.abs(angleDelta(previous.body.angle, actual.angle)) / dt;
 		const stride = options.walkStride + options.walkExtension * Math.min(1, Math.max(0, speed / 30)) * Math.max(0, 1 - turn / 0.6);
-		const { fullPushOffSpeed, toeOffPitch, flightStride } = options.run;
+		const { fullPushOffSpeed, toeOffPitch } = options.run;
 		if (!fullPushOffSpeed || !toeOffPitch) return advanceGait(previous, actual, dt, 1, stride, rig);
-		const strength = MathUtils.clamp(speed / fullPushOffSpeed, 0, 1) * Math.max(0, 1 - turn / .8);
-		// Rolling a long shoe raises the heel and brings the ankle forward.
-		// Set the rearward offset at launch so steering cannot yank a landing boot.
-		const landingOffset = previous.swing ? previous.walkPushOff?.landingOffset ?? 0 : strength * (flightStride?.rearReach ?? 0);
+		const straight = Math.max(0, 1 - turn / .8);
+		const strength = MathUtils.clamp(speed / fullPushOffSpeed, 0, 1) * straight;
+		// Center walking steps over the hips once under way. Heel roll can then
+		// grow with speed without driving each successive landing farther back.
+		const walkCenter = rig.hipForward + (options.walkHipLead ?? 0);
+		const centering = straight * MathUtils.smoothstep(speed, 0, options.run.exitSpeed * .4);
+		const landingOffset = previous.swing ? previous.walkPushOff?.landingOffset ?? 0 : (neutral.feet[0].x - walkCenter) * centering;
 		const footForward = neutral.feet[0].x - landingOffset;
-		const walk = advanceGait(previous, actual, dt, 1, stride, { ...rig, footForward });
+		// At a crawl both feet spend time planted. Transfer support when the
+		// hips cross their midpoint so the two steps stay evenly spaced.
+		const lateralSpeed = (dy * facingX - dx * facingY) / dt;
+		const exchangeAtHips = speed > .1 && turn < .1 && Math.abs(lateralSpeed) < speed * .1;
+		const walk = advanceGait(previous, actual, dt, 1, stride, { ...rig, footForward }, exchangeAtHips);
 		const cos = Math.cos(walk.body.angle), sin = Math.sin(walk.body.angle);
 		const pitch = toeOffPitch * strength;
 		const walkRoll = function (index: 0 | 1) {
