@@ -104,12 +104,13 @@
 .title-start-choice small { color: var(--hangar-ui-muted); }
 .title-start-choice:is(:hover, :focus) small { color: inherit; }
 .title-deck:not(:focus-within) .title-primary,
-.title-screen :is(.title-primary, .title-start-choice, .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
+.title-screen :is(.title-primary, .title-start-choice:not(.title-upcoming), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
 	color: var(--hangar-ui-ink);
 	background: var(--hangar-ui-amber);
 	border-color: var(--hangar-ui-amber);
 	border-inline-start-color: #ffe3ac;
 }
+.title-start-choice.title-upcoming { color: var(--hangar-ui-muted); cursor: default; }
 .title-deck:not(:focus-within) .title-primary, .title-primary:is(:hover, :focus) {
 	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
 }
