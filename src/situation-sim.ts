@@ -1,5 +1,6 @@
 import { contractCopy } from './campaign';
 import { newFieldLayout } from './mission-layout-policy';
+import { getPlanet } from './universe';
 import { quoteVariant, selectedVariant, type VariantFlags } from './mission-variants';
 import type { Contract, MissionKind, PlanetId } from './campaign-types';
 import type { FrameId } from './frames';
@@ -26,6 +27,7 @@ export const situationContract = function (setup: SituationSetup, seed: number):
 		employer: 'freeholds', opponent: 'combine', title: copy.title,
 		briefing: copy.briefing, reward: 0, favor: 0, hostility: 0, requiredReputation: 0,
 		fieldLayout: newFieldLayout(setup.kind),
+		...(getPlanet(setup.planetId).biome === 'forest' ? { forestApproach: true } : {}),
 	};
 	const variant = selectedVariant(setup);
 	return variant ? quoteVariant(contract, variant) : contract;

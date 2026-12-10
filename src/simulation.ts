@@ -24,7 +24,7 @@ import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { DEFENSE_SECTION_INTERVAL } from './defense-layout';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
-import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type HitVolume } from './combat-spatial';
+import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type HitVolume } from './combat-spatial';
 import { fieldStructureKinds, hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotContact, terrainShotFraction, terrainWaypoint, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { groundAimSlope, groundContact, groundHeight, groundNormal } from './terrain-elevation';
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
@@ -370,15 +370,14 @@ const travelHeading = function (terrain: ObstacleField | undefined, from: Point,
 	return Math.atan2(next.y - from.y, next.x - from.x);
 };
 const flightTerrainCache = new WeakMap<FieldTerrain, Map<number, FieldTerrain>>();
-const flightTerrain = function (terrain: FieldTerrain | undefined, enemy: Unit): FieldTerrain | undefined {
+const flightTerrain = function (terrain: FieldTerrain | undefined, kind: 'helicopter' | 'vtol'): FieldTerrain | undefined {
 	if (!terrain) return undefined;
 	// Aircraft follow the surface, so compare their local clearance to obstacle heights.
-	const body = enemyVolume(enemy);
-	const clearance = body.elevation - body.halfHeight;
+	const clearance = aircraftGroundClearance(kind);
 	const levels = flightTerrainCache.get(terrain) ?? new Map<number, FieldTerrain>();
 	let level = levels.get(clearance);
 	if (!level) {
-		level = { ...terrain, obstacles: terrain.obstacles.filter(function (obstacle) { return obstacle.height >= clearance; }) };
+		level = { ...terrain, obstacles: (terrain.flightObstacles ?? terrain.obstacles).filter(function (obstacle) { return obstacle.height >= clearance; }) };
 		levels.set(clearance, level); flightTerrainCache.set(terrain, levels);
 	}
 	return level.obstacles.length ? level : undefined;
@@ -1792,7 +1791,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			}
 			continue;
 		}
-		const navigable = enemy.kind === 'helicopter' || enemy.kind === 'vtol' ? flightTerrain(terrain, enemy) : navigation;
+		const navigable = enemy.kind === 'helicopter' || enemy.kind === 'vtol' ? flightTerrain(terrain, enemy.kind) : navigation;
 		if (!followingRoute && !enemy.stationary && !mounts.some(usableMount)) {
 			// Local disengagement keeps dry units inside the map and targetable.
 			const bearing = Math.atan2(enemy.y - target.y, enemy.x - target.x);

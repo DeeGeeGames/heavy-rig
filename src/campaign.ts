@@ -5,7 +5,7 @@ import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLa
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
-import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
+import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getPlanet, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
 import { MISSION_VARIANTS, quoteVariant, variantForKind } from './mission-variants';
 import { isWarzoneKills, warzoneBonus, type WarzoneClaim, type WarzonePayment } from './warzone';
@@ -223,6 +223,7 @@ const contractPay = function (kind: MissionKind, tierMultiplier: number, employe
 // its reputation snapshot, so posting terms cannot move after the pilot agrees.
 const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, legacy: boolean, agreed: readonly (Contract | undefined)[]): Contract[] {
 	const planetIndex = ['meridian', 'cinder', 'borealis'].indexOf(planetId);
+	const wooded = !legacy && getPlanet(planetId).biome === 'forest';
 	const boardSeed = mixSeed(mixSeed(campaign.seed, campaign.boardRevision + 1), planetIndex + 1);
 	return getPostingTiers(legacy).flatMap(function (level) {
 		const kinds = legacy || !campaign.contractBoards ? LEGACY_MISSION_KINDS : MISSION_KINDS;
@@ -236,7 +237,9 @@ const getContractTemplates = function (campaign: Campaign, planetId: PlanetId, l
 			const saved = agreed.find(function (entry) { return entry?.id === id; });
 			// An absent layout is part of an old agreement, including its four-minute beacon deadline.
 			const fieldLayout = legacy ? undefined : saved ? saved.fieldLayout : newFieldLayout(kind);
-			const contract = { id, seed, planetId, kind, employer, opponent, tier, ...(fieldLayout ? { fieldLayout } : {}) };
+			const forestApproach = saved ? saved.forestApproach : wooded;
+			const contract = { id, seed, planetId, kind, employer, opponent, tier, ...(fieldLayout ? { fieldLayout } : {}),
+				...(forestApproach ? { forestApproach: true as const } : {}) };
 			const copy = contractCopy(kind, tier, legacy, contract);
 			const pay = contractPay(kind, level.reward, campaign.boardReputation[employer], legacy || Boolean(saved && saved.standingPayPercent === undefined));
 			const standingChange = Math.round(missionTierPressure(contract) * 2);
@@ -765,6 +768,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& isInteger(value['reward'], 0, 100_000) && isInteger(value['favor'], 0, 100) && isInteger(value['hostility'], 0, 100)
 		&& isMissionTier(value['tier']) && isInteger(value['requiredReputation'], -100, 100)
 		&& (value['kind'] !== 'escort' || value['fieldLayout'] === 'spread-sites' && value['id'].startsWith(stockedPrefix))
+		&& (value['forestApproach'] === undefined || value['forestApproach'] === true && getPlanet(value['planetId']).biome === 'forest' && value['fieldLayout'] === newFieldLayout(value['kind']))
 		&& (value['standingPayPercent'] === undefined || value['id'].startsWith(postingPrefix) && isStandingPayPercent(value['standingPayPercent']))
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
 		&& (value['risk'] === undefined || value['strategy'] !== undefined && isContractRisk(value['risk'], value['reward']))
@@ -895,6 +899,7 @@ const sameContract = function (saved: Contract, generated: Contract): boolean {
 		&& saved.standingPayPercent === generated.standingPayPercent
 		&& saved.risk?.zone === generated.risk?.zone && saved.risk?.hazardPay === generated.risk?.hazardPay
 		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout
+		&& saved.forestApproach === generated.forestApproach
 		&& MISSION_VARIANTS.every(function ({ flag }) { return saved[flag] === generated[flag]; })
 		&& saved.strategy?.role === generated.strategy?.role && saved.strategy?.impact === generated.strategy?.impact && saved.delayedTanks === generated.delayedTanks;
 };

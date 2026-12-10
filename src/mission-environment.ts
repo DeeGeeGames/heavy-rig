@@ -1,7 +1,12 @@
 import { createFissureDetails, paintFissureGround } from './fissure-art';
 import { CONVOY_RELEASE_RADIUS } from './convoy';
 import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
-import { missionPickup, type Biome, type MissionRuntime } from './campaign-types';
+import { missionPickup, type Biome, type MissionMap, type MissionRuntime } from './campaign-types';
+import type { BiomeLife } from './biome-life-layer';
+import { createForestLife } from './forest-life';
+import { createFrontierLife } from './frontier-life';
+import { createSteppeLife } from './steppe-life';
+import { createWetlandLife } from './wetland-life';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
 import { hasBiomeGround, paintBiomeGround, paintWindblownGround } from './biome-ground';
@@ -28,6 +33,11 @@ export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
 	forest: { ground: '#5c6b49', dust: '#a4ab71', rock: '#435a45', road: '#866f51', sky: '#344941', haze: '#798e75', light: '#fff0c1' },
 	steppe: { ground: '#ba9d56', dust: '#dbcc98', rock: '#716b5d', road: '#9f8963', sky: '#607779', haze: '#b7afa0', light: '#ffe6ad' },
 	crystal: { ground: '#716678', dust: '#b6a7ba', rock: '#665a79', road: '#8b7f8f', sky: '#494359', haze: '#9c8ca6', light: '#efe1fc' },
+};
+
+const biomeLife: Record<Biome, ((map: MissionMap) => BiomeLife | undefined) | undefined> = {
+	badlands: createFrontierLife, volcanic: createFrontierLife, tundra: createFrontierLife,
+	forest: createForestLife, wetlands: createWetlandLife, steppe: createSteppeLife, crystal: undefined,
 };
 
 // The mission owns all ground, markers, and obstacle assets for its field.
@@ -138,6 +148,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const field = map.terrain ? createFieldStructures(map.terrain, map.seed, map.biome) : undefined;
 	if (field) staticArt.add(field.root);
 	if (field?.rotors) root.add(field.rotors.mesh);
+	const life = map.terrain && !map.rigBay ? biomeLife[map.biome]?.(map) : undefined;
+	if (life) { staticArt.add(life.staticArt); root.add(life.liveArt); }
 	const scratch = new Object3D(); const color = new Color();
 	const rocks = map.landmarks.filter(function (landmark) { return landmark.kind === 'rocks'; });
 	const stoneMaterial = material(new MeshStandardMaterial({ color: '#ffffff', roughness: 1 }));
@@ -333,9 +345,10 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover, owner: initial,
-		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }) {
+		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }, observer: Point = map.drop) {
 			if (disposed) return;
 			field?.rotors?.update(time, inSight);
+			life?.update(time, observer, inSight);
 			const ready = mission.stage === 'extract';
 			if (ready) placePickup(missionPickup(mission));
 			extraction.value.visible = ready; objective.visible = !ready && (mission.contract.kind === 'defend' || mission.contract.kind === 'demolition' || Boolean(mission.convoy?.released) || Boolean(map.commanderRoute));
@@ -386,7 +399,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		dispose: function () {
 			if (disposed) return; disposed = true;
 			cutDetails.dispose(); perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
-			field?.dispose();
+			life?.dispose(); field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); for (const asset of textures) asset.dispose();
 			root.removeFromParent(); root.clear();

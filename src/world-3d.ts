@@ -310,7 +310,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			relay.visible = !state.mission || state.mission.contract.kind === 'defend';
 			const relaySite = state.mission?.map.objective ?? { x: ARENA.relayX, y: ARENA.relayY };
 			relay.position.set(relaySite.x, groundHeight(terrain, relaySite), relaySite.y);
-			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible);
+			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible, state.player);
 			const muzzles = frameEffects?.muzzles ?? [];
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
 			beacon.scale.setScalar(4 + Math.sin(state.time * 2.4) * 0.6);
