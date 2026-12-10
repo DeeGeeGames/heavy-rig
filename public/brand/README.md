@@ -6,6 +6,12 @@
 brand pack (`deegee-brand/svg/favicon.svg`). The title uses it alongside the
 studio name at 20–24 CSS pixels.
 
+## Steam mark
+
+`steam-reversed.svg` isolates the white Steam symbol and wordmark from Valve’s
+[official brand assets](https://partner.steamgames.com/doc/marketing/branding).
+The web Alpha notice displays it at 50 CSS pixels with the Steam attribution.
+
 ## Field Standard logo
 
 `heavy-rig.png` is the approved Field Standard revision with closer hip attachments,
