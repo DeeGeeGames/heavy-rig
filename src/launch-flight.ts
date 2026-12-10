@@ -2,7 +2,7 @@ import {
 	Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
 	PerspectiveCamera, PlaneGeometry, Scene, Vector3, type WebGLRenderer,
 } from 'three';
-import { createOrbitPlate } from './orbit-plate';
+import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame } from './frames';
 import { createGait } from './gait';
@@ -14,6 +14,7 @@ import { LAUNCH_TIMING } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
+import { getPlanet } from './universe';
 
 const clamp = function (value: number) { return Math.max(0, Math.min(1, value)); };
 const ease = function (value: number) { const t = clamp(value); return t * t * (3 - 2 * t); };
@@ -83,8 +84,9 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			rig.root.position.set(berth.x, DROPSHIP_DECK.height, berth.z); crew.add(rig.root);
 		}
 		if (manifest !== state) {
+			const planet = state.mission && getPlanet(state.mission.contract.planetId);
 			plateMaterial.map?.dispose();
-			plateMaterial.map = createOrbitPlate(state.mission?.map.biome ?? 'badlands', state.seed, 'broadside');
+			plateMaterial.map = createOrbitPlate(planet?.biome ?? 'badlands', planet ? orbitalPlanetSeed(planet) : state.seed, 'broadside');
 			plateMaterial.needsUpdate = true;
 		}
 		manifest = state; livery = skin;
