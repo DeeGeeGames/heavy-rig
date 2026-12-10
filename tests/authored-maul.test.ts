@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { prepareAuthoredMaul, authoredMuzzleError } from '../src/authored-mech';
 import { createGait } from '../src/gait';
 import type { AuthoredPoseContext } from '../src/authored-pose';
+import { soleContacts } from './sole-contacts';
 
 test('Maul keeps forward-bending knees and firing alignment while its upright torso sways through a run', async function () {
 	// This regression evaluates geometry and transforms; browser QA covers images.
@@ -32,7 +33,7 @@ test('Maul keeps forward-bending knees and firing alignment while its upright to
 		const knee = model.root.getObjectByName(`rig_leg_${side}_shin`);
 		const ankle = model.root.getObjectByName(`rig_leg_${side}_foot`);
 		if (!hip || !knee || !ankle) throw new Error('Missing Maul leg joints');
-		return { hip, knee, ankle, previous: new Vector3(), previousWorldAnkle: new Vector3() };
+		return { hip, knee, ankle, toe: soleContacts(ankle).toe, previous: new Vector3(), previousWorldToe: new Vector3() };
 	});
 	try {
 		for (const speed of [30, 82, 0, -40]) for (let frame = 0; frame < 120; frame++) {
@@ -69,11 +70,12 @@ test('Maul keeps forward-bending knees and firing alignment while its upright to
 				const contact = context.gait?.feet[index]; const prior = previousGait?.feet[index];
 				if (!contact) throw new Error('Missing Maul foot contact');
 				// The model stays at the origin in this test. Restore its world translation.
-				ankle.x += body.x; ankle.z += body.y;
+				const toe = leg.ankle.localToWorld(leg.toe.clone());
+				toe.x += body.x; toe.z += body.y;
 				if (prior?.lift === 0 && contact.lift === 0 && prior.x === contact.x && prior.y === contact.y) {
-					expect(ankle.distanceTo(leg.previousWorldAnkle)).toBeLessThan(1e-6);
+					expect(toe.distanceTo(leg.previousWorldToe)).toBeLessThan(1e-6);
 				}
-				leg.previousWorldAnkle.copy(ankle);
+				leg.previousWorldToe.copy(toe);
 			}
 			previousHullYaw = hull.rotation.y;
 		}

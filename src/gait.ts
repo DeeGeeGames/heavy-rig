@@ -70,7 +70,7 @@ const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined
 
 // Presentation advances on simulation steps, never render frames. Stance feet
 // retain their world position AND heading while the hull passes over them.
-export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: number, size = 1, stride = 1, rig: LegRig = STANDARD_LEG_RIG): WalkerGait {
+export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: number, size = 1, stride = 1, rig: LegRig = STANDARD_LEG_RIG, exchangeAtHips = false): WalkerGait {
 	if (dt <= 0) return gait;
 	if (distance(gait.body, actualBody) > 80 * size) return createGait(actualBody, size, rig);
 	// AI aim can change instantly on a target switch. Let the visible hull turn
@@ -92,6 +92,12 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 	const starting = humanoid && previousSpeed <= 0.1 && travelSpeed > previousSpeed + 0.001;
 	const settling = humanoid && !starting && speed <= 0.1;
 	const needsStep = function (index: FootIndex) {
+		if (exchangeAtHips && !settling) {
+			const [left, right] = gait.feet;
+			const midX = (left.x + right.x) / 2, midY = (left.y + right.y) / 2;
+			const hipsAhead = (body.x - midX) * Math.cos(body.angle) + (body.y - midY) * Math.sin(body.angle) + rig.hipForward * size;
+			return index === gait.nextFoot && hipsAhead >= 0;
+		}
 		return distance(gait.feet[index], restFoot(body, index, size, rig)) > (settling ? 0.05 * size : 10 * size * stepStride)
 			|| (settling && Math.abs(angleDelta(gait.feet[index].angle, body.angle)) > 0.005);
 	};

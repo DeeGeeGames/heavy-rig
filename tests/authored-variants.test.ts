@@ -8,11 +8,13 @@ import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { createRigHeadlights } from '../src/rig-headlights';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
-import { CHASSIS_IDS, PLAYABLE_FRAMES } from '../src/frames';
+import { CHASSIS_IDS, getFrame, PLAYABLE_FRAMES } from '../src/frames';
 import { frameWeight, loadedMounts } from '../src/combat-resources';
 import type { FieldTerrain } from '../src/field-terrain';
 import { groundHeight } from '../src/terrain-elevation';
-import { createState, weaponsStep, type Controls, type Unit } from '../src/simulation';
+import { createState, movementStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
+import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
+import { soleContacts } from './sole-contacts';
 import { holdTriggers } from './weapon-ticks';
 
 const chassisMeshes = function (node: Object3D) {
@@ -289,6 +291,142 @@ test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the p
 			} finally { model.dispose(); }
 		}
 	} finally { for (const factory of factories) factory.dispose(); }
+});
+
+test.each(['maul', 'warden'] as const)('%s variants roll off the planted toe into a balanced stride as ground speed rises', async function (chassis) {
+	const load = loadLocalMechs();
+	const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis)).finally(function () { load.mockRestore(); });
+	try {
+		expect(factories).toHaveLength(3);
+		for (const factory of factories) {
+			const model = factory.create();
+			try {
+				const legs = (['left', 'right'] as const).map(function (side) {
+					const hip = model.root.getObjectByName(`rig_leg_${side}_thigh`);
+					const shoe = model.root.getObjectByName(`rig_leg_${side}_foot`);
+					if (!hip || !shoe) throw new Error(`Missing ${factory.frame} leg`);
+					return { hip, shoe, ...soleContacts(shoe) };
+				});
+				const kit = stockPackage(factory.frame);
+				const cruiseSpeed = frameWeight(factory.frame, loadedMounts(kit.loadout, kit.reserves)).speed;
+				let body = { x: 0, y: 0, angle: 0 }; let context = factory.advancePose(undefined, body, 0); let tick = 0;
+				const point = new Vector3(); let minimumClearance = Infinity; let maximumRestingGap = 0;
+				const measure = function (speed: number) {
+					const peaks = legs.map(function () {
+						return { heelRise: 0, plantedAnkleReach: -Infinity, airborneToeReach: -Infinity, rearAnkleReach: -Infinity, leadAtRearPeak: -Infinity };
+					});
+					// Give both feet time to finish their previous contacts before
+					// comparing steady strides, including at slow walking speed.
+					for (let frame = 0; frame < 240; frame++) {
+						tick++;
+						body = { ...body, x: body.x + speed / 60 };
+						context = factory.advancePose(context, body, tick / 60);
+						const gait = context.gait;
+						if (!gait) throw new Error('Missing authored gait');
+						model.pose(gait, 0, { time: context.time, authoredPose: context, recoil: 0, hit: 0, heat: 0 });
+						for (const [index, leg] of legs.entries()) {
+							for (const vertex of leg.vertices) minimumClearance = Math.min(minimumClearance, point.copy(vertex).applyMatrix4(leg.shoe.matrixWorld).y);
+							if (frame < 120) continue;
+							const peak = peaks[index]; const contact = gait.feet[index]; const opposite = legs[1 - index];
+							if (!peak || !contact || !opposite) throw new Error('Missing leg sample');
+							const hipX = leg.hip.getWorldPosition(point).x;
+							const rearReach = hipX - leg.shoe.getWorldPosition(point).x;
+							if (rearReach > peak.rearAnkleReach) {
+								// Travel is along +X. Both ankles must reach in the same pose.
+								const otherHipX = opposite.hip.getWorldPosition(point).x;
+								peak.rearAnkleReach = rearReach;
+								peak.leadAtRearPeak = opposite.shoe.getWorldPosition(point).x - otherHipX;
+							}
+							const toe = leg.shoe.localToWorld(leg.toe.clone());
+							const heelY = leg.shoe.localToWorld(point.copy(leg.heel)).y;
+							if (speed === 0) maximumRestingGap = Math.max(maximumRestingGap, heelY, toe.y);
+							if (contact.lift === 0) {
+								expect(toe.y).toBeCloseTo(0, 5);
+								peak.heelRise = Math.max(peak.heelRise, heelY - toe.y);
+								peak.plantedAnkleReach = Math.max(peak.plantedAnkleReach, rearReach);
+							} else {
+								peak.airborneToeReach = Math.max(peak.airborneToeReach, hipX - toe.x);
+							}
+						}
+					}
+					return peaks;
+				};
+				const crawl = measure(8); const slowWalk = measure(20); const walk = measure(30); const briskWalk = measure(chassis === 'maul' ? 41 : 49);
+				const run = measure(cruiseSpeed); const sprint = measure(cruiseSpeed * SPRINT_SPEED_MULTIPLIER);
+				measure(0);
+				for (const [index, walking] of walk.entries()) {
+					const creeping = crawl[index]; const slow = slowWalk[index]; const brisk = briskWalk[index]; const running = run[index]; const sprinting = sprint[index];
+					if (!creeping || !slow || !brisk || !running || !sprinting) throw new Error('Missing speed sample');
+					for (const stride of [creeping, slow, walking, brisk, running, sprinting]) {
+						expect(stride.rearAnkleReach).toBeGreaterThan(0);
+						expect(stride.leadAtRearPeak).toBeGreaterThan(0);
+						expect(Math.abs(stride.leadAtRearPeak - stride.rearAnkleReach)).toBeLessThanOrEqual(Math.max(2, stride.rearAnkleReach * .15));
+					}
+					expect(walking.heelRise).toBeGreaterThan(1);
+					expect(running.heelRise).toBeGreaterThan(walking.heelRise + 1);
+					expect(sprinting.heelRise).toBeGreaterThan(running.heelRise + 1);
+					expect(running.plantedAnkleReach).toBeGreaterThan(0);
+					expect(sprinting.airborneToeReach).toBeGreaterThan(Math.max(0, running.airborneToeReach) + 1);
+				}
+				expect(minimumClearance).toBeGreaterThan(-1e-5);
+				expect(maximumRestingGap).toBeLessThan(1e-5);
+			} finally { model.dispose(); }
+		}
+	} finally { for (const factory of factories) factory.dispose(); }
+});
+
+test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a nearly sideways Arcade strafe', async function (chassis) {
+	const load = loadLocalMechs();
+	const [factory] = await loadPlayableMechFamily(chassis, playableMechUrl(chassis), null).finally(function () { load.mockRestore(); });
+	if (!factory) throw new Error('Missing playable rig');
+	const remove = factory.install();
+	try {
+		const state = createState({ frame: chassis });
+		const player = state.player;
+		Object.assign(player, { x: 650, y: 100, angle: 0, turret: 0 });
+		let maxLateralReach = 0;
+		for (let tick = 1; tick <= 240; tick++) {
+			const aim = { x: player.x + 160, y: player.y };
+			state.time = tick / 60;
+			movementStep(state, { drive: 1, turn: 0, stop: false, aim, arcadeMouseAim: aim, heading: 89 * Math.PI / 180, throttleTarget: 1, fire: [false, false, false, false], coolant: false }, 1 / 60);
+			const gait = state.authoredPose?.gait;
+			if (!gait) throw new Error('Missing strafe gait');
+			for (const foot of gait.feet) maxLateralReach = Math.max(maxLateralReach, Math.abs(foot.y - player.y));
+		}
+		expect(player.y).toBeGreaterThan(300);
+		expect(maxLateralReach).toBeLessThan(factory.height / 2);
+	} finally { remove(); factory.dispose(); }
+});
+
+test('steering late in a Maul walking step keeps its planned fore-aft placement', async function () {
+	const load = loadLocalMechs();
+	const [factory] = await loadPlayableMechFamily('maul', playableMechUrl('maul'), null).finally(function () { load.mockRestore(); });
+	if (!factory) throw new Error('Missing playable Maul');
+	try {
+		const dt = 1 / 60; const distance = 41 * dt; // A brisk walk just below the run transition.
+		const turn = getFrame('maul').turnRate * dt;
+		let pose = factory.advancePose(undefined, { x: 0, y: 0, angle: 0 }, 0);
+		let samples = 0;
+		for (let tick = 1; tick <= 240; tick++) {
+			const advance = function (angle: number) {
+				const body = { x: pose.body.x + distance * Math.cos(angle), y: pose.body.y + distance * Math.sin(angle), angle };
+				return factory.advancePose(pose, body, tick * dt);
+			};
+			const straight = advance(0); const swing = pose.gait?.swing;
+			if (tick > 60 && swing && swing.elapsed > swing.duration * .92) {
+				const forward = straight.gait?.feet[swing.index].x;
+				const left = advance(turn).gait?.feet[swing.index].x;
+				const right = advance(-turn).gait?.feet[swing.index].x;
+				if (forward === undefined || left === undefined || right === undefined) throw new Error('Missing walking foot');
+				// Mirrored turns steer the landing in opposite directions. Neither
+				// direction should add a common forward shove just before contact.
+				expect(Math.abs((left + right) / 2 - forward)).toBeLessThan(0.5);
+				samples++;
+			}
+			pose = straight;
+		}
+		expect(samples).toBeGreaterThan(3);
+	} finally { factory.dispose(); }
 });
 
 test('every playable authored ARC socket holds its pivot and moves the physical muzzle with the retargeting beam', async function () {

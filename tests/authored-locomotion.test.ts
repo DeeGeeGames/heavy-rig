@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
-import { Mesh, Object3D, Quaternion, Texture, Vector3 } from 'three';
+import { Mesh, Object3D, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { authoredMuzzleError, prepareAuthoredWarden } from '../src/authored-mech';
 import { createGait } from '../src/gait';
 import { coolingStep, createState, movementStep, type Controls } from '../src/simulation';
 import type { FieldTerrain } from '../src/field-terrain';
 import { groundHeight } from '../src/terrain-elevation';
+import { soleContacts } from './sole-contacts';
 
 test('Warden preserves foot plants and independent aim with a live gait', async function () {
 	const loader = new GLTFLoader().register(function () { return { name: 'HEADLESS_LOCOMOTION', loadTexture: async function () { return new Texture(); } }; });
@@ -22,7 +23,10 @@ test('Warden preserves foot plants and independent aim with a live gait', async 
 		for (let index = 0; index < position.count; index++) vertices.push({ node, point: new Vector3().fromBufferAttribute(position, index), foot: footMeshes.findIndex(function (meshes) { return meshes.has(node); }) });
 	});
 	let body = { x: 500, y: 400, angle: 0 }; let context = factory.advancePose(undefined, body, 0);
-	const positions = feet.map(function () { return new Vector3(); }); const rotations = feet.map(function () { return new Quaternion(); });
+	const support = feet.map(function (foot) {
+		const across = new Vector3(0, 0, 1).transformDirection(foot.matrixWorld.clone().invert());
+		return { toe: soleContacts(foot).toe, across, previousToe: new Vector3(), previousAcross: new Vector3() };
+	});
 	let maximumSlide = 0; let maximumTwist = 0; let minimumGround = Infinity; let maximumMuzzleError = 0; let lifted = 0;
 	const planted = [0, 0];
 	let flightFrames = 0; let pausedFlight = false;
@@ -60,16 +64,17 @@ test('Warden preserves foot plants and independent aim with a live gait', async 
 				}
 			} else { touchdownSide = undefined; }
 			for (const [index, foot] of feet.entries()) {
-				const contact = gait.feet[index]; const old = before.gait?.feet[index]; const position = positions[index]; const rotation = rotations[index];
-				if (!contact || !position || !rotation) throw new Error('Incomplete foot state');
-				const currentPosition = foot.getWorldPosition(new Vector3()); const currentRotation = foot.getWorldQuaternion(new Quaternion());
+				const contact = gait.feet[index]; const old = before.gait?.feet[index]; const sole = support[index];
+				if (!contact || !sole) throw new Error('Incomplete foot state');
+				const toe = foot.localToWorld(sole.toe.clone());
+				const across = sole.across.clone().transformDirection(foot.matrixWorld);
 				if (tick > 0 && old && old.lift === 0 && contact.lift === 0 && old.x === contact.x && old.y === contact.y && old.angle === contact.angle) {
-					maximumSlide = Math.max(maximumSlide, position.distanceTo(currentPosition));
-					maximumTwist = Math.max(maximumTwist, 1 - Math.abs(rotation.dot(currentRotation)));
+					maximumSlide = Math.max(maximumSlide, sole.previousToe.distanceTo(toe));
+					maximumTwist = Math.max(maximumTwist, sole.previousAcross.distanceTo(across));
 					planted[index] = (planted[index] ?? 0) + 1;
 				}
 				if (contact.lift > 1) lifted++;
-				position.copy(currentPosition); rotation.copy(currentRotation);
+				sole.previousToe.copy(toe); sole.previousAcross.copy(across);
 			}
 			const soles = [Infinity, Infinity];
 			for (const vertex of vertices) {
@@ -189,9 +194,9 @@ test('normal Warden acceleration enters a run and settles through steering, brak
 	const loader = new GLTFLoader().register(function () { return { name: 'HEADLESS_ACCELERATION', loadTexture: async function () { return new Texture(); } }; });
 	const asset = await loader.parseAsync(await Bun.file(new URL('../public/assets/mechs/warden/game-ready.glb', import.meta.url)).arrayBuffer(), '');
 	const factory = prepareAuthoredWarden(asset); const remove = factory.install(); const state = createState();
-	let ran = false; let flew = false; let maximumNormalizedAirStep = 0;
+	let ran = false; let flew = false; let maximumNormalizedAirStep = 0; let settledFrames = 0;
 	try {
-		for (const [drive, turn, stop, ticks] of [[1, 0, false, 240], [1, -1, false, 120], [1, 1, false, 120], [0, 0, true, 90], [-1, 1, false, 180], [0, 0, true, 90]] as const) {
+		for (const [drive, turn, stop, ticks] of [[1, 0, false, 240], [1, -1, false, 120], [1, 1, false, 120], [0, 0, true, 90], [-1, 1, false, 180], [0, 0, true, 360]] as const) {
 			const controls: Controls = { drive, turn, stop, aim: { x: 1500, y: 300 }, fire: [false, false, false, false], coolant: false };
 			for (let tick = 0; tick < ticks; tick++) {
 				const before = state.authoredPose?.gait;
@@ -208,12 +213,16 @@ test('normal Warden acceleration enters a run and settles through steering, brak
 				}
 				ran ||= gait?.running !== undefined;
 				flew ||= gait?.feet.every(function (foot) { return foot.lift > 2; }) ?? false;
+				// Braking takes several seconds. Check continuous support once the
+				// hull has slowed enough to settle the last recovery step.
+				const resting = stop && Math.abs(state.player.speed) < 0.1 && gait?.feet.every(function (foot) { return foot.lift === 0; });
+				settledFrames = resting ? settledFrames + 1 : 0;
 			}
 		}
 		expect(ran).toBe(true); expect(flew).toBe(true);
 		expect(maximumNormalizedAirStep).toBeLessThan(6);
 		expect(state.authoredPose?.gait?.running).toBeUndefined();
-		expect(state.authoredPose?.gait?.feet.every(function (foot) { return foot.lift === 0; })).toBe(true);
+		expect(settledFrames).toBeGreaterThanOrEqual(30);
 	} finally {
 		remove(); factory.dispose();
 		asset.scene.traverse(function (node) { if (!(node instanceof Mesh)) return; node.geometry.dispose(); for (const material of Array.isArray(node.material) ? node.material : [node.material]) { for (const value of Object.values(material)) if (value instanceof Texture) value.dispose(); material.dispose(); } });
