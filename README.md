@@ -66,8 +66,14 @@ straight to full screen, select **Full** on the title screen or use
 Once ready, you can cold-launch, load a company, or play Instant Action and
 Training without a connection. The first visit downloads about 30 MB. Saves
 remain local to your browser or app profile. Use **Saved companies** to export
-a backup before clearing site data or moving to another profile. The game
-downloads updates when online and switches after the old game windows close.
+a backup before clearing site data or moving to another profile.
+
+When **Update ready** appears on the title screen, select **Restart game**.
+Close other Heavy Rig tabs or app windows if prompted. The game only offers
+the restart after the new version is ready for offline play and does not
+interrupt a sortie. If you are on a build from before the restart button,
+close every Heavy Rig tab and app window, then reopen the game while online.
+There is no need to clear site data.
 
 ## Company operations
 
