@@ -42,7 +42,7 @@ import { nearbyFieldPickup } from './field-pickup';
 import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
-interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point> }
+interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
 export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: number; direction: SpatialPoint; elapsed: number }
@@ -895,12 +895,13 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	const throttleChange = dt * 0.75;
 	const weight = frameWeight(state.frame, state.loadout);
 	const terrain = groundNavigation(state);
-	const speedMultiplier = function (demand: number) {
+	const speedMultiplier = function (demand: number, strafeAngle = 0) {
 		p.sprinting = Boolean(input.sprint && !input.stop && !p.overheated && Math.abs(demand) > .001);
-		return rigSpeedMultiplier(p.overheated, p.sprinting);
+		return rigSpeedMultiplier(p.overheated, p.sprinting, strafeAngle);
 	};
 	let targetHeading: number;
 	let targetSpeed: number;
+	let speedLimit: number | undefined;
 	if (input.throttleTarget === undefined) {
 		p.arcadeBacking = undefined;
 		if (p.travelAngle !== undefined) {
@@ -933,7 +934,12 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		else if (Math.abs(p.speed) < 0.5) p.arcadeBacking = false;
 		const maxSpeed = p.arcadeBacking || p.throttle < 0 ? frame.reverseSpeed * weight.modifier : weight.speed;
 		targetHeading = heading ?? p.travelAngle ?? (p.angle + (p.speed < 0 ? Math.PI : 0));
-		targetSpeed = Math.abs(p.throttle) * maxSpeed * speedMultiplier(demand);
+		// Preserve the pilot's travel line, but fade the Kestrel's sprint
+		// bonus as it moves across its legs rather than along them.
+		const kestrel = frame.chassisId === 'kestrel';
+		const multiplier = speedMultiplier(demand, kestrel ? targetHeading - p.angle : 0);
+		targetSpeed = Math.abs(p.throttle) * maxSpeed * multiplier;
+		if (kestrel && p.sprinting) speedLimit = maxSpeed * multiplier;
 		advanceArcadeDrive(p, heading, targetSpeed, frame.acceleration, dt, bounds, terrain);
 		p.motorSpeed = undefined;
 		if (mouse) {
@@ -954,6 +960,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	if (dt > 0) p.driveVectors = {
 		actual: { x: (p.x - x) / dt, y: (p.y - y) / dt },
 		target: { x: Math.cos(targetHeading) * targetSpeed, y: Math.sin(targetHeading) * targetSpeed },
+		...(speedLimit === undefined ? {} : { speedLimit }),
 	};
 	if (p.sprinting) {
 		p.heat = Math.min(HEAT_LOCK, p.heat + SPRINT_HEAT_PER_SECOND * dt);

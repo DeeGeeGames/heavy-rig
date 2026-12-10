@@ -11,8 +11,9 @@ import { getPlayerWeaponRig } from '../src/weapon-rig';
 import { CHASSIS_IDS, getFrame, PLAYABLE_FRAMES } from '../src/frames';
 import { frameWeight, loadedMounts } from '../src/combat-resources';
 import type { FieldTerrain } from '../src/field-terrain';
+import type { Contract, MissionMap } from '../src/campaign-types';
 import { groundHeight } from '../src/terrain-elevation';
-import { createState, movementStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
+import { coolingStep, createMissionState, createState, movementStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
 import { soleContacts } from './sole-contacts';
 import { holdTriggers } from './weapon-ticks';
@@ -396,6 +397,66 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 		expect(player.y).toBeGreaterThan(300);
 		expect(maxLateralReach).toBeLessThan(factory.height / 2);
 	} finally { remove(); factory.dispose(); }
+});
+
+test('Kestrel replants clear of an uphill bank during diagonal strafing and the sprint handoff', async function () {
+	const load = loadLocalMechs();
+	const [factory] = await loadPlayableMechFamily('kestrel', playableMechUrl('kestrel'), null).finally(function () { load.mockRestore(); });
+	if (!factory) throw new Error('Missing playable Kestrel');
+	const remove = factory.install(); const model = factory.create();
+	const vertices: { mesh: Mesh; point: Vector3 }[] = [];
+	for (const side of ['left', 'right']) {
+		const thigh = model.root.getObjectByName('rig_leg_' + side + '_thigh');
+		if (!thigh) throw new Error('Missing Kestrel leg');
+		thigh.traverse(function (mesh) {
+			if (!(mesh instanceof Mesh)) return;
+			const position = mesh.geometry.getAttribute('position');
+			for (let i = 0; i < position.count; i++) vertices.push({ mesh, point: new Vector3().fromBufferAttribute(position, i) });
+		});
+	}
+	const contract: Contract = { id: 'kestrel-bank', seed: 1, planetId: 'meridian', kind: 'demolition', tier: 2, employer: 'freeholds',
+		opponent: 'combine', title: 'Kestrel bank', briefing: '', reward: 100, favor: 1, hostility: 1, requiredReputation: 0 };
+	const dt = 1 / 60, uphill = Math.PI / 2;
+	const sample = new Vector3();
+	try {
+		for (const offset of [0, Math.PI / 4, Math.PI / 15]) {
+			const bankStart = offset ? 925 : 0;
+			const height = (2200 - bankStart) * .42;
+			const elevation = { xs: [0, 3600], ys: bankStart ? [0, bankStart, 2200] : [0, 2200],
+				heights: new Float32Array(bankStart ? [0, 0, 0, 0, height, height] : [0, 0, height, height]), minHeight: 0, maxHeight: height };
+			const terrain: FieldTerrain = { roads: [], obstacles: [], elevation };
+			const map: MissionMap = { seed: 0, biome: 'badlands', width: 3600, height: 2200, drop: { x: 800, y: 650 },
+				objective: { x: 800, y: 1700 }, extraction: { x: 600, y: 650 }, sites: [], landmarks: [], terrain };
+			// Check both a diagonal and a nearly forward bank entry. On the
+			// uniform slope, turn out of a full forward bound at sprint speed.
+			const state = createMissionState(contract, { frame: 'kestrel', map });
+			state.enemies.length = 0;
+			const p = state.player;
+			p.angle = p.turret = uphill - offset;
+			let maximumIntrusion = 0, runTicks = 0;
+			for (let tick = 1; tick <= 320; tick++) {
+				const bearing = offset ? uphill - offset : uphill + Math.max(0, Math.min(1, (tick - 110) / 90)) * Math.PI / 2;
+				const aim = { x: p.x + 500 * Math.cos(bearing), y: p.y + 500 * Math.sin(bearing) };
+				const controls: Controls = { drive: 0, turn: 0, stop: false, heading: uphill, throttleTarget: 1, aim, arcadeMouseAim: aim,
+					sprint: true, fire: [false, false, false, false], coolant: false };
+				coolingStep(state, controls, dt);
+				movementStep(state, controls, dt);
+				const context = state.authoredPose; const gait = context?.gait;
+				if (!gait) throw new Error('Missing authored Kestrel gait');
+				if (gait.running) runTicks++;
+				model.root.position.set(p.x, groundHeight(terrain, p), p.y);
+				model.pose(gait, p.turret, { recoil: 0, hit: 0, heat: 0, time: state.time, authoredPose: context, terrain });
+				for (const { mesh, point } of vertices) {
+					sample.copy(point).applyMatrix4(mesh.matrixWorld);
+					maximumIntrusion = Math.max(maximumIntrusion, groundHeight(terrain, { x: sample.x, y: sample.z }) - sample.y);
+				}
+			}
+			expect(p.y - map.drop.y).toBeGreaterThan(400);
+			if (!bankStart) expect(runTicks).toBeGreaterThan(40);
+			expect(state.authoredPose?.gait?.running).toBeUndefined();
+			expect(maximumIntrusion).toBeLessThan(.75);
+		}
+	} finally { model.dispose(); remove(); factory.dispose(); }
 });
 
 test('steering late in a Maul walking step keeps its planned fore-aft placement', async function () {

@@ -20,11 +20,22 @@ export interface AuthoredLocomotionOptions {
 	readonly walkLiftScale?: number;
 	/** Neutral forward offset from the hip for a straight walking step. */
 	readonly walkHipLead?: number;
+	readonly lateralSteps?: { readonly flatStride: number; readonly bankStride: number };
 	readonly stableKneeBend?: boolean;
 	readonly sagittalKnee?: boolean;
 	readonly run: AuthoredRunProfile;
 }
 const wardenLocomotion: AuthoredLocomotionOptions = { walkStride: 0.5, walkExtension: 0.4, run: WARDEN_RUN_PROFILE };
+const steepestGrade = function (terrain: FieldTerrain | undefined, points: readonly { x: number; y: number }[]): number {
+	if (!terrain?.elevation) return 0;
+	return points.reduce(function (steepest, at) {
+		const normal = groundNormal(terrain, at);
+		return Math.max(steepest, Math.hypot(normal.x, normal.y) / normal.elevation);
+	}, 0);
+};
+const worldAt = function (body: WalkerGait['body'], cos: number, sin: number, local: Vector3) {
+	return { x: body.x + cos * local.x - sin * local.z, y: body.y + sin * local.x + cos * local.z };
+};
 
 const hullPoints = function (points: Vector3[]): readonly Vector3[] {
 	if (points.length < 4) return points;
@@ -154,11 +165,12 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		const cos = Math.cos(hullAngle), sin = Math.sin(hullAngle);
 		const position = new Vector3(dx * cos + dz * sin + offset.x, 0, -dx * sin + dz * cos + offset.z);
 		let floor: Plane | undefined;
+		const bodyHeight = terrain?.elevation ? groundHeight(terrain, gait.body) : 0;
 		if (terrain?.elevation) {
 			const sole = { x: contact.x + cos * offset.x - sin * offset.z, y: contact.y + sin * offset.x + cos * offset.z };
 			const normal = groundNormal(terrain, sole);
 			const localNormal = new Vector3(normal.x * cos + normal.y * sin, normal.elevation, -normal.x * sin + normal.y * cos);
-			position.y = groundHeight(terrain, sole) - groundHeight(terrain, gait.body);
+			position.y = groundHeight(terrain, sole) - bodyHeight;
 			floor = new Plane().setFromNormalAndCoplanarPoint(localNormal, position);
 			const tilt = new Quaternion().setFromUnitVectors(up, localNormal);
 			rotation.premultiply(tilt);
@@ -179,6 +191,16 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 			return floor ? floor.normal.dot(rotated) / floor.normal.y : rotated.y;
 		}));
 		position.y += lift - support;
+		if (options.lateralSteps && terrain?.elevation && leg.sole) {
+			// A cross-slope step can land across a triangle edge. The tangent
+			// at the ankle alone cannot clear the higher side of the shoe.
+			const vertex = new Vector3();
+			for (const point of leg.sole) {
+				vertex.copy(point).applyQuaternion(rotation).add(position);
+				const clearance = vertex.y + bodyHeight - groundHeight(terrain, worldAt(gait.body, cos, sin, vertex));
+				position.y += Math.max(0, lift - clearance);
+			}
+		}
 		return { leg, position, rotation, floor, rearStretch };
 	};
 	const advance = function (previous: AuthoredGait | undefined, body: WeaponBody, dt: number, terrain?: FieldTerrain): AuthoredGait {
@@ -188,19 +210,35 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		const dx = actual.x - previous.body.x, dy = actual.y - previous.body.y;
 		const facingX = Math.cos(actual.angle), facingY = Math.sin(actual.angle);
 		const speed = (dx * facingX + dy * facingY) / dt;
-		if (previous.running || speed >= options.run.enterSpeed) {
-			const grade = options.run.flightStride && terrain?.elevation ? [actual, ...previous.feet].reduce(function (steepest, at) {
-				const normal = groundNormal(terrain, at);
-				return Math.max(steepest, Math.hypot(normal.x, normal.y) / normal.elevation);
-			}, 0) : 0;
-			return advanceAuthoredRun(previous, actual, dt, rig, options.run, grade);
+		const lateralSpeed = (dy * facingX - dx * facingY) / dt;
+		const lateralSteps = options.lateralSteps;
+		const sideShare = Math.abs(lateralSpeed) / Math.max(0.01, Math.hypot(speed, lateralSpeed));
+		// Shorten before reaching a bank, rather than waiting for a long
+		// recovery step to reach already rising terrain.
+		const bank = lateralSteps && sideShare > .05
+			? MathUtils.smoothstep(steepestGrade(terrain, [actual, ...previous.feet, { x: actual.x + dx * .2 / dt, y: actual.y + dy * .2 / dt }]), .08, .42)
+			: 0;
+		const sideWeight = lateralSteps ? MathUtils.smoothstep(sideShare, .15 - .08 * bank, .43 - .1 * bank) : 0;
+		// Do not start a forward bound during diagonal acceleration just
+		// because the sideways speed is still low.
+		const sideStepping = sideWeight >= (previous.sideStepping ? .25 : .5);
+		const withSideStep = function (gait: AuthoredGait): AuthoredGait {
+			return lateralSteps ? { ...gait, sideStepping } : gait;
+		};
+		if (previous.running || !sideStepping && speed >= options.run.enterSpeed) {
+			const grade = options.run.flightStride ? steepestGrade(terrain, [actual, ...previous.feet]) : 0;
+			return withSideStep(advanceAuthoredRun(previous, actual, dt, rig, options.run, grade, sideStepping));
 		}
 		// Extend forward straights while retaining the tighter contact envelope for
 		// reverse and steering, where the ankle guards need more frequent steps.
 		const turn = Math.abs(angleDelta(previous.body.angle, actual.angle)) / dt;
-		const stride = options.walkStride + options.walkExtension * Math.min(1, Math.max(0, speed / 30)) * Math.max(0, 1 - turn / 0.6);
+		const straightStride = options.walkStride + options.walkExtension * Math.min(1, Math.max(0, speed / 30)) * Math.max(0, 1 - turn / 0.6);
+		const stepWeight = Math.max(sideStepping ? bank : 0, sideWeight * MathUtils.smoothstep(Math.abs(lateralSpeed), 4, 28));
+		const stride = lateralSteps
+			? MathUtils.lerp(straightStride, MathUtils.lerp(lateralSteps.flatStride, lateralSteps.bankStride, bank), stepWeight)
+			: straightStride;
 		const { fullPushOffSpeed, toeOffPitch } = options.run;
-		if (!fullPushOffSpeed || !toeOffPitch) return advanceGait(previous, actual, dt, 1, stride, rig);
+		if (!fullPushOffSpeed || !toeOffPitch) return withSideStep(advanceGait(previous, actual, dt, 1, stride, rig));
 		const straight = Math.max(0, 1 - turn / .8);
 		const strength = MathUtils.clamp(speed / fullPushOffSpeed, 0, 1) * straight;
 		// Center walking steps over the hips once under way. Heel roll can then
@@ -211,7 +249,6 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		const footForward = neutral.feet[0].x - landingOffset;
 		// At a crawl both feet spend time planted. Transfer support when the
 		// hips cross their midpoint so the two steps stay evenly spaced.
-		const lateralSpeed = (dy * facingX - dx * facingY) / dt;
 		const exchangeAtHips = speed > .1 && turn < .1 && Math.abs(lateralSpeed) < speed * .1;
 		const walk = advanceGait(previous, actual, dt, 1, stride, { ...rig, footForward }, exchangeAtHips);
 		const cos = Math.cos(walk.body.angle), sin = Math.sin(walk.body.angle);
@@ -229,7 +266,7 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 			const desired = pitch * MathUtils.smoothstep(trailing, stride * 2, stride * 11);
 			return before + MathUtils.clamp(desired - before, -dt * 2.4, dt * 2.4);
 		};
-		return { ...walk, walkPushOff: { toeOff: [walkRoll(0), walkRoll(1)], landingOffset } };
+		return withSideStep({ ...walk, walkPushOff: { toeOff: [walkRoll(0), walkRoll(1)], landingOffset } });
 	};
 	const footTargets = function (gait: WalkerGait, hullAngle: number, terrain?: FieldTerrain) {
 		return legs.map(function (leg) { return target(gait, leg, hullAngle, terrain); });
