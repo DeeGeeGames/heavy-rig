@@ -308,7 +308,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		cinematicStartedAt = undefined;
 	};
 	let trainingOrigin: 'title' | ShipScreen = 'title';
-	let trainingTitleControl: 'title-training' | 'title-guided' = 'title-training';
 	let editor: CompanyEditor = { loadout: [...(getOwnedMech(aboard())?.loadout ?? [])], reserves: [...(getOwnedMech(aboard())?.reserves ?? [])], slot: null };
 	const mouseButtons = new Set<number>();
 	const consumedMouseButtons = new Set<number>();
@@ -506,7 +505,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const slot = campaignUnlocked ? companies.current.slot : 'career';
 			return element(`title-${companies.get(slot).company ? 'open' : 'new'}-${slot}`);
 		}
-		if (titleGroup === 'simulator') return element('title-guided');
+		if (titleGroup === 'simulator') return element('title-intro');
 		return element('title-direct-career');
 	};
 	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
@@ -820,8 +819,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.transitioning || campaignConflict || navigation.auxiliary && !fromShip) return;
 		if (screen === 'title' || fromShip) {
 			trainingOrigin = screen;
-			if (screen === 'title') trainingTitleControl = 'title-training';
-			else auxiliaryOpeners.delete('game-menu');
+			if (fromShip) auxiliaryOpeners.delete('game-menu');
 		}
 		resetAudioForMenuEntry(); transition(navigation.setScreen('training-setup'));
 	};
@@ -1615,7 +1613,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			toShip(automatic && shipId === 'wayfarer' ? commandDeck.arrivalHandoff() : undefined);
 		}
 	};
-	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
+	const toTitle = function (focusId?: 'title-training' | 'title-situation' | 'title-intro') {
 		clearShipToast(); resetClock();
 		campaignTaps = 0;
 		companies.close();
@@ -1643,7 +1641,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Use Saved companies on the title screen to download a backup before closing this tab.';
 		confirm(toTitle, 'RETURN TO TITLE', storage + (hasRefitDraft() ? ' Your unqueued refit draft is kept in this session.' : ''), 'RETURN TO TITLE?');
 	};
-	const leaveTraining = function () { if (trainingOrigin === 'title') toTitle(trainingTitleControl); else navigateShip(trainingOrigin); };
+	const leaveTraining = function () { if (trainingOrigin === 'title') toTitle('title-training'); else navigateShip(trainingOrigin); };
 	const leaveSituation = function () {
 		if (!situationSim) return;
 		profile.settings = situationSim.settings;
@@ -1837,9 +1835,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('situation-edit', showSituationSetup);
 	listen('situation-exit', leaveSituation);
 	listen('title-training', showTrainingSetup);
-	listen('title-guided', function () {
-		trainingOrigin = 'title'; trainingTitleControl = 'title-guided'; startTraining();
-	});
 	listen('training-launch', function () { startTraining(trainingSetup()); });
 	listen('training-guided', function () { startTraining(); });
 	listen('training-back', leaveTraining);
