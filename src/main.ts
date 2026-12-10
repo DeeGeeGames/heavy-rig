@@ -482,6 +482,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let alphaNoticePending = !sessionOnly;
 	type TitleGroup = 'company' | 'simulator';
 	let titleGroup: TitleGroup | undefined;
+	let campaignTaps = 0;
+	let campaignUnlocked = false;
 	const titleFileStatus = function (message: string) {
 		const status = element('title-file-status');
 		status.textContent = message;
@@ -500,9 +502,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const titleInitial = function () {
 		if (alphaNoticePending) return element('alpha-continue');
-		if (titleGroup === 'company') return companies.current.company ? element(`title-open-${companies.current.slot}`) : element('title-new-campaign');
+		if (titleGroup === 'company') {
+			const slot = campaignUnlocked ? companies.current.slot : 'career';
+			return element(`title-${companies.get(slot).company ? 'open' : 'new'}-${slot}`);
+		}
 		if (titleGroup === 'simulator') return element('title-guided');
-		return element('title-continue');
+		return element('title-direct-career');
 	};
 	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
 	const steamSaveIssue = function (save: SlotSave) {
@@ -510,14 +515,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return save.steamStorage === 'unavailable' ? 'Steam company storage is unavailable. Relaunch from Steam to try again.' : undefined;
 	};
 	const refreshTitleCompany = function () {
-		const career = element('title-direct-career');
-		const careerHadFocus = document.activeElement === career;
+		const career = companies.get('career');
 		const current = companies.current;
-		career.hidden = Boolean(current.company);
-		element('title-company-detail').hidden = Boolean(current.company);
+		element('title-new-campaign').hidden = !campaignUnlocked;
 		for (const slot of companySlots) {
 			const save = companies.get(slot);
-			element(`title-open-${slot}`).hidden = !save.company;
+			element(`title-open-${slot}`).hidden = !save.company || (slot === 'campaign' && !campaignUnlocked);
 			element(`title-export-${slot}`).hidden = !save.company;
 			if (save.company) {
 				const deployment = save.company.deployed && save.company.active ? ` · ${save.company.active.title} · Restart sortie` : '';
@@ -525,15 +528,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}
 			element(`title-${slot}-detail`).textContent = steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : slot === 'career' ? 'Start directly aboard the Wayfarer.' : 'Begin with the escape, then follow campaign contracts.');
 		}
-		element('title-company-label').textContent = !current.company ? 'New campaign' : current.company.deployed ? 'Restart sortie' : campaign.introComplete ? `Continue ${slotName(current.slot)}` : 'Continue escape';
-		if (!current.company && companies.get('campaign').steamStorage) {
-			element('title-company-label').textContent = 'Campaign unavailable';
-			element('title-company-detail').textContent = 'See Saved companies for details.';
-		}
-		else element('title-company-detail').textContent = 'Begin with the escape.';
+		element('title-career-label').textContent = career.company ? (career.company.deployed ? 'Restart sortie' : 'Continue Career') : career.steamStorage ? 'Career unavailable' : 'New career';
+		const careerDetail = element('title-direct-career-detail');
+		careerDetail.hidden = Boolean(career.company);
+		careerDetail.textContent = career.steamStorage ? 'See Saved companies for details.' : 'Start aboard the Wayfarer.';
 		const storage = current.recovered ? 'Recovered save' : campaignSaved ? slotName(current.slot) : 'Session only · storage unavailable';
 		element('title-save-status').textContent = current.company ? `${storage} / Day ${String(campaign.day).padStart(2, '0')} · ${savedLocation(campaign)}` : steamSaveIssue(current) ?? (unreadableSlot(current) ? 'Local save unreadable · Restore a backup in Saved companies' : 'No company started');
-		if (careerHadFocus && career.hidden) element('title-company').focus();
 	};
 	const updateMenuHint = function () {
 		const device = promptDevice();
@@ -1617,6 +1617,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const toTitle = function (focusId?: 'title-training' | 'title-guided' | 'title-situation' | 'title-intro') {
 		clearShipToast(); resetClock();
+		campaignTaps = 0;
 		companies.close();
 		editor = { ...editor, slot: null };
 		clearAssignmentPicker(element('pilots'));
@@ -1771,11 +1772,25 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const copy = save.company ? `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up ${mode} to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
 		confirm(start, `START NEW ${mode.toUpperCase()}`, copy, `REPLACE ${mode.toUpperCase()} COMPANY?`);
 	};
-	listen('title-continue', function () { if (companies.current.company) continueCompany(companies.current); else startCompany('campaign'); });
-	listen('title-direct-career', function () { startCompany('career'); });
+	const openOrStartCompany = function (slot: CompanySlot) {
+		const save = companies.get(slot);
+		if (save.company) continueCompany(save); else startCompany(slot);
+	};
+	const campaignGate = element('title-campaign');
+	titleDeck.addEventListener('click', function (event) {
+		if (event.target instanceof Node && !campaignGate.contains(event.target)) campaignTaps = 0;
+	}, listenerOptions);
+	listen('title-campaign', function () {
+		if (++campaignTaps < 5) return;
+		campaignTaps = 0;
+		campaignUnlocked = true;
+		refreshTitleCompany();
+		openOrStartCompany('campaign');
+	});
+	listen('title-direct-career', function () { openOrStartCompany('career'); });
 	for (const slot of companySlots) {
-		listen(`title-new-${slot}`, function () { startCompany(slot); });
-		listen(`title-open-${slot}`, function () { continueCompany(companies.get(slot)); });
+		listen(`title-new-${slot}`, function () { if (slot === 'career' || campaignUnlocked) startCompany(slot); });
+		listen(`title-open-${slot}`, function () { if (slot === 'career' || campaignUnlocked) continueCompany(companies.get(slot)); });
 		listen(`title-export-${slot}`, function () {
 			if (companies.changed(companies.get(slot))) refreshSlot(slot);
 			const save = companies.get(slot);
