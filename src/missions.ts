@@ -19,6 +19,8 @@ import { defenseLandingFootings, extendDefenseField } from './defense-layout';
 import { compoundFor } from './mission-compounds';
 import { objectiveSitePlan, placeObjectiveSite } from './objective-sites';
 import { generateElevation } from './mission-elevation';
+import { forestObstacles } from './forest-approach';
+import { sceneryFlightBounds } from './scenery-flight';
 import { landingFootprint } from './landing-site';
 import { hasLevelFoundation, type TerrainElevation } from './terrain-elevation';
 import { missionPickup, type Contract, type Landmark, type MissionMap, type MissionRuntime, type MissionStructure } from './campaign-types';
@@ -518,9 +520,26 @@ const finishMissionField = function (contract: Contract, base: TerrainMap, obsta
 			|| !terrainPointClear(landmarkField, at, radius)) continue;
 		landmarks.push({ ...at, radius, rotation: random() * Math.PI * 2, kind: i % 7 === 0 ? 'depot' : i % 3 === 0 ? 'crater' : 'rocks' });
 	}
+	// Fit the lumber stands around the finished roads, posted garrison and surveyed landmarks.
+	// Existing agreements retain their original cover.
+	let woods: TerrainObstacle[] = [];
+	if (contract.forestApproach === true && map.biome === 'forest') {
+		const guards = contract.kind === 'defend' ? mobileSpawns(contract, map) : garrison;
+		const footings = guards.map(function (guard) {
+			return landingFootprint(guard, isFixedEmplacement(guard.kind) ? EMPLACEMENT_RADIUS + 2 * RIG_RADIUS : RIG_RADIUS);
+		});
+		const gunRoutes = guns.map(function (gun) {
+			const site = map.sites.reduce(function (near, p) { return separation(p, gun) < separation(near, gun) ? p : near; }, map.objective);
+			return { from: site, to: gun };
+		});
+		woods = forestObstacles({ ...map, landmarks }, { footings: [...footings, ...defenseLandingFootings(map)],
+			gunRoutes, flights: contract.reserveFlight ? recoveryFlightPlan(map) : [], protectCommanderFlight: contract.tier === 1 });
+	}
 	// Board and survey callers can inspect the same map without constructing a
 	// height mesh. Every consumer of a deployed field shares the first survey.
-	const surveyedTerrain = { ...terrain, obstacles: terrain.obstacles.map(function (o) { return surveyBarrier(o, map.seed, map.biome); }) };
+	const surveyed = terrain.obstacles.map(function (o) { return surveyBarrier(o, map.seed, map.biome); });
+	const surveyedTerrain = { ...terrain, obstacles: woods.length ? [...surveyed, ...woods] : surveyed,
+		...(woods.length ? { flightObstacles: [...surveyed, ...woods.map(sceneryFlightBounds)] } : {}) };
 	const field = { ...map, landmarks, terrain: surveyedTerrain };
 	let elevation: TerrainElevation | undefined;
 	return { map: { ...field, terrain: { ...surveyedTerrain, get elevation() { return elevation ??= surveyElevation(contract, field, garrison); } } }, garrison };

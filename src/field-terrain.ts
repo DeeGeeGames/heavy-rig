@@ -25,13 +25,15 @@ export interface MissionCompound {
 
 export interface FieldTerrain {
 	readonly obstacles: readonly TerrainObstacle[];
+	/** Cruise-height navigation can reserve a wider crown than the trunk on the ground. */
+	readonly flightObstacles?: readonly TerrainObstacle[];
 	readonly roads: readonly (readonly Point[])[];
 	readonly elevation?: TerrainElevation;
 	readonly site?: ObjectiveSite;
 	readonly compounds?: readonly MissionCompound[];
 }
 
-interface Corner { point: Point; index: number; distances: Float64Array }
+interface Corner { point: Point; index: number; visibility: Int8Array }
 interface Clearance { boxes: NavigationShape[]; points?: Point[]; corners?: Corner[] }
 const clearanceCache = new WeakMap<ObstacleField, Map<number, Clearance>>();
 
@@ -129,32 +131,12 @@ const freeCorners = function (boxes: readonly NavigationShape[]) {
 	}).filter(function (point) { return !boxes.some(function (box) { return inside(point, box); }); });
 };
 
-const navigationCorners = function (boxes: readonly NavigationShape[], points: readonly Point[]): Corner[] {
-	const corners: Corner[] = points.map(function (point, index) {
-		return { point, index, distances: new Float64Array(points.length).fill(Infinity) };
-	});
-	for (const a of corners) {
-		a.distances[a.index] = 0;
-		for (let i = a.index + 1; i < corners.length; i++) {
-			const b = corners[i];
-			if (!b || !clear(a.point, b.point, boxes)) continue;
-			const length = distance(a.point, b.point);
-			a.distances[b.index] = length;
-			b.distances[a.index] = length;
-		}
-	}
-	// Only the first visible corner is needed per moving unit. Precompute the
-	// all-pairs distances in contiguous rows once per rig clearance. Forest
-	// groves have enough corners for hash lookups here to stall the first turn.
-	for (const via of corners) for (const from of corners) {
-		const firstLeg = from.distances[via.index] ?? Infinity;
-		if (firstLeg === Infinity || firstLeg === 0) continue;
-		for (let end = 0; end < corners.length; end++) {
-			const through = firstLeg + (via.distances[end] ?? Infinity);
-			if (through < (from.distances[end] ?? Infinity)) from.distances[end] = through;
-		}
-	}
-	return corners;
+const visibleBetweenCorners = function (a: Corner, b: Corner, boxes: readonly NavigationShape[]) {
+	const known = a.visibility[b.index];
+	if (known) return known > 0;
+	const visible = clear(a.point, b.point, boxes);
+	a.visibility[b.index] = b.visibility[a.index] = visible ? 1 : -1;
+	return visible;
 };
 // Posting a guard only needs connectivity. Search the same visible corners
 // as the steering graph, stopping as soon as a route reaches the objective.
@@ -179,21 +161,41 @@ export const hasTerrainRoute = function (terrain: ObstacleField, from: Point, to
 	return false;
 };
 const cornerWaypoint = function (clearance: Clearance, from: Point, goal: Point): Point | undefined {
-	const corners = clearance.corners ??= navigationCorners(clearance.boxes, clearance.points ??= freeCorners(clearance.boxes));
-	const exits = corners.filter(function (corner) { return clear(corner.point, goal, clearance.boxes); })
-		.map(function (corner) { return { corner, remaining: distance(corner.point, goal) }; });
-	let best: Corner | undefined; let bestTotal = Infinity; let bestFirstLeg = 0;
-	for (const entry of corners) {
-		if (!clear(from, entry.point, clearance.boxes)) continue;
-		const firstLeg = distance(from, entry.point);
-		for (const { corner, remaining } of exits) {
-			const between = entry.distances[corner.index] ?? Infinity;
-			const total = firstLeg + between + remaining;
-			// Prefer the farther directly visible corner on an equal-length path,
-			// especially when the rig has already arrived at one of its corners.
-			if (total < bestTotal - .01 || Math.abs(total - bestTotal) <= .01 && firstLeg > bestFirstLeg) {
-				best = entry; bestTotal = total; bestFirstLeg = firstLeg;
+	const { boxes } = clearance;
+	const points = clearance.points ??= freeCorners(boxes);
+	const corners = clearance.corners ??= points.map(function (point, index) {
+		return { point, index, visibility: new Int8Array(points.length) };
+	});
+	// Search backwards from the goal. Straight-line distance to the moving rig
+	// is an admissible A* heuristic. Only tested, static corner-to-corner sight
+	// lines are shared between queries, so new destinations need no invalidation.
+	const search = corners.map(function (corner) {
+		const firstLeg = distance(from, corner.point);
+		const remaining = clear(corner.point, goal, boxes) ? distance(corner.point, goal) : Infinity;
+		return { corner, firstLeg, remaining, estimate: firstLeg + remaining, settled: false };
+	});
+	let best: Corner | undefined, bestTotal = Infinity, bestFirstLeg = 0;
+	for (;;) {
+		let next: (typeof search)[number] | undefined;
+		for (const entry of search) {
+			if (!entry.settled && entry.estimate < (next?.estimate ?? Infinity)) next = entry;
+		}
+		if (!next || next.estimate > bestTotal + .01) break;
+		next.settled = true;
+		if (clear(from, next.corner.point, boxes)) {
+			// Prefer the farther visible waypoint on an equally short path so a
+			// rig standing on a corner can continue around the obstacle.
+			if (next.estimate < bestTotal - .01 || Math.abs(next.estimate - bestTotal) <= .01 && next.firstLeg > bestFirstLeg) {
+				best = next.corner; bestTotal = next.estimate; bestFirstLeg = next.firstLeg;
 			}
+			continue;
+		}
+		for (const entry of search) {
+			if (entry.settled) continue;
+			const remaining = next.remaining + distance(next.corner.point, entry.corner.point);
+			if (remaining >= entry.remaining || remaining + entry.firstLeg > bestTotal + .01) continue;
+			if (!visibleBetweenCorners(next.corner, entry.corner, boxes)) continue;
+			entry.remaining = remaining; entry.estimate = remaining + entry.firstLeg;
 		}
 	}
 	return best?.point;

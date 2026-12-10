@@ -15,6 +15,10 @@ const ENEMY_VOLUMES: Readonly<Record<PresetEnemyKind, { elevation: number; halfH
 	tank: { elevation: VEHICLE_TARGET_ELEVATION.tank, halfHeight: 30 * VEHICLE_SCALE.tank }, artillery: { elevation: 36, halfHeight: 36 },
 	helicopter: { elevation: VEHICLE_TARGET_ELEVATION.helicopter, halfHeight: 20 }, vtol: { elevation: VEHICLE_TARGET_ELEVATION.vtol, halfHeight: 22 },
 };
+export const aircraftGroundClearance = function (kind: 'helicopter' | 'vtol') {
+	const body = ENEMY_VOLUMES[kind];
+	return body.elevation - body.halfHeight;
+};
 export const isFixedEmplacement = function (kind: EnemyKind) {
 	return kind === 'artillery' || kind === 'silo-turret';
 };

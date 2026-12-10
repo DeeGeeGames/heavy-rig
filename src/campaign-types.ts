@@ -41,6 +41,7 @@ export interface Contract {
 	tier: MissionTier;
 	requiredReputation: number;
 	fieldLayout?: 'extended-defense' | 'staged-defense' | 'spread-sites';
+	forestApproach?: true;
 	strategy?: StrategicTerms;
 	risk?: ContractRisk;
 	delayedTanks?: true;

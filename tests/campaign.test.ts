@@ -276,6 +276,21 @@ test('new contracts use current fields and previously accepted defense saves kee
 	}
 });
 
+test('reloading an earlier Elderholt agreement preserves its original forest approach', function () {
+	const fresh = createCampaign(317);
+	const campaign: Campaign = { ...fresh, planetId: 'elderholt', universe: { ...fresh.universe, boardVersion: 1 } };
+	const offer = posted(campaign, 'recovery');
+	expect(offer.forestApproach).toBe(true);
+	const accepted = acceptContract(campaign, offer.id);
+	expect(roundTrip(accepted).active).toEqual(offer);
+
+	const original = { ...offer };
+	delete original.forestApproach;
+	const resumed = roundTrip({ ...accepted, active: original });
+	expect(resumed.active).toEqual(original);
+	expect(posted(resumed, 'recovery')).toEqual(original);
+});
+
 test('accepted acquisition saves preserve their current deadline and reject altered terms', function () {
 	for (const boardVersion of [1, 2] as const) {
 		const campaign = { ...createCampaign(317), credits: 12500 };

@@ -493,9 +493,13 @@ elevation under the reticle, so you can lead a target on another slope. A ridge
 between two rigs can stop direct fire and break missile tracking. Moving up
 to its crest can open a shot across the valley. Drop and extraction zones
 have level ground. Badlands canyons, volcanic fissures and tundra crevasses
-have two marked crossings. Brackwater's tidal wetlands have deep channels and
-levees. Elderholt's old-growth forest has logging roads through stands of giant
-trees. Galeward's wind steppe has open grassland and scattered turbine bases.
+have two marked crossings. Dust can blow across a water main beside a badlands
+haul road, steam rises from volcanic vents, and snow curls around tundra listening
+posts. On Brackwater, working pumps send ripples through the floating weeds along
+tidal channels. New Elderholt contracts take logging roads past old-growth stands
+and clearcuts. Trunks and large stumps block ground units, ferns are passable, and
+an approaching rig can flush birds from the verge. On Galeward, gusts sweep
+through the golden grass around the turbines.
 Iolith's crystal barrens have branching pockets of quartz, with short ridges
 and isolated spires along the survey tracks.
 Shots can cross open cuts and water. Solid cover can interrupt missile tracking.
