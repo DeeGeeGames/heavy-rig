@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Mesh, Plane, Quaternion, Vector3, type Object3D } from 'three';
+import { Box3, MathUtils, Matrix4, Mesh, Plane, Quaternion, Vector3, type Object3D } from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
 import { advanceGait, createGait, footPose, type LegRig, type WalkerGait } from './gait';
 import type { WeaponBody } from './weapon-rig';
@@ -129,7 +129,7 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 	const target = function (gait: AuthoredGait, leg: typeof legs[number], hullAngle: number, terrain?: FieldTerrain) {
 		const contact = gait.feet[leg.index]; const rest = neutral.feet[leg.index];
 		const relative = contact.angle - hullAngle;
-		const toeOff = gait.running?.legs[leg.index].toeOff ?? 0;
+		const toeOff = gait.running?.legs[leg.index].toeOff ?? gait.walkPushOff?.toeOff[leg.index] ?? 0;
 		const rearStretch = gait.running?.legs[leg.index].rearStretch ?? 0;
 		const pushOffScale = options.run.steadyPushOff ? gait.running?.flightStretch ?? 0 : 1;
 		const swingPitch = gait.running ? authoredRunFootPitch(gait, leg.index, options.run.footPitch) : 0;
@@ -170,7 +170,8 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 			position.x += shift.x; position.z += shift.z;
 			if (floor) position.y -= (floor.normal.x * shift.x + floor.normal.z * shift.z) / floor.normal.y;
 		}
-		const supportPoints = gait.running && leg.sole && (pushOffScale > 0 || toeOff > 0) ? leg.sole : leg.corners;
+		const rollingSole = options.run.fullPushOffSpeed !== undefined || gait.running && (pushOffScale > 0 || toeOff > 0);
+		const supportPoints = rollingSole && leg.sole ? leg.sole : leg.corners;
 		const support = Math.min(...supportPoints.map(function (corner) {
 			const rotated = corner.clone().applyQuaternion(rotation);
 			return floor ? floor.normal.dot(rotated) / floor.normal.y : rotated.y;
@@ -194,7 +195,30 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		// reverse and steering, where the ankle guards need more frequent steps.
 		const turn = Math.abs(angleDelta(previous.body.angle, actual.angle)) / dt;
 		const stride = options.walkStride + options.walkExtension * Math.min(1, Math.max(0, speed / 30)) * Math.max(0, 1 - turn / 0.6);
-		return advanceGait(previous, actual, dt, 1, stride, rig);
+		const { fullPushOffSpeed, toeOffPitch, flightStride } = options.run;
+		if (!fullPushOffSpeed || !toeOffPitch) return advanceGait(previous, actual, dt, 1, stride, rig);
+		const strength = MathUtils.clamp(speed / fullPushOffSpeed, 0, 1) * Math.max(0, 1 - turn / .8);
+		// Rolling a long shoe raises the heel and brings the ankle forward.
+		// Set the rearward offset at launch so steering cannot yank a landing boot.
+		const landingOffset = previous.swing ? previous.walkPushOff?.landingOffset ?? 0 : strength * (flightStride?.rearReach ?? 0);
+		const footForward = neutral.feet[0].x - landingOffset;
+		const walk = advanceGait(previous, actual, dt, 1, stride, { ...rig, footForward });
+		const cos = Math.cos(walk.body.angle), sin = Math.sin(walk.body.angle);
+		const pitch = toeOffPitch * strength;
+		const walkRoll = function (index: 0 | 1) {
+			const before = previous.walkPushOff?.toeOff[index] ?? 0;
+			if (walk.swing?.index === index) {
+				// Unwind the heel over the first part of recovery, regardless of cadence.
+				const remaining = Math.max(0, walk.swing.duration * .45 - walk.swing.elapsed);
+				return before * remaining / (remaining + dt);
+			}
+			const foot = walk.feet[index];
+			// A planted boot loads its toe as the hip passes the neutral ankle.
+			const trailing = (actual.x - foot.x) * cos + (actual.y - foot.y) * sin + footForward;
+			const desired = pitch * MathUtils.smoothstep(trailing, stride * 2, stride * 11);
+			return before + MathUtils.clamp(desired - before, -dt * 2.4, dt * 2.4);
+		};
+		return { ...walk, walkPushOff: { toeOff: [walkRoll(0), walkRoll(1)], landingOffset } };
 	};
 	const footTargets = function (gait: WalkerGait, hullAngle: number, terrain?: FieldTerrain) {
 		return legs.map(function (leg) { return target(gait, leg, hullAngle, terrain); });

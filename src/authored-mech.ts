@@ -11,7 +11,8 @@ import { getPlayerMuzzle, mountOffset, type SpatialPoint, type WeaponBody, type 
 import { advanceAuthoredPose, authoredClipNames, prepareAuthoredTorsoSampler, type AuthoredMotion, type AuthoredPoseContext } from './authored-pose';
 import { prepareAuthoredLocomotion, type AuthoredLocomotionOptions } from './authored-gait';
 import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE, type AuthoredRunProfile } from './authored-run';
-import { PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
+import { getFrame, PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
+import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 import { fitMechCartridges, named, type CartridgeSocket } from './mech-cartridges';
 import { camoPodPaint, type MechFinish } from './mech-skin';
 import { paintColorForZone } from './mech-paint';
@@ -62,7 +63,14 @@ interface AuthoredDescriptor {
 	readonly tubeMapping?: readonly string[];
 	readonly launcherExitPrefix?: string;
 }
-const wardenDescriptor: AuthoredDescriptor = { chassis: 'warden', height: 101.75, weapons: wardenWeaponSpecs, locomotion: { walkStride: 0.5, walkExtension: 0.4, stableKneeBend: true, run: WARDEN_RUN_PROFILE } };
+const wardenDescriptor: AuthoredDescriptor = {
+	chassis: 'warden', height: 101.75, weapons: wardenWeaponSpecs,
+	locomotion: { walkStride: 0.5, walkExtension: 0.4, stableKneeBend: true, run: {
+		...WARDEN_RUN_PROFILE, steadyPushOff: true, fullPushOffSpeed: getFrame('warden').speed * SPRINT_SPEED_MULTIPLIER,
+		landingLead: .04, toeOffPitch: .46, pushOffRise: 2.2,
+		flightStride: { rearReach: 10, rearSweep: .34, forwardReach: 4, forwardLift: 2 },
+	} },
+};
 const kestrelDescriptor: AuthoredDescriptor = {
 	// Existing procedural Kestrel, posed neutrally on its own rig: floor0, roof74.82.
 	chassis: 'kestrel', height: 74.82, weapons: kestrelWeaponSpecs,
@@ -81,9 +89,14 @@ const maulDescriptor: AuthoredDescriptor = {
 	// Procedural Maul posed on FRAME_RIGS.maul at its own scale: floor 0.
 	chassis: 'maul', height: 153.65404829172167, weapons: maulWeaponSpecs,
 	tubeMapping: MAUL_LOGICAL_TUBE_MAPPING, launcherExitPrefix: '',
-	// The source has a short upper leg, broad shoes and heavy forearm pods.
-	// Keep strides and foot pitch conservative; measured IK uses its own pivots.
-	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, stableKneeBend: true, run: { cycleSeconds: 1.15, stanceFraction: 0.36, referenceSpeed: 65, enterSpeed: 42, exitSpeed: 34, swingLift: 8, bodyLift: 2.4, bodyRoll: 0.025, bodyPitch: 0, footPitch: 0.1, landingLead: 0.8 } },
+	// Land the long boot closer to the body so the hip passes its ankle before release.
+	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, stableKneeBend: true, run: {
+		cycleSeconds: 1.15, stanceFraction: 0.36, referenceSpeed: 65, enterSpeed: 42, exitSpeed: 34,
+		swingLift: 8, bodyLift: 2.4, bodyRoll: 0.025, bodyPitch: 0, footPitch: 0.1,
+		steadyPushOff: true, fullPushOffSpeed: getFrame('maul').speed * SPRINT_SPEED_MULTIPLIER,
+		landingLead: -.36, toeOffPitch: .58, pushOffRise: 3,
+		flightStride: { rearReach: 16, rearSweep: .43, forwardReach: 6, forwardLift: 3 },
+	} },
 };
 export const authoredMaulUrl = function (): string {
 	return previewMechUrl('maul');
@@ -202,7 +215,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const dt = valid ? Math.min(time - valid.time, 0.1) : 0;
 		if (valid?.gait && dt === 0 && valid.body.x === body.x && valid.body.y === body.y && valid.body.angle === (body.angle ?? 0)) return valid;
 		const advanced = locomotion.advance(valid?.gait, body, dt, terrain);
-		// Keep Maul's existing foot articulation while retaining lateral weight transfer.
+		// Maul's level chassis transfers weight sideways with each step.
 		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0 } } : advanced;
 		const context = { ...advanceAuthoredPose(motions, valid, body, time), gait };
 		// Measure guard clearance using the same displayed hip and foot positions as the leg solve.

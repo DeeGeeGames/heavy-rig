@@ -18,6 +18,8 @@ export interface AuthoredRunProfile {
 	readonly toeOffPitch?: number;
 	readonly pushOffRise?: number;
 	readonly steadyPushOff?: boolean;
+	/** Enables heel roll from walking pace up to full extension at this forward ground speed. */
+	readonly fullPushOffSpeed?: number;
 	readonly flightStride?: { readonly rearReach: number; readonly rearSweep: number; readonly forwardReach: number; readonly forwardLift: number };
 }
 export const WARDEN_RUN_PROFILE: AuthoredRunProfile = {
@@ -37,11 +39,14 @@ interface Landing { readonly x: number; readonly y: number; readonly angle: numb
 interface RunSwing { readonly from: Foot; readonly elapsed: number; readonly duration: number; readonly target?: Landing; readonly toeOff?: number }
 interface RunLeg { readonly swing: RunSwing | undefined; readonly swingPhase: boolean; readonly toeOff?: number; readonly rearStretch?: number }
 interface RunState { readonly phase: number; readonly swingRate: number; readonly legs: readonly [RunLeg, RunLeg]; readonly stopping: boolean; readonly flightStretch?: number }
-export interface AuthoredGait extends WalkerGait { readonly running?: RunState }
+export interface AuthoredGait extends WalkerGait {
+	readonly running?: RunState;
+	readonly walkPushOff?: { readonly toeOff: readonly [number, number]; readonly landingOffset: number };
+}
 
 const smooth = function (value: number) { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t); };
 const phaseOf = function (phase: number, index: 0 | 1) { return (phase + index * 0.5) % 1; };
-const beginRun = function (gait: WalkerGait, speed: number, rig: LegRig, profile: AuthoredRunProfile): RunState {
+const beginRun = function (gait: AuthoredGait, speed: number, rig: LegRig, profile: AuthoredRunProfile): RunState {
 	const { cycleSeconds, stanceFraction } = profile;
 	const support = gait.swing ? gait.swing.index === 0 ? 1 : 0 : gait.nextFoot === 0 ? 1 : 0;
 	const foot = gait.feet[support];
@@ -53,7 +58,8 @@ const beginRun = function (gait: WalkerGait, speed: number, rig: LegRig, profile
 	const phase = (progress * stanceFraction + support * 0.5) % 1;
 	const leg = function (index: 0 | 1): RunLeg {
 		const local = phaseOf(phase, index); const swinging = local >= stanceFraction;
-		return { swingPhase: swinging, swing: swinging ? { from: gait.feet[index], elapsed: 0, duration: (1 - local) * cycleSeconds } : undefined };
+		const roll = gait.walkPushOff ? { toeOff: gait.walkPushOff.toeOff[index] } : {};
+		return { ...roll, swingPhase: swinging, swing: swinging ? { ...roll, from: gait.feet[index], elapsed: 0, duration: (1 - local) * cycleSeconds } : undefined };
 	};
 	return { phase, swingRate: rate, legs: [leg(0), leg(1)], stopping: false };
 };
@@ -83,11 +89,10 @@ export const advanceAuthoredRun = function (previous: AuthoredGait, actual: Walk
 	// or when a long recovery swing would bring the guard into an uphill bank.
 	const turning = Math.abs(turn) / (profile.steadyPushOff ? 0.8 : 1);
 	const gradeBlend = profile.steadyPushOff ? (grade - 0.20) / 0.22 : (grade - 0.30) / 0.20;
-	const desiredStretch = flightStride && !stopping
-		? smooth((speed - profile.enterSpeed) / Math.max(1, profile.referenceSpeed - profile.enterSpeed))
-			* (1 - smooth(turning)) * (1 - smooth(gradeBlend))
-		: 0;
-	const previousStretch = before.flightStretch ?? 0;
+	const speedStretch = profile.fullPushOffSpeed ? Math.min(1, Math.max(0, speed / profile.fullPushOffSpeed))
+		: smooth((speed - profile.enterSpeed) / Math.max(1, profile.referenceSpeed - profile.enterSpeed));
+	const desiredStretch = flightStride && !stopping ? speedStretch * (1 - smooth(turning)) * (1 - smooth(gradeBlend)) : 0;
+	const previousStretch = before.flightStretch ?? (profile.fullPushOffSpeed ? desiredStretch : 0);
 	const stretch = flightStride ? previousStretch + (desiredStretch - previousStretch) * (1 - Math.exp(-dt * 12)) : 0;
 	const flightStretch = profile.steadyPushOff && stretch < 1e-4 ? 0 : stretch;
 	// The heavier rigs also restore their regular contact placement and
