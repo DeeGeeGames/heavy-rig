@@ -8,7 +8,7 @@ import { missionPickup, type Contract } from '../src/campaign-types';
 import { defaultReserves, frameWeight } from '../src/combat-resources';
 import { createStarterLoadout } from '../src/hardpoints';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS } from '../src/missions';
-import { missionNavigation } from '../src/overlay';
+import { missionNavigations } from '../src/overlay';
 import { RIG_DEFEAT_SECONDS } from '../src/rig-defeat-timing';
 import { ARENA, combatTargets, createMissionState, createState, distance, playerCombatTargets, step, type CombatStateView, type Controls, type SquadmateOptions, type Unit } from '../src/simulation';
 import { fieldContacts } from '../src/tactical-radar';
@@ -80,7 +80,7 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 		const [first, second] = pendingSearchWaypoints(state);
 		if (!first || !second) throw new Error('Missing search waypoints');
 		expect(pendingSearchWaypoints(state)).toHaveLength(2);
-		expect(missionNavigation(state)).toMatchObject({ point: first.point, search: true });
+		expect(missionNavigations(state)).toMatchObject([{ point: first.point, search: true }, { point: second.point, search: true }]);
 		expect(playerCombatTargets(state)).toHaveLength(0);
 		expect(combatTargets(state)).toHaveLength(3);
 
@@ -95,24 +95,24 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 		expect(state.player.targetId).toBe(near.id);
 		expect(playerCombatTargets(state).map(function (target) { return target.id; })).toEqual([near.id, wingman.id]);
 		expect(pendingSearchWaypoints(state)).toEqual([second]);
-		expect(missionNavigation(state)?.point).toBe(near);
+		expect(missionNavigations(state)).toMatchObject([{ point: second.point, search: true }, { point: near, label: 'HOSTILE 1' }]);
 		state.player.x = 1000;
 		expect(playerCombatTargets(state)).toHaveLength(0);
 		expect(fieldContacts(state)).toHaveLength(0);
 		expect(pendingSearchWaypoints(state)).toEqual([first, second]);
-		expect(missionNavigation(state)).toMatchObject({ point: first.point, search: true });
+		expect(missionNavigations(state)).toMatchObject([{ point: first.point, search: true }, { point: second.point, search: true }]);
 		world.update(1 / 60);
 		expect(state.player.targetId).toBeUndefined();
 
 		near.hp = 0; wingman.hp = 0;
 		world.update(1 / 60);
-		expect(missionNavigation(state)).toMatchObject({ point: second.point, search: true });
+		expect(missionNavigations(state)).toMatchObject([{ point: second.point, search: true }]);
 		remote.hp = 0;
 		world.update(1 / 60);
 		expect(pendingSearchWaypoints(state)).toHaveLength(0);
 		const liveMission = state.mission;
 		if (!liveMission) throw new Error('Missing live Clearance field');
-		expect(missionNavigation(state)?.point).toBe(missionPickup(liveMission));
+		expect(missionNavigations(state)).toMatchObject([{ point: missionPickup(liveMission), label: 'EXTRACT' }]);
 		expect(pendingSearchWaypoints(combat.attach(initial))).toEqual([first, second]);
 	} finally { await world.dispose(); }
 });

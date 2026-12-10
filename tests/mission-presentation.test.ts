@@ -4,7 +4,7 @@ import { Mesh, Scene, type BufferGeometry, type Material } from 'three';
 import { createMount } from '../src/arsenal';
 import { pendingSearchWaypoints, updateBattlefieldIntel } from '../src/battlefield-intel';
 import type { Contract } from '../src/campaign-types';
-import { missionNavigation, targetSolution } from '../src/overlay';
+import { missionNavigation, missionNavigations, targetSolution } from '../src/overlay';
 import { stockPackage } from '../src/hardpoints';
 import { FACILITY_TARGET_ID, missionObjective } from '../src/missions';
 import { createMissionState, createState, step } from '../src/simulation';
@@ -165,34 +165,34 @@ test('mission navigation follows the remaining objective and missile feedback ac
 	expect(missionNavigation(clearance)?.point).toBe(far);
 });
 
-test('raid and capture rendering and navigation follow remaining sites and transition to extraction', function () {
+test('raid and capture navigation show every unfinished site and switch to extraction', function () {
 	const scene = new Scene(); const world = createWorldObjects(scene);
 	try {
 		const state = createMissionState({ ...contract, kind: 'raid' }); const mission = state.mission;
 		const targets = mission?.raidTargets; if (!mission || !targets) throw new Error('Missing raid');
+		expect(missionNavigations(state).map(function (entry) { return entry.point; })).toEqual(targets);
 		for (const [index, target] of targets.entries()) {
-			state.player.x = target.x; state.player.y = target.y;
-			expect(missionNavigation(state)?.point).toBe(target);
 			target.hp = 0; world.update(state);
 			const model = scene.getObjectByName(`raid-site-${index + 1}`);
 			expect(model?.visible).toBe(true);
 			expect(model?.getObjectByName('facility-intact')?.visible).toBe(false);
 			expect(model?.getObjectByName('facility-rubble')?.visible).toBe(true);
-			if (index < 2) expect(missionNavigation(state)?.point).not.toBe(target);
+			expect(missionNavigations(state).map(function (entry) { return entry.point; })).toEqual(targets.slice(index + 1));
 		}
 		for (const kind of ['recovery', 'acquisition'] as const) {
-			const capture = createMissionState({ ...contract, kind }); const runtime = capture.mission;
+			const capture = createMissionState({ ...contract, kind, fieldLayout: 'spread-sites' }); const runtime = capture.mission;
 			if (!runtime?.captureSites) throw new Error('Missing capture sites');
-			for (const [index, site] of runtime.captureSites.entries()) {
-				capture.player.x = site.x; capture.player.y = site.y;
-				expect(missionNavigation(capture)?.point).toBe(site); world.update(capture);
-				expect(scene.getObjectByName(`capture-site-${index + 1}`)?.visible).toBe(true);
+			const sites = runtime.captureSites;
+			expect(missionNavigations(capture).map(function (entry) { return entry.point; })).toEqual(sites);
+			world.update(capture);
+			for (const [index] of sites.entries()) expect(scene.getObjectByName(`capture-site-${index + 1}`)?.visible).toBe(true);
+			for (const [index, site] of sites.entries()) {
 				site.complete = true;
-				if (index < runtime.captureSites.length - 1) expect(missionNavigation(capture)?.point).not.toBe(site);
+				expect(missionNavigations(capture).map(function (entry) { return entry.point; })).toEqual(sites.slice(index + 1));
 			}
 			runtime.stage = 'extract'; world.update(capture);
 			expect(scene.getObjectByName('extraction-zone')?.visible).toBe(true);
-			expect(missionNavigation(capture)?.point).toBe(runtime.map.extraction);
+			expect(missionNavigations(capture)).toMatchObject([{ point: runtime.map.extraction, label: 'EXTRACT' }]);
 		}
 	} finally { world.dispose(); }
 });

@@ -21,7 +21,7 @@ export const fieldContacts = function (state: CombatStateView) {
 interface RadarScene {
 	enemies: readonly Unit[];
 	structures: ReturnType<typeof missionStructures>;
-	navigation: { point: Point; color: string } | undefined;
+	navigation: readonly { point: Point; color: string }[];
 	search: readonly SearchWaypoint[];
 	relay: Point | undefined;
 	warnings: readonly Point[];
@@ -100,7 +100,7 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 		}
 		for (const site of mission.captureSites ?? []) dot(site, site.complete ? '#b9f5ca' : '#ffd199', 4, true);
 		dot(mission.map.drop, '#a5b6ac', 3, true);
-		if (navigation) dot(navigation.point, navigation.color, 6, true);
+		for (const entry of navigation) dot(entry.point, entry.color, 6, true);
 	}
 	for (const waypoint of search) {
 		const at = point(waypoint.point);
