@@ -10,7 +10,7 @@ import { defeatWeaponJoints } from './weapon-articulation';
 import { getPlayerMuzzle, mountOffset, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { advanceAuthoredPose, authoredClipNames, prepareAuthoredTorsoSampler, type AuthoredMotion, type AuthoredPoseContext } from './authored-pose';
 import { prepareAuthoredLocomotion, type AuthoredLocomotionOptions } from './authored-gait';
-import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE } from './authored-run';
+import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE, type AuthoredRunProfile } from './authored-run';
 import { PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
 import { fitMechCartridges, named, type CartridgeSocket } from './mech-cartridges';
 import { camoPodPaint, type MechFinish } from './mech-skin';
@@ -66,9 +66,13 @@ const wardenDescriptor: AuthoredDescriptor = { chassis: 'warden', height: 101.75
 const kestrelDescriptor: AuthoredDescriptor = {
 	// Existing procedural Kestrel, posed neutrally on its own rig: floor0, roof74.82.
 	chassis: 'kestrel', height: 74.82, weapons: kestrelWeaponSpecs,
-	// Short support and a longer recovery produce visible bounds. Torso rise shares
-	// the flight phase; measured pivots and soles still own planted contacts.
-	locomotion: { walkStride: 0.6, walkExtension: 0.2, run: KESTREL_RUN_PROFILE },
+	// Kestrel's long forefoot still lands ahead of the hip with the ankle
+	// target biased back. That leaves more rearward reach on the planted toe.
+	locomotion: { walkStride: 0.6, walkExtension: 0.2, sagittalKnee: true,
+		run: { ...KESTREL_RUN_PROFILE, landingLead: -0.33, toeOffPitch: 0.64, pushOffRise: 4.2, flightStride: {
+			rearReach: 6.5, rearSweep: 1.52, forwardReach: 17, forwardLift: 4.5,
+		} },
+	},
 };
 export const authoredKestrelUrl = function (): string {
 	return previewMechUrl('kestrel');
@@ -197,7 +201,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const valid = previous && time >= previous.time ? previous : undefined;
 		const dt = valid ? Math.min(time - valid.time, 0.1) : 0;
 		if (valid?.gait && dt === 0 && valid.body.x === body.x && valid.body.y === body.y && valid.body.angle === (body.angle ?? 0)) return valid;
-		const advanced = locomotion.advance(valid?.gait, body, dt);
+		const advanced = locomotion.advance(valid?.gait, body, dt, terrain);
 		// Keep Maul's existing foot articulation while retaining lateral weight transfer.
 		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0 } } : advanced;
 		const context = { ...advanceAuthoredPose(motions, valid, body, time), gait };
@@ -446,17 +450,31 @@ const isClassic = function (chassis: ChassisId): chassis is keyof typeof classic
 	return chassis === 'warden' || chassis === 'kestrel' || chassis === 'maul';
 };
 const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132 } as const;
+const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 5, bodyLift: .8, bodyPitch: .025, bodyRoll: .018 };
+// Keep the longer support of the heavy reverse joints. Tune the ankle roll
+// and airborne reach to each shoe length instead of giving them Kestrel's bound.
+const heavyReverseRuns = {
+	morrow: { ...heavyRun, steadyPushOff: true, landingLead: .07, toeOffPitch: .40, pushOffRise: 2,
+		flightStride: { rearReach: 9.5, rearSweep: .95, forwardReach: 20, forwardLift: 1.6 } },
+	harrow: { ...heavyRun, steadyPushOff: true, landingLead: .16, toeOffPitch: .40, pushOffRise: 1.65,
+		flightStride: { rearReach: 6, rearSweep: .88, forwardReach: 18, forwardLift: 1.7 } },
+	blackstep: { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.06, stanceFraction: .47, referenceSpeed: 78,
+		enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: .9, bodyPitch: 0, bodyRoll: .017, footPitch: .11,
+		steadyPushOff: true, landingLead: .135, toeOffPitch: .32, pushOffRise: 1.4,
+		// Hold the rear sweep as the lead boot plants farther ahead.
+		flightStride: { rearReach: 17.25, rearSweep: .93, forwardReach: 23, forwardLift: 1.2 } },
+} satisfies Record<'morrow' | 'harrow' | 'blackstep', AuthoredRunProfile>;
+
 const kitDescriptor = function (chassis: keyof typeof kitHeights, weapons: readonly CartridgeSocket[]): AuthoredDescriptor {
 	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], stepBobScale: .36, locomotion: {
 		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkLiftScale: .63,
-		run: { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.06, stanceFraction: .47, referenceSpeed: 78,
-			enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: .9, bodyPitch: 0, bodyRoll: .017, footPitch: .11 },
+		run: heavyReverseRuns.blackstep,
 	} };
-	const heavy = chassis === 'harrow' || chassis === 'bastion' || chassis === 'morrow';
+	const reverse = chassis === 'harrow' || chassis === 'morrow';
+	const heavy = reverse || chassis === 'bastion';
 	return { chassis, weapons, height: kitHeights[chassis], locomotion: {
 		walkStride: heavy ? .50 : .58, walkExtension: heavy ? .16 : .22, stableKneeBend: true, walkLiftScale: heavy ? .64 : .88,
-		run: heavy ? { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 5, bodyLift: .8, bodyPitch: .025, bodyRoll: .018 }
-			: chassis === 'specter' ? KESTREL_RUN_PROFILE : WARDEN_RUN_PROFILE,
+		run: reverse ? heavyReverseRuns[chassis] : chassis === 'bastion' ? heavyRun : chassis === 'specter' ? KESTREL_RUN_PROFILE : WARDEN_RUN_PROFILE,
 	} };
 };
 
