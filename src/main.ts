@@ -476,6 +476,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const titleDeck = element('title-deck');
 	const titlePicker = element('title-picker');
 	const alphaInterstitial = element('alpha-interstitial');
+	// Steam packages retain the original notice even when launched offline or directly.
+	if (!desktop) alphaInterstitial.classList.add('alpha-with-release');
 	const startupCover = element('startup-cover');
 	const startupLoader = element('startup-loader');
 	let alphaNoticePending = !sessionOnly;

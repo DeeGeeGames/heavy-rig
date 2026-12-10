@@ -99,4 +99,31 @@
 }
 #alpha-continue:is(:hover, :focus) { color: #ffddb0; }
 #alpha-continue [data-menu-glyph]:is(:empty, [data-glyph-device='touch']) { display: none; }
+.alpha-interstitial:not(.alpha-with-release) :is(.alpha-release, .alpha-steam-attribution) { display: none; }
+.alpha-with-release { grid-template-rows: 1fr auto 1fr; }
+.alpha-with-release .alpha-copy { grid-row: 2; }
+.alpha-release { margin-top: clamp(12px, 2.8dvh, 22px); }
+.alpha-copy .alpha-release-date {
+	color: #d8b688;
+	font: 700 clamp(12px, 1.8vw, 14px)/1.25 var(--mono);
+	letter-spacing: .045em;
+}
+.alpha-release-mark { display: block; width: auto; height: 50px; margin: 20px auto 0; }
+.alpha-with-release #alpha-continue { margin-top: 24px; }
+.alpha-steam-attribution {
+	grid-row: 3;
+	align-self: end;
+	max-width: 580px;
+	margin-top: 12px;
+	text-align: center;
+	color: #a29b8e;
+	font: 11px/1.35 Arial, sans-serif;
+}
+@media (max-height: 420px) {
+	.alpha-with-release { padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+	.alpha-with-release .alpha-copy { width: min(100%, 660px); }
+	.alpha-with-release .alpha-copy h2 { font-size: clamp(34px, 10dvh, 42px); }
+	.alpha-with-release .alpha-copy > p { font-size: 14px; }
+	.alpha-steam-attribution { max-width: 760px; margin-top: 6px; }
+}
 #game:has(> .alpha-interstitial:not([hidden])) > .menu-controls { display: none; }
