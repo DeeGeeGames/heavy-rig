@@ -211,7 +211,7 @@ const createFissures = function (terrain: FieldTerrain, seed: number, biome: Fis
 };
 
 const SHED_COLORS: Readonly<Record<Biome, { base: number; wall: number; trim: number; roof: number }>> = {
-	volcanic: { base: 0x585459, wall: 0x858f91, trim: 0x414b50, roof: 0xa7b0ad },
+	volcanic: { base: 0x585459, wall: 0x858f91, trim: 0x414b50, roof: 0x838c89 },
 	badlands: { base: 0x675344, wall: 0xb59976, trim: 0x674637, roof: 0x87604d },
 	tundra: { base: 0x425764, wall: 0x879da7, trim: 0x3c5463, roof: 0xd0dedb },
 	wetlands: { base: 0x4c6260, wall: 0x9b7663, trim: 0x495c59, roof: 0xb3a98b },
@@ -229,18 +229,39 @@ const addShed = function (parts: BuildingPart[], shed: TerrainObstacle, biome: B
 	add(0, 0, 0, w, h * .12, d, colors.base);
 	add(0, h * .12, 0, w - 5, h * .74, d - 5, colors.wall);
 	add(0, h * .86, 0, w, h * .08, d, colors.trim);
-	add(0, h * .94, 0, w, h * .05, d, colors.roof);
+	const roof = h * .97;
+	add(0, h * .94, 0, w, h * .03, d, colors.roof);
+	const rim = 0x424952, rust = 0xa55835;
 	for (const end of [-1, 1]) {
-		// Roll-up freight doors with recessed panels on the end walls.
-		add(w * .12, h * .12, end * (d / 2 - 1.4), w * .38, h * .51, 2, 0x3b454a);
+		// Banded corner posts, side ribs and a painted course below the eaves.
+		for (const side of [-1, 1]) {
+			add(side * (w / 2 - 4), h * .12, end * (d / 2 - 3.8), 5, h * .74, 5.2, rim);
+			add(side * (w / 2 - 4), h * .132, end * (d / 2 - 3.8), 5.4, h * .14, 5.7, rust);
+		}
+		for (const bay of [-.32, 0, .32]) add(end * (w / 2 - 1.3), h * .14, d * bay, 2.5, h * .63, 4, 0x4b595e);
+		for (const bay of [-.16, .16]) add(end * (w / 2 - 2.35), h * .16, d * bay, .95, h * .61, 1.2, 0x697378);
+		add(0, h * .77, end * (d / 2 - 2.1), w * .96, h * .06, 1.4, rust);
+		add(end * (w / 2 - 2.1), h * .77, 0, 1.4, h * .06, d * .94, rust);
+
+		// Roll-up freight doors and a smaller glazed service door at each end.
+		add(w * .12, h * .12, end * (d / 2 - 1.55), w * .38, h * .51, 2.3, 0x3b454a);
 		for (let rail = 0; rail < 4; rail++) add(w * .12, h * (.18 + rail * .1), end * (d / 2 - .7), w * .32, 1.8, 1, 0x657275);
-		add(w * .12, h * .65, end * (d / 2 - 1), w * .38, 3.5, 1.8, 0xd39a60);
-		for (const bay of [-.32, 0, .32]) add(end * (w / 2 - 1.3), h * .14, d * bay, 2.5, h * .68, 4, 0x4b595e);
+		add(w * .12, h * .63, end * (d / 2 - 1.5), w * .38, h * .038, 2.6, 0xdf9245);
+		add(w * .12, h * .668, end * (d / 2 - 1.6), w * .445, h * .046, 3.2, rim);
+		for (const side of [-1, 1]) add(w * (.12 + .209 * side), h * .12, end * (d / 2 - 1.4), 3.7, h * .548, 2.6, rim);
+		add(-w * .293, h * .139, end * (d / 2 - 2), w * .143, h * .4, 1.8, 0x485963);
+		add(-w * .293, h * .38, end * (d / 2 - 1.1), w * .082, h * .085, 1.9, 0x233138);
+		add(-w * .293, h * .569, end * (d / 2 - 1.55), w * .148, 2.2, 2.5, 0xe7ba79);
+
+		add(w * .36, roof, end * d * .365, w * .152, h * .012, d * .038, rust);
+		add(-w * .27, roof, end * d * .365, w * .32, h * .012, d * .038, rust);
 	}
-	// Paired roof ventilators and standing seams keep the top readable at game zoom.
+	// Raise seams above the stripes and louvers above their dark vent beds.
+	for (const seam of [-.4, 0, .4]) add(w * seam, roof, 0, 1.4, h * .024, d * .94, 0x8c887a);
 	for (const x of [-.22, .22]) {
-		add(w * x, h * .99, -d * .12, w * .21, h * .01, d * .26, 0x414d53);
-		add(w * x, h * .99, d * .17, w * .23, h * .01, d * .07, 0x718085);
+		add(w * x, roof, -d * .12, w * .21, h * .012, d * .26, 0x414d53);
+		add(w * x, roof, d * .17, w * .23, h * .015, d * .07, 0x718085);
+		for (const slat of [-1, 0, 1]) add(w * x, h * .982, d * (-.12 + slat * .065), w * .2, h * .018, 1.8, 0x667678);
 	}
 };
 

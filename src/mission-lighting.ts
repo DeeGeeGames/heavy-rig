@@ -34,8 +34,8 @@ const lighting: Readonly<Record<TimeOfDay, MissionLighting>> = {
 		grade: { shadows: [.78, .83, 1.23], highlights: [1.15, .99, 1.1], lift: [.027, .017, .032] },
 	},
 	day: {
-		hemisphere: '#d5e3e7', key: 2.65, ambient: 1.32, fill: .83, atlasKey: 1.75, atlasAmbient: .85,
-		direction: [-490, 900, 515],
+		hemisphere: '#ccdcff', key: 3.67, ambient: 1.31, fill: .80, atlasKey: 1.75, atlasAmbient: .85,
+		direction: [-840, 693, 307],
 	},
 	dusk: {
 		sun: '#ffac56', sky: '#53343d', haze: '#a67560', hemisphere: '#ac9bcb',

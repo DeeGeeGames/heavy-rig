@@ -23,7 +23,12 @@ const lightPathStep = 19.375;
 export const createHeadlightField = function (renderer: WebGLRenderer) {
 	const lampOrigin = { value: [new Vector4(), new Vector4(), new Vector4()] };
 	const lampAxis = { value: [new Vector4(), new Vector4(), new Vector4()] };
-	const heightField: { value: DepthTexture | null } = { value: null };
+	// WebGL validates sampler2DShadow even when lampCount is zero. Three's
+	// default color fallback would invalidate the whole daylight fog draw.
+	const emptyDepth = new DepthTexture(1, 1, UnsignedIntType);
+	emptyDepth.compareFunction = LessEqualCompare;
+	emptyDepth.needsUpdate = true;
+	const heightField = { value: emptyDepth };
 	const uniforms = {
 		lampOrigin, lampAxis, lampCount: { value: 0 }, heightArea: { value: new Vector4() }, heightField,
 	};
@@ -89,9 +94,9 @@ export const createHeadlightField = function (renderer: WebGLRenderer) {
 			renderer.setRenderTarget(previous, face, mip); renderer.autoClear = autoClear; renderer.shadowMap.autoUpdate = updateShadows;
 		}
 		source = terrain; capturedBuildings = standing.slice();
-		area.set(x, z, top, 1 / (2 * halfSpan)); uniforms.heightField.value = target.depthTexture;
+		area.set(x, z, top, 1 / (2 * halfSpan)); uniforms.heightField.value = target.depthTexture ?? emptyDepth;
 	};
-	return { uniforms, update, invalidateTerrain: function () { source = undefined; }, dispose: function () { target?.dispose(); } };
+	return { uniforms, update, invalidateTerrain: function () { source = undefined; }, dispose: function () { target?.dispose(); emptyDepth.dispose(); } };
 };
 
 export const headlightFragment = `

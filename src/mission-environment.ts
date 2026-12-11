@@ -29,11 +29,11 @@ import { finishMiniature } from './painted-miniature';
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
 	badlands: { ground: DRY_EARTH_PALETTES.badlands.clay, dust: '#b39a7b', rock: '#63564a', road: '#575047', sky: '#423832', haze: '#8e7865', light: '#ffe2ba' },
-	volcanic: { ground: DRY_EARTH_PALETTES.volcanic.clay, dust: '#986e57', rock: '#484146', road: '#3c3739', sky: '#383033', haze: '#766264', light: '#ffddc0' },
+	volcanic: { ground: DRY_EARTH_PALETTES.volcanic.clay, dust: '#986e57', rock: '#484146', road: '#3c3739', sky: '#383033', haze: '#c39888', light: '#ffe3c1' },
 	tundra: { ground: DRY_EARTH_PALETTES.tundra.clay, dust: '#d6e0d9', rock: '#617b81', road: '#758c8f', sky: '#30444c', haze: '#8aa9af', light: '#e1f5ff' },
 	wetlands: { ground: DRY_EARTH_PALETTES.wetlands.clay, dust: '#aab187', rock: '#536959', road: '#817c60', sky: '#365956', haze: '#8aa698', light: '#e6e9c5' },
 	forest: { ground: DRY_EARTH_PALETTES.forest.clay, dust: '#a4ab71', rock: '#435a45', road: '#866f51', sky: '#344941', haze: '#798e75', light: '#fff0c1' },
-	steppe: { ground: DRY_EARTH_PALETTES.steppe.clay, dust: '#dbcc98', rock: '#716b5d', road: '#9f8963', sky: '#607779', haze: '#b7afa0', light: '#ffe6ad' },
+	steppe: { ground: DRY_EARTH_PALETTES.steppe.clay, dust: '#dbcc98', rock: '#716b5d', road: '#9f8963', sky: '#607779', haze: '#a9bfca', light: '#ffeac4' },
 	crystal: { ground: DRY_EARTH_PALETTES.crystal.clay, dust: '#b6a7ba', rock: '#665a79', road: '#8b7f8f', sky: '#494359', haze: '#9c8ca6', light: '#efe1fc' },
 };
 
@@ -152,7 +152,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		});
 		return { value, markings, outline, ticks };
 	};
-	pad('drop-zone', map.drop, paint, 110);
+	const dropPaint = material(new MeshBasicMaterial({ color: paint.color, transparent: true, opacity: .62, depthWrite: false }));
+	pad('drop-zone', map.drop, dropPaint, 110);
 	const extraction = pad('extraction-zone', map.extraction, green, EXTRACTION_RADIUS);
 	const progress = new Mesh(geometry(new RingGeometry(EXTRACTION_RADIUS - 12, EXTRACTION_RADIUS - 7, 64)), green); progress.rotation.x = -Math.PI / 2; progress.position.y = 0.16; extraction.markings.add(progress);
 	let renderedPickup = map.extraction;

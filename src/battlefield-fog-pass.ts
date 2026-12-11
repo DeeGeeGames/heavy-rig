@@ -7,6 +7,53 @@ import { createHeadlightField, headlightFragment, type HeadlightFrame } from './
 import type { MissionLighting } from './mission-lighting';
 import { createSceneDepth } from './scene-depth';
 
+// The native orthographic depth image already used for fog and lamps also
+// locates creases between parts and the points where they meet the ground.
+const miniatureShading = `
+	float recessShadow(float depth) {
+		vec2 pixel = 1. / vec2(textureSize(fieldDepth, 0));
+		float unitsPerPixel = 2. * pixel.x * length(clipToWorld[0].xyz);
+		float depthScale = 2. * length(clipToWorld[2].xyz) / unitsPerPixel;
+		// Take the smaller depth change on each axis to avoid bending the
+		// surface normal over a silhouette onto the ground behind it.
+		vec2 dx = vec2(pixel.x, 0.), dy = vec2(0., pixel.y);
+		vec2 h = vec2(textureLod(fieldDepth, uvScreen + dx, 0.).r - depth, depth - textureLod(fieldDepth, uvScreen - dx, 0.).r);
+		vec2 v = vec2(textureLod(fieldDepth, uvScreen + dy, 0.).r - depth, depth - textureLod(fieldDepth, uvScreen - dy, 0.).r);
+		vec2 slope = vec2(abs(h.x) < abs(h.y) ? h.x : h.y, abs(v.x) < abs(v.y) ? v.x : v.y);
+		vec3 normal = normalize(vec3(slope * depthScale, -1.));
+		// A fixed golden-angle spiral concentrates samples near the contact.
+		// Rotate the direction, never the pattern with time or screen noise.
+		const int samples = 20;
+		const mat2 turn = mat2(-.73736888, .67549029, -.67549029, -.73736888);
+		float radius = clamp(30. / unitsPerPixel, 9., 70.);
+		vec2 dir = vec2(.875, .4841);
+		float total = 0.;
+		for (int i = 0; i < samples; i++) {
+			float t = (.4 + float(i)) / float(samples);
+			vec2 offset = round(dir * (1.4 + radius * t * t));
+			float z = textureLod(fieldDepth, uvScreen + pixel * offset, 0.).r;
+			vec3 delta = vec3(offset, (z - depth) * depthScale);
+			float distanceToSample = length(delta);
+			float above = max(0., dot(normal, delta) / distanceToSample - .055);
+			total += above * (1. - smoothstep(.26, 1.85, distanceToSample / radius));
+			dir = turn * dir;
+		}
+		return min(total * (2.65 / float(samples)), .55);
+	}
+	vec3 shadeMiniature(vec3 field, float depth) {
+		// Keep bright effects clear and avoid blackening fine straw and grass.
+		float amount = 1. - smoothstep(.55, .89, dot(field, vec3(.22, .71, .07)));
+		float straw = smoothstep(.045, .156, min(field.r - field.b, field.g - field.b)) * smoothstep(.21, .53, field.g);
+		field *= 1. - recessShadow(depth) * vec3(.79, .82, .8) * (1. - .68 * straw) * amount;
+		float distanceToCenter = length((uvScreen - .5) * vec2(1., .81));
+		float rim = smoothstep(.26, .68, distanceToCenter);
+		float haze = smoothstep(.57, 1.15, uvScreen.y);
+		vec3 air = field * vec3(.87, .93, 1.) + vec3(.047, .046, .052);
+		field = mix(field, air, .82 * haze * amount);
+		field *= 1. + .04 * smoothstep(.29, .68, 1. - distanceToCenter) * amount;
+		return field * mix(vec3(1.), vec3(.84, .91, .99), rim * amount);
+	}`;
+
 // Reconstruct the actual world position at each pixel, including the roofs and
 // sloped ground in the terrain atlas. A cell stays put as the camera moves.
 const fragmentShader = `
@@ -15,10 +62,11 @@ const fragmentShader = `
 	uniform vec4 depthUV;
 	uniform mat4 clipToWorld;
 	uniform vec4 fogGrid;
-	uniform bool hasFog, hasGrade, preserveEmissives;
+	uniform bool hasFog, hasGrade, preserveEmissives, paintedField;
 	uniform vec3 gradeShadows, gradeHighlights, gradeLift, fogRemembered, fogUnexplored;
 	uniform float fogRelief;
 	${headlightFragment}
+	${miniatureShading}
 	void main() {
 		vec3 field = texture2D(fieldColor, uvScreen).rgb;
 		if (hasGrade) {
@@ -29,6 +77,7 @@ const fragmentShader = `
 		}
 		if (!hasFog && lampCount == 0) { gl_FragColor = vec4(field, 1.); return; }
 		float z = texture2D(fieldDepth, uvScreen * depthUV.xy + depthUV.zw).r;
+		if (paintedField) field = shadeMiniature(field, z);
 		vec3 world = (clipToWorld * vec4(uvScreen * 2. - 1., z * 2. - 1., 1.)).xyz;
 		if (z >= 1.) world -= clipToWorld[2].xyz * (world.y / clipToWorld[2].y);
 		vec3 lit = lampCount > 0 ? lightField(field, world, -normalize(clipToWorld[2].xyz)) : field;
@@ -46,7 +95,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	const contour = createFogContour(renderer);
 	const depthPass = createSceneDepth(renderer);
 	const uniforms = {
-		...headlights.uniforms, hasFog: { value: false },
+		...headlights.uniforms, hasFog: { value: false }, paintedField: { value: true },
 		hasGrade: { value: false }, preserveEmissives: { value: false },
 		gradeShadows: { value: new Vector3() }, gradeHighlights: { value: new Vector3() }, gradeLift: { value: new Vector3() },
 		fogRemembered: { value: new Vector3() }, fogUnexplored: { value: new Vector3() }, fogRelief: { value: 0 },
@@ -79,6 +128,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				uniforms.fieldColor.value = color;
 			}
 			uniforms.hasFog.value = Boolean(fog);
+			uniforms.paintedField.value = !inkDepth;
 			uniforms.hasGrade.value = Boolean(grade);
 			if (grade) {
 				uniforms.gradeShadows.value.set(...grade.shadows);

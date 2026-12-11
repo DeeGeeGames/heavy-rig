@@ -37,8 +37,8 @@ export const createFiringArc = function () {
 
 	// The dark backing stabilizes contrast over terrain. Batch it and the
 	// colored markings in draw order so the whole indicator uses one mesh.
-	band(5, backing, 0.72);
-	band(2, teal, 0.76);
+	band(4, backing, 0.67);
+	band(1.8, teal, 0.72);
 	mark(0, radius - 8, radius + 8, 2.7, teal, 0.95);
 	for (const angle of [-TORSO_LIMIT, TORSO_LIMIT]) {
 		mark(angle, stopStart, stopEnd, 7, backing, 0.72);

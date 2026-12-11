@@ -13,14 +13,13 @@ interface DryEarthPalette {
 	readonly chalk: SrgbHex;
 }
 
-// Meridian and Galeward use the plaster study's clay, chip, wash and light pigments.
 export const DRY_EARTH_PALETTES = {
 	badlands: { clay: '#9b7963', stone: '#a28a72', wash: '#775d50', chalk: '#c3aa86' },
-	volcanic: { clay: '#695450', stone: '#76676a', wash: '#484146', chalk: '#a28472' },
+	volcanic: { clay: '#815846', stone: '#896e68', wash: '#594554', chalk: '#b18872' },
 	tundra: { clay: '#a3b6b8', stone: '#819ca2', wash: '#617b81', chalk: '#e0e7dd' },
 	wetlands: { clay: '#73774f', stone: '#8e9370', wash: '#50573e', chalk: '#aab187' },
 	forest: { clay: '#5c6b49', stone: '#788162', wash: '#394d3b', chalk: '#a4ab71' },
-	steppe: { clay: '#a89a68', stone: '#b0a183', wash: '#867c5c', chalk: '#d2c49c' },
+	steppe: { clay: '#a39864', stone: '#ad9175', wash: '#695f4c', chalk: '#dac796' },
 	crystal: { clay: '#716678', stone: '#97869e', wash: '#4f465d', chalk: '#c5acc8' },
 } as const satisfies Readonly<Record<Biome, DryEarthPalette>>;
 
