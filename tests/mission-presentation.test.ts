@@ -1,6 +1,6 @@
 import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { expect, test } from 'bun:test';
-import { Mesh, Scene, type BufferGeometry, type Material } from 'three';
+import { Mesh, Raycaster, Scene, Vector3, type BufferGeometry, type Material } from 'three';
 import { createMount } from '../src/arsenal';
 import { pendingSearchWaypoints, updateBattlefieldIntel } from '../src/battlefield-intel';
 import type { Contract } from '../src/campaign-types';
@@ -13,6 +13,42 @@ import { visibleTouchContacts } from '../src/touch-controls';
 import { createMissionEnvironment } from '../src/mission-environment';
 
 const contract: Contract = { id: 'presentation-fixture', seed: 42, planetId: 'cinder', kind: 'demolition', employer: 'freeholds', opponent: 'combine', title: 'Test facility', briefing: 'Destroy the facility and extract.', reward: 100, favor: 8, hostility: 5, tier: 1, requiredReputation: -100 };
+
+test('outdoor scenery meets the playable ground and covers the view past sides and corners without enlarging the terrain bake', function () {
+	for (const planetId of ['cinder', 'borealis', 'elderholt', 'galeward', 'iolith'] as const) {
+		const { mission } = createMissionState({ ...contract, planetId });
+		if (!mission) throw new Error('Missing mission');
+		const environment = createMissionEnvironment(mission);
+		try {
+			const { width, height, biome } = mission.map;
+			const perimeter = environment.root.getObjectByName(`${biome}-perimeter`);
+			if (!perimeter) throw new Error(`Missing ${biome} scenery`);
+			environment.root.updateMatrixWorld(true);
+			const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+			const heightOn = function (object: Mesh | typeof perimeter, x: number, z: number) {
+				ray.ray.origin.set(x, 1000, z);
+				return ray.intersectObject(object)[0]?.point.y;
+			};
+			const ground = environment.bakeSource.ground;
+			const inset = .05, x = width * .39, z = height * .43;
+			for (const [insideX, insideZ, outsideX, outsideZ] of [
+				[x, inset, x, -inset], [width - inset, z, width + inset, z],
+				[x, height - inset, x, height + inset], [inset, z, -inset, z],
+			] as const) {
+				const inside = heightOn(ground, insideX, insideZ), outside = heightOn(perimeter, outsideX, outsideZ);
+				if (inside === undefined || outside === undefined) throw new Error(`Missing ground at ${biome} seam`);
+				expect(Math.abs(inside - outside)).toBeLessThan(.1);
+				expect(heightOn(perimeter, insideX, insideZ)).toBeUndefined();
+			}
+			for (const farX of [-2200, width + 2200]) for (const farZ of [-2200, height + 2200]) {
+				expect(heightOn(perimeter, farX, farZ)).toBeDefined();
+			}
+			expect(environment.bakeSource.art.every(function (group) { return !group.getObjectById(perimeter.id); })).toBe(true);
+		} finally {
+			environment.dispose();
+		}
+	}
+});
 
 test('Priority Target navigation and touch targeting follow shared squad sight between searches', function () {
 	const state = createMissionState({ ...contract, kind: 'assassination', fieldLayout: 'spread-sites' }, {

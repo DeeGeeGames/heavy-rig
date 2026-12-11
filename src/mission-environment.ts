@@ -98,7 +98,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	ground.userData['inkGround'] = true;
 	// Keep the distant perimeter outside the playable field's bake bounds.
 	const perimeter = createMissionPerimeter(map, ground);
-	if (perimeter) root.add(perimeter.root);
+	root.add(perimeter.root);
 	const cutDetails = createFissureDetails(map);
 	staticArt.add(cutDetails.root);
 	const crane = createOreCrane(map);
@@ -356,7 +356,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		},
 		dispose: function () {
 			if (disposed) return; disposed = true;
-			cutDetails.dispose(); perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
+			cutDetails.dispose(); perimeter.dispose(); crane?.dispose(); bayExterior?.dispose();
 			life?.dispose(); field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); markings?.dispose();

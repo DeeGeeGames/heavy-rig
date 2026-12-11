@@ -43,11 +43,11 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 		shader.uniforms['earthDetail'] = detail;
 		shader.uniforms['earthOffset'] = { value: offset };
 		shader.uniforms['earthPigments'] = { value: pigments };
+		shader.uniforms['fieldSize'] = { value: new Vector2(map.width, map.height) };
 		if (prints) {
 			shader.uniforms['fieldPrint'] = { value: prints.atlas };
 			shader.uniforms['printIndex'] = { value: prints.lookup };
 			shader.uniforms['printLayout'] = { value: new Vector4(prints.cellMeters, prints.pitch, prints.inner, prints.gutter) };
-			shader.uniforms['fieldSize'] = { value: new Vector2(map.width, map.height) };
 		}
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', '#include <common>\nvarying vec3 earthPoint;')
@@ -56,9 +56,9 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 			.replace('#include <common>', `#include <common>
 		varying vec3 earthPoint;
 		uniform sampler2D earthDetail;
-		uniform vec2 earthOffset;
+		uniform vec2 earthOffset, fieldSize;
 		uniform vec3 earthPigments[4];
-		${prints ? 'uniform sampler2D fieldPrint, printIndex; uniform vec2 fieldSize; uniform vec4 printLayout;' : ''}`)
+		${prints ? 'uniform sampler2D fieldPrint, printIndex; uniform vec4 printLayout;' : ''}`)
 			.replace('#include <map_fragment>', `
 		vec2 tile = earthPoint.xz * .001 + earthOffset;
 		vec2 drift = sin(vec2(tile.x * 2.1 + tile.y * 1.3, tile.y * 2.6 - tile.x * 1.7));
@@ -70,10 +70,14 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 		soil = mix(soil, earthPigments[2], mask.g);
 		soil = mix(soil, earthPigments[3], mask.r);
 		soil *= 1. + .025 * field + .014 * clamp(earthPoint.y / 100., -1., 1.);
-		vec4 markings = texture2D(map, vMapUv);
+		// Carry markings that touch the seam briefly into the scenery without
+		// stretching the last texel or repeating the playable field's roads.
+		vec2 overflow = vMapUv - clamp(vMapUv, 0., 1.);
+		vec2 fieldUv = vMapUv - 2. * overflow;
+		vec4 markings = texture2D(map, fieldUv);
 		${prints ? `
 		vec2 grid = vec2(textureSize(printIndex, 0));
-		vec2 cell = clamp(vec2(vMapUv.x, 1. - vMapUv.y) * fieldSize / printLayout.x, vec2(0.), grid - .0001);
+		vec2 cell = clamp(vec2(fieldUv.x, 1. - fieldUv.y) * fieldSize / printLayout.x, vec2(0.), grid - .0001);
 		vec2 dx = dFdx(cell) * printLayout.z, dy = dFdy(cell) * printLayout.z;
 		float footprint = max(length(dx), length(dy));
 		vec2 slot = round(texelFetch(printIndex, ivec2(cell), 0).rg * 255.);
@@ -84,6 +88,7 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 			vec4 ink = textureGrad(fieldPrint, vec2(address.x, 1. - address.y), dx * grad, dy * grad);
 			markings = mix(ink, markings, smoothstep(2.5, 4., footprint));
 		}` : ''}
+		markings *= 1. - smoothstep(0., 64., length(overflow * fieldSize));
 		diffuseColor.rgb *= sRGBTransferEOTF(vec4(markings.rgb + soil * (1. - markings.a), 1.)).rgb;`);
 	};
 };
