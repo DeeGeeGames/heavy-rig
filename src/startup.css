@@ -84,6 +84,8 @@
 .alpha-copy p { margin: 0; color: #e2dacb; font: clamp(14px, 2.1vw, 18px)/1.42 Arial, sans-serif; }
 .alpha-copy p + p { margin-top: .45em; }
 .alpha-copy strong { color: #fff1d7; }
+#alpha-demo-site { padding: 0; border: 0; background: transparent; color: #ffddb0; text-decoration: underline; text-underline-offset: .15em; }
+#alpha-demo-site:hover { color: #fff1d7; }
 #alpha-continue {
 	display: inline-flex;
 	align-items: center;

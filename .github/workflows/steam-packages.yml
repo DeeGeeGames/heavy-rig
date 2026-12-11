@@ -2,7 +2,24 @@ name: Steam Packages
 
 on:
   workflow_dispatch:
+    inputs:
+      edition:
+        description: Desktop edition to package and smoke-test.
+        type: choice
+        default: full
+        options:
+          - full
+          - demo
   workflow_call:
+    inputs:
+      source_revision:
+        description: Full commit SHA, defaulting to the caller's revision.
+        type: string
+        default: ''
+      edition:
+        description: Full or demo desktop package.
+        type: string
+        default: full
   pull_request:
     branches: [master]
     paths:
@@ -49,6 +66,16 @@ jobs:
             archive: steam-windows-x64.zip
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ inputs.source_revision || github.sha }}
+      - name: Verify source and edition
+        shell: bash
+        env:
+          SOURCE_REVISION: ${{ inputs.source_revision || github.sha }}
+          EDITION: ${{ inputs.edition || 'full' }}
+        run: |
+          [[ "$(git rev-parse HEAD)" == "$SOURCE_REVISION" ]]
+          [[ "$EDITION" == full || "$EDITION" == demo ]]
       - name: Fetch runtime assets
         shell: bash
         run: |
@@ -61,14 +88,14 @@ jobs:
         with:
           bun-version: 1.3.14
       - run: bun install --frozen-lockfile
-      - run: bun run desktop:package:${{ matrix.platform }}
+      - run: bun run desktop:package:${{ matrix.platform }} ${{ inputs.edition == 'demo' && '--demo' || '' }}
       - name: Smoke test Windows package
         if: matrix.platform == 'windows'
-        run: bun run desktop:smoke
+        run: bun run desktop:smoke ${{ inputs.edition == 'demo' && '--demo' || '' }}
       - name: Smoke test Linux package
         if: matrix.platform == 'linux'
         # The hosted VM can restrict Chromium user namespaces. Release launch options keep the sandbox on.
-        run: xvfb-run -a bun run desktop:smoke --ci-no-sandbox
+        run: xvfb-run -a bun run desktop:smoke --ci-no-sandbox ${{ inputs.edition == 'demo' && '--demo' || '' }}
       - name: Archive unpacked depot
         shell: bash
         env:
@@ -90,7 +117,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: steam-${{ matrix.platform }}-x64-${{ github.sha }}
+          name: ${{ inputs.edition == 'demo' && 'steam-demo' || 'steam' }}-${{ matrix.platform }}-x64-${{ inputs.source_revision || github.sha }}
           path: ${{ matrix.archive }}
           compression-level: 0
           if-no-files-found: error

@@ -3,6 +3,8 @@ import type { DesktopControls } from '../src/desktop';
 import { isSteamInputFrame, type SteamInputContext, type SteamInputFrame } from '../src/steam-input';
 import type { SteamCompanySaves } from '../src/steam-company-saves';
 
+declare const HEAVY_RIG_DEMO: boolean;
+
 const steamCompanySaves: SteamCompanySaves = {
 	read: function (slot) {
 		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'read', slot);
@@ -50,7 +52,9 @@ const steamInput = function (): NonNullable<DesktopControls['steamInput']> {
 };
 
 const controls: DesktopControls = {
+	demo: HEAVY_RIG_DEMO,
 	quit: function () { ipcRenderer.send('heavy-rig:quit'); },
+	...(HEAVY_RIG_DEMO ? { openDevelopmentSite: function () { ipcRenderer.send('heavy-rig:development-site'); } } : {}),
 	getFullscreen: async function () {
 		const active: unknown = await ipcRenderer.invoke('heavy-rig:get-fullscreen');
 		if (typeof active !== 'boolean') throw new Error('Missing desktop fullscreen state');

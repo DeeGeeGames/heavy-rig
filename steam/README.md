@@ -133,6 +133,36 @@ After a run, check the CI summary for the SHA and Steam Build ID and confirm
 the Build ID is assigned to `internal-test` in Steamworks. Install through
 Steam before treating the build as tested.
 
+## Heavy Rig Demo
+
+The Steam demo is a separate app associated with Heavy Rig. Its Windows and
+Linux depots use the same executable names listed above. Configure the two OS
+launch options and developer/test package access on the demo app. Demo packages
+are built in demo mode and use a separate desktop profile, including when run
+without Steam. Company saves and Steam Cloud sharing are not used by this demo.
+
+In the protected GitHub Actions `steam` environment, set
+`STEAM_DEMO_APP_ID`, `STEAM_DEMO_WINDOWS_DEPOT_ID`, and
+`STEAM_DEMO_LINUX_DEPOT_ID` to the demo's Steamworks IDs. Leave the three
+paid-app variables set to the paid targets. The demo upload rejects any
+overlap. It uses the same builder credentials, so the builder must have
+permission for the demo app as well.
+
+Dispatch [Steam Demo Upload](../.github/workflows/steam-demo.yml) from
+`master` with a full source commit SHA already on `master`. It packages and smoke-tests the
+Windows and Linux demos for that SHA before uploading:
+
+- `upload-only` records a Build ID without assigning it to any branch.
+  Use this for the first upload or when reviewing the build before assignment.
+- `demo-private` uploads and assigns the build to the existing private beta
+  of that name on the demo app.
+
+Use [Steam Packages](../.github/workflows/steam-packages.yml) with edition
+`demo` to package and smoke-test without uploading. After assigning a build,
+confirm its Build ID on the demo's Steamworks Builds page and install the
+same build through Steam. The workflow cannot set `default`, submit for
+review, or release the demo. It does not update the paid app or the web build.
+
 ## Steam Deck controller layouts
 
 Use Steam Input’s **Gamepad** template as the default. It keeps Heavy Rig’s

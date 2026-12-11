@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 30
     environment: steam
     concurrency:
-      group: steam-internal-test
+      group: steam-upload
       queue: max
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -158,4 +158,4 @@ jobs:
           STEAM_APP_ID: ${{ vars.STEAM_APP_ID }}
           STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
           STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
-        run: bash scripts/publish-steam-internal-test.sh "$RUNNER_TEMP/heavy-rig-steamcmd"
+        run: bash scripts/publish-steam-build.sh "$RUNNER_TEMP/heavy-rig-steamcmd" internal-test
