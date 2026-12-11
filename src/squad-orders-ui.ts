@@ -54,6 +54,7 @@ const MOVE_VECTORS: Readonly<Record<MenuDirection, Point>> = {
 
 const targetLabel = function (contact: Contact, mission: MissionRuntime | undefined): string {
 	if (contact.kind === 'structure') return missionFacilityName(mission, contact.id) ?? (contact.id === -1 ? 'Facility' : `Facility ${-contact.id - 1}`);
+	if (contact.body.brood) return contact.body.brood === 'matriarch' ? 'Matriarch' : 'Drone';
 	if (contact.body.commander) return 'Commander';
 	if (contact.body.silo) return 'Silo turret';
 	const kind = contact.body.kind;

@@ -2,6 +2,7 @@ import { recordShipExpense, shipAccount, withShipAccount } from './ship-finances
 import type { Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierInTransit, isCarrierId, mergeCarrier, type CarrierId } from './carriers';
 import { applyEventChoice, isEventEligible, describeEvent, eventCandidates, isCompanyEventSpec, isEventKind, type CompanyEventSpec } from './company-event-catalog';
+import { isPilotEventKind, nextPilotEvent } from './pilot-events';
 import { mixSeed, randomSource } from './universe';
 
 interface DecisionRecord {
@@ -35,7 +36,17 @@ export const scheduleCompanyEvent = function (previousDay: number, campaign: Cam
 	}
 	const seed = eventSeed(campaign.seed, campaign.day);
 	const docked = carrierIds(campaign).filter(function (id) { return !carrierInTransit(campaign, id); });
-	const shipId = docked[Math.floor(randomSource(mixSeed(seed, 4))() * docked.length)];
+	const start = Math.floor(randomSource(mixSeed(seed, 4))() * docked.length);
+	// A service record can take the next regular decision slot. Leave at least
+	// one ordinary shipboard event between records, even in a large fleet.
+	if (campaign.pilotService?.length && !isPilotEventKind(events.last?.kind)) {
+		for (const id of [...docked.slice(start), ...docked.slice(0, start)]) {
+			const local = carrierCompany(campaign, id);
+			const pending = local && nextPilotEvent(local);
+			if (pending) return { ...campaign, events: { ...events, pending, shipId: id } };
+		}
+	}
+	const shipId = docked[start];
 	const ship = shipId && carrierCompany(campaign, shipId);
 	if (!ship) return { ...campaign, events };
 	const candidates = eventCandidates(ship, seed, shipId).filter(function (event) {
@@ -70,6 +81,7 @@ export const resolveCompanyEvent = function (campaign: Campaign, day: number, ch
 	const invoice = (result.campaign.upkeepOwed ?? 0) - (ship.upkeepOwed ?? 0);
 	if (account && invoice > 0) next = withShipAccount(next, id, recordShipExpense(account, 'other', invoice));
 	return { ...next, reputation: result.campaign.reputation, boardReputation: result.campaign.boardReputation,
+		...(result.campaign.pilotService ? { pilotService: result.campaign.pilotService } : {}),
 		events: { shipId: id, nextDay: nextEventDay(campaign.seed, day, false), last } };
 };
 

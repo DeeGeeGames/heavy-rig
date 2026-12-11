@@ -546,7 +546,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const enemyLabelHeights = new Map<number, number>();
 				const opponentFinish = missionMechFinish(state.mission?.contract);
 				for (const { id, components: { enemy } } of views.enemies()) {
-					if (!enemySpotted(state, enemy)) { views.hide(id); continue; }
+					// Brood have articulated world models independent of the vehicle views.
+					if (enemy.brood || !enemySpotted(state, enemy)) { views.hide(id); continue; }
 					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', opponentFinish,
 						enemy.entry ? fieldClippingPlanes(state.mission?.map ?? ARENA) : undefined, enemy.kind === 'silo-turret' ? enemy.loadout?.[0]?.weapon : undefined);
 					const gait = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);

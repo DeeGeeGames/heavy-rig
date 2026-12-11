@@ -5,12 +5,15 @@ import { focusMenuControl, menuControls } from './menu-focus';
 import { chartPanLimit, placeChartReticle } from './chart-reticle';
 import { FACTIONS, getFaction, type Campaign } from './campaign';
 import type { FactionId, PlanetId } from './campaign-types';
+import { offensives, type Offensive } from './fronts';
+import { infestationSites } from './infestation';
 import { FACTION_CENTERS, PLANETS, getPlanet, getSystemIntel, randomSource, territoryScores, tripDays, type TerritoryContext } from './universe';
 
 const WIDTH = 1000; const HEIGHT = 660; const COLUMNS = 180; const ROWS = 120;
-let cached: { seed: number; day: number; influence: TerritoryContext['universe']['influence']; paths: ReadonlyMap<FactionId, string> } | undefined;
+let cached: TerritoryContext & { paths: ReadonlyMap<FactionId, string> } | undefined;
 const territoryPaths = function (context: TerritoryContext): ReadonlyMap<FactionId, string> {
-	if (cached?.seed === context.seed && cached.day === context.day && cached.influence === context.universe.influence) return cached.paths;
+	if (cached?.seed === context.seed && cached.day === context.day && cached.universe.influence === context.universe.influence
+		&& cached.universe.war?.reports === context.universe.war?.reports) return cached.paths;
 	const samples = Array.from({ length: COLUMNS * ROWS }, function (_, index) { return territoryScores(context, (index % COLUMNS + .5) / COLUMNS * 100, (Math.floor(index / COLUMNS) + .5) / ROWS * 100); });
 	const contour = contours().size([COLUMNS, ROWS]);
 	const paths = new Map(FACTIONS.map(function (faction) {
@@ -19,8 +22,25 @@ const territoryPaths = function (context: TerritoryContext): ReadonlyMap<Faction
 		const path = shape.coordinates.flatMap(function (polygon) { return polygon.map(function (ring) { return ring.map(function (point, index) { return `${index ? 'L' : 'M'}${((point[0] ?? 0) / COLUMNS * WIDTH).toFixed(1)},${((point[1] ?? 0) / ROWS * HEIGHT).toFixed(1)}`; }).join('') + 'Z'; }); }).join('');
 		return [faction.id, path] as const;
 	}));
-	cached = { seed: context.seed, day: context.day, influence: context.universe.influence, paths };
+	cached = { seed: context.seed, day: context.day, universe: context.universe, paths };
 	return paths;
+};
+const assaultPath = function (order: Offensive) {
+	const base = getPlanet(order.source), target = getPlanet(order.planetId);
+	const x = base.x * WIDTH / 100, y = base.y * HEIGHT / 100;
+	const dx = target.x * WIDTH / 100 - x, dy = target.y * HEIGHT / 100 - y;
+	const length = Math.hypot(dx, dy);
+	return svg`<g class="offensive-vector" transform="translate(${x} ${y}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI})" stroke=${getFaction(order.attacker).color}>
+		<line x2=${length}/>
+		<path d="M-8 -6L-2 0 -8 6 M0 -6L6 0 0 6" transform="translate(${length * .5} 0)"/>
+	</g>`;
+};
+const infestationSymbol = function (strength: number) {
+	const eggs = strength === 1 ? [[9, 9]] : strength === 2 ? [[6.5, 9], [11.5, 9]] : [[9, 5.5], [6.5, 11.5], [11.5, 11.5]];
+	return html`<svg class="infestation-symbol" viewBox="0 0 18 18" aria-hidden="true">
+		<path d="M9 1 16 5V13L9 17 2 13V5Z" fill="#1a2218" stroke="currentColor" stroke-width="1.5"/>
+		${eggs.map(function ([x, y]) { return svg`<ellipse cx=${x} cy=${y} rx="1.7" ry="2.4" fill="currentColor"/>`; })}
+	</svg>`;
 };
 const stars = function () {
 	const random = randomSource(0x53544152);
@@ -192,6 +212,8 @@ export const frameTransitRoute = function (root: HTMLElement, origin: PlanetId, 
 };
 export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaign, destination: PlanetId, select: (id: PlanetId) => void, details: TemplateResult, storyPlanets: readonly PlanetId[], shipName = 'HRV Wayfarer') {
 	const paths = territoryPaths(campaign);
+	const orders = offensives(campaign);
+	const sites = infestationSites(campaign);
 	const { transit } = campaign;
 	const current = getPlanet(campaign.planetId);
 	const course = getPlanet(transit?.destination ?? destination);
@@ -301,6 +323,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					<rect width="1000" height="660" fill="url(#chart-grid)"/>
 					${FACTIONS.map(function (faction) { return svg`<path class="territory-glow" d=${paths.get(faction.id) ?? ''} style="--territory-color:${faction.color}"/><path class="territory-border" d=${paths.get(faction.id) ?? ''} style="--territory-color:${faction.color}"/>`; })}
 					${stars.map(function (star) { return svg`<circle cx=${star.x} cy=${star.y} r=${star.radius} fill="#c1dce3" opacity=${star.opacity}/>`; })}
+					${orders.map(assaultPath)}
 					<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${course.x * 10},${course.y * 6.6}"/>
 					${transit ? svg`<path class="traveled-course" d="M${current.x * 10},${current.y * 6.6} L${shipX * 10},${shipY * 6.6}"/>` : ''}
 				</svg>
@@ -310,11 +333,30 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 				${PLANETS.map(function (world) {
 					const intel = getSystemIntel(campaign, world.id); const faction = intel.owner ? getFaction(intel.owner) : undefined;
 					const story = storyPlanets.includes(world.id);
+					const target = orders.find(function (order) { return order.planetId === world.id; });
+					const base = orders.find(function (order) { return order.source === world.id; });
+					const front = target ? ` · ${getFaction(target.attacker).shortName} assault day ${target.deadline}` : '';
+					const supply = base ? ` · Supplies ${getPlanet(base.planetId).name} assault` : '';
+					const site = sites.find(function (entry) { return entry.planetId === world.id; });
+					const hazard = site ? ` · Infestation ${site.strength}/3` : '';
 					const docked = !transit && world.id === current.id;
 					const routeNote = docked ? shipName : transit && world.id === current.id ? `Departed day ${campaign.day - elapsed}`
 						: transit && world.id === transit.destination ? `ETA day ${campaign.day + transit.remainingDays}` : '';
 					const label = story || routeNote || world.id === destination || !world.id.startsWith('system-');
-					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}" style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}" data-system=${world.id} aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}" aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)} title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}" @click=${function (event: MouseEvent) { inspect(world.id, event); }}><i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}${routeNote ? html`<small>${routeNote}</small>` : ''}${story ? html`<small class="signal-label">◆ SIGNAL</small>` : ''}</span></button>`;
+					return html`<button class="system-marker ${intel.conflict ? 'conflict-system' : ''} ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}"
+						style="left:${world.x}%;top:${world.y}%;--system-color:${faction?.color ?? '#7c96a0'}"
+						data-system=${world.id} ?data-offensive=${Boolean(target)} ?data-supply-base=${Boolean(base)}
+						aria-label="${world.name} · ${faction?.name ?? 'Unclaimed'} · ${intel.conflict ? 'Conflict zone' : 'No conflict'}${story ? ' · Campaign signal' : ''}${front}${supply}${hazard}"
+						aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)}
+						title="${world.name} · ${story ? 'CAMPAIGN SIGNAL' : intel.conflict ? 'CONFLICT ZONE' : faction?.shortName ?? 'UNCLAIMED'}${front}${supply}${hazard}"
+						@click=${function (event: MouseEvent) { inspect(world.id, event); }}>
+						${site ? infestationSymbol(site.strength) : ''}
+						<i></i><span class=${label ? '' : 'minor-system-name'}>${world.name}
+							${routeNote ? html`<small>${routeNote}</small>` : ''}
+							${story ? html`<small class="signal-label">◆ SIGNAL</small>` : ''}
+							${target ? html`<small class="assault-label">ASSAULT · DAY ${target.deadline}</small>` : ''}
+						</span>
+					</button>`;
 				})}
 			</div>
 			<span class="chart-reticle"></span>
@@ -324,6 +366,10 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 			<button class="planet-popover-close" aria-label="Close planet details" @click=${function () { closePlanetDetails(root); }}>×</button>
 			${details}
 		</aside>
-		<div class="chart-legend">${FACTIONS.map(function (faction) { return html`<span style="--legend-color:${faction.color}"><i></i>${faction.shortName}</span>`; })}<span style="--legend-color:#718792"><i></i>UNCLAIMED</span><span class="conflict-key">◌ CONFLICT</span></div>
+		<div class="chart-legend">${FACTIONS.map(function (faction) { return html`<span style="--legend-color:${faction.color}"><i></i>${faction.shortName}</span>`; })}
+			<span style="--legend-color:#718792"><i></i>UNCLAIMED</span><span class="conflict-key">◌ CONFLICT</span>
+			${orders.length ? html`<span class="assault-key">[ ] ASSAULT</span><span class="supply-key">◇ SUPPLY BASE</span>` : ''}
+			${sites.length ? html`<span class="infestation-key">${infestationSymbol(3)} INFESTATION</span>` : ''}
+		</div>
 	</div>`;
 };

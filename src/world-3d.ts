@@ -21,8 +21,9 @@ import type { FallenRigPose } from './rig-collapse';
 import { fieldClippingPlanes } from './field-clipping';
 import { createArtilleryWreckAssets } from './artillery-emplacement';
 import { createSiloWreck } from './silo-turret-model';
-import { isFixedEmplacement } from './combat-spatial';
+import { BROOD_VOLUMES, isFixedEmplacement, type BroodKind } from './combat-spatial';
 import { createEnemyVehicle } from './enemy-vehicles';
+import { createBroodAssets } from './brood-3d';
 import { vehicleWreckPose } from './vehicle-destruction';
 import { isVehicleKind, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
 import { createVehicleWreckEffects } from './vehicle-wreck-effects';
@@ -139,6 +140,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	};
 	const wrecks: PooledObject[] = [];
 	const vehicleWrecks: Record<VehicleKind, ReturnType<typeof createEnemyVehicle>[]> = { helicopter: [], vtol: [], tank: [] };
+	const brood: Partial<Record<BroodKind, ReturnType<typeof createBroodAssets>>> = {};
 	const vehicleDebris = createVehicleDebrisAssets();
 	const debrisPiles: ReturnType<typeof vehicleDebris.create>[] = [];
 	const wreckFire = createVehicleWreckEffects(); root.add(wreckFire.root);
@@ -315,7 +317,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
 			beacon.scale.setScalar(4 + Math.sin(state.time * 2.4) * 0.6);
 			const fieldEnemies = state.enemies.filter(function (enemy) { return enemySpotted(state, enemy); });
-			const siege = fieldEnemies.filter(function (enemy) { return !enemy.catalog && (enemy.kind === 'siege' || enemy.kind === 'tank'); });
+			const siege = fieldEnemies.filter(function (enemy) { return !enemy.brood && !enemy.catalog && (enemy.kind === 'siege' || enemy.kind === 'tank'); });
 			sync(feedback, defenses, siege.length, createDefense, function (value, index) {
 				const enemy = siege[index]; if (!enemy) return;
 				const defense = getEnemyDefense(state, enemy); const radius = (enemy.commander ? 67 : 56) * mechScale(enemy.kind);
@@ -326,8 +328,24 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			});
 			const fallen = state.wrecks.filter(sight.visible);
 			const footprints = [...(frameEffects?.fallenShadows ?? [])];
-			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
+			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.brood && !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
 			const wreckTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			for (const kind of ['drone', 'matriarch'] as const) {
+				const swarm = fieldEnemies.filter(function (enemy) { return enemy.brood === kind; });
+				const husks = fallen.filter(function (wreck) { return wreck.brood?.kind === kind; });
+				if (!swarm.length && !husks.length && !brood[kind]) continue;
+				const pool = brood[kind] ??= createBroodAssets(kind);
+				sync(root, pool.living, swarm.length, pool.create, function (view, index) {
+					const enemy = swarm[index]; if (!enemy) return;
+					placeOnGround(view.root, terrain, enemy, 0, -enemy.angle);
+					view.pose(enemy, state.time, terrain);
+				});
+				sync(root, pool.fallen, husks.length, pool.remains, function (view, index) {
+					const wreck = husks[index]; if (!wreck?.brood) return;
+					placeOnGround(view.root, terrain, wreck, 0, -wreck.angle);
+					view.settle(wreckTime - wreck.brood.defeatedAt);
+				});
+			}
 			const vehicles = state.wrecks.flatMap(function (wreck) {
 				if (!wreck.vehicle) return [];
 				const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime);
@@ -419,7 +437,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - fieldEnemies.length] : index === 0 ? state.player : mate);
 				value.root.visible = unit !== undefined && enemy?.kind !== 'silo-turret' && (enemy !== undefined || (mate ?? state.player).hp > 0);
 				if (!unit) return;
-				const scale = enemy ? isVehicleKind(enemy.kind) ? VEHICLE_SCALE[enemy.kind] : mechScale(enemy.kind) : mate ? getFrame(mate.frameId).size : 1;
+				const scale = enemy?.brood ? BROOD_VOLUMES[enemy.brood].radius / 28
+					: enemy ? isVehicleKind(enemy.kind) ? VEHICLE_SCALE[enemy.kind] : mechScale(enemy.kind) : mate ? getFrame(mate.frameId).size : 1;
 				placeOnGround(value.root, terrain, unit, .15); value.root.scale.setScalar(scale);
 			});
 			const smokePositions = new Map<Shot, Vector3>();
@@ -476,6 +495,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			for (const pile of debrisPiles) pile.dispose();
 			vehicleDebris.dispose();
 			for (const views of Object.values(vehicleWrecks)) for (const view of views) view.dispose();
+			for (const pool of Object.values(brood)) pool.dispose();
 			for (const view of siloWrecks) view.dispose();
 			for (const batch of relayBatches) batch.dispose();
 			missionEnvironment?.dispose();

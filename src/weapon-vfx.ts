@@ -126,7 +126,9 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		bullet: { ...styles.bullet, trail: tracer('#ffcb70', 0.86), duration: 0.013, width: 1.25 },
 		enemy: { ...styles.enemy, trail: tracer('#ff9d67', 0.86), duration: 0.024, width: 1.25 },
 	};
+	const acid = { surface: emissive('#d6ff70'), trail: softBeam('#9dea40', .76), duration: .1, width: 4, length: 9, radius: 5 };
 	const shotStyle = function (shot: Shot) {
+		if (shot.acid) return acid;
 		return shot.dashTracer && (shot.kind === 'bullet' || shot.kind === 'enemy') ? dashStyles[shot.kind] : styles[shot.kind];
 	};
 	const trailTime = function (shot: Shot) {

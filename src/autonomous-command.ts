@@ -2,6 +2,8 @@ import { WEAPONS, type WeaponId } from './arsenal';
 import { assignOperationLead, assignOperationSlot, getContracts, getPlannedOperation, meetsContractTerms, stageOperation, type Campaign, type PlannedOperation } from './campaign';
 import type { Contract, PlanetId } from './campaign-types';
 import { carrierCompany, mergeCarrier, type Carrier, type CarrierId } from './carriers';
+import { infestationSites } from './infestation';
+import { frontDeadline, permitsAssignment } from './command-priority';
 import { defaultReserves } from './combat-resources';
 import { availableWeapons, buyFrame, buyTransport, buyWeaponForMount, deploymentIssue, MAX_DAY, monthlyUpkeep, queueRefit, queueRepair, quoteRepair, quoteTransportPurchase, setAmmunition, stageMountWeapon, workOrderFor, type OwnedMech } from './company';
 import { isAuthoredContract } from './contract-chains';
@@ -108,7 +110,7 @@ const provision = function (local: Campaign, skill: number): Choice | undefined 
 	if (rigs < target && (rigs === 0 || crew >= rigs && seats >= rigs)) {
 		const frame = getMarketFrames(local).map(function (frame) { return getFrameOffer(local, frame.id); }).sort(function (a, b) { return a.price - b.price; })[0];
 		if (frame && localCommerce(local).pricePercent !== null) {
-			const purchaseReserve = rigs ? reserve + quoteTransportPurchase(local, 'pod').price + 500 : 0;
+			const purchaseReserve = rigs ? reserve + 3500 + quoteTransportPurchase(local, 'pod').price + 500 : 0;
 			if (local.credits >= frame.price + purchaseReserve) {
 				const bought = buyFrame(local, frame.frameId);
 				const acquired = bought.fleet[rigs];
@@ -120,12 +122,13 @@ const provision = function (local: Campaign, skill: number): Choice | undefined 
 	return undefined;
 };
 
-const selectSquad = function (local: Campaign, floor: number): Seat[] {
+const selectSquad = function (local: Campaign, floor: number, train: boolean): Seat[] {
 	const ready = local.fleet.filter(function (rig) { return rig.integrity >= floor && !deploymentIssue(local, rig.frameId); })
 		.sort(function (a, b) { return b.integrity - a.integrity; });
 	const pilots = local.pilots.filter(function (id) { return id !== 'player'; }).slice().sort(function (a, b) {
 		const first = getPilotStats(local, a), second = getPilotStats(local, b);
-		return second.leadership - first.leadership || second.bonus - first.bonus;
+		const experience = train ? (local.leadWins?.[a] ?? 0) - (local.leadWins?.[b] ?? 0) : 0;
+		return experience || second.leadership - first.leadership || second.bonus - first.bonus;
 	});
 	return pilots.slice(0, Math.min(SQUAD_SIZE, transportSeats(local.transports))).flatMap(function (pilotId, index) {
 		const rig = ready[index];
@@ -136,7 +139,7 @@ const selectSquad = function (local: Campaign, floor: number): Seat[] {
 const eligiblePostings = function (campaign: Campaign, shipId: CarrierId, planetId: PlanetId): Contract[] {
 	const reserved = Object.values(campaign.fleetOrders ?? {}).flatMap(function (order) { return order?.kind === 'travel' && order.postingId ? [order.postingId] : []; });
 	return getContracts(campaign, planetId).filter(function (contract) {
-		return !isAuthoredContract(contract) && meetsContractTerms(campaign, contract) && !contractPolicyIssue(campaign, shipId, contract)
+		return permitsAssignment(campaign.directives?.[shipId], contract) && !isAuthoredContract(contract) && meetsContractTerms(campaign, contract) && !contractPolicyIssue(campaign, shipId, contract)
 			&& !getPlannedOperation(campaign, contract.id) && !reserved.includes(contract.id);
 	});
 };
@@ -163,12 +166,33 @@ const dispatch = function (campaign: Campaign, local: Campaign, ship: Carrier, s
 		const due = local.workOrders.map(function (order) { return order.readyDay; });
 		return { campaign, message: due.length ? `Awaiting Engineering until day ${Math.min(...due)}.` : 'Holding until a fit pilot, ready rig and transport seat are available.' };
 	}
-	const floor = 27 + 2 * skill;
+	const priority = campaign.directives?.[ship.id]?.kind ?? 'earn';
+	const train = priority === 'train';
+	const floor = train ? 55 : 27 + 2 * skill;
 	const ranked = eligiblePostings(campaign, ship.id, local.planetId).map(function (contract) {
 		const chance = forecastCrew(local, contract, squad, lead.pilotId).successChance;
 		return { contract, chance, expected: contract.reward * chance / 100 };
-	}).filter(function (entry) { return entry.chance >= floor; }).sort(function (a, b) { return b.expected - a.expected; });
+	}).filter(function (entry) { return entry.chance >= floor; }).sort(function (a, b) {
+		if (train) return b.chance - a.chance || b.expected - a.expected;
+		if (priority !== 'earn') return (b.contract.strategy?.impact ?? 0) - (a.contract.strategy?.impact ?? 0) || b.expected - a.expected;
+		return b.expected - a.expected;
+	});
 	const best = ranked[0];
+	const localDeadline = frontDeadline(campaign, ship.id, local.planetId, local.planetId);
+	// Do not sacrifice local work for an unaffordable or unreachable posting.
+	if (priority !== 'earn' && !train && priority !== 'contain') {
+		const targets = PLANETS.map(function ({ id }) {
+			return { id, deadline: frontDeadline(campaign, ship.id, local.planetId, id) };
+		}).filter(function ({ id, deadline }) {
+			if (id === local.planetId || deadline >= localDeadline || getJumpRoute(local.planetId, id).fare > local.credits) return false;
+			return eligiblePostings(campaign, ship.id, id).some(function (job) { return forecastCrew(local, job, squad, lead.pilotId).successChance >= floor; });
+		}).sort(function (a, b) { return a.deadline - b.deadline; });
+		const target = targets[0];
+		if (target) {
+			const next = setFleetOrder(campaign, ship.id, { kind: 'travel', destination: target.id });
+			if (next !== campaign) return { campaign: next, message: `Routing to ${getPlanet(target.id).name} ahead of the day ${target.deadline} offensive. Fare ${credits(getJumpRoute(local.planetId, target.id).fare)}.` };
+		}
+	}
 	if (best) {
 		const next = muster(campaign, ship.id, best.contract, squad, lead.pilotId);
 		const operation = getPlannedOperation(next, best.contract.id);
@@ -205,14 +229,35 @@ const planShip = function (campaign: Campaign, ship: Carrier): Choice {
 	if (assigned?.length) return { campaign, message: assigned.map(function (op) {
 		return `Assigned “${op.contract.title}”. ${manifestSummary(local, op)}.`;
 	}).join(' ') };
+	if (campaign.directives?.[ship.id]?.kind === 'contain' && !infestationSites(campaign).length && !order) {
+		return { campaign, message: 'No active colonies. Holding until reassigned.' };
+	}
 	const skill = getPilotStats(local, ship.commanderId).leadership;
-	const floor = 20 + 6 * skill;
-	const repair = maintenance(local, floor);
+	const emergency = 20 + 6 * skill;
+	const training = campaign.directives?.[ship.id]?.kind === 'train';
+	const preventive = campaign.contractBoards ? training ? 90 : 65 + 3 * skill : emergency;
+	const service = maintenance(local, preventive);
+	// Keep working with a worn, serviceable rig if an elective overhaul is
+	// beyond the available cash. Holds never trigger automatic departures.
+	const floor = service?.needsFunds ? emergency : preventive;
+	const repair = floor === preventive ? service : maintenance(local, floor);
+	if (repair && order?.kind !== 'hold' && localCommerce(local).pricePercent === null && !local.workOrders.length) {
+		const ports = PLANETS.filter(function ({ id }) {
+			return id !== local.planetId && localCommerce({ ...local, planetId: id }).pricePercent !== null;
+		}).map(function (planet) { return { planet, ...getJumpRoute(local.planetId, planet.id) }; })
+			.sort(function (a, b) { return a.distanceLy - b.distanceLy; });
+		const port = ports[0];
+		if (port) {
+			if (local.credits < port.fare) return { campaign, needsFunds: true, message: `Local service refused. Need ${credits(port.fare)} to reach Engineering on ${port.planet.name}.` };
+			const next = setFleetOrder(campaign, ship.id, { kind: 'travel', destination: port.planet.id });
+			if (next !== campaign) return { campaign: next, message: `Local service refused. Routing to ${port.planet.name} for repairs at ${credits(port.fare)} fare.` };
+		}
+	}
 	const action = repair ?? (order?.kind === 'hold' ? undefined : provision(local, skill));
 	const prepared = action && action.campaign !== local ? mergeCarrier(campaign, ship.id, action.campaign) : campaign;
 	const stores = carrierCompany(prepared, ship.id) ?? local;
 	const choice = order?.kind === 'hold' ? { campaign: prepared, message: `Holding at ${getPlanet(local.planetId).name} under standing orders.` }
-		: dispatch(prepared, stores, ship, selectSquad(stores, floor), skill);
+		: dispatch(prepared, stores, ship, selectSquad(stores, floor, training), skill);
 	return { ...choice, message: [action?.message, choice.message].filter(Boolean).join(' '), ...(action?.needsFunds ? { needsFunds: true } : {}) };
 };
 
@@ -222,8 +267,9 @@ export const planAutonomousDay = function (campaign: Campaign): { campaign: Camp
 	if (campaign.active || campaign.deployed || campaign.events?.pending) return { campaign, decisions };
 	for (const ship of campaign.carriers ?? []) {
 		const choice = planShip(next, ship);
+		const priority = next.directives?.[ship.id]?.kind;
 		next = choice.campaign;
-		decisions.push({ shipId: ship.id, day: campaign.day + 1, message: `${getPilot(ship.commanderId).callsign}: ${choice.message}`,
+		decisions.push({ shipId: ship.id, day: campaign.day + 1, message: `${getPilot(ship.commanderId).callsign}${priority && priority !== 'earn' ? ' · ' + priority.toUpperCase() : ''}: ${choice.message}`,
 			...(choice.needsFunds ? { needsFunds: true } : {}) });
 	}
 	return { campaign: next, decisions };

@@ -107,13 +107,16 @@ export const isPilotRelationships = function (value: unknown): value is readonly
 
 /** Trust affects each hire alongside their assigned partners. Other sorties on the same day have their own lineup. */
 export const pilotCoordination = function (campaign: Campaign, id: PilotId, lineup: readonly PilotAssignment[]): PilotCoordination {
-	if (id === 'player' || !campaign.relationships?.length) return 0;
+	if (id === 'player') return 0;
 	const assigned = new Set(lineup.flatMap(function ({ pilotId, frameId }) { return pilotId && frameId ? [pilotId] : []; }));
 	if (!assigned.has(id) || !campaign.pilots.includes(id)) return 0;
-	const total = campaign.relationships.reduce(function (sum, pair) {
+	const instructor = campaign.pilotService?.some(function (record) {
+		return record.senior?.appointment === 'instructor' && record.pilot !== id && assigned.has(record.pilot) && campaign.pilots.includes(record.pilot);
+	});
+	const total = (campaign.relationships ?? []).reduce(function (sum, pair) {
 		const partner = partnerOf(pair, id);
 		return partner !== undefined && assigned.has(partner) && campaign.pilots.includes(partner) ? sum + pair.affinity : sum;
-	}, 0);
+	}, instructor ? 1 : 0);
 	return trustCoordination(boundAffinity(total));
 };
 

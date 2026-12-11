@@ -1,3 +1,7 @@
+import { FIRST_CONTACT, invasionBulletin, isContainment, nextHatching, WARNING_DAY } from './infestation';
+import { frontNews, fleetOutlook } from './front-intel';
+import { offensives } from './fronts';
+import { termsSummary } from './contract-terms';
 import { boundedReputation, getFaction, type Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
 import { fleetUpkeepBreakdown, MAX_DAY, nextUpkeepDay } from './company';
@@ -84,13 +88,16 @@ type FleetPlan = ReturnType<typeof reviewFleetDay>;
 
 const operationEvents = function (plan: FleetPlan): ShipClockEvent[] {
 	const { day } = plan.projected, standing = { ...plan.projected.reputation };
-	return plan.entries.map(function ({ operation, live }) {
+	const events = plan.entries.map(function ({ operation, live }) {
 		const { contract, shipId } = operation;
+		if (isContainment(contract)) return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`, detail: carrierName(shipId) + ' · Eliminate one nest on extraction. No faction penalties.' };
 		const current = standing[contract.opponent], next = boundedReputation(current - contract.hostility);
 		standing[contract.opponent] = next;
 		return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`,
-			detail: `${live ? 'Player-led sortie' : 'Crew-led sortie'} · ${carrierName(shipId)}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.` };
+			detail: `${live ? 'Player-led sortie' : 'Crew-led sortie'} · ${carrierName(shipId)}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
 	});
+	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !isContainment(contract); });
+	return [...events, ...fleetOutlook(plan.projected, contracts).map(function (detail) { return { day, text: 'If all teams succeed', detail }; })];
 };
 
 const clockIssue = function (campaign: Campaign, plan: FleetPlan): string | undefined {
@@ -122,6 +129,15 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 				day: Math.min(limit, MAX_DAY - Number(Boolean(campaign.active))), scheduled: false, by: true });
 		}
 		targets.push(...stops.map(function (stop) { return stop.target; }));
+		if (campaign.contractBoards && !waiting && !reportsDue) {
+			const assault = offensives(campaign)[0];
+			if (assault && assault.deadline <= MAX_DAY) targets.push({
+				id: 'front:' + assault.deadline, day: assault.deadline, scheduled: true, label: 'Assault on ' + getPlanet(assault.planetId).name,
+				detail: 'Advance to the battle deadline',
+			});
+			const payroll = nextUpkeepDay(day);
+			if (payroll <= MAX_DAY) targets.push({ id: 'upkeep:' + payroll, day: payroll, scheduled: true, label: 'Monthly upkeep', detail: 'Pause for decisions and fleet reports' });
+		}
 	}
 	const inTransit = carrierCompany(campaign, shipId)?.transit;
 	const defaultId = inTransit ? stops.find(function (stop) { return stop.arrival === shipId; })?.target.id : undefined;
@@ -161,6 +177,15 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 		events.push(stop.event);
 		if (stop.arrival) pauses.add(stop.event);
 	}
+	for (const order of offensives(campaign)) {
+		if (order.deadline <= selected.day) events.push({ day: order.deadline, text: 'Assault on ' + getPlanet(order.planetId).name, detail: getFaction(order.attacker).name + ' advances from ' + getPlanet(order.source).name + '.' });
+	}
+	if (campaign.mode === 'career' && !campaign.infestation?.clearedDay) {
+		if (campaign.day < WARNING_DAY && selected.day >= WARNING_DAY) events.push({ day: WARNING_DAY, text: 'Outer survey report' });
+		for (let date = nextHatching(day); date <= selected.day; date = nextHatching(date)) {
+			events.push({ day: date, text: date === FIRST_CONTACT ? 'Survey station distress signal' : 'Brood hatching' });
+		}
+	}
 	const bill = fleetUpkeepBreakdown(projected).total;
 	for (let date = nextUpkeepDay(day); bill && date <= selected.day; date = nextUpkeepDay(date)) {
 		events.push({ day: date, text: `Monthly upkeep · ${credits(bill)}`, detail: projected.carriers?.length ? 'Charged to each ship at current fleet strength.' : 'Due from company funds.' });
@@ -178,14 +203,14 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 	let summary = `${daysLabel(elapsed)} · ${waiting ? 'Engineering and paid travel progress' : 'run fleet orders'}`;
 	const stopsFor = runOrders && elapsed > 1 ? 'fleet events or new orders' : 'fleet events';
 	if (selected.id === 'event') summary = `Advance up to ${daysLabel(elapsed)}, pausing for ${stopsFor}.`;
-	if (scheduled) summary = `${daysLabel(elapsed)} to ${scheduled.commandDestination} · pauses for ${stopsFor}`;
+	if (selected.scheduled) summary = `${daysLabel(elapsed)} to ${scheduled?.commandDestination ?? selected.label} · pauses for ${stopsFor}`;
 	if (early) summary = `Selected target ${dayLabel(selected.day)} · first stop ${dayLabel(firstStopDay)}`;
 	if (early && advance > 1 && runOrders) summary += ' · new orders can stop the advance sooner';
 	if (waiting) summary += ' · new orders stay on hold';
 	if (live) summary = `${dayLabel(tomorrow)} settles when your squad returns.`;
 	let command = waiting ? 'Wait 1 day' : 'Advance 1 day';
 	if (selected.id === 'event') command = 'Advance to next fleet event';
-	if (scheduled) command = `${resumeTargetId === selected.id ? 'Resume' : 'Advance'} to ${scheduled.commandDestination}`;
+	if (selected.scheduled) command = `${resumeTargetId === selected.id ? 'Resume' : 'Advance'} to ${scheduled?.commandDestination ?? selected.label}`;
 	if (early) command = `Advance to first stop · ${dayLabel(firstStopDay)}`;
 	if (fares) command = `Depart & advance ${advance > 1 ? 'up to ' : ''}${daysLabel(advance)} · ${credits(fares)}`;
 	if (live) command = 'Deploy & run orders';
@@ -207,6 +232,11 @@ export const executeShipClock = function (campaign: Campaign, targetId: string):
 export const shipClockOutcome = function (before: Campaign, after: Campaign): string | undefined {
 	if (after === before) return;
 	const reasons: string[] = [];
+	if (after.mode === 'career' && !before.infestation?.clearedDay && (before.day < WARNING_DAY && after.day >= WARNING_DAY || after.day >= nextHatching(before.day) || after.infestation?.clearedDay === after.day)) {
+		const bulletin = invasionBulletin(after);
+		if (bulletin) reasons.push(bulletin);
+	}
+	reasons.push(...frontNews(after, before.day));
 	if (after.active && !before.active) reasons.push(`Squad deployed on “${after.active.title}”.`);
 	for (const activity of after.lastFleetActivity ?? []) {
 		if (activity.day === after.day && activity.day > before.day && (activity.kind === 'arrival' || activity.kind === 'staged' || activity.kind === 'missed')) {
