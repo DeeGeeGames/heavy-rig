@@ -399,6 +399,50 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 	} finally { remove(); factory.dispose(); }
 });
 
+test('Kestrel takes even, low steps at a crawl and keeps its forward reach as it starts running', async function () {
+	const load = loadLocalMechs();
+	const [factory] = await loadPlayableMechFamily('kestrel', playableMechUrl('kestrel'), null).finally(function () { load.mockRestore(); });
+	if (!factory) throw new Error('Missing playable Kestrel');
+	const model = factory.create();
+	try {
+		const hip = model.root.getObjectByName('rig_leg_right_thigh');
+		const foot = model.feet?.[1];
+		if (!hip || !foot) throw new Error('Missing Kestrel leg');
+		const point = new Vector3();
+		let context = factory.advancePose(undefined, { x: 0, y: 0, angle: 0 }, 0);
+		const sample = function (speed: number, warmup = 0) {
+			const intervals: number[] = [];
+			let lastLanding = 0, reach = 0, lift = 0;
+			for (let tick = 1; tick <= 240; tick++) {
+				const previous = context.gait;
+				context = factory.advancePose(context, { x: context.body.x + speed / 60, y: 0, angle: 0 }, context.time + 1 / 60);
+				const gait = context.gait;
+				if (!gait) throw new Error('Missing Kestrel gait');
+				if (tick <= warmup) continue;
+				model.pose(gait, 0, { time: context.time, authoredPose: context, recoil: 0, hit: 0, heat: 0 });
+				reach = Math.max(reach, foot.getWorldPosition(point).x - hip.getWorldPosition(point).x);
+				lift = Math.max(lift, gait.feet[1].lift);
+				for (const side of [0, 1] as const) {
+					if (!previous || previous.feet[side].lift <= 0 || gait.feet[side].lift !== 0) continue;
+					if (lastLanding) intervals.push(tick - lastLanding);
+					lastLanding = tick;
+				}
+			}
+			return { intervals, reach, lift, running: Boolean(context.gait?.running) };
+		};
+		// Include the launch at a crawl. Compare settled reach on either
+		// side of the change to a run after both feet have had time to land.
+		const crawl = sample(8), walk = sample(39, 100), jog = sample(41, 100);
+		expect(crawl.intervals.length).toBeGreaterThanOrEqual(4);
+		expect(Math.max(...crawl.intervals) - Math.min(...crawl.intervals)).toBeLessThanOrEqual(2);
+		expect(crawl.lift).toBeLessThan(walk.lift * .7);
+		expect(walk.running).toBe(false);
+		expect(jog.running).toBe(true);
+		expect(walk.reach).toBeGreaterThan(8);
+		expect(jog.reach).toBeGreaterThan(walk.reach * .8);
+	} finally { model.dispose(); factory.dispose(); }
+});
+
 test('Kestrel replants clear of an uphill bank during diagonal strafing and the sprint handoff', async function () {
 	const load = loadLocalMechs();
 	const [factory] = await loadPlayableMechFamily('kestrel', playableMechUrl('kestrel'), null).finally(function () { load.mockRestore(); });
@@ -482,6 +526,9 @@ test('steering late in a Maul walking step keeps its planned fore-aft placement'
 				// Mirrored turns steer the landing in opposite directions. Neither
 				// direction should add a common forward shove just before contact.
 				expect(Math.abs((left + right) / 2 - forward)).toBeLessThan(0.5);
+				// Opposite snaps cancel in the average. Neither turn should
+				// redirect a nearly planted boot by a large part of its stride.
+				expect(Math.max(Math.abs(left - forward), Math.abs(right - forward))).toBeLessThan(4 * distance);
 				samples++;
 			}
 			pose = straight;
