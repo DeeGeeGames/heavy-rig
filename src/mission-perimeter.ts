@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshBasicMaterial, type MeshStandardMaterial } from 'three';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, MathUtils, Mesh, MeshBasicMaterial, Vector3, type MeshStandardMaterial } from 'three';
 import type { MissionMap } from './campaign-types';
 import { groundHeight } from './terrain-elevation';
 import { randomSource } from './universe';
@@ -11,7 +11,7 @@ interface Edge {
 	u: number; v: number; du: number; dv: number;
 	length: number; axis: readonly number[]; firstVertex: number; vertexStep: number;
 }
-interface EdgeSample { at: number; height: number; color: Color }
+interface EdgeSample { at: number; height: number; color: Color; normal: Vector3 }
 type DetailPoint = (at: number, distance: number, relief: number) => Vertex;
 
 const meshData = function (): MeshData { return { positions: [], colors: [], uv: [], indices: [] }; };
@@ -20,34 +20,89 @@ const vertex = function (data: MeshData, point: Vertex, color: Color, shade = 1)
 	data.positions.push(...point); data.colors.push(color.r * shade, color.g * shade, color.b * shade);
 	return index;
 };
-const joinRows = function (data: MeshData, first: number, count: number) {
-	for (let i = first; i < first + count - 1; i++) {
-		data.indices.push(i, i + count, i + count + 1, i, i + count + 1, i + 1);
+const joinRows = function (data: MeshData, first: number, count: number, next = first + count) {
+	for (let i = 0; i < count - 1; i++) {
+		data.indices.push(first + i, next + i, next + i + 1, first + i, next + i + 1, first + i + 1);
 	}
+};
+
+const surveyEdges = function ({ width, height, terrain }: MissionMap): readonly Edge[] {
+	const xs = terrain?.elevation?.xs ?? [0, width], ys = terrain?.elevation?.ys ?? [0, height];
+	const reverseAxis = function (axis: readonly number[], length: number) { return [...axis].reverse().map(function (p) { return length - p; }); };
+	return [
+		{ u: 0, v: 0, du: 1, dv: 0, length: width, axis: xs, firstVertex: 0, vertexStep: 1 },
+		{ u: 1, v: 0, du: 0, dv: 1, length: height, axis: ys, firstVertex: xs.length - 1, vertexStep: xs.length },
+		{ u: 1, v: 1, du: -1, dv: 0, length: width, axis: reverseAxis(xs, width), firstVertex: xs.length * ys.length - 1, vertexStep: -1 },
+		{ u: 0, v: 1, du: 0, dv: -1, length: height, axis: reverseAxis(ys, height), firstVertex: xs.length * (ys.length - 1), vertexStep: -xs.length },
+	];
 };
 
 // Subdivide the actual survey edge. Both meshes then meet at every elevation
 // vertex, including the extra, irregularly spaced samples near a fissure.
 const edgeSamples = function (map: MissionMap, ground: Ground, edge: Edge): EdgeSample[] {
-	const elevation = map.terrain?.elevation, colors = ground.geometry.getAttribute('color');
+	const elevation = map.terrain?.elevation, colors = ground.geometry.getAttribute('color'), normals = ground.geometry.getAttribute('normal');
 	const samples: EdgeSample[] = [];
 	let previous: EdgeSample | undefined;
 	for (const [i, at] of edge.axis.entries()) {
 		const index = edge.firstVertex + i * edge.vertexStep;
 		const color = elevation && colors ? new Color().fromBufferAttribute(colors, index) : new Color(0xffffff);
-		const current = { at, height: (elevation?.heights[index] ?? 0) + ground.position.y, color };
+		const normal = elevation ? new Vector3(normals.getX(index), normals.getZ(index), -normals.getY(index)) : new Vector3(0, 1, 0);
+		const current = { at, height: (elevation?.heights[index] ?? 0) + ground.position.y, color, normal };
 		if (previous) {
 			const steps = Math.ceil((at - previous.at) / 36);
 			for (let step = 0; step < steps; step++) {
 				const t = step / steps;
 				samples.push({ at: MathUtils.lerp(previous.at, at, t), height: MathUtils.lerp(previous.height, current.height, t),
-					color: previous.color.clone().lerp(color, t) });
+					color: previous.color.clone().lerp(color, t), normal: previous.normal.clone().lerp(normal, t) });
 			}
 		}
 		previous = current;
 	}
 	if (previous) samples.push(previous);
 	return samples;
+};
+
+const terrainRelief = { volcanic: 34, tundra: 18, forest: 31, steppe: 16, crystal: 26 } as const;
+
+// Continue the painted ground as one closed ring, with denser rows beside the
+// survey seam and broad strips in the distance. Share corner vertices so the
+// geometry and its lighting meet without a diagonal seam.
+const extendTerrain = function (map: MissionMap, ground: Ground, biome: keyof typeof terrainRelief) {
+	const { width, height } = map;
+	const data = meshData();
+	const seam: { index: number; normal: Vector3 }[] = [];
+	const distances = [0, 44, 100, 180, 300, 460, 680, 980, 1380, 1900, 2600, 3600, 5000, Math.max(8192, width, height)];
+	const count = distances.length;
+	const color = new Color(), neutral = new Color(0xffffff);
+	const amplitude = terrainRelief[biome];
+	const phase = randomSource(map.seed ^ 0x5ad930e)() * Math.PI * 2;
+	for (const edge of surveyEdges(map)) {
+		for (const sample of edgeSamples(map, ground, edge).slice(0, -1)) {
+			const first = data.positions.length / 3, t = sample.at / edge.length;
+			seam.push({ index: first, normal: sample.normal });
+			for (const distance of distances) {
+				const x = (edge.u + edge.du * t) * (width + 2 * distance) - distance;
+				const z = (edge.v + edge.dv * t) * (height + 2 * distance) - distance;
+				const envelope = Math.exp(-distance / 220);
+				const roll = .64 * Math.sin(x / 281 + z / 337 + phase) + .36 * Math.sin(x / 173 - z / 199 - phase);
+				const y = sample.height * envelope + (1 - envelope) * (amplitude * roll - 6);
+				vertex(data, [x, y, z], color.copy(sample.color).lerp(neutral, 1 - envelope), 1 + (1 - envelope) * roll * .07);
+				data.uv.push(x / width, 1 - z / height);
+			}
+			if (first) joinRows(data, first - count, count);
+		}
+	}
+	joinRows(data, data.positions.length / 3 - count, count, 0);
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new Float32BufferAttribute(data.positions, 3));
+	geometry.setAttribute('color', new Float32BufferAttribute(data.colors, 3));
+	geometry.setAttribute('uv', new Float32BufferAttribute(data.uv, 2));
+	geometry.setIndex(data.indices); geometry.computeVertexNormals();
+	const normals = geometry.getAttribute('normal');
+	for (const { index, normal } of seam) normals.setXYZ(index, normal.x, normal.y, normal.z);
+	const root = new Mesh(geometry, ground.material);
+	root.name = `${biome}-perimeter`; root.userData['inkGround'] = true; root.receiveShadow = true;
+	return { root, dispose: function () { geometry.dispose(); root.removeFromParent(); } };
 };
 
 const shallows: readonly Band[] = [
@@ -111,7 +166,7 @@ const terraceRocks = function (data: MeshData, point: DetailPoint, at: number, l
 // This scenery belongs to the live mission scene outside the static terrain
 // atlas. Splitting each edge into sections lets the camera cull the shore.
 export const createMissionPerimeter = function (map: MissionMap, ground: Ground) {
-	if (map.biome !== 'wetlands' && map.biome !== 'badlands') return undefined;
+	if (map.biome !== 'wetlands' && map.biome !== 'badlands') return extendTerrain(map, ground, map.biome);
 	const wet = map.biome === 'wetlands';
 	const { width, height } = map;
 	const circuit = 2 * (width + height);
@@ -139,20 +194,12 @@ export const createMissionPerimeter = function (map: MissionMap, ground: Ground)
 	const shore = wet
 		? function (at: number) { return 144 + 67 * wave(at, 194) + 43 * wave(at, 72) + 15 * wave(at, 31); }
 		: function (at: number) { return 155 + 53 * wave(at, 189) + 36 * wave(at, 71, 1.7) + 15 * wave(at, 39, Math.PI / 2); };
-	const xs = map.terrain?.elevation?.xs ?? [0, width], ys = map.terrain?.elevation?.ys ?? [0, height];
-	const reverseAxis = function (axis: readonly number[], length: number) { return [...axis].reverse().map(function (p) { return length - p; }); };
-	const edges: Edge[] = [
-		{ u: 0, v: 0, du: 1, dv: 0, length: width, axis: xs, firstVertex: 0, vertexStep: 1 },
-		{ u: 1, v: 0, du: 0, dv: 1, length: height, axis: ys, firstVertex: xs.length - 1, vertexStep: xs.length },
-		{ u: 1, v: 1, du: -1, dv: 0, length: width, axis: reverseAxis(xs, width), firstVertex: xs.length * ys.length - 1, vertexStep: -1 },
-		{ u: 0, v: 1, du: 0, dv: -1, length: height, axis: reverseAxis(ys, height), firstVertex: xs.length * (ys.length - 1), vertexStep: -xs.length },
-	];
 	const distant = meshData();
 	const horizonStart = 1600, horizonEnd = Math.max(8192, width, height);
 	const horizonColor = new Color(wet ? 0x426c6f : 0x9c8867);
 	const addDetail = wet ? marshDetails : terraceRocks;
 	let travelled = 0;
-	for (const edge of edges) {
+	for (const edge of surveyEdges(map)) {
 		const samples = edgeSamples(map, ground, edge);
 		const point = function (at: number, distance: number, edgeHeight: number, relief = 0): Vertex {
 			const t = at / edge.length;
