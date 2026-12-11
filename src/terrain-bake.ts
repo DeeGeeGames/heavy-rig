@@ -7,6 +7,7 @@ export interface TerrainBakeSource {
 	ground: Mesh<BufferGeometry, MeshStandardMaterial>;
 	coveredGround?: Object3D;
 	relief?: boolean;
+	paintGround?: (material: MeshStandardMaterial) => void;
 }
 
 export interface BakedTerrain {
@@ -26,7 +27,7 @@ export const paintedGroundFragment = function (fragment: string, markRelief = fa
 		.replace('#include <opaque_fragment>', 'outgoingLight = diffuseColor.rgb * mix(0.62, 1.0, getShadowMask());\n#include <opaque_fragment>' + (markRelief ? '\ngl_FragColor.a = 0.5;' : ''));
 };
 
-export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief }: TerrainBakeSource, view: OrthographicCamera, light: Color, lighting: MissionLighting): BakedTerrain | undefined {
+export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, coveredGround, relief, paintGround }: TerrainBakeSource, view: OrthographicCamera, light: Color, lighting: MissionLighting): BakedTerrain | undefined {
 	const scene = new Scene();
 	const parents = art.map(function (group) { return { group, parent: group.parent }; });
 	const groundMaterial = ground.material, coveredGroundVisible = coveredGround?.visible;
@@ -35,7 +36,11 @@ export const bakeTerrain = function (renderer: WebGLRenderer, { art, ground, cov
 	const previousShaderError = renderer.debug.onShaderError;
 	let shaderError: string | undefined;
 	const pigment = new MeshStandardMaterial({ map: groundMaterial.map, color: groundMaterial.color, vertexColors: groundMaterial.vertexColors, toneMapped: false });
-	pigment.onBeforeCompile = function (shader) {
+	paintGround?.(pigment);
+	const paint = pigment.onBeforeCompile, paintKey = pigment.customProgramCacheKey();
+	pigment.customProgramCacheKey = function () { return `${paintKey}/terrain-bake/${Boolean(relief)}`; };
+	pigment.onBeforeCompile = function (shader, activeRenderer) {
+		paint.call(pigment, shader, activeRenderer);
 		shader.fragmentShader = paintedGroundFragment(shader.fragmentShader, relief);
 	};
 	const sun = new DirectionalLight(light, lighting.atlasKey);

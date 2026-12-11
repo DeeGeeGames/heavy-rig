@@ -1,6 +1,6 @@
-import { createFissureDetails, paintFissureGround } from './fissure-art';
+import { createFissureDetails } from './fissure-art';
 import { CONVOY_RELEASE_RADIUS } from './convoy';
-import { BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, SRGBColorSpace, Texture } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry } from 'three';
 import { missionPickup, type Biome, type MissionMap, type MissionRuntime } from './campaign-types';
 import type { BiomeLife } from './biome-life-layer';
 import { createForestLife } from './forest-life';
@@ -8,10 +8,12 @@ import { createFrontierLife } from './frontier-life';
 import { createSteppeLife } from './steppe-life';
 import { createWetlandLife } from './wetland-life';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
-import { createCutGround, createFieldStructures, paintFieldRoads } from './field-terrain-3d';
-import { hasBiomeGround, paintBiomeGround, paintWindblownGround } from './biome-ground';
-import { createGullyScree, paintGullyWash, shadeGullyBanks } from './gully-art';
-import { hangarRoofGeometry, paintCompoundLabels, paintCompoundPavement, paintRelaySquare, paintSitePavement } from './site-scenery';
+import { createCutGround, createFieldStructures } from './field-terrain-3d';
+import { DRY_EARTH_PALETTES, hasBiomeGround } from './biome-ground';
+import { applyDrybrushedEarth } from './drybrushed-earth';
+import { createMissionGroundPaint } from './mission-ground-paint';
+import { createGullyScree, shadeGullyBanks } from './gully-art';
+import { hangarRoofGeometry } from './site-scenery';
 import { missionSiteName } from './mission-site-labels';
 import { groundHeight } from './terrain-elevation';
 import type { TerrainBakeSource } from './terrain-bake';
@@ -26,13 +28,13 @@ import { finishMiniature } from './painted-miniature';
 
 interface SurfacePalette { ground: string; dust: string; rock: string; road: string; sky: string; haze: string; light: string }
 export const SURFACE_PALETTES: Readonly<Record<Biome, SurfacePalette>> = {
-	badlands: { ground: '#786653', dust: '#b39a7b', rock: '#63564a', road: '#575047', sky: '#423832', haze: '#8e7865', light: '#ffe2ba' },
-	volcanic: { ground: '#695450', dust: '#986e57', rock: '#484146', road: '#3c3739', sky: '#383033', haze: '#766264', light: '#ffddc0' },
-	tundra: { ground: '#a3b6b8', dust: '#d6e0d9', rock: '#617b81', road: '#758c8f', sky: '#30444c', haze: '#8aa9af', light: '#e1f5ff' },
-	wetlands: { ground: '#73774f', dust: '#aab187', rock: '#536959', road: '#817c60', sky: '#365956', haze: '#8aa698', light: '#e6e9c5' },
-	forest: { ground: '#5c6b49', dust: '#a4ab71', rock: '#435a45', road: '#866f51', sky: '#344941', haze: '#798e75', light: '#fff0c1' },
-	steppe: { ground: '#ba9d56', dust: '#dbcc98', rock: '#716b5d', road: '#9f8963', sky: '#607779', haze: '#b7afa0', light: '#ffe6ad' },
-	crystal: { ground: '#716678', dust: '#b6a7ba', rock: '#665a79', road: '#8b7f8f', sky: '#494359', haze: '#9c8ca6', light: '#efe1fc' },
+	badlands: { ground: DRY_EARTH_PALETTES.badlands.clay, dust: '#b39a7b', rock: '#63564a', road: '#575047', sky: '#423832', haze: '#8e7865', light: '#ffe2ba' },
+	volcanic: { ground: DRY_EARTH_PALETTES.volcanic.clay, dust: '#986e57', rock: '#484146', road: '#3c3739', sky: '#383033', haze: '#766264', light: '#ffddc0' },
+	tundra: { ground: DRY_EARTH_PALETTES.tundra.clay, dust: '#d6e0d9', rock: '#617b81', road: '#758c8f', sky: '#30444c', haze: '#8aa9af', light: '#e1f5ff' },
+	wetlands: { ground: DRY_EARTH_PALETTES.wetlands.clay, dust: '#aab187', rock: '#536959', road: '#817c60', sky: '#365956', haze: '#8aa698', light: '#e6e9c5' },
+	forest: { ground: DRY_EARTH_PALETTES.forest.clay, dust: '#a4ab71', rock: '#435a45', road: '#866f51', sky: '#344941', haze: '#798e75', light: '#fff0c1' },
+	steppe: { ground: DRY_EARTH_PALETTES.steppe.clay, dust: '#dbcc98', rock: '#716b5d', road: '#9f8963', sky: '#607779', haze: '#b7afa0', light: '#ffe6ad' },
+	crystal: { ground: DRY_EARTH_PALETTES.crystal.clay, dust: '#b6a7ba', rock: '#665a79', road: '#8b7f8f', sky: '#494359', haze: '#9c8ca6', light: '#efe1fc' },
 };
 
 const biomeLife: Record<Biome, ((map: MissionMap) => BiomeLife | undefined) | undefined> = {
@@ -50,7 +52,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const staticArt = new Group(); staticArt.name = 'mission-static-terrain'; root.add(staticArt);
 	const bayExterior = map.rigBay && createEscapeBayExterior(map.rigBay);
 	if (bayExterior) staticArt.add(bayExterior.root);
-	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>(); const textures = new Set<Texture>();
+	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>();
 	const batches: InstancedMesh[] = [];
 	const geometry = function <T extends BufferGeometry>(value: T) { geometries.add(value); return value; };
 	const material = function <T extends Material>(value: T) { materials.add(value); return value; };
@@ -66,58 +68,14 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		const mesh = new Mesh(cube, surface); mesh.position.set(x, y + height / 2, z); mesh.scale.set(width, height, depth); mesh.castShadow = height > 10; mesh.receiveShadow = true; parent.add(mesh); return mesh;
 	};
 	const groundSurface = material(new MeshStandardMaterial({ color: palette.ground, roughness: 1, metalness: 0 }));
-	if (typeof document !== 'undefined') {
-		const canvas = document.createElement('canvas'); canvas.width = 2048; canvas.height = Math.round(2048 * map.height / map.width);
-		const ctx = canvas.getContext('2d');
-		if (ctx) {
-			ctx.scale(canvas.width / map.width, canvas.height / map.height);
-			ctx.fillStyle = palette.ground; ctx.fillRect(0, 0, map.width, map.height);
-			if (hasBiomeGround(map.biome)) paintBiomeGround(ctx, map, map.biome);
-			else {
-				paintWindblownGround(ctx, map, map.biome);
-				paintGullyWash(ctx, map);
-				paintFissureGround(ctx, map);
-				// Keep the existing grain, rock scatter and skyline after removing the 260 five-draw stamps.
-				for (let i = 0; i < 260 * 5; i++) random();
-				// Tracks connect the generated combat sites, so each field has a
-				// readable travel network instead of a scaled-up empty apron.
-				if (!map.terrain) {
-					const route = [map.drop, ...map.sites, map.objective, map.extraction];
-					ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-					for (const [width, opacity] of [[108, 0.3], [80, 0.28], [52, 0.16]]) {
-						ctx.strokeStyle = palette.road; ctx.lineWidth = width ?? 1; ctx.globalAlpha = opacity ?? 1; ctx.beginPath();
-						for (const [index, point] of route.entries()) { if (index === 0) ctx.moveTo(point.x, point.y); else ctx.lineTo(point.x, point.y); }
-						ctx.stroke();
-					}
-				}
-				ctx.globalAlpha = 1;
-				for (const landmark of map.landmarks) {
-					if (landmark.kind !== 'depot') continue;
-					ctx.save(); ctx.translate(landmark.x, landmark.y); ctx.rotate(landmark.rotation);
-					const radius = landmark.radius;
-					ctx.fillStyle = palette.road; ctx.globalAlpha = 0.7; ctx.fillRect(-radius, -radius * 0.6, radius * 2, radius * 1.2);
-					ctx.strokeStyle = palette.dust; ctx.lineWidth = 3; ctx.strokeRect(-radius + 8, -radius * 0.6 + 8, radius * 2 - 16, radius * 1.2 - 16);
-					ctx.setLineDash([12, 12]); ctx.beginPath(); ctx.moveTo(-radius, 0); ctx.lineTo(radius, 0); ctx.stroke();
-					ctx.restore();
-				}
-			}
-			if (map.terrain?.site) paintSitePavement(ctx, map.terrain.site, map.terrain.obstacles);
-			if (!hasBiomeGround(map.biome)) paintCompoundPavement(ctx, map);
-			for (const [index, site] of map.sites.entries()) {
-				if (missionSiteName(map, index)) continue;
-				ctx.strokeStyle = palette.dust; ctx.globalAlpha = 0.35; ctx.lineWidth = 3; ctx.strokeRect(site.x - 110, site.y - 90, 220, 180);
-				ctx.font = 'bold 25px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = palette.dust; ctx.fillText(`SECTOR ${String(index + 1).padStart(2, '0')}`, site.x, site.y + 118);
-			}
-			if (map.terrain && !hasBiomeGround(map.biome)) paintFieldRoads(ctx, map.terrain, map);
-			if (map.terrain?.site?.kind === 'city') paintRelaySquare(ctx, map.objective);
-			paintCompoundLabels(ctx, map);
-			// Keep this tooth in the paint, not as a visible pixel stipple.
-			ctx.globalAlpha = 0.09;
-			for (let i = 0; i < 24000; i++) { ctx.fillStyle = i % 3 ? palette.rock : palette.dust; ctx.fillRect(random() * map.width, random() * map.height, 1 + random() * 4, 1 + random() * 3); }
-			ctx.globalAlpha = 1;
-			const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace; texture.anisotropy = 4; textures.add(texture);
-			groundSurface.color.set('#ffffff'); groundSurface.map = texture;
-		}
+	const markings = createMissionGroundPaint(map, palette);
+	const paintGround = function (surface: MeshStandardMaterial) { if (markings) applyDrybrushedEarth(surface, map, markings); };
+	if (markings) {
+		groundSurface.color.set('#ffffff'); groundSurface.map = markings.field;
+		paintGround(groundSurface);
+		// The old grain and windblown stamps shared the rock/skyline random stream.
+		const legacyDraws = 24000 * 4 + (hasBiomeGround(map.biome) ? 0 : 260 * 5);
+		for (let i = 0; i < legacyDraws; i++) random();
 	}
 	const surface = geometry(map.terrain ? createCutGround(map, map.terrain) : new PlaneGeometry(map.width, map.height));
 	if (map.terrain?.elevation) {
@@ -338,7 +296,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		return { value, filled, crate, beacon };
 	});
 	let disposed = false;
-	const bakeSource: TerrainBakeSource = { art: [staticArt], ground, relief: Boolean(map.terrain?.elevation) };
+	const bakeSource: TerrainBakeSource = { art: [staticArt], ground, paintGround, relief: Boolean(map.terrain?.elevation) };
 	const buildingCover: BuildingCover[] = field?.buildingCover.roots.length ? [field.buildingCover] : [];
 	if (initial.structure) buildingCover.push(standingBuildingCover(facility, intact));
 	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
@@ -401,7 +359,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			cutDetails.dispose(); perimeter?.dispose(); crane?.dispose(); bayExterior?.dispose();
 			life?.dispose(); field?.dispose();
 			for (const batch of batches) batch.dispose();
-			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); for (const asset of textures) asset.dispose();
+			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); markings?.dispose();
 			root.removeFromParent(); root.clear();
 		},
 	};

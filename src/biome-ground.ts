@@ -1,4 +1,3 @@
-import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import type { Biome, MissionMap } from './campaign-types';
 import { paintCompoundPavement } from './site-scenery';
 import { addRoadSegment } from './road-paint';
@@ -6,95 +5,54 @@ import { paintGullyWash } from './gully-art';
 import { randomSource } from './universe';
 import { paintWetlandChannels } from './wetland-art';
 
-const surfaces = {
-	wetlands: { soil: [0x434c39, 0x777a49, 0xa0a56d], track: ['#655f41', '#a29568', '#746848'] },
-	forest: { soil: [0x324436, 0x596743, 0x879358], track: ['#514d37', '#8f7855', '#66543d'] },
-	steppe: { soil: [0x776540, 0xbc9e54, 0xd5bc76], track: ['#988453', '#b39d72', '#8c784e'] },
-	crystal: { soil: [0x494556, 0x716878, 0x9c899a], track: ['#716571', '#968797', '#776a79'] },
+type SrgbHex = `#${string}`;
+interface DryEarthPalette {
+	readonly clay: SrgbHex;
+	readonly stone: SrgbHex;
+	readonly wash: SrgbHex;
+	readonly chalk: SrgbHex;
+}
+
+// Meridian and Galeward use the plaster study's clay, chip, wash and light pigments.
+export const DRY_EARTH_PALETTES = {
+	badlands: { clay: '#9b7963', stone: '#a28a72', wash: '#775d50', chalk: '#c3aa86' },
+	volcanic: { clay: '#695450', stone: '#76676a', wash: '#484146', chalk: '#a28472' },
+	tundra: { clay: '#a3b6b8', stone: '#819ca2', wash: '#617b81', chalk: '#e0e7dd' },
+	wetlands: { clay: '#73774f', stone: '#8e9370', wash: '#50573e', chalk: '#aab187' },
+	forest: { clay: '#5c6b49', stone: '#788162', wash: '#394d3b', chalk: '#a4ab71' },
+	steppe: { clay: '#a89a68', stone: '#b0a183', wash: '#867c5c', chalk: '#d2c49c' },
+	crystal: { clay: '#716678', stone: '#97869e', wash: '#4f465d', chalk: '#c5acc8' },
+} as const satisfies Readonly<Record<Biome, DryEarthPalette>>;
+
+const dirtTracks = {
+	wetlands: ['#655f41', '#a29568', '#746848'],
+	forest: ['#514d37', '#8f7855', '#66543d'],
+	steppe: ['#806f4a', '#a28a65', '#796646'],
+	crystal: ['#716571', '#968797', '#776a79'],
 } as const;
 
-export type SurfaceBiome = keyof typeof surfaces;
+export type SurfaceBiome = keyof typeof dirtTracks;
 export const hasBiomeGround = function (biome: Biome): biome is SurfaceBiome {
-	return Object.hasOwn(surfaces, biome);
+	return Object.hasOwn(dirtTracks, biome);
 };
 
-type WindblownBiome = Exclude<Biome, SurfaceBiome>;
-const windblownSoils = {
-	badlands: { soil: [0x55473e, 0x786653, 0xa98f71], heading: .21, length: 370, spacing: 74 },
-	volcanic: { soil: [0x51444a, 0x695450, 0x9a735a], heading: .40, length: 425, spacing: 72 },
-	tundra: { soil: [0x6f8b91, 0xa3b6b8, 0xe0e7dd], heading: -.26, length: 460, spacing: 80 },
-} as const satisfies Record<WindblownBiome, { soil: readonly [number, number, number]; heading: number; length: number; spacing: number }>;
-
-// Lay broad, irregular bands of vegetation/mineral deposits under the finer painted details.
-// The low-resolution pigment field only has to resolve metre-scale changes in ground colour.
-const paintSoil = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: Biome, noise: SimplexNoise) {
-	const patch = document.createElement('canvas');
-	patch.width = Math.ceil(map.width / 10); patch.height = Math.ceil(map.height / 10);
-	const pigment = patch.getContext('2d');
-	if (!pigment) return;
-	const image = pigment.createImageData(patch.width, patch.height);
-	const profile = hasBiomeGround(biome) ? surfaces[biome] : windblownSoils[biome];
-	const wind = 'heading' in profile ? profile : undefined;
-	const [shadow, middle, light] = profile.soil;
-	const c = Math.cos(wind?.heading ?? 0), s = Math.sin(wind?.heading ?? 0);
-	for (let y = 0; y < patch.height; y++) for (let x = 0; x < patch.width; x++) {
-		const u = x * 10, v = y * 10;
-		const broad = noise.noise(u / 560, v / 560);
-		const grain = wind
-			? noise.noise((u * c + v * s) / wind.length, (v * c - u * s) / wind.spacing + broad * .65)
-			: biome === 'steppe'
-				? noise.noise((u + v * .52) / 410, (v - u * .52) / 52)
-				: noise.noise(u / 130, v / 130);
-		const fine = noise.noise(u / 35, v / 35);
-		const level = wind ? broad * .43 + grain * (.36 + broad * .13) + fine * .10 : broad * .66 + grain * .37 + fine * .09;
-		const tint = biome === 'crystal' && Math.abs(grain + broad * .52) < .055 ? .17 : 0;
-		const mix = Math.min(1, Math.abs(level) + tint);
-		const end = level + tint >= 0 ? light : shadow;
-		const at = (y * patch.width + x) * 4;
-		for (let channel = 0; channel < 3; channel++) {
-			const shift = 16 - 8 * channel;
-			const base = middle >> shift & 255;
-			image.data[at + channel] = base + ((end >> shift & 255) - base) * mix;
-		}
-		image.data[at + 3] = 255;
-	}
-	pigment.putImageData(image, 0, 0);
-	ctx.drawImage(patch, 0, 0, map.width, map.height);
-};
-
-export const paintWindblownGround = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: WindblownBiome) {
-	paintSoil(ctx, map, biome, new SimplexNoise({ random: randomSource(map.seed ^ 0x71dc496) }));
-};
-
-const paintGroundCover = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {
-	ctx.save();
-	const steppe = biome === 'steppe';
-	const colors = {
-		wetlands: ['#afab65', '#605e39'], forest: ['#92985b', '#2d4436'],
-		steppe: ['#e4cb82', '#8a7045'], crystal: ['#c5acc8', '#574c64'],
-	};
+const dirtRoadRandom = function (seed: number) {
+	const random = randomSource(seed ^ 0x71dc496);
+	// Keep the surviving wear pattern at the same point in its legacy stream.
+	// The removed simplex constructor drew 256 times, then each cover cluster
+	// drew two coordinates, its count, one opacity and five draws per stamp.
+	for (let i = 0; i < 256; i++) random();
 	for (let i = 0; i < 1700; i++) {
-		const x = random() * map.width, y = random() * map.height;
+		random(); random();
 		const count = 4 + Math.floor(random() * 6);
-		ctx.globalAlpha = .25 + random() * .29; ctx.fillStyle = colors[biome][i % 2] ?? '#888';
-		ctx.beginPath();
-		for (let j = 0; j < count; j++) {
-			const a = x + (random() - .5) * 58, b = y + (random() - .5) * 28;
-			const angle = steppe ? .28 + random() * .38 : random() * Math.PI * 2;
-			const length = steppe ? 14 + random() * 36 : 5 + random() * 15;
-			const width = 3.5 + random() * 6;
-			ctx.moveTo(a, b);
-			ctx.lineTo(a + Math.cos(angle) * length, b + Math.sin(angle) * length);
-			ctx.lineTo(a + Math.cos(angle + 1.57) * width, b + Math.sin(angle + 1.57) * width); ctx.closePath();
-		}
-		ctx.fill();
+		for (let j = 0; j < 1 + count * 5; j++) random();
 	}
-	ctx.restore();
+	return random;
 };
 
-const paintRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {
+const paintDirtRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {
 	const roads = map.terrain?.roads ?? [];
-	const [shoulder, top, rut] = surfaces[biome].track;
+	const [shoulder, top, rut] = dirtTracks[biome];
 	const trails = roads.map(function (road, index) {
 		return { road, width: (index ? 66 : 89) * (biome === 'steppe' ? .52 : 1) };
 	});
@@ -131,12 +89,46 @@ const paintRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, bio
 	ctx.restore();
 };
 
-export const paintBiomeGround = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome) {
-	const random = randomSource(map.seed ^ 0x71dc496);
-	paintSoil(ctx, map, biome, new SimplexNoise({ random }));
-	paintGroundCover(ctx, map, biome, random);
+export const paintBiomeRoutes = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome) {
 	paintGullyWash(ctx, map);
 	if (biome === 'wetlands' && map.terrain) paintWetlandChannels(ctx, map.terrain, map.seed);
 	paintCompoundPavement(ctx, map);
-	paintRoads(ctx, map, biome, random);
+	if (map.terrain?.roads.length) paintDirtRoads(ctx, map, biome, dirtRoadRandom(map.seed));
+};
+
+// Paint the earth side of each verge before the hard road artwork masks its inner edge.
+export const paintHardRoadShoulders = function (ctx: CanvasRenderingContext2D, map: MissionMap) {
+	const roads = map.terrain?.roads;
+	if (hasBiomeGround(map.biome) || !roads?.length) return;
+	const palette = DRY_EARTH_PALETTES[map.biome];
+	const random = randomSource(map.seed ^ 0x43a2c719);
+	ctx.save();
+	for (const [roadIndex, road] of roads.entries()) {
+		// Match the haul and service shoulder radii in paintFieldRoads.
+		const edge = roadIndex === 0 ? 56 : 45;
+		for (const [i, to] of road.entries()) {
+			const from = road[i - 1];
+			if (!from) continue;
+			const length = Math.hypot(to.x - from.x, to.y - from.y);
+			if (length === 0) continue;
+			const dx = (to.x - from.x) / length, dy = (to.y - from.y) / length;
+			for (const side of [-1, 1]) {
+				const nx = -dy * side, ny = dx * side;
+				for (let d = random() * 34; d < length; d += 14 + random() * 40) {
+					const verge = edge - 1 + random() * 8;
+					const x = from.x + dx * d + nx * verge, y = from.y + dy * d + ny * verge;
+					const run = 4 + random() * 12, depth = 1.5 + random() * 4;
+					ctx.fillStyle = random() < .35 ? palette.wash : palette.stone;
+					ctx.globalAlpha = .37 + random() * .39;
+					ctx.beginPath();
+					ctx.moveTo(x - dx * run, y - dy * run);
+					ctx.lineTo(x - dx * run * .23 + nx * depth, y - dy * run * .23 + ny * depth);
+					ctx.lineTo(x + dx * run * .60 + nx * depth, y + dy * run * .60 + ny * depth);
+					ctx.lineTo(x + dx * run - nx * depth * .45, y + dy * run - ny * depth * .45);
+					ctx.closePath(); ctx.fill();
+				}
+			}
+		}
+	}
+	ctx.restore();
 };
