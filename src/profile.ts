@@ -30,7 +30,7 @@ export interface OperationRecord {
 	time: number;
 	relay: number;
 }
-export interface Profile { settings: Settings; records: OperationRecord[]; bests: OperationRecord[] }
+export interface Profile { settings: Settings; records: OperationRecord[]; bests: OperationRecord[]; instantActionBriefed?: true }
 const STORAGE_KEY = 'heavy-rig:profile:v1';
 export const defaultSettings = function (): Settings {
 	return { legControls: 'arcade', torsoAim: 'point', keyboard: defaultKeyboard(), controller: defaultController(), keyboardSprintMode: 'hold', controllerSprintMode: 'toggle', master: 0.8, music: 0.55, effects: 0.85, touchControls: false, couchUI: false, vibration: true, difficulty: 'standard', mechSkin: 'freeholds' };
@@ -50,7 +50,7 @@ const bestRecords = function (records: readonly OperationRecord[]): OperationRec
 	});
 };
 export const addOperationRecord = function (profile: Profile, record: OperationRecord): Profile {
-	return { settings: profile.settings, records: [record, ...profile.records].slice(0, 8), bests: bestRecords([record, ...profile.bests]) };
+	return { ...profile, records: [record, ...profile.records].slice(0, 8), bests: bestRecords([record, ...profile.bests]) };
 };
 export const parseProfile = function (raw: string | null): Profile {
 	const defaults: Profile = { settings: defaultSettings(), records: [], bests: [] };
@@ -58,6 +58,7 @@ export const parseProfile = function (raw: string | null): Profile {
 	try {
 		const parsed: unknown = JSON.parse(raw);
 		if (!object(parsed)) return defaults;
+		if (parsed['instantActionBriefed'] === true) defaults.instantActionBriefed = true;
 		const settings = parsed['settings'];
 		if (object(settings)) defaults.settings = {
 			legControls: settings['legControls'] === 'tank' || settings['legControls'] === 'arcade'

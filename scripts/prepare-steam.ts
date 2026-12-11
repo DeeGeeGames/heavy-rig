@@ -5,7 +5,10 @@ import { steamBuildConfig } from './steampipe-config';
 
 const [, , app, windows, linux, mode, ...extra] = process.argv;
 if (extra.length > 0) throw new Error('Expected three Steamworks IDs and at most one build mode.');
-const config = steamBuildConfig(app, windows, linux, mode, process.env['GITHUB_SHA']);
+const demo = mode === '--demo-upload' || mode === '--demo-private';
+const config = steamBuildConfig(app, windows, linux, mode, process.env[demo ? 'STEAM_SOURCE_REVISION' : 'GITHUB_SHA'], [
+	process.env['STEAM_APP_ID'], process.env['STEAM_WINDOWS_DEPOT_ID'], process.env['STEAM_LINUX_DEPOT_ID'],
+]);
 const outputDir = join(projectRoot, 'desktop-dist');
 for (const { directory, executable } of config.depots) {
 	const depot = join(outputDir, directory);

@@ -51,4 +51,29 @@ describe('SteamPipe preparation', function () {
 		expect(build.body).toContain(revision);
 		expect(function () { steamBuildConfig('1000', '1001', '1002', '--internal-test', 'master'); }).toThrow('full GITHUB_SHA');
 	});
+
+	test('demo upload never assigns default and can only set the private demo branch live', function () {
+		const revision = '0123456789abcdef0123456789abcdef01234567';
+		const paid = ['1000', '1001', '1002'] as const;
+		const upload = steamBuildConfig('2000', '2001', '2002', '--demo-upload', revision, paid);
+		const privateBuild = steamBuildConfig('2000', '2001', '2002', '--demo-private', revision, paid);
+		expect(upload.body).not.toContain('SetLive');
+		expect(privateBuild.body.match(/"SetLive"[^\n]*/g)).toEqual(['"SetLive" "demo-private"']);
+		for (const build of [upload, privateBuild]) {
+			expect(build.body).toContain('"AppID" "2000"');
+			expect(build.body).toContain(`"Desc" "Heavy Rig Demo ${revision}"`);
+			expect(build.body).toMatch(/"2001"\s*\{\s*"FileMapping"\s*\{\s*"LocalPath" "heavy-rig-win32-x64\/\*"/);
+			expect(build.body).toMatch(/"2002"\s*\{\s*"FileMapping"\s*\{\s*"LocalPath" "heavy-rig-linux-x64\/\*"/);
+		}
+	});
+
+	test('demo preparation fails closed for missing targets, paid app or depot overlap, and mutable source', function () {
+		const revision = '0123456789abcdef0123456789abcdef01234567';
+		const paid = ['1000', '1001', '1002'] as const;
+		expect(function () { steamBuildConfig('2000', '2001', undefined, '--demo-upload', revision, paid); }).toThrow();
+		expect(function () { steamBuildConfig('2000', '2001', '2002', '--demo-upload', revision); }).toThrow('do not overlap');
+		expect(function () { steamBuildConfig('1000', '2001', '2002', '--demo-upload', revision, paid); }).toThrow('do not overlap');
+		expect(function () { steamBuildConfig('2000', '1002', '2002', '--demo-private', revision, paid); }).toThrow('do not overlap');
+		expect(function () { steamBuildConfig('2000', '2001', '2002', '--demo-private', 'master', paid); }).toThrow('full STEAM_SOURCE_REVISION');
+	});
 });

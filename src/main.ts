@@ -89,6 +89,7 @@ import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
 import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, SADDLE_LINES, type IntroFrame } from './intro';
 
 type DebriefMode = 'settlement' | 'review';
+type EscapeOrigin = 'campaign' | 'training' | 'instant-action';
 
 const savedLocation = function (company: Campaign): string {
 	return company.transit ? `In transit to ${getPlanet(company.transit.destination).name} · ${company.transit.remainingDays}d left` : getPlanet(company.planetId).name;
@@ -148,21 +149,23 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	onCleanup(padInput.reset);
 	const feedback = createControllerFeedback();
 	onCleanup(feedback.dispose);
+	const desktop = window.heavyRigDesktop;
+	const demo = desktop?.demo === true;
 	const profile = readProfile();
-	const trialParams = new URLSearchParams(location.search);
+	const trialParams = new URLSearchParams(demo ? '' : location.search);
+	const rigTestActive = !demo && rigTestEnabled;
 	const rigTrialFrame = trialParams.get('rig-test');
 	// Show the approved base paint in the Blackstep handling preview without
 	// changing the company or the player's saved livery.
 	if (rigTrialFrame === 'blackstep' || rigTrialFrame === 'blackstep-b' || rigTrialFrame === 'blackstep-c') profile.settings.mechSkin = 'original';
-	const defensePacing = !rigTestEnabled && trialParams.has('defense-pacing');
-	let trialSeed = rigTestEnabled ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
-	const reserveTrialSeed = !rigTestEnabled && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;
-	const sessionOnly = rigTestEnabled || trialSeed !== undefined || reserveTrialSeed !== undefined;
-	const desktop = window.heavyRigDesktop;
-	const steamSaves = desktop?.steamCompanySaves;
+	const defensePacing = !rigTestActive && trialParams.has('defense-pacing');
+	let trialSeed = rigTestActive ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
+	const reserveTrialSeed = !rigTestActive && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;
+	const sessionOnly = rigTestActive || trialSeed !== undefined || reserveTrialSeed !== undefined;
+	const steamSaves = demo ? undefined : desktop?.steamCompanySaves;
 	const reportControllerInput = desktop?.reportControllerInput && createControllerDiagnostics(desktop.reportControllerInput);
 	presentation.setSkin(profile.settings.mechSkin);
-	const companies = createCompanySession(sessionOnly, steamSaves);
+	const companies = createCompanySession(sessionOnly || demo, steamSaves);
 	if (steamSaves) {
 		element('save-conflict-title').textContent = 'COMPANY SAVE CHANGED.';
 		const message = element('save-conflict').querySelector('[data-dialog-text]');
@@ -286,7 +289,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let situationSim: { settings: Settings; storageStatus: string; run?: { setup: SituationSetup; seed: number; difficulty: Difficulty } } | undefined;
 	let training: Training | undefined;
 	let escape = false;
-	let replayingEscape = false;
+	let escapeOrigin: EscapeOrigin = 'campaign';
 	let introFrame: IntroFrame = 'kestrel';
 	let bayLesson: ReturnType<typeof createBayLesson> | undefined;
 	let bayBriefing: BayBriefingStage | undefined;
@@ -476,8 +479,29 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const titleDeck = element('title-deck');
 	const titlePicker = element('title-picker');
 	const alphaInterstitial = element('alpha-interstitial');
-	// Steam packages retain the original notice even when launched offline or directly.
+	// Only the browser build carries the Steam release announcement.
 	if (!desktop) alphaInterstitial.classList.add('alpha-with-release');
+	if (demo) {
+		element('alpha-save-warning').hidden = true;
+		element('alpha-demo-message').hidden = false;
+		titleDeck.classList.add('title-demo-deck');
+		element('title-save-status').textContent = 'Steam demo';
+		element('title-company').hidden = true;
+		element('title-simulator-detail').hidden = false;
+		element('title-escape-detail').textContent = 'Play the Rig Bay tutorial and escape.';
+		element('escape-result-copy').textContent = 'The guards caught up. Try the escape again, or choose the other rig.';
+		const career = element('title-direct-career');
+		const situation = element('title-situation');
+		situation.classList.replace('title-start-choice', 'title-primary');
+		element('title-situation-detail').textContent = 'Set up a one-off sortie and assemble your squad.';
+		career.before(situation, element('title-links'));
+		for (const [choice, label] of [[career, 'Career'], [element('title-campaign'), 'Campaign']] as const) {
+			choice.className = 'title-start-choice title-demo-locked';
+			choice.setAttribute('disabled', '');
+			choice.replaceChildren();
+			render(html`<span>${label}</span><span class="title-demo-stamp"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Full version</span>`, choice);
+		}
+	}
 	const startupCover = element('startup-cover');
 	const startupLoader = element('startup-loader');
 	let alphaNoticePending = !sessionOnly;
@@ -491,6 +515,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		status.hidden = !message;
 	};
 	const setTitleGroup = function (group: TitleGroup | undefined) {
+		if (demo && group === 'company') return;
 		titleGroup = group;
 		titleDeck.inert = Boolean(group);
 		titlePicker.hidden = !group;
@@ -508,7 +533,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			return element(`title-${companies.get(slot).company ? 'open' : 'new'}-${slot}`);
 		}
 		if (titleGroup === 'simulator') return element('title-intro');
-		return element('title-direct-career');
+		return element(demo ? 'title-situation' : 'title-direct-career');
 	};
 	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
 	const steamSaveIssue = function (save: SlotSave) {
@@ -516,6 +541,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return save.steamStorage === 'unavailable' ? 'Steam company storage is unavailable. Relaunch from Steam to try again.' : undefined;
 	};
 	const refreshTitleCompany = function () {
+		if (demo) return;
 		const career = companies.get('career');
 		const current = companies.current;
 		element('title-new-campaign').hidden = !campaignUnlocked;
@@ -623,6 +649,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (situationSim) return;
 		element('storage-status').textContent = sessionOnly ? 'Preferences last for this session.' : saveProfile(profile) ? 'Preferences are saved on this device.' : 'Device storage is unavailable. You can keep playing; records will last for this session.';
 	};
+	const rememberInstantActionBriefing = function () {
+		if (profile.instantActionBriefed) return;
+		profile.instantActionBriefed = true;
+		save();
+	};
 	const updateSettings = function () {
 		audio.setMix(profile.settings);
 		for (const name of ['master', 'music', 'effects'] as const) {
@@ -696,7 +727,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
 		const surface = screenSurface();
-		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'command-deck', 'bridge', 'calendar', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'company-event', 'save-conflict']) {
+		for (const id of ['title', 'alpha-interstitial', 'intro', 'rig-bay', 'rig-bay-briefing', 'rig-bay-controls', 'escape-result', 'command-deck', 'bridge', 'calendar', 'starmap', 'mechbay', 'market', 'engineering', 'pilots', 'jump', 'launch', 'game-menu', 'pause-panel', 'leave-sortie', 'squad-orders', 'result', 'training-setup', 'training-result', 'situation-setup', 'situation-team', 'situation-result', 'field-trial', 'settings', 'handbook', 'confirm', 'instant-action-training', 'company-event', 'save-conflict']) {
 			const node = element(id); const visible = id === surface;
 			const jumpBackdrop = id === 'command-deck' && surface === 'jump' && jumpPanel.hasAttribute('data-jump-view');
 			node.hidden = !visible && !jumpBackdrop; node.inert = !visible || !startupCover.hidden;
@@ -934,8 +965,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			onComplete: function () { transition(navigation.showAuxiliary('rig-bay-briefing')); },
 		} : undefined;
 	};
-	const startIntro = function (replay = false) {
-		replayingEscape = replay;
+	const startIntro = function (origin: EscapeOrigin = 'campaign') {
+		escapeOrigin = origin;
 		bayLesson = undefined; queueBayBriefing(undefined); bayCleared = false; clearEscapeFade();
 		training = undefined; escape = false;
 		prepareNarrative('before', audio.status() === 'locked' || audio.status() === 'unavailable');
@@ -1026,6 +1057,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const screen = navigation.screen;
 		const department = screen === 'command-deck' ? 'Bridge' : SHIP_SECTIONS.find(function (section) { return section.id === screen; })?.label;
 		element('game-menu-return').textContent = department ? `RETURN TO ${department.toUpperCase()}` : 'CONTINUE ESCAPE';
+		element('game-menu-title-exit').textContent = !department && escapeOrigin === 'instant-action' ? 'CONTINUE TO INSTANT ACTION…' : 'RETURN TO TITLE…';
 		element('game-menu-training').hidden = !isShipScreen(screen) || workspaceNavigationLocked(element(screen));
 		element('game-menu-storage').hidden = campaignSaved || !companies.openForPlay;
 		showAuxiliary('game-menu');
@@ -1129,7 +1161,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		editor = { loadout: [...(mech?.loadout ?? [])], reserves: [...(mech?.reserves ?? [])], slot: null };
 	};
 	const replaceCampaign = function (updated: Campaign, notice?: string): boolean {
-		if (!companies.openForPlay || situationSim || replayingEscape || campaignConflict) return false;
+		if (demo || !companies.openForPlay || situationSim || escapeOrigin !== 'campaign' || campaignConflict) return false;
 		const next = enableContractBoards(updated);
 		if (!companies.write(next)) { stopForConflict(); return false; }
 		const current = getOwnedMech(aboard()); const upcoming = getOwnedMech(aboard(next));
@@ -1615,7 +1647,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			toShip(automatic && shipId === 'wayfarer' ? commandDeck.arrivalHandoff() : undefined);
 		}
 	};
-	const toTitle = function (focusId?: 'title-training' | 'title-situation' | 'title-intro') {
+	const resetForMenu = function () {
 		clearShipToast(); resetClock();
 		campaignTaps = 0;
 		companies.close();
@@ -1623,9 +1655,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clearAssignmentPicker(element('pilots'));
 		auxiliaryOpeners.clear();
 		sortieEnding = undefined;
-		replayingEscape = false;
+		escapeOrigin = 'campaign';
 		bayLesson = undefined; queueBayBriefing(undefined); clearEscapeFade();
 		training = undefined; escape = false; state = combatRuntime.attach(createState({ difficulty: profile.settings.difficulty })); gaits = createGaits(state); resetAudioForMenuEntry();
+	};
+	const toTitle = function (focusId?: 'title-training' | 'title-situation' | 'title-intro') {
+		resetForMenu();
 		transition(navigation.setScreen('title'), function () {
 			for (const slot of companySlots) if (companies.changed(companies.get(slot))) refreshSlot(slot);
 			setTitleGroup(focusId && focusId !== 'title-situation' ? 'simulator' : undefined);
@@ -1633,11 +1668,25 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (focusId) element(focusId).focus();
 		});
 	};
-	const leaveEscape = function () { toTitle(replayingEscape ? 'title-intro' : undefined); };
+	const leaveEscape = function () {
+		if (escapeOrigin !== 'instant-action') { toTitle(escapeOrigin === 'training' ? 'title-intro' : undefined); return; }
+		resetForMenu();
+		showSituationSetup();
+	};
+	const confirmLeaveEscape = function (fromSetup = false) {
+		if (escapeOrigin === 'instant-action') {
+			confirm(leaveEscape, 'CONTINUE TO INSTANT ACTION', 'You can play the Training Mission again from the title screen.', 'LEAVE TRAINING?');
+			return;
+		}
+		const copy = demo ? 'You can play the Training Mission again from the title screen.'
+			: fromSetup ? 'The escape will restart from the beginning when you return. Company progress is untouched.'
+			: 'The escape can be restarted from the title screen. Company progress is untouched.';
+		confirm(leaveEscape, 'RETURN TO TITLE', copy, 'LEAVE THE ESCAPE?');
+	};
 	const confirmReturnToTitle = function () {
 		if (navigation.auxiliary !== 'game-menu') return;
 		if (isEscapeSetup(navigation.screen)) {
-			confirm(leaveEscape, 'RETURN TO TITLE', 'The escape will restart from the beginning when you return. Company progress is untouched.', 'LEAVE THE ESCAPE?');
+			confirmLeaveEscape(true);
 			return;
 		}
 		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Use Saved companies on the title screen to download a backup before closing this tab.';
@@ -1681,6 +1730,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		setPaused(navigation.screen === 'playing');
 	};
 	const listen = function (id: string, callback: () => void) { element(id).addEventListener('click', function () { if (!navigation.transitioning) callback(); }, listenerOptions); };
+	listen('alpha-demo-site', function () { if (demo) desktop?.openDevelopmentSite?.(); });
 	listen('alpha-continue', async function () {
 		if (!alphaNoticePending || !startupCover.hidden) return;
 		alphaInterstitial.inert = true;
@@ -1720,7 +1770,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return true;
 	};
 	const selectCompany = async function (expected: SlotSave, enter: () => void) {
-		if (openingCompany || contextLost || navigation.screen !== 'title') return;
+		if (demo || openingCompany || contextLost || navigation.screen !== 'title') return;
 		if (showSteamSaveIssue(expected)) return;
 		openingCompany = true;
 		const revision = screenRevision;
@@ -1781,6 +1831,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (event.target instanceof Node && !campaignGate.contains(event.target)) campaignTaps = 0;
 	}, listenerOptions);
 	listen('title-campaign', function () {
+		if (demo) return;
 		if (++campaignTaps < 5) return;
 		campaignTaps = 0;
 		campaignUnlocked = true;
@@ -1825,7 +1876,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			});
 		}, 'RESTORE BACKUP', `Restore the day ${backup.company.day} ${name} company from this file?${save.company ? ` This replaces the day ${save.company.day} ${name} company${steamSaves ? '. Steam Cloud can sync this replacement to other devices.' : ' on this device.'}` : ''}`, `RESTORE ${name.toUpperCase()}?`);
 	}, listenerOptions);
-	listen('title-situation', showSituationSetup);
+	listen('title-situation', function () {
+		if (alphaNoticePending || navigation.screen !== 'title' || navigation.auxiliary || titleGroup) return;
+		if (profile.instantActionBriefed || companies.get('campaign').company?.introComplete) showSituationSetup();
+		else showAuxiliary('instant-action-training');
+	});
+	const acceptInstantActionBriefing = function (next: () => void) {
+		if (navigation.auxiliary !== 'instant-action-training') return;
+		rememberInstantActionBriefing();
+		auxiliaryOpeners.delete('instant-action-training');
+		next();
+	};
+	listen('instant-action-train', function () {
+		acceptInstantActionBriefing(function () { startIntro('instant-action'); });
+	});
+	listen('instant-action-continue', function () { acceptInstantActionBriefing(showSituationSetup); });
 	listen('situation-next', function () {
 		if (navigation.screen === 'situation-setup' && !navigation.transitioning) transition(navigation.setScreen('situation-team'));
 	});
@@ -1846,7 +1911,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('field-generate', function () { if (!defensePacing && trialSeed !== undefined) showFieldTrial((trialSeed + 0x9e3779b9) >>> 0); });
 	listen('pause-training-loadout', showTrainingSetup);
 	listen('result-training-loadout', showTrainingSetup);
-	listen('title-intro', function () { startIntro(true); });
+	listen('title-intro', function () { startIntro('training'); });
 	listen('intro-begin', function () {
 		unlockSound(); narrativeWaiting = false; syncDialogueSurface();
 		focusMenuControl(element('intro-advance'));
@@ -1924,10 +1989,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('leave', function () {
 		if (situationSim) confirm(showSituationSetup, 'RETURN TO INSTANT ACTION SETUP', 'The current run ends. Your mission and squad selections are kept for the next deployment.', 'LEAVE THIS SORTIE?');
 		else if (trialSeed !== undefined) showFieldTrial(trialSeed);
-		else if (escape) confirm(leaveEscape, 'RETURN TO TITLE', 'The escape can be restarted from the title screen. Company progress is untouched.', 'LEAVE THE ESCAPE?');
+		else if (escape) confirmLeaveEscape();
 		else if (state.mission && !training && campaign.deployed) showAuxiliary('leave-sortie');
 		else if (state.mission && !training) confirmAbortSortie();
-		else confirm(leaveTraining, trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP', 'Leave the simulator? Company progress is untouched.', 'LEAVE TRAINING?');
+		else confirm(leaveTraining, trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP', demo ? 'The current training session ends.' : 'Leave the simulator? Company progress is untouched.', 'LEAVE TRAINING?');
 	});
 	listen('result-company', function () {
 		const reports = campaign.lastOperationDay ?? (campaign.lastResult ? [campaign.lastResult] : []);
@@ -1943,7 +2008,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('confirm-cancel', closeAuxiliary);
 	listen('reload-company', function () { window.location.reload(); });
 	window.addEventListener('storage', function (event) {
-		if (sessionOnly || campaignConflict || steamSaves) return;
+		if (demo || sessionOnly || campaignConflict || steamSaves) return;
 		for (const slot of companySlots) {
 			const key = companySlotKey(slot);
 			if (event.key !== null && event.key !== CAMPAIGN_STORAGE_KEY && event.key !== key && event.key !== key + ':backup') continue;
@@ -2299,7 +2364,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let rigCodeInput: string[] = [];
 	window.addEventListener('keydown', function (event) {
 		if (!startupCover.hidden) return;
-		if (rigTestEnabled && event.target instanceof Element && event.target.closest('#rig-test-panel')) return;
+		if (rigTestActive && event.target instanceof Element && event.target.closest('#rig-test-panel')) return;
 		if (event.code === 'Enter' && !event.repeat && continueBayTrial()) { event.preventDefault(); return; }
 		if (capture) rigCodeInput = [];
 		setInputMode('keyboard'); if (event.isTrusted) unlockSound();
@@ -2991,7 +3056,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	combatRuntime.setHooks({
 		beforeStep: function () {
-			if (rigTestEnabled) { state.spawnIn = Infinity; state.intermission = 0; }
+			if (rigTestActive) { state.spawnIn = Infinity; state.intermission = 0; }
 			previousGaits = gaits; previousStage = training?.stage;
 			previousFrame = state.frame; previousMissionStage = state.mission?.stage;
 		},
@@ -3043,7 +3108,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				resetInput();
 			}
 			if (escape && state.outcome === 'won') {
-				if (replayingEscape) { leaveEscape(); return; }
+				rememberInstantActionBriefing();
+				if (escapeOrigin !== 'campaign') { leaveEscape(); return; }
 				const opening = !campaign.introComplete && campaign.mode === 'campaign';
 				if (!campaign.introComplete && !replaceCampaign(completeEscape(campaign, introFrame))) return;
 				if (opening) toTransmission();
@@ -3193,7 +3259,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		startupLoader.hidden = true;
 		setStartupCovered(false);
 	}
-	if (rigTestEnabled) {
+	if (rigTestActive) {
 		const rigTest = mountRigTest(container, profile.settings, function (initial, arcadeMouse) {
 			training = undefined; escape = false;
 			state = combatRuntime.attach(initial); gaits = createGaits(state);

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -10,11 +10,12 @@ import { isCompanySlot } from '../src/company-saves';
 import type { SteamInputContext, SteamInputFrame } from '../src/steam-input';
 
 declare const HEAVY_RIG_REVISION: string;
+declare const HEAVY_RIG_DEMO: boolean;
 
 const appPath = app.getAppPath();
 const renderer = join(appPath, 'game');
 const profileOverride = app.commandLine.getSwitchValue('user-data-dir');
-const userData = profileOverride ? resolve(profileOverride) : join(app.getPath('appData'), 'heavy-rig');
+const userData = profileOverride ? resolve(profileOverride) : join(app.getPath('appData'), HEAVY_RIG_DEMO ? 'heavy-rig-demo' : 'heavy-rig');
 mkdirSync(userData, { recursive: true });
 app.setPath('userData', userData);
 const displayPreference = join(userData, 'display-mode');
@@ -77,11 +78,11 @@ if (!app.requestSingleInstanceLock()) {
 
 	void app.whenReady().then(async function () {
 		indexAssets(renderer);
-		if (process.platform === 'win32') app.setAppUserModelId('com.deegeegames.heavyrig');
+		if (process.platform === 'win32') app.setAppUserModelId(HEAVY_RIG_DEMO ? 'com.deegeegames.heavyrig.demo' : 'com.deegeegames.heavyrig');
 		const inputDiagnostics = process.env['HEAVY_RIG_INPUT_DIAGNOSTICS'] === '1';
 		const manifestOverride = process.argv.includes('--steam-input-native');
 		const steamLaunch = installedSteamLaunch(process.resourcesPath, process.env);
-		const steamCloud = steamLaunch?.appId === companyCloudAppId;
+		const steamCloud = !HEAVY_RIG_DEMO && steamLaunch?.appId === companyCloudAppId;
 		const session = steamLaunch && await openSteamSession(steamLaunch).catch(function (error: unknown) {
 			console.warn('Steamworks unavailable. Keeping conventional controls.', error);
 			return undefined;
@@ -100,7 +101,7 @@ if (!app.requestSingleInstanceLock()) {
 		protocol.handle(gameScheme, function (request) { return loadAsset(request, steamInput?.glyph); });
 		const window = new BrowserWindow({
 			width: 1280, height: 800,
-			title: 'Heavy Rig',
+			title: HEAVY_RIG_DEMO ? 'Heavy Rig Demo' : 'Heavy Rig',
 			icon: join(renderer, 'brand', 'heavy-rig.png'),
 			backgroundColor: '#181c1a',
 			fullscreen: process.argv.includes('--fullscreen') || preferredFullscreen(),
@@ -159,6 +160,11 @@ if (!app.requestSingleInstanceLock()) {
 		});
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
+		});
+		if (HEAVY_RIG_DEMO) ipcMain.on('heavy-rig:development-site', function (event) {
+			if (fromGame(event)) void shell.openExternal('https://heavyrig.deegeegames.com/').catch(function (error: unknown) {
+				console.warn('Could not open the Heavy Rig development site.', error);
+			});
 		});
 		if (steamCloud) {
 			// Synchronous transactions preserve the game's checkpoint and quit semantics.

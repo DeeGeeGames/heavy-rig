@@ -127,7 +127,7 @@
 	<div id="escape-fade" hidden></div>
 	<section id="escape-result" class="modal compact menu-surface" hidden>
 		<header class="dialog-heading"><span class="eyebrow">RIG BAY / ESCAPE INTERRUPTED</span><h2>ONE MORE TRY.</h2></header>
-		<div class="dialog-body"><div data-dialog-topic="escape"><p data-dialog-text>The guards caught up. Try the escape again, or choose the other rig. Your company is untouched.</p></div></div>
+		<div class="dialog-body"><div data-dialog-topic="escape"><p id="escape-result-copy" data-dialog-text>The guards caught up. Try the escape again, or choose the other rig. Your company is untouched.</p></div></div>
 		<footer class="dialog-actions"><button id="escape-retry" class="primary">RETRY ESCAPE →</button><button id="escape-change-rig" class="secondary">CHANGE RIG</button><button id="escape-result-menu" class="text-button" data-touch-menu-action>MENU</button></footer>
 	</section>
 	<section id="alpha-interstitial" class="alpha-interstitial menu-surface" aria-labelledby="alpha-title" hidden>
@@ -137,7 +137,8 @@
 				<h2 id="alpha-title">Very early alpha</h2>
 			</header>
 			<p>Thanks for trying Heavy Rig this early.</p>
-			<p><strong>Updates will often break existing saves.</strong> When that happens, you’ll need to start a new campaign or career.</p>
+			<p id="alpha-save-warning"><strong>Updates will often break existing saves.</strong> When that happens, you’ll need to start a new campaign or career.</p>
+			<p id="alpha-demo-message" hidden>Follow Heavy Rig as it develops and play the full browser build at <button id="alpha-demo-site" type="button">heavyrig.deegeegames.com</button>.</p>
 			<div class="alpha-release">
 				<p class="alpha-release-date">Coming March 2027</p>
 				<img class="alpha-release-mark" src="./public/brand/steam-reversed.svg" width="164" height="50" alt="Steam">
@@ -164,9 +165,9 @@
 			<button id="title-direct-career" class="title-primary" data-menu-row><span class="title-choice-copy"><span id="title-career-label">New career</span><small id="title-direct-career-detail">Start aboard the Wayfarer.</small></span></button>
 			<button id="title-campaign" class="title-start-choice title-upcoming" data-menu-row><span>New campaign</span><span class="title-upcoming-stamp">Coming soon</span></button>
 			<button id="title-situation" class="title-start-choice" data-menu-row aria-label="Instant Action" aria-describedby="title-situation-detail"><span class="title-choice-copy"><span>Instant Action</span><small id="title-situation-detail">Set the mission and assemble a squad for a one-off sortie.</small></span></button>
-			<div class="title-links" data-menu-row>
+			<div id="title-links" class="title-links" data-menu-row>
 				<button id="title-company" aria-haspopup="dialog" aria-controls="title-picker">Saved companies<span class="title-plus" aria-hidden="true"></span></button>
-				<button id="title-simulator" aria-haspopup="dialog" aria-controls="title-picker">Training<span class="title-plus" aria-hidden="true"></span></button>
+				<button id="title-simulator" aria-haspopup="dialog" aria-controls="title-picker"><span class="title-choice-copy"><span>Training</span><small id="title-simulator-detail" hidden>Play the training mission or test a loadout.</small></span><span class="title-plus" aria-hidden="true"></span></button>
 			</div>
 			<div class="title-tools" data-menu-row>
 				<button id="title-settings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16M2 10h16M2 16h16M6 1v6m8 0v6m-6 0v6"/></svg>Settings</button>
@@ -197,6 +198,11 @@
 				</div>
 			</div>
 		</div>
+	</section>
+	<section id="instant-action-training" class="modal compact action-menu menu-surface" data-dialog-scroll role="dialog" aria-modal="true" aria-labelledby="instant-action-training-title" hidden>
+		<header class="dialog-heading"><span class="eyebrow">Instant Action</span><h2 id="instant-action-training-title">Try Training first?</h2></header>
+		<div class="dialog-body"><p data-dialog-text>Learn to drive, aim, and fight in the Training Mission before you deploy.</p></div>
+		<footer class="dialog-actions"><button id="instant-action-train" class="primary" data-menu-initial>Play Training Mission</button><button id="instant-action-continue" class="secondary">Continue to Instant Action</button></footer>
 	</section>
 	<section id="command-deck" class="menu-surface" aria-label="Ship bridge" hidden></section>
 	<section id="bridge" class="bridge-screen menu-surface" tabindex="-1" aria-label="Contracts" hidden></section>

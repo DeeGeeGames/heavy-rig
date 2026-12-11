@@ -104,7 +104,7 @@
 .title-start-choice small { color: var(--hangar-ui-muted); }
 .title-start-choice:is(:hover, :focus) small { color: inherit; }
 .title-deck:not(:focus-within) .title-primary,
-.title-screen :is(.title-primary, .title-start-choice:not(.title-upcoming), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
+.title-screen :is(.title-primary, .title-start-choice:not(.title-upcoming, :disabled), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
 	color: var(--hangar-ui-ink);
 	background: var(--hangar-ui-amber);
 	border-color: var(--hangar-ui-amber);
@@ -137,6 +137,29 @@
 	text-transform: uppercase;
 	white-space: nowrap;
 }
+.title-start-choice.title-demo-locked {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	opacity: 1;
+	border-color: #d7cbb32c;
+	border-inline-start-color: #57534b;
+	background: #171918ed;
+	color: #9e978b;
+}
+.title-demo-stamp {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	padding: 3px 5px;
+	border: 1px solid #9e978b54;
+	font: 700 11px/1.2 var(--mono);
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+.title-demo-stamp svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 .title-deck:not(:focus-within) .title-primary, .title-primary:is(:hover, :focus) {
 	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
 }
@@ -151,6 +174,8 @@
 	white-space: nowrap;
 }
 .title-links button, .title-tools button { flex: 1; }
+.title-demo-deck .title-links button { padding: 8px 14px; font: 700 24px/1.05 var(--display); white-space: normal; }
+.title-demo-deck .title-links button:not(:hover, :focus) small { color: var(--hangar-ui-muted); }
 .title-plus { position: relative; flex: 0 0 9px; height: 9px; }
 .title-plus::before, .title-plus::after { content: ''; position: absolute; top: 4px; left: 0; width: 100%; height: 1px; background: currentColor; }
 .title-plus::after { transform: rotate(90deg); }
@@ -224,6 +249,7 @@
 	.title-save { margin: 0; font-size: 10px; }
 	.title-primary { min-height: 46px; padding-block: 3px; font-size: clamp(25px, 4.3vw, 34px); }
 	.title-start-choice { padding-block: 5px; font-size: 21px; }
+	.title-demo-deck .title-links button { padding-block: 5px; font-size: 21px; }
 	.title-choice-copy { gap: 2px; }
 	.title-choice-copy small { font-size: 12px; }
 	.title-links button, .title-tools button { font-size: 17px; }
