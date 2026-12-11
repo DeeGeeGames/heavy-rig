@@ -66,7 +66,7 @@ jobs:
       - name: Download the Windows demo
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: steam-demo-win32-x64-${{ inputs.source_revision }}
+          name: steam-demo-windows-x64-${{ inputs.source_revision }}
           path: steam-archives
       - name: Download the Linux demo
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
