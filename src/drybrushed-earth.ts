@@ -2,6 +2,7 @@ import { Color, MeshStandardMaterial, RepeatWrapping, Texture, Vector2, Vector4 
 import { DRY_EARTH_PALETTES } from './biome-ground';
 import type { MissionMap } from './campaign-types';
 import type { MissionGroundPaint } from './mission-ground-paint';
+import { paintWashGLSL } from './painted-miniature';
 import { randomSource } from './universe';
 
 const detail: { value: Texture | null } = { value: null };
@@ -58,7 +59,25 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 		uniform sampler2D earthDetail;
 		uniform vec2 earthOffset, fieldSize;
 		uniform vec3 earthPigments[4];
-		${prints ? 'uniform sampler2D fieldPrint, printIndex; uniform vec4 printLayout;' : ''}`)
+		${prints ? 'uniform sampler2D fieldPrint, printIndex; uniform vec4 printLayout;' : ''}
+		${paintWashGLSL}
+		// Anchor the grain in world space across the perimeter and terrain bake.
+		vec3 weatheredEarth(vec2 point, vec2 drift, vec3 soil, vec4 markings) {
+			float clumps = paintWash(point * vec2(.020, .029) + 66.);
+			float scrub = paintWash(point * vec2(.087, .16) + clumps * .31);
+			float pigment = paintWash(point * vec2(.31, .56) + clumps * .42);
+			float relief = .38 * clumps + .33 * scrub + .29 * pigment;
+			// Let clay break through road paint, then drybrush the high spots.
+			vec3 ground = markings.rgb + soil * (1. - markings.a);
+			float wear = .066 + .154 * smoothstep(.41, .8, relief) + .10 * smoothstep(.66, .91, pigment);
+			ground = mix(ground, soil, wear * markings.a);
+			ground *= .99 + .056 * (clumps - .5) + .044 * (scrub - .5) + .071 * (pigment - .5);
+			float wash = paintWash(point * vec2(.006, .009) + 3. * drift);
+			ground *= mix(vec3(.92, .936, .99), vec3(1.063, 1.045, .99), smoothstep(.18, .79, wash * .85 + .15 * clumps));
+			ground += .041 * smoothstep(.67, .84, relief) * vec3(1., .79, .47);
+			float warmth = paintWash(point * vec2(.0038, .0047) + clumps * .04 + 1.4);
+			return ground * mix(vec3(.85, .91, 1.01), vec3(1.07, 1.02, .96), smoothstep(.08, .87, warmth));
+		}`)
 			.replace('#include <map_fragment>', `
 		vec2 tile = earthPoint.xz * .001 + earthOffset;
 		vec2 drift = sin(vec2(tile.x * 2.1 + tile.y * 1.3, tile.y * 2.6 - tile.x * 1.7));
@@ -89,6 +108,7 @@ export const applyDrybrushedEarth = function (material: MeshStandardMaterial, ma
 			markings = mix(ink, markings, smoothstep(2.5, 4., footprint));
 		}` : ''}
 		markings *= 1. - smoothstep(0., 64., length(overflow * fieldSize));
-		diffuseColor.rgb *= sRGBTransferEOTF(vec4(markings.rgb + soil * (1. - markings.a), 1.)).rgb;`);
+		vec3 earth = weatheredEarth(earthPoint.xz, drift, soil, markings);
+		diffuseColor.rgb *= sRGBTransferEOTF(vec4(earth, 1.)).rgb;`);
 	};
 };

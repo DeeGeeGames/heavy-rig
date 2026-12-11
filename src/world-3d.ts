@@ -413,7 +413,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 					updateArtilleryShell(value, strike, remaining);
 				});
 			}
-			sync(feedback, shadows, fieldEnemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, contactShadow, 42); return { root: value }; }, function (value, index) {
+			sync(feedback, shadows, fieldEnemies.length + state.squadmates.length + 1, function () { const value = new Group(); value.name = 'mech-shadow'; disc(value, contactShadow, 48); return { root: value }; }, function (value, index) {
 				const enemy = fieldEnemies[index - 1];
 				const mate = state.squadmates[index - fieldEnemies.length - 1];
 				const unit = enemy ?? (landingShadows ? landingShadows[index === 0 ? 0 : index - fieldEnemies.length] : index === 0 ? state.player : mate);

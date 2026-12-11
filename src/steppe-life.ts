@@ -26,7 +26,7 @@ const grassShape = function (random: () => number) {
 			const spread = t * t * splay, w = (1 - t * .79) * width * side;
 			vertices.push(sx + dx * spread - dz * w, tall * t, sz + dz * spread + dx * w);
 			bends.push(t);
-			const shade = .40 + t * .55 + blade * .04;
+			const shade = .55 + t * .44 + blade * .035;
 			colors.push(shade, shade, shade);
 		};
 		point(0, -1); point(0, 1); point(.64, -1);

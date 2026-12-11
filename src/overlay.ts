@@ -284,7 +284,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const minimumText = options.couchMode ? 16 : width > 700 ? 13 : 11;
 	const showInfo = options.showIndicatorInfo;
 	const vignette = ctx.createRadialGradient(width / 2, height / 2, height * 0.3, width / 2, height / 2, Math.max(width, height) * 0.7);
-	vignette.addColorStop(0, '#07141900'); vignette.addColorStop(1, '#0714198c'); ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
+	vignette.addColorStop(0, '#12182a00'); vignette.addColorStop(1, '#12182a6f'); ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
 	if ((options.armorHit ?? 0) > 0) {
 		ctx.save(); ctx.globalAlpha = Math.min(0.55, options.armorHit ?? 0);
 		ctx.strokeStyle = '#ff9b7a'; ctx.lineWidth = 7;

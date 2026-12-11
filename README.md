@@ -8,9 +8,10 @@ refits, accept faction contracts, and extract from surface missions. Persistent
 throttle and independent turret tracking remain the combat core.
 
 Rig previews, battlefields, and flight sequences use a Painted Miniature finish.
-The native-resolution scene gives the faceted models matte paint, readable
-plate edges, and contact shadows. Outdoor ground uses biome-colored clay
-with dark washes in the recesses and pale drybrushing on exposed stone.
+The rigs have matte paint, drybrushed plate edges and dark washes in the
+joints. In the field, contact shadows tie the models to the ground. Sunlight
+catches the roof seams and ribs on industrial sheds. Worn road markings
+let the local clay show through, with pale highlights on exposed stone.
 Legs use the live gait and the pelvis and upper torso turn independently
 without snapping to fixed angles.
 
