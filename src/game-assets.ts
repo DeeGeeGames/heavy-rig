@@ -1,6 +1,7 @@
 import { CHASSIS_IDS } from './frames';
 import { loadPlayableMechFamily, playableMechUrl, previewAssetOverride } from './authored-mech';
 import { loadMechSkinPatterns } from './mech-skin-material';
+import { loadDrybrushedEarth } from './drybrushed-earth';
 
 // Install accepted visual assets before presentation creates synchronous models.
 // Each load has an independent deadline and retains the procedural fallback.
@@ -10,10 +11,11 @@ const previewFrame = requested === 'warden' || requested === 'kestrel' || reques
 	: location.pathname.endsWith('/maul-preview.html') ? 'maul' : 'kestrel';
 const override = previewAssetOverride();
 const hasCandidate = override !== undefined && override !== playableMechUrl(previewFrame);
-const [families, candidate, releasePatterns] = await Promise.all([
+const [families, candidate, releasePatterns, releaseEarth] = await Promise.all([
 	Promise.all(CHASSIS_IDS.map(function (chassis) { return loadPlayableMechFamily(chassis, playableMechUrl(chassis)); })),
 	hasCandidate ? loadPlayableMechFamily(previewFrame, override, null) : [],
 	loadMechSkinPatterns(document.getElementById('mech-faction-patterns')?.textContent || undefined),
+	loadDrybrushedEarth(document.getElementById('drybrushed-earth')?.textContent || undefined),
 ]);
 const factories = families.flat().filter(function (factory) {
 	if (candidate.length > 0 && factory.frame === previewFrame) { factory.dispose(); return false; }
@@ -27,6 +29,7 @@ const dispose = function () {
 	for (const remove of uninstall) remove();
 	for (const factory of factories) factory.dispose();
 	releasePatterns();
+	releaseEarth?.();
 };
 const onPageHide = function (event: PageTransitionEvent) { if (!event.persisted) dispose(); };
 window.addEventListener('pagehide', onPageHide);

@@ -9,8 +9,10 @@ throttle and independent turret tracking remain the combat core.
 
 Rig previews, battlefields, and flight sequences use a Painted Miniature finish.
 The native-resolution scene gives the faceted models matte paint, readable
-plate edges, and contact shadows. Legs use the live gait and the pelvis and
-upper torso turn independently without snapping to fixed angles.
+plate edges, and contact shadows. Outdoor ground uses biome-colored clay
+with dark washes in the recesses and pale drybrushing on exposed stone.
+Legs use the live gait and the pelvis and upper torso turn independently
+without snapping to fixed angles.
 
 A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
 with a Rattler machine gun fitted to each of its two mounts.

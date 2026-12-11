@@ -44,13 +44,14 @@ const logo = 'public/brand/heavy-rig-startup.webp';
 game = game.replaceAll(`src="./${logo}"`, `src="data:image/webp;base64,${Buffer.from(await Bun.file(join(root, logo)).arrayBuffer()).toString('base64')}"`);
 const gameEntry = '<script type="module" src="./src/game-assets.ts"></script>';
 if (!game.includes(gameEntry)) throw new Error('Expected the full game bootstrap script');
-const [gameScript, playableAssets, patterns] = await Promise.all([
+const [gameScript, playableAssets, patterns, earth] = await Promise.all([
 	bundle('src/game-assets.ts'),
 	embedPlayableMechs(['warden', 'kestrel', 'maul'], true),
 	embedPreviewAsset('mech-faction-patterns', 'assets/mechs/faction-patterns.png'),
+	embedPreviewAsset('drybrushed-earth', 'assets/terrain/drybrushed-earth.png'),
 ]);
 game = injectAsset(game.replace(gameEntry, function () {
-	return `${playableAssets}\n${patterns}\n<script type="module">${gameScript}</script>`;
+	return `${playableAssets}\n${patterns}\n${earth}\n<script type="module">${gameScript}</script>`;
 }), frameArgument);
 await Bun.write(join(output, 'game.html'), game);
 for await (const path of new Bun.Glob('**/*').scan({ cwd: join(root, 'public'), onlyFiles: true })) await Bun.write(join(output, path), Bun.file(join(root, 'public', path)));
