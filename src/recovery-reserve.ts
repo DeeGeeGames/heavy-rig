@@ -1,4 +1,4 @@
-import type { MissionMap, MissionRuntime } from './campaign-types';
+import { missionPickup, type MissionMap, type MissionRuntime } from './campaign-types';
 import { terrainPathClear } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import type { Point } from './simulation';
@@ -8,9 +8,16 @@ const formationOffsets = [-60, 60] as const;
 export const RESERVE_HELICOPTERS = formationOffsets.length;
 export const TRANSMITTER_HP = 84;
 export const RESERVE_FLIGHT_SPEED = 105;
-export const RESERVE_FLIGHT_ETA = 42;
+export const RESERVE_FLIGHT_ETA = 7;
 export const RESERVE_TITLE = 'Recover the alarmed cache';
-export const RESERVE_BRIEFING = `Copy the cache for five seconds, then extract. If the road outpost transmitter is online when the copy finishes, two helicopters will head for pickup. Estimated flight time is ${RESERVE_FLIGHT_ETA} seconds. Destroy the transmitter first to ground them.`;
+export const RESERVE_BRIEFING = `Hold the cache for five seconds. Destroy the transmitter before the copy finishes to ground two helicopters and let your ship look for a closer pickup. Leave it online and you must use the marked perimeter pad. The flight reaches it in ${RESERVE_FLIGHT_ETA} seconds.`;
+
+// Generated alarm pads are at the perimeter. A supplied field can have a
+// deeper extraction zone. Give its flight enough time to enter from outside.
+export const reserveFlightTime = function (map: MissionMap, pickup = map.extraction) {
+	const nearestEdge = Math.min(pickup.x, pickup.y, map.width - pickup.x, map.height - pickup.y);
+	return Math.max(RESERVE_FLIGHT_ETA, Math.ceil((nearestEdge + 100) / RESERVE_FLIGHT_SPEED));
+};
 
 interface FlightLeg { start: Point; arrival: Point }
 const flightPlans = new WeakMap<MissionMap, { extraction: Point; legs: readonly FlightLeg[] }>();
@@ -20,7 +27,7 @@ export const recoveryFlightPlan = function (map: MissionMap, extraction = map.ex
 	if (known?.extraction === extraction) return known.legs;
 	const { objective, width, height } = map;
 	const bearing = Math.atan2(objective.y - extraction.y, objective.x - extraction.x);
-	const distance = RESERVE_FLIGHT_SPEED * RESERVE_FLIGHT_ETA;
+	const distance = RESERVE_FLIGHT_SPEED * reserveFlightTime(map, extraction);
 	const terrain = { obstacles: (map.terrain?.obstacles ?? []).map(sceneryFlightBounds).filter(function (feature) {
 		return feature.height >= VEHICLE_ALTITUDE.helicopter - 10;
 	}) };
@@ -52,7 +59,7 @@ export const reserveFlightStatus = function (mission: MissionRuntime, time: numb
 		case 'grounded': return 'Reserve flight grounded';
 		case 'eliminated': return 'Reserve flight eliminated';
 		case 'inbound': {
-			const remaining = Math.ceil(RESERVE_FLIGHT_ETA - (time - flight.dispatchedAt));
+			const remaining = Math.ceil(reserveFlightTime(mission.map, missionPickup(mission)) - (time - flight.dispatchedAt));
 			return remaining > 0 ? `Reserve inbound · pickup ETA ${remaining}s` : 'Reserve flight at pickup';
 		}
 	}

@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 import { createMount } from '../src/arsenal';
 import type { Contract } from '../src/campaign-types';
+import { loadedMounts } from '../src/combat-resources';
+import { createStarterLoadout } from '../src/hardpoints';
 import { angleDelta, createMissionState, distance, enemiesStep, ENEMY_STATS, MISSILE_MIN_RANGE, projectilesStep, type State, type Unit } from '../src/simulation';
+import { createSituationMission } from '../src/situation-sim';
 import { TORSO_LIMIT } from '../src/torso-arc';
 
 const contract: Contract = { id: 'tactics-clearance', seed: 123, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Test', briefing: 'Test', reward: 1000, favor: 8, hostility: 5, tier: 1, requiredReputation: 0 };
@@ -14,6 +17,40 @@ const scenario = function (): State {
 	state.enemies = [unit(1, 'scout', 400, 570), unit(2, 'striker', 420, 600), unit(3, 'scout', 400, 630)];
 	return state;
 };
+
+test('a battery keeps up light fire between volleys, then risks lockout on its last hull', function () {
+	const state = scenario();
+	if (!state.mission) throw new Error('Missing tactics map');
+	state.mission.map.terrain = { obstacles: [], roads: [] };
+	const enemy: Unit = { ...unit(1, 'striker', 100, 600), hp: 100, maxHp: 100, stationary: true, engaged: true,
+		loadout: loadedMounts(createStarterLoadout('warden-b')), catalog: { frameId: 'warden-b', shotsFired: 0, speed: 0, throttle: 0 } };
+	state.enemies = [enemy];
+	let cycling = false, resumed = false, locked = false;
+	for (let tick = 0; tick < 720; tick++) {
+		enemiesStep(state, 1 / 60);
+		if (enemy.reactor?.overheated) locked = true;
+		if (enemy.catalog?.intent === 'COOLING' && state.shots.some(function (shot) { return shot.kind === 'bullet'; })) cycling = true;
+		if (cycling && state.shots.some(function (shot) { return shot.kind === 'ppc'; })) resumed = true;
+		state.shots = [];
+	}
+	expect(locked).toBe(false);
+	expect(resumed).toBe(true);
+	enemy.hp = 15;
+	for (let tick = 0; tick < 300 && !enemy.reactor?.overheated; tick++) enemiesStep(state, 1 / 60);
+	expect(enemy.catalog?.intent).toBe('EXPOSED');
+	state.shots = [];
+	enemiesStep(state, 1 / 60);
+	expect(state.shots).toHaveLength(0);
+});
+
+test('a marksman keeps moving when a roadside shed blocks its gun but leaves its hull sightline open', function () {
+	const state = createSituationMission({ kind: 'clearance', duel: true, frame: 'warden', planetId: 'galeward', tier: 4, wing: [], timeOfDay: 'day' }, 302, 'standard');
+	for (let tick = 0; tick < 1200 && !state.shots.length; tick++) {
+		state.time += 1 / 60;
+		enemiesStep(state, 1 / 60);
+	}
+	expect(state.shots[0]).toMatchObject({ kind: 'ppc', owner: state.enemies[0]?.id });
+});
 
 test('a missile-only hostile backs out of its dead zone and fires once it finds standoff range', function () {
 	const state = scenario();

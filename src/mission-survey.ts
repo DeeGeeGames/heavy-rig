@@ -168,13 +168,13 @@ export class MissionSurvey extends HTMLElement {
 				<header><span>FIELD SURVEY</span><strong>${chart.planet}</strong></header>
 				<div class="survey-legend"><span><i></i> DROP</span>${contract.warzone ? '' : html`<span class="objective"><i></i> OBJECTIVE</span>`}
 					${chart.hasOutposts ? html`<span class="outpost"><i></i> OPTIONAL OUTPOST</span>` : ''}
-					${chart.showPickup ? html`<span class="pickup"><i></i> FALLBACK PICKUP</span>` : ''}</div>
+					${chart.showPickup ? html`<span class="pickup"><i></i> ${chart.flightEdge ? 'ALARM PICKUP' : 'FALLBACK PICKUP'}</span>` : ''}</div>
 			</div><div class="survey-scale"><b>${chart.biome}</b><span>${chart.dimensions}</span></div>
 			${chart.sites.length ? html`<div class="survey-sites">${chart.sites.map(function (site) {
 				return html`<span class=${site.optional ? 'outpost' : ''}><b>${site.index + 1}</b> ${site.name}</span>`;
 			})}${contract.kind === 'escort' ? html`<span class="survey-flight">⇢ Freight road · dispatch to landing yard</span>` : ''}
 			${chart.transfer ? html`<span>⇢ After touchdown · departs ${chart.transfer.departure.time}s · crossing ${Math.ceil(chart.transfer.crossing.time)}s · garrison ${Math.ceil(chart.transfer.destination.time)}s</span>` : ''}
-			${chart.flightEdge ? html`<span class="survey-flight">⇢ Fallback approach from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s flight time</span>` : ''}</div>` : ''}`, this);
+			${chart.flightEdge ? html`<span class="survey-flight">⇢ Alarm flight from ${chart.flightEdge} · ${RESERVE_FLIGHT_ETA}s to pickup</span>` : ''}</div>` : ''}`, this);
 			this.drawn = key;
 			this.dataset['contract'] = contract.id;
 		});

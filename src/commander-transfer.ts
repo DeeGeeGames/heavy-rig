@@ -4,6 +4,9 @@ import { terrainPathClear, type TerrainObstacle } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import type { Point, Unit } from './simulation';
 import { VEHICLE_ALTITUDE } from './vehicle-dimensions';
+import { HEAT_RECOVERY, rigSpeedMultiplier } from './combat-resources';
+import { getFrame } from './frames';
+import { coolingFactor, rigDriveFactor } from './rig-armor';
 
 export const TRANSFER_TITLE = 'Intercept the commander in transit';
 const DEPARTURE_SECONDS = 10;
@@ -75,10 +78,23 @@ export const moveTransferringCommander = function (enemy: Unit, route: Commander
 	}
 };
 
-export const transferObjective = function (route: CommanderRoute, time: number) {
+const arrivalSeconds = function (remaining: number, commander?: Unit) {
+	if (!commander?.catalog) return Math.ceil(remaining);
+	// Drive damage persists. Lockout slows only the part of the route that
+	// remains before the reactor cools, and can end before the next landmark.
+	const driving = remaining / rigDriveFactor(commander);
+	const reactor = commander.reactor;
+	if (!reactor?.overheated) return Math.ceil(driving);
+	const cooling = getFrame(commander.catalog.frameId).cooling * coolingFactor(commander, true);
+	const locked = Math.max(0, reactor.heat - HEAT_RECOVERY) / cooling;
+	const speed = rigSpeedMultiplier(true);
+	return Math.ceil(driving + Math.min(locked, driving / speed) * (1 - speed));
+};
+
+export const transferObjective = function (route: CommanderRoute, time: number, commander?: Unit) {
 	if (time < route.departure.time) return `Intercept the commander · Motor pool departure in ${Math.ceil(route.departure.time - time)}s`;
-	if (time < route.crossing.time) return `Commander in transit · Crossing in ~${Math.ceil(route.crossing.time - time)}s`;
-	if (time < route.destination.time) return `Commander past crossing · Garrison in ~${Math.ceil(route.destination.time - time)}s`;
+	if (time < route.crossing.time) return `Commander in transit · Crossing in ~${arrivalSeconds(route.crossing.time - time, commander)}s`;
+	if (time < route.destination.time) return `Commander past crossing · Garrison in ~${arrivalSeconds(route.destination.time - time, commander)}s`;
 	return 'Commander reached garrison · Destroy the priority target';
 };
 

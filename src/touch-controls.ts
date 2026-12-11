@@ -31,7 +31,7 @@ export const visibleTouchContacts = function (state: CombatStateView, project: (
 export const createTouchTargeting = function () {
 	let id: number | undefined;
 	const clear = function () { id = undefined; };
-	const ordered = function (contacts: readonly TouchContact[], origin: Point) {
+	const ordered = function (contacts: readonly Pick<TouchContact, 'id' | 'point'>[], origin: Point) {
 		return [...contacts].sort(function (a, b) { return distance(a.point, origin) - distance(b.point, origin) || a.id - b.id; });
 	};
 	return {
@@ -44,8 +44,8 @@ export const createTouchTargeting = function () {
 			id = repeated ? undefined : selected?.id;
 			return selected === undefined ? 'ground' : repeated ? 'released' : 'tracked';
 		},
-		nearest: function (contacts: readonly TouchContact[], origin: Point) { id = ordered(contacts, origin)[0]?.id; },
-		cycle: function (contacts: readonly TouchContact[], origin: Point) {
+		nearest: function (contacts: readonly Pick<TouchContact, 'id' | 'point'>[], origin: Point) { id = ordered(contacts, origin)[0]?.id; },
+		cycle: function (contacts: readonly Pick<TouchContact, 'id' | 'point'>[], origin: Point) {
 			const sorted = ordered(contacts, origin);
 			const index = sorted.findIndex(function (contact) { return contact.id === id; });
 			id = sorted[(index + 1) % sorted.length]?.id;

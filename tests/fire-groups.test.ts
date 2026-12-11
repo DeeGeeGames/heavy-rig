@@ -1,0 +1,103 @@
+import { expect, test } from 'bun:test';
+import { loadedMounts } from '../src/combat-resources';
+import { createFireGroups, type FireGroups } from '../src/fire-groups';
+import { stockPackage } from '../src/hardpoints';
+import { parseProfile } from '../src/profile';
+import { hardpointFire } from '../src/runtime-input';
+import { createTraining, GUIDED_FIRE_LANE } from '../src/training';
+import { createState, playerFiringSolution, step, type Controls, type State } from '../src/simulation';
+
+const tick = function (state: State, groups: FireGroups, trigger: number) {
+	const input: Controls = {
+		drive: 0, stop: false, turn: 0, aim: { x: 900, y: 450 }, coolant: false,
+		fire: hardpointFire(state.frame, function (number) { return number === trigger; }),
+	};
+	step(state, groups.resolve(state, input, playerFiringSolution), 1 / 60);
+};
+
+test('linked triggers keep Blackstep socket order, skip a lost primary and leave direct fire independent', function () {
+	const state = createState({ frame: 'blackstep' });
+	state.loadout = loadedMounts(stockPackage(state.frame).loadout);
+	const groups = createFireGroups(state.frame, state.loadout);
+	groups.toggle(1, 2);
+	const saved = parseProfile(JSON.stringify({ settings: { fireGroups: groups.preferences() } }));
+	const restored = createFireGroups(state.frame, state.loadout, saved.settings.fireGroups);
+	tick(state, restored, 0);
+	expect(state.shots.map(function (shot) { return shot.slot; })).toEqual([1, 2]);
+	const [cannon, left, right] = state.loadout;
+	if (!cannon || !left || !right) throw new Error('Expected a full Blackstep');
+	left.cooldown = 0;
+	right.cooldown = 0;
+	state.player.heat = 0;
+	tick(state, restored, 1);
+	expect(left.firing).toBe(false);
+	expect(right.firing).toBe(true);
+	left.offline = true;
+	left.cooldown = 12;
+	right.cooldown = 0;
+	tick(state, restored, 0);
+	expect(right.firing).toBe(true);
+	expect(cannon.firing).toBe(false);
+	expect(createFireGroups(state.frame, loadedMounts([null, 'ppc', 'ppc']), saved.settings.fireGroups).group(1)).toBeUndefined();
+});
+
+test('chaining mixed weapons sustains a charged beam and meters heat while alternating ready mounts', function () {
+	const state = createState({ frame: 'warden-b' });
+	state.loadout = loadedMounts(stockPackage(state.frame).loadout);
+	state.spawnIn = Infinity;
+	const groups = createFireGroups(state.frame, state.loadout);
+	for (const member of [1, 2, 3] as const) groups.toggle(0, member);
+	groups.switchMode(0);
+	let peakHeat = 0;
+	let simultaneous = 0;
+	const fired = new Set<number>();
+	for (let i = 0; i < 1200; i++) {
+		tick(state, groups, 0);
+		peakHeat = Math.max(peakHeat, state.player.heat);
+		const firing = state.loadout.filter(function (mount) { return mount.firing; });
+		simultaneous = Math.max(simultaneous, firing.length);
+		for (const mount of firing) if (mount.slot !== undefined) fired.add(mount.slot);
+	}
+	expect([...fired]).toEqual([0, 1, 2, 3]);
+	expect(simultaneous).toBe(1);
+	expect(peakHeat).toBeLessThanOrEqual(90);
+	expect(state.stats.overheats).toBe(0);
+});
+
+test('a linked trigger acquires a far missile lock without wasting short-range rounds', function () {
+	const stock = stockPackage('warden');
+	const { state } = createTraining({ frame: 'warden', ...stock });
+	const target = state.enemies.find(function (enemy) { return enemy.x === GUIDED_FIRE_LANE.target.x && enemy.y === GUIDED_FIRE_LANE.target.y; });
+	if (!target) throw new Error('Missing long-range practice contact');
+	const groups = createFireGroups(state.frame, state.loadout);
+	for (const member of [1, 2, 3] as const) groups.toggle(0, member);
+	const input: Controls = {
+		drive: 0, stop: false, turn: 0, aim: target, targetId: target.id,
+		fire: [true, false, false, false], coolant: false,
+	};
+	for (let i = 0; i < 120; i++) {
+		step(state, groups.resolve(state, input, playerFiringSolution), 1 / 60);
+	}
+	const consumed = state.loadout.map(function (mount, index) { return (stock.reserves[index] ?? 0) - mount.rounds; });
+	expect(consumed).toEqual([0, 0, 2, 0]);
+});
+
+test('a braced Harrow firing a linked group at an aircraft keeps the mortar in reserve', function () {
+	const state = createState({ frame: 'harrow' });
+	state.loadout = loadedMounts(stockPackage(state.frame).loadout);
+	const player = state.player;
+	player.angle = 0;
+	player.turret = 0;
+	player.brace = 1;
+	const air = { kind: 'helicopter' as const, id: state.nextId++, x: player.x + 500, y: player.y, hp: 100, maxHp: 100, angle: 0, heavy: false, cooldown: 20 };
+	state.enemies = [air];
+	const groups = createFireGroups(state.frame, state.loadout);
+	groups.toggle(0, 1);
+	const input: Controls = {
+		drive: 0, turn: 0, stop: true, aim: air, targetId: air.id, coolant: false,
+		fire: [true, false, false, false],
+	};
+	step(state, groups.resolve(state, input, playerFiringSolution), 1 / 60);
+	expect(state.strikes).toHaveLength(0);
+	expect(state.loadout[1]?.firing).toBe(true);
+});

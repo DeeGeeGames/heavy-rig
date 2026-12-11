@@ -1,10 +1,12 @@
 import { defaultKeyboard, defaultController, parseKeyboard, parseController, type KeyboardBindings, type ControllerBindings } from './bindings';
+import { parseFireGroups, type FireGroupSettings } from './fire-groups';
 import type { SprintMode } from './sprint';
 import type { Difficulty } from './operation';
 import { isLiveryPresetId, type LiveryPresetId } from './mech-skin';
 export type LegControls = 'tank' | 'arcade';
 export type TorsoAim = 'rotate' | 'point';
 export interface Settings {
+	fireGroups?: FireGroupSettings;
 	legControls: LegControls;
 	torsoAim: TorsoAim;
 	keyboard: KeyboardBindings;
@@ -65,6 +67,7 @@ export const parseProfile = function (raw: string | null): Profile {
 				? settings['legControls'] : settings['controlMode'] === 'simulation' ? 'tank' : 'arcade',
 			torsoAim: settings['torsoAim'] === 'rotate' || settings['torsoAim'] === 'point'
 				? settings['torsoAim'] : settings['controlMode'] === 'simulation' ? 'rotate' : 'point',
+			...(settings['fireGroups'] ? { fireGroups: parseFireGroups(settings['fireGroups']) } : {}),
 			keyboard: parseKeyboard(settings['keyboard']), controller: parseController(settings['controller']),
 			keyboardSprintMode: settings['keyboardSprintMode'] === 'toggle' ? 'toggle' : 'hold',
 			controllerSprintMode: settings['controllerSprintMode'] === 'hold' ? 'hold' : 'toggle',

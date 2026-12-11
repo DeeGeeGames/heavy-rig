@@ -43,7 +43,8 @@ export const frameWeight = function (frameId: FrameId, mounts: readonly WeaponMo
 	const metrics = weightMetrics(frame.mass, frame.recommendedMass, mounts);
 	return { ...metrics, speed: frame.speed * metrics.modifier };
 };
-export const usableMount = function (mount: WeaponMount): boolean { return getWeapon(mount.weapon).ammunition === null || mount.rounds > 0; };
+export const hasAmmunition = function (mount: WeaponMount): boolean { return getWeapon(mount.weapon).ammunition === null || mount.rounds > 0; };
+export const usableMount = function (mount: WeaponMount): boolean { return !mount.offline && hasAmmunition(mount); };
 export const coolReactor = function (reactor: ReactorState, cooling: number, dt: number) {
 	reactor.heat = Math.max(0, reactor.heat - cooling * dt);
 	if (reactor.overheated && reactor.heat <= HEAT_RECOVERY) reactor.overheated = false;

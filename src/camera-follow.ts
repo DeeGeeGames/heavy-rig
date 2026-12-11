@@ -128,3 +128,18 @@ export const constrainCameraOffset = function (offset: Point, width: number, hei
 	}
 	return { x: offset.x * amount, y: offset.y * amount };
 };
+
+// Project the line of engagement in the same isometric basis as alignCamera.
+// Leave a margin beyond both rigs. At close range this naturally returns to
+// the normal view, without applying any zoom to free-aim mouse movement.
+export const engagementView = function (width: number, height: number, scale: number, delta: Point, elevation: number) {
+	const x = (delta.x - delta.y) * Math.sqrt(3) / 2 * scale / width;
+	const y = ((delta.x + delta.y) / 2 - elevation) * scale / height;
+	// On phones a centered reticle needs room for the edge markers and touch
+	// controls. Let tracking pull wider than the manual stops on narrow screens.
+	const narrow = width < 600;
+	const zoom = Math.max(narrow ? .25 : MIN_COMBAT_ZOOM, Math.min(DEFAULT_COMBAT_ZOOM,
+		(narrow ? .56 : .63) / Math.abs(x), (height < 500 ? .45 : .55) / Math.abs(y)));
+	const offset = function (span: number) { return Math.sign(span) * Math.min(.29, Math.abs(span) * zoom * .46); };
+	return { zoom, offset: { x: offset(x), y: offset(y) } };
+};

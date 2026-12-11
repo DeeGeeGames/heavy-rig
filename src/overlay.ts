@@ -1,3 +1,5 @@
+import { usableMount } from './combat-resources';
+import { sectionArcs, type RigArmor } from './rig-armor';
 import { BASTION_PLATE_HALF_ARC, SPECTER_MARK_SECONDS, hasBastionPlate, mortarInRange, mortarProfile } from './frame-tactics';
 import { ARTILLERY_TARGETING_SECONDS } from './artillery';
 import { pendingSearchWaypoints, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
@@ -8,7 +10,7 @@ import { getWeapon, withinWeaponRange } from './arsenal';
 import { mechScale, type Gaits } from './gait';
 import { toScreen } from './projection-3d';
 import { groundHeight } from './terrain-elevation';
-import { ARENA, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type Point, type CombatStateView, type Unit } from './simulation';
+import { ARENA, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type Point, type CombatStateView, type Unit } from './simulation';
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
@@ -123,6 +125,7 @@ const solutionFor = function (state: CombatStateView, target: Point, id: number)
 	const separation = distance(target, state.player);
 	const guided = !insideMissileMinimumRange(separation) && missileTracking(state, id) === 'TRACKING' && state.player.targetId === id && state.player.missileLock?.targetId === id && state.player.missileLock.progress >= 1 - 1e-9;
 	return { guided, inRange: weapons.some(function (mount, index) {
+		if (!usableMount(mount)) return false;
 		if (mortarProfile(state.frame, mount.slot ?? index)) return mortarInRange(separation);
 		const weapon = getWeapon(mount.weapon);
 		return withinWeaponRange(separation, weapon.range) && (weapon.kind !== 'missile' || !insideMissileMinimumRange(separation));
@@ -130,13 +133,22 @@ const solutionFor = function (state: CombatStateView, target: Point, id: number)
 };
 
 const getWeaponFeedback = function (state: CombatStateView, target: Point, id: number): string {
-	const tracking = missileTracking(state, id);
-	if (tracking !== 'NO GUIDANCE') {
-		if (insideMissileMinimumRange(distance(state.player, target))) return 'TOO CLOSE';
-		return tracking === 'TRACKING' ? solutionFor(state, target, id).guided ? 'LOCKED' : 'ACQUIRING' : tracking;
-	}
 	if (!inFiringArc(state.player, state.player.angle, target)) return 'OUT OF ARC';
-	return solutionFor(state, target, id).inRange ? 'IN RANGE' : 'OUT OF RANGE';
+	const solutions = playerFiringSolution(state, id);
+	const clear = solutions.filter(function (item) { return item.status === 'READY' || item.status === 'CHARGE' || item.status === 'FIRING'; }).length;
+	const text = clear ? `${clear}/${solutions.length} READY` : '';
+	const tracking = missileTracking(state, id);
+	if (tracking === 'TRACKING' && !insideMissileMinimumRange(distance(state.player, target))) {
+		const label = solutionFor(state, target, id).guided ? 'LOCKED' : 'ACQUIRING';
+		return text ? `${text} · ${label}` : label;
+	}
+	if (text) return text;
+	const status = solutions[0]?.status;
+	if (status === 'MIN') return 'TOO CLOSE';
+	if (status === 'FAR') return 'OUT OF RANGE';
+	if (status === 'COVER') return 'BLOCKED';
+	if (status === 'TRACK') return 'ALIGNING';
+	return status ?? 'NO WEAPONS';
 };
 
 interface MissionNavigation { point: Point; label: string; color: string; search?: true; showInView?: boolean }
@@ -448,6 +460,11 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 				ctx.stroke();
 			}
 		} else if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'IRON CROWN / OVERDRIVE' : 'IRON CROWN', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
+		if (enemy.catalog && !enemy.reactor?.overheated && enemy.reactor && enemy.reactor.heat > 0) {
+			ctx.fillStyle = '#182021'; ctx.fillRect(anchor.x - barWidth / 2, anchor.y + 4, barWidth, 2);
+			ctx.fillStyle = enemy.reactor.heat >= 80 ? '#ff614d' : '#ecdf91';
+			ctx.fillRect(anchor.x - barWidth / 2, anchor.y + 4, barWidth * enemy.reactor.heat / 100, 2);
+		}
 		if (enemy.attack) {
 			const label = defense.exposed ? `EXPOSED ${enemy.attack.remaining.toFixed(1)}s` : 'BARRAGE COMMITTED';
 			text(label, enemy, labelHeight, defense.exposed ? '#adf7d7' : '#ffd5a5', 11, -(enemy.commander ? minimumText * 2 + 15 : minimumText + 6) / scale);
@@ -463,6 +480,42 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const jammed = active && isJammed(state, mate);
 		const marked = active && targetMarked(state, state.squadmates.indexOf(mate) + 1, true);
 		text(`${mate.callsign.toUpperCase()}${active ? [jammed ? 'JAMMED' : '', marked ? 'MARKED' : ''].filter(Boolean).map(function (status) { return ` / ${status}`; }).join('') : ' / OFFLINE'}`, mate, heightAboveRig, active ? '#84e3eb' : '#a8bcc0', 9);
+	}
+	// Flash only the panel that took the hit. The four arcs turn with the
+	// torso, independently of the legs or the direction of travel.
+	const flashPanel = function (point: Point & { armor?: RigArmor | undefined }, turret: number) {
+		const armor = point.armor;
+		if (!armor || state.time - armor.hitAt >= .52) return;
+		const section = armor.lastHit;
+		const [start, end] = sectionArcs[section];
+		const anchor = at(point, 0);
+		const size = Math.max(18, 53 * scale);
+		ctx.save();
+		ctx.globalAlpha = Math.min(1, (.52 + armor.hitAt - state.time) * 3);
+		ctx.beginPath();
+		for (let i = 0; i <= 16; i++) {
+			const angle = turret + (start + (end - start) * (i / 16)) * Math.PI / 180 + Math.PI / 4;
+			const x = anchor.x + Math.cos(angle) * size;
+			const y = anchor.y + Math.sin(angle) * size / Math.sqrt(3);
+			if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+		}
+		ctx.strokeStyle = '#152320be'; ctx.lineWidth = 5; ctx.stroke();
+		ctx.strokeStyle = armor[section] === 0 ? '#ff5f43' : '#ffd285'; ctx.lineWidth = 2.5; ctx.stroke();
+		ctx.restore();
+	};
+	flashPanel(state.player, state.player.turret);
+	if (selected?.catalog) {
+		flashPanel(selected, selected.angle);
+		const focus = state.player.armTrack;
+		if (focus?.targetId === selected.id) {
+			const angle = selected.angle + (focus.arm === 'left' ? -Math.PI / 2 : Math.PI / 2);
+			const socket = at({ x: selected.x + Math.cos(angle) * 26, y: selected.y + Math.sin(angle) * 26 }, indicatorElevation(selected) * 1.25);
+			const start = -Math.PI / 2;
+			ctx.beginPath();
+			ctx.arc(socket.x, socket.y, 7 + (1 - focus.progress) * 9, start, start + Math.PI * 2 * focus.progress);
+			ctx.strokeStyle = '#102325df'; ctx.lineWidth = 4; ctx.stroke();
+			ctx.strokeStyle = focus.progress === 1 ? '#96ffdf' : '#ffdb90'; ctx.lineWidth = 2; ctx.stroke();
+		}
 	}
 	if (showInfo && selected && selectedReticle) {
 		const elevation = indicatorElevation(selected);
@@ -495,7 +548,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		ctx.stroke();
 	};
 	if (mortar) {
-		const status = artilleryAimStatus(state, aimGround);
+		const status = selected && (selected.kind === 'helicopter' || selected.kind === 'vtol') ? 'GROUND ONLY' : artilleryAimStatus(state, aimGround);
 		const color = status === 'BRACED / READY' ? '#93e8d8' : '#eeb88d';
 		const range = distance(state.player, aimGround);
 		const bearing = Math.atan2(aimGround.y - state.player.y, aimGround.x - state.player.x);
@@ -530,6 +583,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(point, 40);
 		const edge = edgeMarker(anchor, width, height, options.obstructions);
 		if (!edge && !scouting && !showInView) return;
+		// A target just inside the HUD margin already has a visible reticle.
+		if (point === selected && edge && distance(anchor, edge.point) < 30 && !scouting && !showInView) return;
 		const content = showInfo || scouting || alwaysLabel ? label : undefined;
 		if (content) ctx.font = `${minimumText}px monospace`;
 		const half = content ? ctx.measureText(content).width / 2 : 0;
