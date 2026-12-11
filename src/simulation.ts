@@ -24,7 +24,7 @@ import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { DEFENSE_SECTION_INTERVAL } from './defense-layout';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
-import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type HitVolume } from './combat-spatial';
+import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type BroodKind, type HitVolume } from './combat-spatial';
 import { fieldStructureKinds, hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotContact, terrainShotFraction, terrainWaypoint, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { groundAimSlope, groundContact, groundHeight, groundNormal } from './terrain-elevation';
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
@@ -55,12 +55,12 @@ interface CatalogPilot extends Pick<RigBody, 'throttle' | 'speed' | 'motorSpeed'
 	frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined;
 	missileStandoff?: { targetId: number; observed: Point; point: Point; refreshAt: number };
 }
-interface EnemyBody extends Point { reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; flightBank?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; unmanned?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
+interface EnemyBody extends Point { brood?: BroodKind; spitting?: { aim: SpatialPoint; remaining: number }; reactor?: ReactorState; id: number; hp: number; maxHp: number; angle: number; hullAngle?: number; flightBank?: number; cooldown: number; heavy: boolean; commander?: boolean; attack?: AttackCycle; artilleryAim?: ArtilleryAim; engaged?: boolean; loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics; stationary?: true; unmanned?: true; catalog?: CatalogPilot; formation?: number; entry?: Point; reserveFlight?: true }
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
 type EnemyTarget = 'player' | 'relay' | { squadmateId: string } | { haulerId: number };
-export interface Shot extends Point { elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
+export interface Shot extends Point { acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
 export interface Effect extends Point { life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
 export type Warning = MissionSpawn & { life: number } & (
 	{ drop: DropPassenger; perimeter?: never } | { drop?: never; perimeter?: PerimeterEntry }
@@ -73,6 +73,7 @@ export interface Wreck extends Point {
 	angle: number;
 	rig?: { defeatedAt: number; hullAngle: number; frame?: FrameId; commander: boolean; equippedSlots: readonly number[] };
 	vehicle?: VehicleDefeat;
+	brood?: { kind: BroodKind; defeatedAt: number };
 }
 export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
@@ -247,6 +248,13 @@ const relayPosition = function (state: CombatStateView): Point | undefined {
 const createEnemy = function (state: CombatStateView, spawn: MissionSpawn): Unit {
 	const contract = state.mission?.contract;
 	const level = contract ? getContractTier(contract) : undefined;
+	if (spawn.brood) {
+		const matriarch = spawn.brood === 'matriarch';
+		const armor = matriarch ? 2250 : 185;
+		const hp = Math.round(armor * (level?.armor ?? 1) * getDifficultyDefinition(state.difficulty).enemyArmor);
+		const angle = Math.atan2(state.player.y - spawn.y, state.player.x - spawn.x);
+		return { ...spawn, id: state.nextId++, angle, hullAngle: angle, hp, maxHp: hp, heavy: matriarch, cooldown: .85, loadout: [] };
+	}
 	const commander = Boolean(spawn.commander && (!contract || contract.tier >= firstHeavyRigTier(contract)));
 	const frameId = spawn.frameId;
 	const vehicleArmor = ENEMY_STATS[spawn.kind].hp * (level?.armor ?? 1);
@@ -646,6 +654,7 @@ const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: 
 	muzzleFlash(state, origin, heading, weapon, slot, source);
 };
 export const getEnemyDefense = function (state: CombatStateView, enemy: Unit): { frontalMultiplier: number; exposed: boolean; enraged: boolean } {
+	if (enemy.brood) return { frontalMultiplier: 1, exposed: false, enraged: enemy.brood === 'matriarch' && enemy.hp < enemy.maxHp * .5 };
 	if (enemy.catalog) return { frontalMultiplier: hasBastionPlate(enemy.catalog.frameId) ? BASTION_PLATE_DAMAGE : 1, exposed: false, enraged: false };
 	return {
 		frontalMultiplier: enemy.kind === 'tank' ? state.difficulty === 'story' ? 0.85 : 0.65 : enemy.kind !== 'siege' ? 1 : state.difficulty === 'story' ? 0.8 : enemy.commander ? 0.5 : 0.6,
@@ -739,6 +748,7 @@ const hurtFriendlyWithWeapon = function (state: CombatStateView, target: Friendl
 	hurtFriendlyIntegrity(state, target, loss, directionalFeedback, incoming);
 };
 export const isJammed = function (state: CombatStateView, body: Point, hostile = false): boolean {
+	if ('brood' in body && body.brood) return false;
 	const near = function (source: Point & { hp: number }) { return source.hp > 0 && distance(body, source) <= SPECTER_JAM_RANGE; };
 	if (!hostile) return state.enemies.some(function (enemy) { return enemy.catalog?.frameId === 'specter-b' && near(enemy); });
 	return state.frame === 'specter-b' && near(state.player)
@@ -1677,6 +1687,84 @@ const steerEnemyHull = function (enemy: Unit, bearing: number, rate: number, dt:
 	return enemy.hullAngle;
 };
 
+const ACID_COLOR = '#bbff48';
+
+// The matriarch commits to the marked position before spitting. The shot
+// then uses ordinary swept collisions, including intervening rigs and terrain.
+const spitAcid = function (state: CombatStateView, enemy: Unit, aim: SpatialPoint, damage: number) {
+	const origin = enemyVolume(enemy, state.mission?.map.terrain);
+	const rate = 395 / Math.max(1, spatialDistance(origin, aim));
+	const vx = (aim.x - origin.x) * rate, vy = (aim.y - origin.y) * rate, vElevation = (aim.elevation - origin.elevation) * rate;
+	state.shots.push({ ...origin, origin, age: 0, life: 1.65, vx, vy, vElevation,
+		kind: 'enemy', target: undefined, damage, acid: true, owner: enemy.id });
+	burst(state, origin, 36, ACID_COLOR);
+};
+
+const broodFight = function (state: CombatStateView, enemy: Unit, target: FriendlyContact,
+	pack: readonly Unit[], navigation: ObstacleField | undefined, dt: number) {
+	if (dt <= 0) return;
+	const terrain = state.mission?.map.terrain;
+	const matriarch = enemy.brood === 'matriarch';
+	const furious = matriarch && enemy.hp < enemy.maxHp / 2;
+	const damage = getDifficultyDefinition(state.difficulty).enemyDamage;
+	if (enemy.spitting) {
+		enemy.spitting.remaining -= dt;
+		if (enemy.spitting.remaining <= 0) {
+			spitAcid(state, enemy, enemy.spitting.aim, 9 * damage);
+			delete enemy.spitting;
+			enemy.cooldown = furious ? 1.25 : 2.4;
+		}
+		return;
+	}
+	const body = enemyVolume(enemy, terrain);
+	const gap = distance(body, target.volume);
+	const inReach = gap <= (matriarch ? 540 : 66)
+		&& (!terrain || terrainShotFraction(terrain, body, target.volume) === undefined)
+		&& (matriarch || !navigation || terrainPathClear(navigation, body, target.volume, 4));
+	const seek = !inReach || !matriarch && gap > 54;
+	const bearing = seek ? travelHeading(navigation, body, target.volume, body.radius)
+		: Math.atan2(target.volume.y - body.y, target.volume.x - body.x);
+	const turn = dt * (matriarch ? 2.7 : 6.5);
+	enemy.angle += clamp(angleDelta(enemy.angle, bearing), -turn, turn);
+	enemy.hullAngle = enemy.angle;
+	enemy.cooldown = Math.max(0, enemy.cooldown - dt);
+	if (inReach && enemy.cooldown === 0 && Math.abs(angleDelta(enemy.angle, bearing)) < .35) {
+		if (matriarch) {
+			enemy.spitting = { aim: target.volume, remaining: .7 };
+			burst(state, body, 48, ACID_COLOR);
+			return;
+		}
+		hurtFriendlyIntegrity(state, target, 2.5 * damage, false,
+			{ x: body.x - target.volume.x, y: body.y - target.volume.y, elevation: body.elevation - target.volume.elevation });
+		burst(state, pointAlong(body, target.volume, .55), 25, ACID_COLOR);
+		enemy.cooldown = 1.35 + enemy.id % 3 * .13;
+	}
+	// Swarm around a contact instead of collapsing onto a single pursuit line.
+	const speed = matriarch ? furious ? 66 : 46 : 116 + enemy.id % 4 * 7;
+	const advance = seek ? Math.max(0, Math.cos(angleDelta(enemy.angle, bearing))) : 0;
+	let dx = Math.cos(enemy.angle) * advance, dy = Math.sin(enemy.angle) * advance;
+	if (!matriarch) for (const other of pack) {
+		if (other === enemy || !other.brood) continue;
+		const apart = distance(body, other);
+		const spacing = body.radius + enemyRadius(other) + 18;
+		if (apart >= spacing || !apart) continue;
+		const push = (spacing - apart) / (18 * apart);
+		dx += (body.x - other.x) * push;
+		dy += (body.y - other.y) * push;
+	}
+	// Limit inward movement before normalizing the step. A trailing drone
+	// can push past a packmate but should never drive it under the rig.
+	const contact = body.radius + target.volume.radius;
+	if (gap < contact + speed * dt) {
+		const ux = gap ? (body.x - target.volume.x) / gap : -Math.cos(enemy.angle);
+		const uy = gap ? (body.y - target.volume.y) / gap : -Math.sin(enemy.angle);
+		const push = Math.max(0, Math.min(1, (contact - gap) / (speed * dt)) - (ux * dx + uy * dy));
+		dx += push * ux; dy += push * uy;
+	}
+	const amount = speed * dt / Math.max(1, Math.hypot(dx, dy));
+	moveBody(enemy, dx * amount, dy * amount, state.mission?.map ?? ARENA, navigation, body.radius);
+};
+
 export const enemiesStep = function (state: CombatStateView, dt: number) {
 	const p = state.player;
 	const mission = state.mission;
@@ -1701,7 +1789,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		// Rejoin the garrison. A new sighting or hit can draw it out again.
 		if (routeTime >= route.destination.time) delete transferring.engaged;
 	}
-	const contacts = enemies.some(function (enemy) { return enemy.catalog || enemy.kind === 'silo-turret'; }) ? friendlyContacts(state, relay) : [];
+	const contacts = enemies.some(function (enemy) { return enemy.catalog || enemy.brood || enemy.kind === 'silo-turret'; }) ? friendlyContacts(state, relay) : [];
 	const squadmates = state.squadmates;
 	const haulers = liveHaulers(mission?.convoy);
 	const nearestRig = squadmates.length || haulers.length ? new Map(enemies.map(function (enemy) { return [enemy.id, convoyTarget(closestRig(p, squadmates, enemy), haulers, enemy)]; })) : undefined;
@@ -1757,6 +1845,11 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		if (enemy.hp <= 0) continue;
 		const stats = ENEMY_STATS[enemy.kind];
 		const rig = nearestRig?.get(enemy.id) ?? p;
+		if (enemy.brood) {
+			const contact = contacts.find(function (candidate) { return candidate.body === rig && contactAlive(candidate); });
+			if (contact && enemy.engaged) broodFight(state, enemy, contact, ground, navigation, dt);
+			continue;
+		}
 		const lead = enemy.formation === undefined || enemy.catalog ? undefined : sectionLead.get(enemy.formation);
 		const sectionOrder = lead ? orders.get(lead.id) : undefined;
 		const individualTarget = !relay || enemy.commander || distance(enemy, rig) < stats.aggro ? rig : relay;
@@ -2038,7 +2131,7 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 				const point = pointAlong(origin, end, entry);
 				hurtFriendlyIntegrity(state, hit, shot.damage * (hit.side === 'relay' ? .65 : 1), family !== undefined, incoming);
 				stopFraction = entry;
-				projectileImpact(state, shot, family, point, 30, '#ff985d', { surface: hit.side === 'relay' ? 'concrete' : 'armor', target: friendlyActor(hit), normal: volumeNormal(hit.volume, point) });
+				projectileImpact(state, shot, family, point, 30, shot.acid ? ACID_COLOR : '#ff985d', { surface: hit.side === 'relay' ? 'concrete' : 'armor', target: friendlyActor(hit), normal: volumeNormal(hit.volume, point) });
 			}
 		} else if (catalog) {
 			const hits = friendlies.filter(function (target) { return !shot.hitIds?.includes(target.id) && contactAlive(target); })
@@ -2079,7 +2172,7 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 			const obstacle = cover?.fraction === surfaceHit ? cover : undefined;
 			const kind = obstacle?.obstacle.kind;
 			const surface = kind && fieldStructureKinds.has(kind) ? 'concrete' : kind === 'tree' ? 'wood' : 'ground';
-			projectileImpact(state, shot, family, impact, shot.splash ?? 18, '#ffb477', { surface,
+			projectileImpact(state, shot, family, impact, shot.splash ?? 18, shot.acid ? ACID_COLOR : '#ffb477', { surface,
 				normal: obstacle?.normal ?? ground?.normal ?? { x: 0, y: 0, elevation: 1 }, affected, scuff: surface !== 'wood' });
 		}
 		shot.age = (shot.age ?? 0) + travel * (stopFraction ?? 1);
@@ -2120,10 +2213,16 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 		if (state.mission?.warzone) pruneWarzone = true;
 		state.kills++; state.stats.killScore += enemy.commander ? 1800 : ENEMY_STATS[enemy.kind].score;
 		if (enemy.commander) state.stats.commanderDestroyed = true;
+		const wreck: Wreck = { x: enemy.x, y: enemy.y, angle: enemy.angle, kind: enemy.kind };
+		if (enemy.brood) {
+			burst(state, enemyVolume(enemy, state.mission?.map.terrain), enemy.heavy ? 96 : 43, ACID_COLOR);
+			state.events.push('impact');
+			leaveWreck({ ...wreck, brood: { kind: enemy.brood, defeatedAt: state.time } }, enemy);
+			continue;
+		}
 		const height = ENEMY_STATS[enemy.kind].elevation;
 		burst(state, { ...enemy, elevation: groundHeight(state.mission?.map.terrain, enemy) + (height === 42 ? 36 : height) }, 65, '#ffab62');
 		state.events.push('explosion');
-		const wreck: Wreck = { x: enemy.x, y: enemy.y, angle: enemy.angle, kind: enemy.kind };
 		if (isEnemyMech(enemy)) {
 			state.events.push('rig-defeat');
 			wreck.rig = {

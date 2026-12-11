@@ -4,6 +4,8 @@ import { canResolveConfiguredEvent, configuredEventScript, drawDebrief, drawSalv
 import { spendableMaintenanceFunds, type OwnedMech } from './company';
 import type { Biome, FactionId } from './campaign-types';
 import { canStartRomance, changeRelationship, getRelationship, retireCouple, type PilotRelationship } from './pilot-relationships';
+import { canResolvePilotEvent, isPilotEvent, isPilotEventKind, pilotEventScript, signPilotRecord, type PilotEvent } from './pilot-events';
+import { QUALIFICATIONS } from './pilot-service';
 import { getPilot, type PilotId } from './pilots';
 import { rigName } from './rigs';
 import { getPlanet, randomSource } from './universe';
@@ -17,16 +19,18 @@ type CrewKind = typeof crewKinds[number];
 export type CompanyEventSpec =
 	| { readonly kind: ShipKind; readonly pair?: never; readonly variant?: never }
 	| { readonly kind: CrewKind; readonly pair: EventPair; readonly variant?: never }
+	| PilotEvent
 	| ConfiguredEvent;
 export type EventKind = CompanyEventSpec['kind'];
 
 const isShipKind = function (value: unknown): value is ShipKind { return value === 'salvage-plates' || shipKinds.some(function (kind) { return kind === value; }); };
 export const isEventKind = function (value: unknown): value is EventKind {
-	return value === 'debrief-tape' || isShipKind(value) || crewKinds.some(function (kind) { return kind === value; });
+	return value === 'debrief-tape' || isShipKind(value) || isPilotEventKind(value) || crewKinds.some(function (kind) { return kind === value; });
 };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 export const isCompanyEventSpec = function (value: unknown): value is CompanyEventSpec {
 	if (!object(value) || !isEventKind(value['kind'])) return false;
+	if ('pilot' in value || isPilotEventKind(value['kind'])) return isPilotEvent(value);
 	if ('variant' in value || value['kind'] === 'debrief-tape') return isConfiguredEvent(value);
 	return isShipKind(value['kind']) ? !('pair' in value) : isEventPair(value['pair']);
 };
@@ -46,6 +50,7 @@ const eventHullRig = function (campaign: Campaign, spec: CompanyEventSpec): Owne
 
 export const isEventEligible = function (campaign: Campaign, spec: CompanyEventSpec, ship: CarrierId = campaign.events?.shipId ?? 'wayfarer'): boolean {
 	if (campaign.active || campaign.deployed || campaign.committedCrew) return false;
+	if ('pilot' in spec) return canResolvePilotEvent(campaign, spec);
 	if (spec.variant !== undefined) return canResolveConfiguredEvent(campaign, spec, ship);
 	if (!spec.pair) return spec.kind !== 'slipped-cradle' && spec.kind !== 'salvage-plates' || Boolean(hullRig(campaign, spec.kind));
 	const [a, b] = spec.pair;
@@ -112,6 +117,8 @@ interface Consequence {
 	readonly invoice?: number;
 	readonly hull?: number;
 	readonly trust?: number;
+	readonly qualification?: keyof typeof QUALIFICATIONS;
+	readonly followUp?: string;
 	readonly standing?: { readonly faction: FactionId; readonly delta: number };
 	readonly romance?: 'dating' | 'committed' | 'exes';
 	readonly retire?: true;
@@ -143,6 +150,7 @@ const surveys: Readonly<Record<Biome, string>> = {
 };
 
 const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): EventScript {
+	if ('pilot' in spec) return pilotEventScript(campaign, spec);
 	if (spec.variant !== undefined) return configuredEventScript(campaign, spec);
 	const planet = getPlanet(campaign.planetId);
 	const vessel = carrierName(campaign.events?.shipId ?? 'wayfarer');
@@ -272,6 +280,8 @@ const effectText = function (campaign: Campaign, spec: CompanyEventSpec, effect:
 		terms.push(delta ? `${signed(delta)} CR` : 'Credit limit reached');
 	}
 	if (effect.invoice) terms.push(`+${invoiceDelta(campaign, effect.invoice)} CR unpaid upkeep`);
+	if (effect.qualification) terms.push(QUALIFICATIONS[effect.qualification].effect);
+	if (effect.followUp) terms.push(effect.followUp);
 	if (effect.hull) {
 		const rig = eventHullRig(campaign, spec);
 		terms.push(`${signed(effect.hull)} hull points${rig ? ` on ${rigName(rig.frameId)}` : ''}`);
@@ -320,6 +330,7 @@ export const applyEventChoice = function (campaign: Campaign, spec: CompanyEvent
 		next = { ...next, fleet: next.fleet.map(function (mech) { return mech === rig ? { ...mech, integrity: mech.integrity + points } : mech; }) };
 	}
 	if (spec.pair && (effect.trust || effect.romance)) next = changeRelationship(next, ...spec.pair, effect.trust ?? 0, effect.romance);
+	if ('pilot' in spec) next = signPilotRecord(next, spec, choiceId);
 	if (effect.standing) {
 		const reputation = { ...next.reputation, [effect.standing.faction]: standingAfter(next, effect.standing) };
 		// Decisions only resolve between agreements. The next agreement uses

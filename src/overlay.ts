@@ -12,13 +12,14 @@ import { ARENA, artilleryAimStatus, missileTracking, insideMissileMinimumRange, 
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
-import { isFixedEmplacement, playerVolume, siloTargetElevation } from './combat-spatial';
+import { BROOD_VOLUMES, isFixedEmplacement, playerVolume, siloTargetElevation, type BroodKind } from './combat-spatial';
 import { getFrame, type FrameId } from './frames';
 import { commanderRouteTime } from './commander-transfer';
 import { missionPickup } from './campaign-types';
 
 export interface ScreenRect { left: number; right: number; top: number; bottom: number }
-export const targetElevation = function (target: Point & { catalog?: { frameId: FrameId }; silo?: { deployment: number } }): number {
+export const targetElevation = function (target: Point & { catalog?: { frameId: FrameId }; silo?: { deployment: number }; brood?: BroodKind }): number {
+	if (target.brood) return BROOD_VOLUMES[target.brood].halfHeight;
 	if (target.silo) return siloTargetElevation(target.silo.deployment);
 	if (target.catalog) return playerVolume(target, target.catalog.frameId).elevation;
 	if (!('kind' in target)) return 45;
@@ -26,7 +27,7 @@ export const targetElevation = function (target: Point & { catalog?: { frameId: 
 	return kind === 'helicopter' || kind === 'vtol' || kind === 'tank' || kind === 'artillery' ? ENEMY_STATS[kind].elevation : 45;
 };
 const indicatorElevation = function (enemy: Unit) {
-	return enemy.catalog || enemy.silo ? targetElevation(enemy) : ENEMY_STATS[enemy.kind].elevation;
+	return enemy.catalog || enemy.silo || enemy.brood ? targetElevation(enemy) : ENEMY_STATS[enemy.kind].elevation;
 };
 export interface OverlayOptions {
 	enemyLabelHeights?: ReadonlyMap<number, number>;
@@ -203,6 +204,7 @@ export const missionNavigations = function (state: CombatStateView, enemies = fi
 		: mission.warzone ? nearestSearch(state.player, search) : undefined;
 	if (waypoint && (!target || mission.warzone && distance(waypoint.point, state.player) < distance(target, state.player))) return [searchNavigation(waypoint)];
 	if (mission.fog && !target && (kind === 'assassination' || kind === 'clearance')) return [{ point: mission.map.objective, label: 'SEARCH AREA', color: SEARCH_COLOR }];
+	if (target?.brood === 'matriarch') return [{ point: target, label: 'MATRIARCH', color: '#cdff9a' }];
 	return [{ point: target ?? mission.structure ?? mission.map.objective, label: kind === 'defend' ? 'DEFEND' : kind === 'demolition' ? 'FACILITY' : kind === 'assassination' ? 'PRIORITY' : 'HOSTILE', color: kind === 'defend' ? '#a3ddd0' : '#ffd199' }];
 };
 
@@ -414,7 +416,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	for (const enemy of enemies) {
 		const defense = getEnemyDefense(state, enemy);
 		const vehicle = enemy.kind === 'tank' || enemy.kind === 'helicopter' || enemy.kind === 'vtol' || isFixedEmplacement(enemy.kind);
-		const modelLabelHeight = options.enemyLabelHeights?.get(enemy.id) ?? (vehicle ? ENEMY_STATS[enemy.kind].elevation + 38 : (enemy.commander ? 152 : enemy.kind === 'siege' ? 126 : 112) * mechScale(enemy.kind));
+		const modelLabelHeight = enemy.brood ? enemy.brood === 'matriarch' ? 112 : 56
+			: options.enemyLabelHeights?.get(enemy.id) ?? (vehicle ? ENEMY_STATS[enemy.kind].elevation + 38 : (enemy.commander ? 152 : enemy.kind === 'siege' ? 126 : 112) * mechScale(enemy.kind));
 		const elevation = indicatorElevation(enemy);
 		const labelHeight = enemy === selected && selectedReticle?.guided ? Math.max(modelLabelHeight, elevation + selectedReticle.labelOffset / scale) : modelLabelHeight;
 		const anchor = at(enemy, labelHeight);
@@ -434,7 +437,17 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const barWidth = isPriorityTarget(state, enemy) ? options.couchMode ? 100 : 76 : options.couchMode ? 56 : 42;
 		ctx.fillStyle = '#0a151be6'; ctx.fillRect(anchor.x - barWidth / 2 - 1, anchor.y - 1, barWidth + 2, 5);
 		ctx.fillStyle = isPriorityTarget(state, enemy) ? '#f3ad7e' : '#dfaa82'; ctx.fillRect(anchor.x - barWidth / 2, anchor.y, barWidth * Math.max(0, enemy.hp) / enemy.maxHp, 3);
-		if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'IRON CROWN / OVERDRIVE' : 'IRON CROWN', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
+		if (enemy.brood === 'matriarch') {
+			const label = enemy.spitting ? 'MATRIARCH / ACID SPIT' : defense.enraged ? 'MATRIARCH / FRENZY' : 'MATRIARCH';
+			text(label, enemy, labelHeight, '#cdff9a', 11, -(minimumText + 6) / scale);
+			if (enemy.spitting) {
+				const point = at(enemy.spitting.aim, 2);
+				ctx.strokeStyle = '#cdff9a'; ctx.lineWidth = 2;
+				ctx.beginPath();
+				ctx.ellipse(point.x, point.y, 35 * scale, 19 * scale, 0, 0, Math.PI * 2);
+				ctx.stroke();
+			}
+		} else if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'IRON CROWN / OVERDRIVE' : 'IRON CROWN', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
 		if (enemy.attack) {
 			const label = defense.exposed ? `EXPOSED ${enemy.attack.remaining.toFixed(1)}s` : 'BARRAGE COMMITTED';
 			text(label, enemy, labelHeight, defense.exposed ? '#adf7d7' : '#ffd5a5', 11, -(enemy.commander ? minimumText * 2 + 15 : minimumText + 6) / scale);
@@ -458,7 +471,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const defense = getEnemyDefense(state, selected);
 		const frame = selected.catalog ? getFrame(selected.catalog.frameId) : undefined;
 		const mount = selected.silo && selected.loadout?.[0];
-		const role = selected.unmanned ? 'UNMANNED TANK' : mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
+		const role = selected.brood ? selected.brood === 'drone' ? 'DRONE / MELEE' : 'MATRIARCH / ACID'
+			: selected.unmanned ? 'UNMANNED TANK' : mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
 			: frame ? `${frame.chassisName} ${frame.variant}` : isPriorityTarget(state, selected) ? 'PRIORITY TARGET' : selected.kind === 'artillery' ? 'ARTILLERY EMPLACEMENT' : selected.kind === 'tank' ? 'TANK / FLANK ARMOR' : selected.kind === 'siege' ? defense.exposed ? 'SIEGE / EXPOSED' : 'SIEGE / FLANK ARMOR' : selected.kind.toUpperCase();
 		text(role, selected, elevation, '#ffe1aa', 10, reticle.labelOffset / scale);
 		text(`${Math.round(distance(selected, state.player))} M / ${getWeaponFeedback(state, selected, selected.id)}`, selected, elevation, reticle.locked ? '#ff6863' : solution.inRange ? '#ebc184' : '#98a8a7', 8, (reticle.labelOffset + minimumText + 7) / scale);
@@ -548,7 +562,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		.sort(function (a, b) { return distance(a, state.player) - distance(b, state.player) || a.id - b.id; });
 	for (const enemy of enemies) {
 		const detailed = survey.indexOf(enemy) >= 0 && survey.indexOf(enemy) < 2;
-		const category = enemy.catalog ? getFrame(enemy.catalog.frameId).chassisName : enemy.silo ? 'silo turret' : enemy.kind;
+		const category = enemy.catalog ? getFrame(enemy.catalog.frameId).chassisName : enemy.silo ? 'silo turret' : enemy.brood ?? enemy.kind;
 		marker(enemy, detailed ? '#94ebe4' : isPriorityTarget(state, enemy) ? '#ffd3a3' : '#eead7c',
 			detailed ? `${category.toUpperCase()} ${Math.round(distance(enemy, state.player))} M` : undefined);
 	}

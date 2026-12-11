@@ -3,6 +3,7 @@ import type { Campaign } from './campaign';
 import type { PlanetId } from './campaign-types';
 import { localApplicants, readRegistration, registeredPilot, registryForSlot, type LocalPilotId } from './local-pilots';
 import { retiredPilots } from './pilot-relationships';
+import { recoveringUntil, serviceOf } from './pilot-service';
 import type { RigId } from './rigs';
 
 export interface PilotAssignment {
@@ -58,7 +59,9 @@ export const getPilot = function (id: PilotId): Pilot {
 
 export const MAX_PILOT_WINS = 1_000_000;
 const PILOT_MILESTONES = [3, 6] as const;
-export type PilotExperienceBonus = 0 | 1 | 2;
+// A spotter can offset the temporary penalty from a hard landing.
+const TRACKING_GRADES = { shaken: [-1, 0, 1], standard: [0, 1, 2], spotter: [1, 2, 3] } as const;
+export type PilotExperienceBonus = typeof TRACKING_GRADES[keyof typeof TRACKING_GRADES][number];
 export const pilotExperienceMultiplier = function (bonus: PilotExperienceBonus = 0): number {
 	return 1 + bonus * .06;
 };
@@ -72,13 +75,21 @@ export const getPilotStats = function (campaign: Campaign, id: PilotId) {
 	const pilot = getPilot(id);
 	const wins = campaign.pilotWins?.[id] ?? 0;
 	const [first, second] = PILOT_MILESTONES;
-	const bonus: PilotExperienceBonus = wins >= second ? 2 : wins >= first ? 1 : 0;
-	const nextMilestone = PILOT_MILESTONES.at(bonus);
+	const level = wins >= second ? 2 : wins >= first ? 1 : 0;
+	const nextMilestone = PILOT_MILESTONES.at(level);
+	const service = serviceOf(campaign, id);
+	const specialty = service?.school?.specialty;
+	const recovery = recoveringUntil(campaign, service);
+	const spotter = specialty === 'spotter';
+	const grades = recovery && !spotter ? TRACKING_GRADES.shaken : !recovery && spotter ? TRACKING_GRADES.spotter : TRACKING_GRADES.standard;
+	const base = SKILLS[pilot.specialty];
 	return {
-		...SKILLS[pilot.specialty],
+		gunnery: base.gunnery + Number(spotter),
+		maneuver: base.maneuver + Number(specialty === 'pathfinder'),
 		leadership: pilot.leadership,
 		wins,
-		bonus,
+		bonus: grades[level],
+		specialty, appointment: service?.senior?.appointment, recovery,
 		...(nextMilestone === undefined ? {} : { nextMilestone }),
 	};
 };
@@ -108,6 +119,8 @@ export const hirePilot = function (campaign: Campaign, id: PilotId): Campaign {
 };
 
 export const dismissPilot = function (campaign: Campaign, id: PilotId): Campaign {
+	const pending = campaign.events?.pending;
+	if (pending && 'pilot' in pending && (pending.pilot === id || pending.pair?.includes(id))) return campaign;
 	if (campaign.deployed || id === 'player' || campaign.carriers?.some(function (ship) { return ship.commanderId === id; }) || !campaign.pilots.includes(id)) return campaign;
 	const release = function (lineup: readonly PilotAssignment[]) {
 		return lineup.map(function (slot) { return slot.pilotId === id ? { pilotId: null, frameId: null } : slot; });

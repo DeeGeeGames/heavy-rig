@@ -1,8 +1,12 @@
 import { html, nothing } from 'lit-html';
 import { fieldLeadFee, getPlanet, type Campaign } from './campaign';
 import { MISSION_NAMES, type Contract, type MissionKind } from './campaign-types';
+import { isCharter } from './charter';
 import { isAuthoredContract } from './contract-chains';
 import { TERRITORIAL_RISK } from './contract-risk';
+import { baseReward } from './contract-terms';
+import { contractTermsPicker, type ContractTermsActions } from './contract-terms-ui';
+import { isContainment } from './infestation';
 import { territorialReinforcements } from './missions';
 import { getPilot, SQUAD_SIZE } from './pilots';
 import { rigName } from './rigs';
@@ -13,13 +17,13 @@ import { getTransportsById, transportName } from './transports';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
 import type { WorkspacePane } from './workspace';
 
-export interface OperationsActions {
+export interface OperationsActions extends ContractTermsActions {
 	editOperation: (contractId: string) => void;
 	openBoard: () => void;
 }
 
 type OperationEntry = ReturnType<typeof reviewFleetDay>['entries'][number];
-const companyPay = function ({ operation: { contract }, live }: OperationEntry): number { return contract.reward + (live ? fieldLeadFee(contract) : 0); };
+const companyPay = function ({ operation, live }: OperationEntry): number { return baseReward(operation) + (live ? fieldLeadFee(operation.contract) : 0); };
 const MISSION_MARKS: Readonly<Record<MissionKind, string>> = {
 	defend: '◉', demolition: '▧', assassination: '⊕', clearance: '⌖', raid: '▥', recovery: '▣', acquisition: '◈', escort: '⇉',
 };
@@ -43,13 +47,14 @@ const operationCard = function (campaign: Campaign, entry: OperationEntry, actio
 	const craft = getTransportsById(carrierCompany(campaign, entry.operation.shipId)?.transports ?? [], entry.operation.transportIds);
 	const readyRigs = assigned.filter(function (slot) { return slot.frameId !== null; }).length;
 	const story = isAuthoredContract(contract);
-	const mode = live ? 'Player-led' : story ? 'Commander required' : assigned.length ? 'Crew-only' : '';
+	const charter = isCharter(contract);
+	const mode = live ? 'Player-led' : story || charter ? 'Commander required' : assigned.length ? 'Crew-only' : '';
 	const risk = contractRiskSummary(contract);
 	return html`<article class="operation-entry" data-operation=${contract.id} data-live=${String(live)} data-blocked=${String(issues.length > 0)}>
 		<button type="button" class="operation-card" ?disabled=${!manual} data-projected=${!manual} data-edit-operation=${manual ? contract.id : nothing} @click=${function () { actions.editOperation(contract.id); }}>
 			<span class="operation-mark" aria-hidden="true">${MISSION_MARKS[contract.kind]}</span>
 			<span class="operation-description">
-				<span class="operation-kind">${story ? html`<em>Story</em> / ` : ''}${MISSION_NAMES[contract.kind]}${contract.strategy ? ` · Strategic impact ${contract.strategy.impact}/50` : ''}</span>
+				<span class="operation-kind">${story || charter ? html`<em>${charter ? 'Charter' : 'Story'}</em> / ` : ''}${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}${contract.strategy ? ` · Strategic impact ${contract.strategy.impact}/50` : ''}</span>
 				<strong class="operation-name">${contract.title}</strong>
 				${risk ? html`<span class="operation-kind">${risk}</span>` : ''}
 				<span class="operation-pilots">${assigned.length ? assigned.map(function ({ pilotId, frameId }) {
@@ -62,6 +67,7 @@ const operationCard = function (campaign: Campaign, entry: OperationEntry, actio
 			</span>
 			<span class="operation-card-end"><span class="operation-pay">${companyPay(entry).toLocaleString()} <small>CR</small></span><span class="operation-edit">${manual ? 'Edit lineup ↗' : 'Commander’s plan'}</span></span>
 		</button>
+		${manual ? contractTermsPicker(entry.operation, actions, 'operations') : nothing}
 	</article>`;
 };
 
@@ -89,6 +95,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 	const blocked = entries.filter(function (entry) { return entry.issues.length > 0; });
 	const ready = canCommitFleetDay(campaign);
 	const pay = entries.reduce(function (total, entry) { return total + companyPay(entry); }, 0);
+	const extras = entries.some(function (entry) { return entry.operation.terms; });
 	const held = issues.length > 0 || count > 0;
 	const state = ready ? 'Ready for Calendar' : held ? 'Needs attention' : 'No orders';
 	const ships = carrierIds(campaign);
@@ -123,7 +130,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 						: html`<p class="operations-note operation-blocker"><b>${contract.title}</b> · ${entry.issues.join(' ')}</p>`;
 				}),
 			]),
-			...(count ? [html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>`] : []),
+			...(count ? [html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}${extras ? html`<br>Before salvage or damage cover` : ''}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>`] : []),
 		],
 	};
 	return [

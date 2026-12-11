@@ -30,6 +30,8 @@
 .territory-field { position: absolute; width: 100%; height: 100%; inset: 0; }
 .territory-border { fill: var(--territory-color); fill-opacity: .12; stroke: var(--territory-color); stroke-width: 1.2; vector-effect: non-scaling-stroke; fill-rule: evenodd; }
 .territory-glow { fill: none; stroke: var(--territory-color); stroke-width: 6; opacity: .12; vector-effect: non-scaling-stroke; }
+.offensive-vector { fill: none; stroke-width: 3; }
+.offensive-vector line { opacity: .5; stroke-width: 1.7; vector-effect: non-scaling-stroke; }
 .plotted-course { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 5; opacity: .8; }
 .traveled-course { stroke: var(--cyan); stroke-width: 2; }
 .transit-carrier { position: absolute; z-index: 2; color: var(--cyan); pointer-events: none; }
@@ -41,6 +43,15 @@
 .system-marker>i { display: block; position: absolute; width: 5px; height: 5px; top: 9.5px; left: 9.5px; background: #e0eee9; border-radius: 50%; box-shadow: 0 0 6px var(--system-color); }
 .system-marker.conflict-system>i { width: 15px; height: 15px; left: 4.5px; top: 4.5px; border: 1px dashed var(--map-alert); background: #ed80551c; box-shadow: 0 0 12px #f5855822; }
 .system-marker.conflict-system>i:after { content: ''; position: absolute; width: 3px; height: 3px; background: #fff0d0; border-radius: 50%; left: 5px; top: 5px; }
+.system-marker[data-offensive]::before {
+	content: ''; position: absolute; inset: 1px; border: 2px solid var(--amber); pointer-events: none;
+	clip-path: polygon(0 0, 30% 0, 30% 30%, 70% 30%, 70% 0, 100% 0, 100% 30%, 70% 30%, 70% 70%, 100% 70%, 100% 100%, 70% 100%, 70% 70%, 30% 70%, 30% 100%, 0 100%, 0 70%, 30% 70%, 30% 30%, 0 30%);
+}
+.system-marker[data-supply-base]::after { content: ''; position: absolute; inset: 5px; border: 1px solid var(--cyan); transform: rotate(45deg); pointer-events: none; }
+.infestation-symbol { width: 16px; height: 16px; color: #cced74; pointer-events: none; }
+.system-marker .infestation-symbol { position: absolute; z-index: 1; top: -6px; right: -6px; }
+.system-marker:not(:focus, :hover) .assault-label { display: none; }
+.system-marker:is([data-offensive], [data-supply-base]):hover { z-index: 3; }
 .system-marker>span { position: absolute; top: 21px; left: 50%; transform: translateX(-50%); font: 10px var(--mono); color: #d4e3df; white-space: nowrap; text-shadow: 0 1px 4px #000; pointer-events: none; }
 .system-marker:not(:focus, :hover)>.minor-system-name { display: none; }
 .system-marker:focus>span { background: #221c14; padding: 2px 4px; color: var(--paper); }
@@ -54,6 +65,9 @@
 .chart-legend span { display: flex; gap: 5px; align-items: center; }
 .chart-legend i { width: 12px; height: 3px; background: var(--legend-color); }
 .chart-legend .conflict-key { color: var(--map-alert); }
+.chart-legend .assault-key { color: var(--amber); }
+.chart-legend .supply-key { color: var(--cyan); }
+.chart-legend .infestation-key { color: #cced74; }
 .workspace .system-control { font: 12px var(--mono); color: var(--cyan); }
 .workspace .system-conflict { color: #ee8f68; font: 12px var(--mono); letter-spacing: 1px; }
 .workspace .system-quiet { color: var(--muted); font: 12px var(--mono); }
@@ -98,4 +112,40 @@
 	.planet-transit { margin: 7px 0; padding-top: 6px; font-size: 8px; }
 	.workspace .planet-actions button { min-height: 28px; padding: 5px; font-size: 13px; }
 	.workspace .planet-full-intel { margin-top: 3px; min-height: 20px; padding: 3px; font-size: 8px; }
+}
+
+.front-orders { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(8px, 1.6vw, 24px); }
+.front-order {
+	display: flex; flex-direction: column; padding: clamp(10px, 1.4vw, 22px); gap: 6px;
+	background: var(--console-steel); border-top: 2px solid var(--front-color);
+}
+.front-order header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; margin-bottom: 5px; color: var(--front-color); font: 11px/1.2 var(--mono); text-transform: uppercase; }
+.front-order header b { color: var(--amber); }
+.workspace .page-item .front-order h3 { margin: 0; font-size: clamp(24px, 2.4vw, 34px); }
+.front-order p { margin: 0; font: 12px/1.35 var(--mono); }
+.front-order .front-sides { color: var(--front-color); }
+.front-order .front-position { color: var(--muted); }
+.front-order .front-estimate { color: var(--paper); font-weight: bold; }
+.front-order .front-brief { flex: 1; margin: 4px 0; padding-top: 8px; border-top: 1px solid var(--console-rule); font: 14px/1.4 Arial, sans-serif; color: var(--muted); }
+.workspace .front-order button { padding: 8px 10px; min-height: 32px; text-align: start; }
+.workspace .front-destination { display: flex; justify-content: space-between; align-items: center; gap: 4px 10px; flex-wrap: wrap; font: 18px/1 var(--display); text-transform: uppercase; }
+.workspace .front-destination small { font: 11px/1.2 var(--mono); text-transform: none; }
+.workspace .front-base { font: 12px/1.25 var(--mono); background: transparent; color: var(--cyan); }
+.workspace .page-item .front-note { margin: 8px 0; font-size: 13px; }
+.workspace .page-item .front-history { margin: 8px 0 2px; }
+.workspace .front-dispatch {
+	display: flex; align-items: baseline; gap: 6px 14px; width: 100%; padding: 10px 12px;
+	background: var(--console-steel); text-align: start; color: var(--paper); font: 14px/1.35 Arial, sans-serif;
+}
+.front-dispatch small, .front-dispatch b { font: 12px/1.3 var(--mono); white-space: nowrap; }
+.front-dispatch small { color: var(--muted); }
+.front-dispatch span { flex: 1; }
+.workspace :is(.front-base, .front-dispatch):hover:enabled { background-color: var(--console-row); }
+@media (max-width: 740px) {
+	.front-orders { grid-template-columns: minmax(0, 1fr); }
+	.front-order { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px; }
+	.front-order :is(header, .front-position, .front-estimate, .front-brief) { grid-column: 1 / -1; }
+	.front-order .front-sides { justify-self: end; align-self: center; text-align: end; }
+	.workspace .front-dispatch { flex-wrap: wrap; }
+	.front-dispatch span { flex: 1 1 70%; }
 }

@@ -17,9 +17,21 @@ without snapping to fixed angles.
 
 A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
 with a Rattler machine gun fitted to each of its two mounts.
-Campaign missions and a separate Frame Training simulator are the playable modes.
+**New Career** starts on the Wayfarer. The separate **New Campaign** start
+is marked coming soon. Existing Campaign saves can still be continued.
 
-New Campaign begins with a black-screen prologue, a choice of Kestrel A
+On the command deck, **Company log** shows your next opportunity, the ship's
+next bill, progress toward a second carrier and dated company firsts. The
+suggestion is optional. Your first job can be any available contract.
+
+**Second Seat** is a standing recovery offer from the Meridian yard. Extract
+to earn 1,200 CR plus the 300 CR command fee. The yard delivers a 65% Specter A
+and a drop pod if there is space. Hire a pilot from **Pilots → Recruitment**.
+Two offers then compete for the yard. Protect its witnesses for Freeholds
+standing or destroy the registry for a larger Accord payment. The first
+successful extraction closes the other bid. Neither consumes ordinary work.
+
+The Campaign opening uses a black-screen prologue, a choice of Kestrel A
 Skirmisher or Specter A Pathfinder, and a short escape from the northwest Rig
 Bay to a southeast evacuation point.
 Each narrative line types at ten characters per second with terminal chirps, holds
@@ -40,11 +52,9 @@ contracts, and return to the signal later. A failed or aborted story sortie
 leaves the same job available to retry. New Career opens on the ship bridge.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
-and explosions animate over the original Meridian Dusk painting. Choose **New
-Campaign** for the escape or **New Career** to start aboard the Wayfarer. With
+and explosions animate over the original Meridian Dusk painting. Choose **New Career** to start aboard the Wayfarer. With
 a saved company, the main action continues your last company. **Saved companies**
-lets you switch between Campaign and Career, start either one again, and back
-up or restore each company. **Instant Action** is a separate title-screen option
+lets you manage and back up the two independent saves. **Instant Action** is a separate title-screen option
 for a one-off sortie. **Training** contains **Training Mission** and **Test a
 loadout**. Guided drills are available from the firing range setup. The arrow
 keys or Tab move between actions and Enter selects.
@@ -94,7 +104,7 @@ The ship header shows your funds and location in every department.
 | Pilots | Hire or dismiss pilots, review their records, and assign pilots and rigs in Squad. |
 
 Open **Calendar** to advance one day, stop at the next fleet event, or choose a
-specific repair, refit or carrier arrival. Queuing a route opens its preview.
+specific repair, refit, carrier arrival, assault deadline or upkeep date. Queuing a route opens its preview.
 Calendar shows the departure fare and remaining funds before you run the orders.
 You can cancel a queued route on the Starmap up until departure. It pauses
 for earlier arrivals, squad reports, funding requests and shipboard decisions.
@@ -128,14 +138,14 @@ registration determines their features, so returning pilots keep the same face.
 The Company Commander keeps the helmet portrait.
 Pilots from older saves with a service record can also return at their home port. Bench an assigned pilot to free their rig. The first lineup carries
 over to the next day. The commander can play one mission and is required for
-story contracts. All other missions use objective and extraction checks driven
+story contracts and the Meridian yard offers. Crew-led missions use objective and extraction checks driven
 by pilot skills, equipment, hull condition, and mission tier. The rolls are tied
 to the posting. Successful sorties build a hired pilot's experience. At three
 and six wins they track targets 6% and 12% faster, respectively, and group
 shots more tightly in live combat. Each milestone also improves dispatch
 odds. Energy weapons contribute to the forecast without ammunition reserves.
 
-Aboard the Wayfarer, the first ship or environmental decision comes after
+Aboard the fleet, the first ship or environmental decision comes after
 4–7 campaign days. Later decisions are spaced 6–12 days apart. Engineering
 waits, jumps, and completed operations all count. A long wait can raise one
 decision. Read the stakes, choose a response, and see the outcome. Salvage
@@ -153,6 +163,19 @@ live combat and the crew’s capabilities on dispatch. A man and a woman on
 the roster can begin a relationship, commit, break up, or choose to retire
 together to marry and start a family. Both leave their seats and their rigs
 stay with the company.
+
+At two wins a pilot can train as a Spotter or Pathfinder. At eight, a second
+choice opens between Instructor and Mission chief. A disabled rig or a loss of
+at least 45 hull points can leave a pilot recovering for three days. They can
+still fly at reduced effectiveness. A difficult pickup can lead to a joint drill,
+a return mission and a further decision about recognition or licensing. Check
+the service entry in Pilots to see who needs to fly together.
+
+In **Pilots → Squad**, use **Fly solo**, **Bring wing** or **Send crew** to fill
+the manifest and allocate available transports. You can edit the resulting
+assignments. **Stage another team** returns to the local board when a pilot,
+rig, transport and another job are available. To split the first two rigs,
+choose Fly solo on one contract and Send crew on the next.
 
 Stage multiple local contracts in **Contracts**, then run them together from **Calendar**. When the commander deploys, play that mission first. The campaign
 advances one day and opens a shared debrief when that mission ends or you
@@ -254,6 +277,30 @@ after failure, abort, or a restart. Unpausing a live sortie keeps its remaining 
 The ship retains its desired load. No ordinary sortie
 replenishes ammunition in combat.
 
+## Independent carriers
+
+Commission a carrier in **Contracts → Fleet** with 25,000 CR and a pilot who
+has led three successful sorties. Transfer a rig, a transport and operating
+cash to get the new ship moving. A captain can pursue income, train junior
+leaders, patrol within 25 LY of an assigned world or support a named faction.
+A faction assignment restricts employers and favors timely intervention in
+announced offensives. Company and carrier rules still apply. Manual orders
+take precedence. The Calendar previews departures, expenses and proposed jobs.
+Remote crews use the same clock as your own sortie and return one shared report.
+
+## Late Career
+
+A year is twelve 30-day operating months. Survey warnings begin on day 691.
+On day 721, two nests appear on an outer world. **Starmap → Containment**
+lists active colonies and opens local relief work. Every 21 days each colony
+gains a nest up to three. A mature colony can seed a nearby system, up to
+twelve affected worlds. A changed target on arrival requires another review.
+
+Hunt the matriarch, avoid its acid attacks and extract. Each win clears one
+nest. Failure or abort lets the brood grow. Relief work pays without changing
+human borders or costing rival standing. You can assign carriers to containment.
+Clearing all colonies ends the invasion in that Career.
+
 ## Contracts and surface missions
 
 On the Board, focus a posting to see its battlefield on the survey table. The
@@ -268,6 +315,18 @@ its controller, biome, and conflict status. Orange dashed rings mark conflict
 zones. Zoom with the controls or wheel, drag to pan, and use Intel's conflict
 buttons to cycle active fronts. Keyboard/controller focus reveals offscreen
 systems when zoomed. Phone layouts open system Intel as a separate page.
+
+**Starmap → War reports** shows upcoming offensives, their supply bases,
+the time left to intervene and a forecast. The first assaults resolve on
+days 13, 19 and 25 of a fresh Career. Each faction can launch another
+offensive 18 days after its last one. An attacker that loses its supply base
+cannot press the attack. The defending faction can hold with a large enough
+local lead. Garrison pressure fades over 90 days. The factions resolve these
+operations even if the company stays in port.
+
+The briefing forecasts a win or loss and Calendar previews the combined effect
+of simultaneous victories. Extra ships and crews let you contest more places
+before the deadlines. Contract pay never sets the size of the territory change.
 
 Borders evolve as calendar days pass. New ordinary contracts
 show **Strategic impact** beside the pay. The briefing explains the target’s role on
@@ -349,11 +408,17 @@ faction's terms and **Starmap → Intel** for the destination's rates on arrival
 | −99 to −80 | Despised | 20% | Refused |
 | −100 | Pariah | 10% | Refused |
 
+On an ordinary posting, choose terms in Squad or Operations. Cash keeps the
+posted rate. Salvage trades part of the fee for a specified item and on
+eligible jobs a chance at a damaged, fitted rig. A full hold restores full
+cash. Damage cover pays 85% plus half the standard repair cost of new damage
+up to half the posted rate. A successful extraction is required for all three.
+
 On success the employer also pays the field lead a fee equal to 25% of the
 posted reward. The Commander leads every live sortie, and their fee goes into
 company funds. For crew-only sorties, choose an assigned hire in Pilots → Squad. The
 hire keeps their fee. The Wayfarer credits the posted reward to the company,
-and a commissioned carrier credits its own operating account. The crew
+and a commissioned carrier credits its own operating account. Negotiated terms change that payment while the lead fee uses the original quote. The crew
 lead's Leadership adds up to 12 percentage points to the extraction check
 without changing the objective check. Squad shows the change before commitment,
 and the debrief reports the fee alongside the contract outcome.

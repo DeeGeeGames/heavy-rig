@@ -10,6 +10,11 @@ export interface HitVolume extends SpatialPoint { radius: number; halfHeight: nu
 export const ENEMY_RADIUS = 25;
 export const EMPLACEMENT_RADIUS = 47;
 export const RIG_RADIUS = 27;
+export const BROOD_VOLUMES = {
+	drone: { radius: 20, halfHeight: 18 },
+	matriarch: { radius: 40, halfHeight: 42 },
+} as const;
+export type BroodKind = keyof typeof BROOD_VOLUMES;
 const ENEMY_VOLUMES: Readonly<Record<PresetEnemyKind, { elevation: number; halfHeight: number }>> = {
 	scout: { elevation: 36, halfHeight: 36 }, striker: { elevation: 45, halfHeight: 45 }, siege: { elevation: 65, halfHeight: 65 },
 	tank: { elevation: VEHICLE_TARGET_ELEVATION.tank, halfHeight: 30 * VEHICLE_SCALE.tank }, artillery: { elevation: 36, halfHeight: 36 },
@@ -23,6 +28,7 @@ export const isFixedEmplacement = function (kind: EnemyKind) {
 	return kind === 'artillery' || kind === 'silo-turret';
 };
 export const enemyRadius = function (enemy: Unit) {
+	if (enemy.brood) return BROOD_VOLUMES[enemy.brood].radius;
 	return enemy.kind === 'artillery' ? EMPLACEMENT_RADIUS : enemy.catalog ? RIG_RADIUS : ENEMY_RADIUS;
 };
 export const siloTargetElevation = function (deployment: number) {
@@ -30,6 +36,10 @@ export const siloTargetElevation = function (deployment: number) {
 };
 export const enemyVolume = function (enemy: Unit, terrain?: FieldTerrain): HitVolume {
 	const point = { x: enemy.x, y: enemy.y };
+	if (enemy.brood) {
+		const volume = BROOD_VOLUMES[enemy.brood];
+		return { ...point, ...volume, elevation: groundHeight(terrain, point) + volume.halfHeight };
+	}
 	if (enemy.catalog) return playerVolume(point, enemy.catalog.frameId, terrain);
 	if (enemy.silo) {
 		const halfHeight = siloTargetElevation(enemy.silo.deployment);

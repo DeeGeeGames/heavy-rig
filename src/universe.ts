@@ -1,4 +1,5 @@
 import type { Biome, Contract, FactionId, PlanetId } from './campaign-types';
+import type { FrontWar } from './fronts';
 
 export interface PlanetDefinition {
 	id: PlanetId;
@@ -15,6 +16,7 @@ export type DisruptedReserve = Pick<TerritoryInfluence, 'planetId' | 'factionId'
 export interface UniverseState {
 	influence: readonly TerritoryInfluence[];
 	disruptedReserves?: readonly DisruptedReserve[];
+	war?: FrontWar;
 	boardDay: number;
 	boardVersion: 1 | 2;
 }
@@ -90,20 +92,33 @@ export const tripDays = function (origin: PlanetId, destination: PlanetId): numb
 };
 export const createUniverse = function (): UniverseState { return { influence: [], boardDay: 1, boardVersion: 2 }; };
 
+export const GARRISON_DAYS = 90;
 export const territoryScores = function (context: TerritoryContext, x: number, y: number): Readonly<Record<FactionId, number>> {
 	const phase = context.seed / 0xffffffff * Math.PI * 2;
 	const warpedX = x + 2.5 * Math.sin(y * .21 + phase) + 1.2 * Math.sin(y * .61 - x * .13);
 	const warpedY = y + 2.5 * Math.sin(x * .19 - phase) + 1.2 * Math.cos(x * .54 + y * .16);
+	// Keep the company's lasting local influence separate from the garrisons
+	// that withdraw over three months. Both reach across nearby borders.
+	const local = { freeholds: 0, combine: 0, accord: 0 };
+	const garrisons = { freeholds: 0, combine: 0, accord: 0 };
+	const reach = function (id: PlanetId) {
+		const world = getPlanet(id);
+		return Math.exp(-((x - world.x) ** 2 + (y - world.y) ** 2) / 100);
+	};
+	for (const entry of context.universe.influence) local[entry.factionId] += entry.value * reach(entry.planetId);
+	for (const report of context.universe.war?.reports ?? []) {
+		const age = context.day - report.deadline;
+		if (age < 0 || age >= GARRISON_DAYS || !report.pressure) continue;
+		const effect = report.pressure * (1 - age / GARRISON_DAYS) * reach(report.planetId);
+		garrisons[report.attacker] += effect;
+		garrisons[report.defender] -= effect;
+	}
 	const score = function (id: FactionId, index: number) {
 		const center = FACTION_CENTERS[id];
-		const local = context.universe.influence.filter(function (entry) { return entry.factionId === id; }).reduce(function (sum, entry) {
-			const world = getPlanet(entry.planetId);
-			return sum + entry.value * Math.exp(-((x - world.x) ** 2 + (y - world.y) ** 2) / 100);
-		}, 0);
-		// Calendar movement is bounded. Mission influence persists and is local.
 		return 35 - Math.hypot(warpedX - center.x, warpedY - center.y)
 			+ 3 * Math.sin((context.day - 1) / 12 + phase + index * 2.1)
-			+ Math.max(-18, Math.min(18, local));
+			+ Math.max(-18, Math.min(18, local[id]))
+			+ Math.max(-10, Math.min(10, garrisons[id]));
 	};
 	return { freeholds: score('freeholds', 0), combine: score('combine', 1), accord: score('accord', 2) };
 };
