@@ -150,6 +150,7 @@ const demolition: Readonly<Record<Biome, CompoundDefinition>> = {
 };
 
 export const compoundFor = function (contract: Contract, biome: Biome, index: number): CompoundDefinition | undefined {
+	if (contract.duel) return undefined;
 	if (contract.kind === 'escort') {
 		const name = CONVOY_SITES[index];
 		return name ? { name, buildings: (index === 0 ? picket : index === 1 ? motorPool : defense[biome]).buildings } : undefined;

@@ -19,8 +19,8 @@ export interface CombatComponents {
 	heading: { angle: number };
 	headlights: { on: boolean };
 	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting' | 'driveVectors'>;
-	aim: { brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
-	health: { hp: number; maxHp: number };
+	aim: { armTrack: Player['armTrack']; brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
+	health: { hp: number; maxHp: number; armor?: Player['armor'] };
 	reactor: Reactor;
 	weaponBank: { mounts: WeaponMount[] };
 	enemy: Unit;
@@ -141,13 +141,14 @@ export const createCombatRuntime = function () {
 			// Unit is the domain-facing enemy view. Rebind it whenever callers replace
 			// the component so its capability fields continue to have one ECS owner.
 			onCleanup(world.onComponentAdded('enemy', function ({ entity, value: enemy }) {
-				const position = { x: enemy.x, y: enemy.y }; const heading = { angle: enemy.angle }; const health = { hp: enemy.hp, maxHp: enemy.maxHp }; const enemyWeapons = { mounts: enemy.loadout }; const enemyReactor = { ...(enemy.reactor ?? { heat: 0, overheated: false }) };
+				const position = { x: enemy.x, y: enemy.y }; const heading = { angle: enemy.angle }; const health = { hp: enemy.hp, maxHp: enemy.maxHp, armor: enemy.armor }; const enemyWeapons = { mounts: enemy.loadout }; const enemyReactor = { ...(enemy.reactor ?? { heat: 0, overheated: false }) };
 				world.addComponents(entity.id, { position, heading, health, enemyWeapons, enemyReactor });
 				Object.defineProperties(enemy, {
 					x: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'position').x; }, set: function (value: number) { writeField(entity.id, 'position', 'x', value); } },
 					y: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'position').y; }, set: function (value: number) { writeField(entity.id, 'position', 'y', value); } },
 					angle: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'heading').angle; }, set: function (value: number) { writeField(entity.id, 'heading', 'angle', value); } },
 					hp: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'health').hp; }, set: function (value: number) { writeField(entity.id, 'health', 'hp', value); } },
+					armor: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'health').armor; }, set: function (value: Player['armor']) { writeField(entity.id, 'health', 'armor', value); } },
 					maxHp: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'health').maxHp; }, set: function (value: number) { writeField(entity.id, 'health', 'maxHp', value); } },
 					loadout: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'enemyWeapons').mounts; }, set: function (value: WeaponMount[] | undefined) { writeField(entity.id, 'enemyWeapons', 'mounts', value); } },
 					reactor: { configurable: true, enumerable: true, get: function () { return component(entity.id, 'enemyReactor'); }, set: function (value: ReactorState | undefined) { world.addComponent(entity.id, 'enemyReactor', value ?? { heat: 0, overheated: false }); } },
@@ -206,8 +207,8 @@ export const createCombatRuntime = function () {
 				bindMission(snapshot.mission);
 				const position = { x: snapshot.player.x, y: snapshot.player.y }; const heading = { angle: snapshot.player.angle };
 				const { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting } = snapshot.player;
-				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
-				const health = { hp: snapshot.player.hp, maxHp: 100 }; const reactor = { heat: snapshot.player.heat, overheated: snapshot.player.overheated, coolantCharges: snapshot.coolantCharges, coolantHeld: snapshot.coolantHeld };
+				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { armTrack: snapshot.player.armTrack, brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
+				const health = { hp: snapshot.player.hp, maxHp: 100, armor: snapshot.player.armor }; const reactor = { heat: snapshot.player.heat, overheated: snapshot.player.overheated, coolantCharges: snapshot.coolantCharges, coolantHeld: snapshot.coolantHeld };
 				const weaponBank = { mounts: snapshot.loadout };
 				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank, headlights: { on: snapshot.player.headlightsOn } });
 				for (const squadmate of squadmates) world.spawn({ combatOwned: true, combatOrder: nextOrder(), squadmate });
@@ -224,6 +225,8 @@ export const createCombatRuntime = function () {
 					get sprinting() { return component(playerEntity.id, 'drive').sprinting; }, set sprinting(value) { writeField(playerEntity.id, 'drive', 'sprinting', value); },
 					get arcadeBacking() { return component(playerEntity.id, 'drive').arcadeBacking; }, set arcadeBacking(value) { writeField(playerEntity.id, 'drive', 'arcadeBacking', value); },
 					get turret() { return component(playerEntity.id, 'aim').turret; }, set turret(value) { writeField(playerEntity.id, 'aim', 'turret', value); },
+					get armTrack() { return component(playerEntity.id, 'aim').armTrack; }, set armTrack(value) { writeField(playerEntity.id, 'aim', 'armTrack', value); },
+					get armor() { return component(playerEntity.id, 'health').armor; }, set armor(value) { writeField(playerEntity.id, 'health', 'armor', value); },
 					get brace() { return component(playerEntity.id, 'aim').brace; }, set brace(value) { writeField(playerEntity.id, 'aim', 'brace', value); },
 					get designation() { return component(playerEntity.id, 'aim').designation; }, set designation(value) { writeField(playerEntity.id, 'aim', 'designation', value); },
 					get missileLock() { return component(playerEntity.id, 'aim').missileLock; }, set missileLock(value) { writeField(playerEntity.id, 'aim', 'missileLock', value); },
@@ -281,17 +284,23 @@ export const createCombatRuntime = function () {
 				for (const entity of world.getEntitiesWithQuery([name])) world.markChanged(entity.id, name);
 			};
 			const trackSquadmateDamage = function (process: () => void) {
+				const previousBreach = state?.player.armor?.breach;
 				const squadmates = world.getEntitiesWithQuery(['squadmate']).map(function (entity) { return { id: entity.id, hp: entity.components.squadmate.hp }; });
 				process();
+				if (previousBreach !== state?.player.armor?.breach) markAll('weaponBank');
 				for (const before of squadmates) { const mate = world.getComponent(before.id, 'squadmate'); if (mate && mate.hp !== before.hp) world.markChanged(before.id, 'squadmate'); }
 			};
 			const trackDamageTargets = function (process: () => void, canHitSquadmates = false) {
 				const structures = world.getEntitiesWithQuery(['structure']).map(function (entity) { return { id: entity.id, hp: entity.components.structure.hp }; });
-				const enemies = world.getEntitiesWithQuery(['enemy']).map(function (entity) { return { id: entity.id, engaged: entity.components.enemy.engaged }; });
+				const enemies = world.getEntitiesWithQuery(['enemy']).map(function (entity) { return { id: entity.id, engaged: entity.components.enemy.engaged, breach: entity.components.enemy.armor?.breach }; });
 				if (canHitSquadmates) trackSquadmateDamage(process);
 				else process();
 				for (const before of structures) { const structure = world.getComponent(before.id, 'structure'); if (structure && structure.hp !== before.hp) world.markChanged(before.id, 'structure'); }
-				for (const before of enemies) { const enemy = world.getComponent(before.id, 'enemy'); if (enemy && enemy.engaged !== before.engaged) world.markChanged(before.id, 'enemy'); }
+				for (const before of enemies) {
+					const enemy = world.getComponent(before.id, 'enemy');
+					if (enemy && enemy.engaged !== before.engaged) world.markChanged(before.id, 'enemy');
+					if (enemy && enemy.armor?.breach !== before.breach) world.markChanged(before.id, 'enemyWeapons');
+				}
 			};
 			world.addSystem('combat:begin').withRef(refs.begin).inPhase('fixedUpdate').inGroup('combat').withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatConfig', 'combatProgress', 'combatStats', 'combatMission'])
 				.setProcess(function ({ resources }) {

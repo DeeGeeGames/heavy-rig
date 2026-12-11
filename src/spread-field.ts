@@ -64,6 +64,10 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 	const obstacles: TerrainObstacle[] = [...(layout?.buildings ?? [])];
 	const cover: TerrainObstacle[] = [];
 	const halfAcross = turn ? baseHeight : baseWidth, halfAlong = turn ? baseWidth : baseHeight;
+	// The alarm diverts the ship to an exposed perimeter pad on the cache
+	// bank. Keep the approach road clear and the reserve flight off the map.
+	const alarmPickup = contract.reserveFlight ? point(Math.min(remote.x + 1450, halfAcross - 590), -halfAlong + 540) : undefined;
+	if (alarmPickup) roads.push([objective, alarmPickup]);
 	if (contract.kind === 'raid') {
 		const pumps = point(near.x + between(-260, -110), near.y - between(1030, 1230));
 		sites.push(pumps);
@@ -118,7 +122,7 @@ export const createSpreadField = function (contract: Contract, biome: Biome, bas
 			cover.push({ ...feature, x: Math.round(feature.x / sampleSpan * width), y: Math.round(feature.y / sampleSpan * height) });
 		}
 	}
-	const map: TerrainMap = { seed: contract.seed, biome, width, height, drop, extraction: contract.kind === 'escort' ? point(frontage, remote.y) : extraction, objective: commanderRoute ? first : objective, sites, landmarks: [],
+	const map: TerrainMap = { seed: contract.seed, biome, width, height, drop, extraction: contract.kind === 'escort' ? point(frontage, remote.y) : alarmPickup ?? extraction, objective: commanderRoute ? first : objective, sites, landmarks: [],
 		...(commanderRoute ? { commanderRoute } : {}),
 		...(contract.kind === 'escort' ? { convoyRoute: [...haulRoad, ...deliveryRoad.slice(1)] } : {}),
 		terrain: { roads, obstacles, ...(layout ? { site: layout.site } : {}) } };

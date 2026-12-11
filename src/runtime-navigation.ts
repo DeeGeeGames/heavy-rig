@@ -2,7 +2,7 @@ import { definePlugin, type ScreenConfiguratorFn, type ScreenDefinition, type Sc
 import type { ShipScreen } from './company-ui';
 
 export type RuntimeBaseScreen = ShipScreen | 'title' | 'intro' | 'rig-bay' | 'escape-result' | 'jump' | 'launch' | 'playing' | 'pause-panel' | 'result' | 'training-setup' | 'training-result' | 'situation-setup' | 'situation-team' | 'situation-result' | 'field-trial';
-export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'instant-action-training' | 'company-event' | 'save-conflict' | 'squad-orders' | 'rig-bay-controls' | 'rig-bay-briefing' | 'dialogue';
+export type RuntimeAuxiliary = 'game-menu' | 'leave-sortie' | 'settings' | 'handbook' | 'confirm' | 'instant-action-training' | 'company-event' | 'save-conflict' | 'squad-orders' | 'fire-groups' | 'rig-bay-controls' | 'rig-bay-briefing' | 'dialogue';
 export type RuntimeScreen = RuntimeBaseScreen | RuntimeAuxiliary | 'training';
 type RuntimeScreens = Record<RuntimeScreen, ScreenDefinition>;
 
@@ -15,7 +15,7 @@ interface NavigationWorld {
 }
 
 const isAuxiliary = function (screen: RuntimeScreen | null): screen is RuntimeAuxiliary {
-	return screen === 'game-menu' || screen === 'leave-sortie' || screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'instant-action-training' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders' || screen === 'rig-bay-controls' || screen === 'rig-bay-briefing' || screen === 'dialogue';
+	return screen === 'game-menu' || screen === 'leave-sortie' || screen === 'settings' || screen === 'handbook' || screen === 'confirm' || screen === 'instant-action-training' || screen === 'company-event' || screen === 'save-conflict' || screen === 'squad-orders' || screen === 'fire-groups' || screen === 'rig-bay-controls' || screen === 'rig-bay-briefing' || screen === 'dialogue';
 };
 const definition: Pick<ScreenDefinition, 'initialState'> = { initialState: function () { return {}; } };
 
@@ -45,6 +45,7 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 		.add('training-setup', definition)
 		.add('pause-panel', definition)
 		.add('squad-orders', definition)
+		.add('fire-groups', definition)
 		.add('result', definition)
 		.add('training-result', definition)
 		.add('situation-setup', definition)

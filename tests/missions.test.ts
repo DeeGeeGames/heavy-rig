@@ -9,6 +9,7 @@ import { isFieldContact } from '../src/enemy-perimeter';
 import { createFieldTrial, DEFENSE_TRIAL_SEED } from '../src/field-trial';
 import { RIG_RADIUS } from '../src/combat-spatial';
 import { hasTerrainRoute, terrainPathClear } from '../src/field-terrain';
+import { getFrame } from '../src/frames';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_TARGET_ID, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, defenseFieldsTanks, missionStructures, generateMissionField, generateMissionMap, missionArtilleryCount, missionDeploymentSlot, missionHostileCount, missionObjective, missionOpposition, missionSpawn, territorialReinforcements } from '../src/missions';
 import { SILO_TRIGGER_RADIUS } from '../src/silo-turret';
 import { getMissionTier, MISSION_TIERS } from '../src/reputation';
@@ -181,6 +182,27 @@ describe('Heavy Rig surface contracts', function () {
 		expect(state.warnings).toHaveLength(0);
 		run(state, 0.2);
 		expect(state.warnings.filter(function (warning) { return warning.drop; })).toHaveLength(2);
+	});
+
+	test('clearing a section brings forward the next Defense dispatch only after delayed armor is accounted for', function () {
+		const state = createMissionState({ ...contract('defend'), tier: 2, fieldLayout: 'staged-defense', delayedTanks: true });
+		Object.assign(state.player, missionOf(state).map.objective);
+		run(state, 20);
+		expect(state.enemies.map(function (unit) { return unit.kind; })).toEqual(['helicopter', 'helicopter']);
+		for (const unit of state.enemies) unit.hp = 0;
+		run(state, 12);
+		expect(state.spawned).toBe(3);
+		expect(state.warnings.map(function (warning) { return warning.kind; })).toEqual(['tank']);
+		run(state, 6);
+		const tank = state.enemies[0];
+		if (!tank || tank.kind !== 'tank') throw new Error('Delayed tank never arrived');
+		tank.hp = 0;
+		run(state, .1);
+		expect(missionObjective(state)).toContain('next dispatch in 8s');
+		run(state, 7.8);
+		expect(state.spawned).toBe(3);
+		run(state, .2);
+		expect(state.spawned).toBe(6);
 	});
 
 	test('the reserve raid delays every tank crossing the Defense perimeter without changing helicopter arrivals or section dispatch', async function () {
@@ -590,6 +612,10 @@ test('a completed cache copy dispatches the reserved helicopters once and keeps 
 	expect(mission.reserveFlight?.status).toBe('standby');
 	step(state, idle, 1 / 60);
 	const flight = state.enemies.filter(function (enemy) { return enemy.reserveFlight; });
+	// A nearby pickup used to let a starter leave before the flight could
+	// arrive. An active alarm commits the ship to the exposed pad.
+	expect(missionPickup(mission)).toEqual(mission.map.extraction);
+	expect(distance(missionPickup(mission), objective) - EXTRACTION_RADIUS).toBeGreaterThan(getFrame('kestrel').speed * RESERVE_FLIGHT_ETA);
 	expect(flight.map(function (enemy) { return enemy.kind; })).toEqual(['helicopter', 'helicopter']);
 	expect(flight.every(function (enemy) { return !isFieldContact(enemy, mission.map); })).toBe(true);
 	expect(state.spawned).toBe(posted + 2);
@@ -640,6 +666,7 @@ test('only an explicit wing attack selects the optional transmitter and groundin
 		for (let tick = 0; tick < RECOVERY_SECONDS * 60; tick++) world.update(dt);
 		expect(mission.stage).toBe('extract');
 		expect(state.enemies).toHaveLength(0);
+		expect(distance(missionPickup(mission), state.player)).toBeLessThan(distance(mission.map.extraction, state.player));
 		Object.assign(state.player, missionPickup(mission));
 		for (let tick = 0; tick < EXTRACTION_SECONDS * 60; tick++) world.update(dt);
 		expect(state.outcome).toBe('won');

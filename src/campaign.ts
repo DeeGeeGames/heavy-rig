@@ -7,7 +7,7 @@ import type { MissionTier } from './reputation';
 import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
 import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getPlanet, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
-import { MISSION_VARIANTS, quoteVariant, variantForKind } from './mission-variants';
+import { MISSION_VARIANTS, quoteBoardVariant } from './mission-variants';
 import { isWarzoneKills, warzoneBonus, type WarzoneClaim, type WarzonePayment } from './warzone';
 import { isContractRisk, quoteContractRisk } from './contract-risk';
 import { factionStanding, isStandingPayPercent, priceAtPercent } from './faction-standing';
@@ -377,13 +377,18 @@ const refreshSystemBoard = function (campaign: Campaign, planetId: PlanetId, pre
 		const roll = mixSeed(mixSeed(systemSeed, campaign.day), index + 1);
 		const priority = offensive && offensive.deadline - campaign.day <= 12 && represented.size > 0 && [offensive.attacker, offensive.defender].find(function (side) { return !represented.has(side); });
 		const bids = priority ? band.filter(function (offer) { return offer.employer === priority; }) : [];
-		const selected = bids.length ? bids[roll % bids.length] : band[roll % band.length];
+		const rolled = bids.length ? bids[roll % bids.length] : band[roll % band.length];
+		// An opening Career board offers a light opponent. Keep an existing
+		// sweep or Warzone roll, and never replace a stocked or accepted offer.
+		const duel = !previous && campaign.mode === 'career' && campaign.day === 1 && planetId === 'meridian'
+			&& index === 1 && rolled?.kind !== 'clearance' && !takenKinds.has('clearance')
+			? band.find(function (offer) { return offer.kind === 'clearance' && offer.tier === 1 && offer.risk?.zone === 'friendly'; }) : undefined;
+		const selected = duel ?? rolled;
 		if (!selected) return slot;
 		represented.add(selected.employer);
 		takenKinds.add(selected.kind);
 		const posting = { ...selected, id: stockedId(campaign.seed, planetId, campaign.day, index), strategy: strategicTerms(selected) };
-		const variant = variantForKind(posting.kind);
-		return variant && mixSeed(posting.seed, variant.salt) % 3 === 0 ? quoteVariant(posting, variant) : posting;
+		return quoteBoardVariant(posting, Boolean(duel));
 	}) };
 };
 const systemBoard = function (campaign: Campaign, planetId: PlanetId): SystemContractBoard | undefined {
@@ -810,6 +815,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
 		&& (value['risk'] === undefined || value['strategy'] !== undefined && isContractRisk(value['risk'], value['reward']))
 		&& (value['delayedTanks'] === undefined || value['delayedTanks'] === true && value['kind'] === 'defend' && value['strategy'] !== undefined)
+		&& (value['duel'] === undefined || value['warzone'] === undefined && value['tier'] <= 2 && object(value['risk']) && value['risk']['zone'] === 'friendly')
 		&& MISSION_VARIANTS.every(function ({ kind, flag }) {
 			return value[flag] === undefined || value[flag] === true && value['kind'] === kind
 				&& value['fieldLayout'] === 'spread-sites' && typeof value['id'] === 'string' && value['id'].startsWith(stockedPrefix);

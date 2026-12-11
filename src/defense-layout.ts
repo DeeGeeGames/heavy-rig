@@ -2,13 +2,23 @@ import type { TerrainMap } from './biome-layout';
 import type { MissionMap } from './campaign-types';
 import { RIG_RADIUS } from './combat-spatial';
 import { hasTerrainRoute, terrainPathClear, terrainPointClear, terrainWaypoint, type ObstacleField } from './field-terrain';
-import type { Point } from './simulation';
+import type { CombatStateView, Point } from './simulation';
 import { mixSeed, randomSource } from './universe';
 
 export const DEFENSE_PACING = { arrivalRadius: 1000, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
 export const DEFENSE_APPROACH_BRIEFING = `Approach the relay. Once your rig comes within ${DEFENSE_PACING.arrivalRadius} m, you have nine seconds to set up before the first enemy section is dispatched.`;
 export const DEFENSE_SECTION_INTERVAL = 52;
-export const STAGED_DEFENSE_BRIEFING = `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches. Expect a fresh dispatch every ${DEFENSE_SECTION_INTERVAL} seconds.`;
+const CLEAR_FIELD_DELAY = 8;
+export const STAGED_DEFENSE_BRIEFING = `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches every ${DEFENSE_SECTION_INTERVAL} seconds. Clear all incoming forces early and the next dispatch moves up to within ${CLEAR_FIELD_DELAY} seconds.`;
+
+// Hold the regular spacing while there is still a committed drop, a delayed
+// tank or a unit moving in from outside the field. Never postpone a dispatch.
+export const clearFieldDispatch = function (state: CombatStateView) {
+	const mission = state.mission;
+	if (mission?.contract.fieldLayout !== 'staged-defense' || mission.stage !== 'active'
+		|| state.spawned === 0 || state.spawned >= mission.required || state.warnings.length || state.enemies.length) return undefined;
+	return Math.min(state.spawnIn, CLEAR_FIELD_DELAY);
+};
 
 const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 const bearing = function (from: Point, to: Point) { return Math.atan2(to.y - from.y, to.x - from.x); };

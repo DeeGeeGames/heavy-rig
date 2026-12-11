@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { RIG_RADIUS } from '../src/combat-spatial';
 import { terrainPathClear } from '../src/field-terrain';
 import { generateMissionField, missionObjective } from '../src/missions';
+import { strikeRig } from '../src/rig-armor';
 import { sceneryFlightBounds } from '../src/scenery-flight';
 import { createSituationMission, situationContract, type SituationSetup } from '../src/situation-sim';
 import { deathsStep, distance, enemiesStep, outcomeStep } from '../src/simulation';
@@ -90,5 +91,23 @@ test('an overheated command rig drives its route at half speed and delays the cr
 		enemiesStep(state, dt);
 	}
 	expect(commander.reactor.overheated).toBe(false);
+	expect(missionObjective(state)).toContain('Commander past crossing');
+});
+
+test('a breached command drive changes the crossing estimate and the actual arrival together', function () {
+	const state = createSituationMission({ ...setup, tier: 7 }, 317, 'standard');
+	const mission = state.mission, route = mission?.map.commanderRoute;
+	const commander = state.enemies.find(function (unit) { return unit.id === mission?.targetId; });
+	if (!route || !commander?.catalog || !commander.loadout) throw new Error('Missing command rig transfer');
+	state.enemies = [commander];
+	state.time = route.crossing.time - 2.7;
+	commander.hp -= strikeRig(commander, commander.catalog.frameId, commander.loadout, commander.angle, 55, state.time,
+		{ x: Math.cos(commander.angle), y: Math.sin(commander.angle), elevation: 0 });
+	expect(missionObjective(state)).toContain('Crossing in ~4s');
+	for (let tick = 0; tick < 240; tick++) {
+		state.time += 1 / 60;
+		enemiesStep(state, 1 / 60);
+		if (tick === 179) expect(missionObjective(state)).toContain('Crossing in ~1s');
+	}
 	expect(missionObjective(state)).toContain('Commander past crossing');
 });

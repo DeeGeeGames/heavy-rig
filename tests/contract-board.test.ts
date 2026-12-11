@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, forecastArrival, getContracts, getTransmission, meetsContractTerms, nextContractPostingDay, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, spendableMaintenanceFunds } from '../src/company';
 import { getSystemIntel, PLANETS } from '../src/universe';
+import { createMissionState } from '../src/simulation';
+import { createSituationMission } from '../src/situation-sim';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (campaign: Campaign): Campaign {
@@ -83,6 +85,27 @@ test('stocked fronts offer a small eligible selection, with lower-tier work alon
 	expect(counts).toEqual(new Set([0, 1, 2, 3]));
 	const [easier, tougher] = twoOpenings(veteran);
 	expect(easier.tier).toBeLessThan(tougher.tier);
+});
+
+test('opening clearance work fields a scout, with the battered Duel bounty distinct from a full-strength Instant Action rival', function () {
+	for (const seed of [1, 4, 47324]) {
+		const company = enableContractBoards(createCampaign(seed, 'career'));
+		const offer = getContracts(company).find(function (contract) { return contract.kind === 'clearance'; });
+		if (!offer) throw new Error('Missing opening clearance posting');
+		const launched = reload(commitOperations(reload(stageOperation(company, offer.id))));
+		if (!launched.active) throw new Error('Missing live clearance job');
+		const field = createMissionState(launched.active);
+		expect(field.enemies.filter(function (enemy) { return enemy.catalog; })).toHaveLength(1);
+		if (seed !== 1) continue;
+		expect(offer.duel).toBe(true);
+		expect(field.enemies).toHaveLength(1);
+		expect(field.enemies[0]).toMatchObject({ catalog: { frameId: 'kestrel' }, engaged: true, hp: 65, maxHp: 100 });
+		expect(field.mission?.required).toBe(1);
+		const practice = createSituationMission({ kind: 'clearance', duel: true, tier: 1, planetId: 'meridian', frame: 'kestrel', wing: [] }, offer.seed, 'standard');
+		expect(practice.enemies[0]).toMatchObject({ catalog: { frameId: 'kestrel' }, hp: 100, maxHp: 100 });
+		expect(reload(settleContract(launched, true)).lastResult?.contract).toEqual(offer);
+		expect(parseSavedCompany({ ...launched, active: { ...offer, warzone: true } })).toBeUndefined();
+	}
 });
 
 test('used slots persist through reload and refill one at a time while the ship is away', function () {

@@ -41,7 +41,7 @@ export const WEAPON_SIZE_LABELS: Readonly<Record<WeaponSize, string>> = { small:
 export type FireInputs = readonly [boolean, boolean, boolean, boolean];
 export const LASER_CHARGE_SECONDS = 0.5;
 export const LASER_IGNITION_SECONDS = LASER_CHARGE_SECONDS + 0.11;
-export interface WeaponMount { weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
+export interface WeaponMount { offline?: boolean; weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
 export interface AmmunitionDefinition { mass: number; capacity: number; defaultLoad: number }
 export interface WeaponDefinition {
 	mass: number;

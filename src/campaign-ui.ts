@@ -30,6 +30,7 @@ import type { ChoicePicker } from './choice-picker';
 import { contractRiskSummary, operationPanes, type OperationsActions } from './operations-ui';
 import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 import { selectedVariant } from './mission-variants';
+import { RESERVE_BRIEFING } from './recovery-reserve';
 import { warzoneQuota } from './warzone';
 
 export type ShipView = 'brood' | 'fronts' | 'journal' | 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad' | 'recruitment';
@@ -42,6 +43,7 @@ const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquis
 	clearance: 'Sweep the marked sectors and eliminate every hostile. Extract once the area is clear.',
 };
 const surfaceObjective = function (contract: Contract): string {
+	if (contract.duel) return 'Destroy the lone rival rig and reach pickup.';
 	if (contract.warzone) return `Any ${warzoneQuota(contract.tier)} squad kills open extraction. All later kills earn a bounty until you leave.`;
 	switch (contract.kind) {
 		case 'assassination': return `Track down the marked ${commandTargetName(contract)}. Destroy it and reach extraction alive.`;
@@ -310,7 +312,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${isContainment(selected) ? 'CONTAINMENT' : MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
 			...(isCharter(selected) ? [html`<span class="eyebrow">MERIDIAN YARD · COMMANDER REQUIRED</span>`,
 				...textItems(selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.')] : []),
-			...(upfrontBriefing ? textItems(selected.briefing) : []),
+			...(upfrontBriefing ? textItems(selected.reserveFlight ? RESERVE_BRIEFING : selected.briefing) : []),
 			html`<div class="briefing-factions">
 				${briefingFaction(selected.employer, 'Employer', campaign.reputation[selected.employer], selected.favor)}
 				${isContainment(selected) ? html`<strong>Brood · Matriarch</strong>` : briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}

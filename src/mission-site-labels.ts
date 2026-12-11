@@ -4,6 +4,7 @@ import { FACILITY_TARGET_ID } from './missions';
 
 export const missionSiteName = function (map: MissionMap | undefined, index: number, contract?: Contract) {
 	if (!map) return undefined;
+	if (contract?.duel) return 'Rival deployment';
 	if (map.commanderRoute && index === 0) return 'Departure motor pool';
 	if (map.commanderRoute && index === 2) return 'Receiving garrison';
 	if (map.convoyRoute) return CONVOY_SITES[index];

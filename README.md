@@ -474,9 +474,10 @@ your company rank, with the toughest work first. Each posting still requires
 sufficient employer standing, and local work is available even at hostile
 standing. Lower-tier postings pay less than tougher postings of the same type.
 The briefing describes the opposing forces.
-Tiers 1–2 field vehicles and fixed defenses only. Priority Target contracts
-mark a command helicopter at tier 1 and a command tank at tier 2. Scout rigs
-first appear at tier 3, and heavy rigs and missile VTOLs enter at tier 7.
+Tiers 1–2 lean on vehicles and fixed defenses. Look for a Duel or a scout
+at a road outpost on Area Clearance jobs to face a rival rig early. Priority
+Target contracts mark a command helicopter at tier 1 and a command tank at
+tier 2. Heavy rigs and missile VTOLs enter at tier 7.
 Tougher contracts increase force size, vehicle and facility durability, enemy
 weapon quality, and payment. The selected game difficulty applies on top of
 contract tier. Existing generated contracts already accepted or staged under
@@ -516,6 +517,13 @@ once you reach dispatch. You can scout ahead while a wingmate follows a hauler
 using **Orders → Guard Convoy**, or stay beside the column and send the wingmate
 to a crossing. Losing two haulers fails the job.
 
+**Area clearance · Duel** puts one rival across a freight yard from you.
+Take the inside road to close quickly, or circle behind the sheds for a
+flanking shot. Destroy the rival and reach pickup. Friendly tier-one Career
+duels start the rival at 65% integrity. Instant Action opens with a solo
+Kestrel A against a full-strength Kestrel A. Change tier to face a different
+rival, or change your rig and squad to practice a particular matchup.
+
 **Area clearance · Warzone** quotes a kill quota for the whole squad. Reaching
 it opens pickup immediately. Each additional kill earns a bounty, and the HUD
 shows a count and credit subtotal for each enemy type. Enemy sections keep
@@ -526,8 +534,9 @@ Some Recovery postings have an alarmed cache. The briefing gives the flight time
 for two reserve helicopters, and the field survey marks the road outpost's
 transmitter. Destroy the transmitter before the download finishes to keep the
 flight grounded. A squadmate can take the transmitter using **Attack Target**
-while another rig recovers the data. If the alarm goes out, the helicopters fly
-toward pickup. You can still extract under fire for the full posted reward.
+while another rig recovers the data. Silencing it lets the shuttle look for a
+nearby pickup. If the alarm goes out, you must reach the perimeter while the
+helicopters converge on pickup. Both routes pay the full posted reward.
 In **Instant Action**, choose **Recovery · reserve flight** to try
 both routes. Changing rigs in setup keeps the surveyed field. Opening
 `?reserve-flight=317` starts that Galeward field with a Kestrel and Kite.
@@ -550,7 +559,7 @@ Seeded mission layouts mix ground and air vehicles. Longer mech engagements use
 smaller mission rosters, and defense reinforcements leave more time after heavy
 contacts. Frontal armor still rewards flanking and siege cooling windows.
 
-New Raid, Area Clearance and Target Acquisition fields cover about eight times the
+New Raid, multi-site Area Clearance and Target Acquisition fields cover about eight times the
 area of the original 4.2–4.8 by 3.45–4.14 km fields. Recovery, Priority Target
 and Facility Demolition cover four times the original area. They put two optional
 defended outposts on the approaches to the marked target. You can head straight
@@ -587,10 +596,11 @@ Instant Action offers all eight mission types in each biome.
 Configure the mission first, then inspect and assign the commander’s rig and
 up to three squadmates before deploying. Back returns to the mission without
 clearing either setup step. Instant Action does not advance company progress.
-The commander transfer, Warzone and reserve flight variants can be selected directly.
+The Duel, commander transfer, Warzone and reserve flight variants can be selected directly.
 New Defense postings and Instant Action Defense use a roughly 4.4 km approach to
-one relay. Entering its 600 m perimeter starts a nine-second dispatch countdown.
-Sections then deploy on alternating approaches every 52 seconds. Hostile transports land at a
+one relay. Entering its 1,000 m perimeter starts a nine-second dispatch countdown.
+Sections alternate approaches every 52 seconds. Clear the field with no more
+units inbound and the next dispatch moves up to within eight seconds. Hostile transports land at a
 distance, unload their rigs by ramp, and lift away while those rigs advance.
 Tanks drive in from the map edge, while helicopters and VTOLs fly in. Previously
 accepted or staged Defense contracts retain their original layout. On offensive
@@ -703,24 +713,52 @@ and Maul an upright stance with short armored forearms. Authored hip
 heights, knee directions, and planted-foot animation distinguish their motion.
 These presentation differences do not change collision shapes.
 
-Select the closest visible hostile with **T / right-stick click**, or cycle visible
-hostiles with **Tab / Y (Triangle)**. The fire-control buttons offer the same
-actions. A selected target is tracked until it leaves view or is destroyed;
-move the mouse or aim stick to resume manual aiming. Both bindings can be
-changed in Settings. Touch retains its existing closest/next controls.
+Select the closest contact in squad sight with **T / right-stick click**, or
+cycle with **Tab / Y (Triangle)**. Touch uses **NEAREST** and **NEXT**.
+The camera widens to frame the fight and closes back in as you approach.
+Manual zoom takes over for the sortie. Tracking lasts until the squad loses
+sight or the target dies. Move the mouse or aim stick to aim manually.
+
+### Reading a duel
+
+The four sections on the armor diagram follow the torso. The highlighted
+section on the target shows which face you can hit. Each hit still costs
+hull integrity. Once a section turns red, further hits there do extra damage.
+
+| Breached section | Consequence | Damage through breach |
+| --- | --- | --- |
+| Front | Drive speed drops 30% | 1.2× |
+| Left or right | Strongest working weapon on that side goes offline for 12 seconds | 1.4× |
+| Rear | Cooling drops 35% | 1.8× |
+
+Turn a fresh side toward incoming fire or duck behind cover to recover.
+Section damage lasts for this sortie. Engineering handles the resulting
+hull damage as usual.
+
+When a rival faces you inside 900 m, hold **Stop** (**X** by default) with
+a clear line of fire. Once **Aimed** appears, keep holding Stop and fire a
+gun, ARC or Tempest. These hits wear down the indicated arm at the cost of
+35% less hull damage. To knock out a second weapon during the outage, flank
+the rival. If **Arm targeted** appears, move or break sight. Rival pilots
+need three uninterrupted seconds to aim at a stationary rig.
+
+Watch the rival's heat and movement. Skirmishers strafe, missile pilots
+try to hold range, and hot pilots can back off and keep firing lighter
+weapons. Free wingmates can support your target from a different angle.
+Explicit squad orders take priority.
 
 ## Weapons and heat
 
 | Weapon | Price | Base behavior |
 | --- | --- | --- |
-| Rattler | 500 CR | 8-damage machine-gun tracer every 0.105s; low heat, narrow spread |
-| AC/38 | 750 CR | 38-damage cannon shell every 0.65s; precise impact |
-| ARC | 800 CR | Hold for 0.5 seconds to charge, then deal 56 damage/second to the first target the beam touches |
-| Lance /2 | 850 CR | Two 31-damage unguided rockets, staggered, every 0.42s |
-| Needle /2 | 1,000 CR | Two 25-damage guided missiles, staggered, every 0.48s |
-| Hailstorm /2 | 1,200 CR | Two unguided 24-damage rockets every 1.8s; area burst |
-| Trident /2 | 1,400 CR | Two guided 30-damage warheads every 2.1s; area burst |
-| Tempest | 1,500 CR | 82-damage piercing particle bolt every 1.6s; high heat |
+| Rattler | 500 CR | 4 damage every 0.16s out to 1,200 m |
+| AC/38 | 750 CR | 38 damage every second out to 1,345 m |
+| ARC | 800 CR | Charge for 0.5s, then deal 56 damage/second to the first target in the beam out to 1,740 m |
+| Lance /2 | 850 CR | Two 31-damage unguided rockets every 1.7s out to 1,500 m |
+| Needle /2 | 1,000 CR | Two 25-damage guided missiles every 1.8s |
+| Hailstorm /2 | 1,200 CR | Two 32-damage unguided rockets every 1.3s out to 1,400 m with area damage |
+| Trident /2 | 1,400 CR | Two 30-damage guided missiles every 1.4s with area damage |
+| Tempest | 1,500 CR | 160-damage piercing bolt every 2.4s out to 1,500 m |
 
 Launchers also have /4 and /6 variants. Each emitted bullet, shell, rocket, or
 missile consumes one round. A partly loaded launcher fires only its remaining
@@ -762,27 +800,26 @@ Initial ammunition and hardware tuning, in tonnes:
 
 | Equipment | Hardware | Per round | Default / maximum rounds | Sustained heat before cooling |
 | --- | --- | --- | --- | --- |
-| Rattler | 2T | 0.001T | 1,200 / 2,400 | 6.7/s |
-| AC/38 | 6T | 0.025T | 240 / 480 | 9.2/s |
+| Rattler | 2T | 0.001T | 1,200 / 2,400 | 2.81/s |
+| AC/38 | 6T | 0.025T | 240 / 480 | 7/s |
 | ARC | 5T | — | No ammunition | 40/s |
-| Tempest | 8T | — | No ammunition | 37.5/s |
-| Rocket launchers /2, /4, /6 | 5 / 8 / 11T | 0.018T | 360 / 720 | 1.2 per emitted rocket |
-| Missile launchers /2, /4, /6 | 6 / 9 / 12T | 0.025T | 360 / 720 | 1.6 per emitted missile |
+| Tempest | 8T | — | No ammunition | 15/s |
+| Rocket launchers /2, /4, /6 | 5 / 8 / 11T | 0.018T | 360 / 720 | 2.5 per Lance or 4.5 per Hailstorm rocket |
+| Missile launchers /2, /4, /6 | 6 / 9 / 12T | 0.025T | 360 / 720 | 2.5 per Needle or 5 per Trident missile |
 
 Launcher heat rate is heat per round × salvo size ÷ firing interval, with stream
-intervals bounded below by 0.1s per round. Even the fastest /6 stream launcher
-stays below 17 heat/s; energy weapons trade ammunition independence for much
-higher sustained reactor demand. All reserve quantities must be whole rounds
+intervals bounded below by 0.1s per round. All reserve quantities must be whole rounds
 within the displayed mount limit; energy and empty slots carry zero reserves.
 
 Each mount has its own cooldown. All installed weapons track the same turret
-and share reactor heat. Missiles acquire the live target nearest the aim point
-within range; a missile whose target is lost continues straight. Rockets keep
+and share reactor heat. Guided missiles need a target at least 1,000 m away.
+Lock takes 1.5s (0.8s on the Pursuer) and starts decaying after a 0.3s
+interruption. A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.
 
-At 100 heat, weapons lock until heat falls to 35. Frame cooling removes 10–15
-heat per second. One coolant charge purges 55 heat; holding the control spends
+At 100 heat, weapons lock until heat falls to 35. Rig cooling increases by
+50% during lockout. One coolant charge purges 55 heat. Holding the control spends
 only one charge, and a cold reactor consumes none. There is no combat resupply.
 
 Enemy equipment follows the same weapon-family rules: scouts carry light ballistic
@@ -879,6 +916,12 @@ arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 Custom combat bindings take precedence over the tactical map, battlefield
 labels, throttle decay, rig lights, and squad orders shortcuts.
 
+Open **Pause → Fire Groups** to assign multiple weapons to a trigger.
+**Link** fires them together. **Chain** staggers them and budgets up to
+90 heat. With a selected target, groups skip weapons that lack a shot.
+Individual triggers remain available for manual shots. Group assignments
+follow the rig and mounted weapon layout. Instant Action changes are temporary.
+
 Hold any combination of firing controls to combine weapons. Empty mounts do
 nothing. The mouse thumb binding uses browser button 3; keys provide all four
 slots on mice without extra buttons. Browser context menus, middle-click, and
@@ -969,7 +1012,7 @@ restores release-to-slow. STOP centers the stick without changing DECAY.
 Pause, focus loss, resize, and input-mode changes restore DECAY to on.
 Releasing FIRE ceases new shots.
 Tap a visible hostile (including aircraft or a facility) to track its position with the existing turret turn rate.
-NEAREST selects the closest visible, unobscured contact to the rig. NEXT cycles
+NEAREST selects the contact closest to your rig in squad sight. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.
 Tracking can continue offscreen and outside the firing arc while a friendly
 rig has sight. Losing squad sight drops the live target. The rig turns its legs

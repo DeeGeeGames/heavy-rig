@@ -9,7 +9,7 @@ import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
 import { situationContract, type SituationSetup } from './situation-sim';
 import { DEFAULT_TIME_OF_DAY, TIME_OF_DAY_NAMES, type TimeOfDay } from './time-of-day';
-import { variantForKind, type MissionChoice, type VariantFlags } from './mission-variants';
+import { variantsForKind, type MissionChoice, type VariantFlags } from './mission-variants';
 import './mission-survey';
 
 interface MissionOption {
@@ -19,9 +19,9 @@ interface MissionOption {
 }
 const missions = MISSION_KINDS.flatMap(function (kind): MissionOption[] {
 	const ordinary = { value: kind, label: MISSION_NAMES[kind], terms: { kind } };
-	const variant = variantForKind(kind);
-	return variant ? [ordinary, { value: variant.choice, label: `${MISSION_NAMES[kind]} · ${variant.label}`,
-		terms: { kind, [variant.flag]: true } }] : [ordinary];
+	return [ordinary, ...variantsForKind(kind).map(function (variant) {
+		return { value: variant.choice, label: `${MISSION_NAMES[kind]} · ${variant.label}`, terms: { kind, [variant.flag]: true } };
+	})];
 });
 const locations = PLANETS.filter(function (world) {
 	return !world.id.startsWith('system-');
@@ -35,14 +35,14 @@ const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id,
 export const mountSituationSetup = function (root: HTMLElement, team: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
 	let fieldSeed = trialSeed ?? 0;
 	const trial = trialSeed !== undefined;
-	const initialMission = missions.find(function (option) { return option.value === (trial ? 'reserve-recovery' : 'defend'); });
+	const initialMission = missions.find(function (option) { return option.value === (trial ? 'reserve-recovery' : 'duel'); });
 	if (!initialMission) throw new Error('Missing default simulator mission');
 	let mission = initialMission;
 	let activeSlot = 0;
 	let inspectionVisible = false;
 	const thumbnails = new Map<FrameId, string>();
 	let setup: Pick<SituationSetup, 'planetId' | 'tier' | 'frame' | 'wing'> & { timeOfDay: TimeOfDay } = {
-		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: trial ? 'kestrel' : 'warden',
+		planetId: trial ? 'galeward' : 'meridian', tier: 1, frame: 'kestrel',
 		timeOfDay: DEFAULT_TIME_OF_DAY,
 		wing: Array.from({ length: SQUAD_SIZE - 1 }, function (_, slot) {
 			return { pilotId: trial && slot === 0 ? 'kite' : null, frame: 'kestrel' };

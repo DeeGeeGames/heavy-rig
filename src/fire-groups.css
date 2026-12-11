@@ -1,0 +1,37 @@
+#game #fire-groups { width: min(630px, calc(100% - 24px)); }
+#fire-groups .dialog-body > p { color: var(--muted); margin: 0 0 12px; font: 15px/1.45 Arial, sans-serif; }
+#fire-groups .dialog-body strong { color: var(--paper); }
+#fire-groups .dialog-body small { font: 11px/1.25 var(--mono); color: var(--muted); }
+.group-table { display: grid; gap: 6px; margin: 0 0 12px; }
+.group-head, .group-row { display: grid; grid-template-columns: minmax(0, 1fr) calc(50px * var(--mounts) - 6px) 82px; align-items: center; gap: 12px; }
+.group-head { color: var(--muted); font: 11px/1 var(--mono); text-transform: uppercase; }
+.group-head > :not(:first-child) { text-align: center; }
+.group-trigger { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+.group-trigger b { display: block; font: 17px/1.1 var(--display); text-transform: uppercase; }
+.group-members { display: grid; grid-template-columns: repeat(var(--mounts), 1fr); gap: 6px; }
+.group-row button { min-height: 44px; padding: 4px; color: var(--muted); background: var(--hangar-ui-floor); font: 18px var(--display); text-transform: uppercase; }
+.group-members button[aria-pressed='true'] { color: var(--hangar-ui-ink); background: var(--amber); border-color: var(--amber); }
+.group-members button[aria-pressed='true']:disabled { background: var(--hangar-ui-raised); color: var(--amber); opacity: 1; }
+.group-row .group-mode:not(:disabled) { border-color: var(--amber); color: var(--amber); }
+.group-row button:enabled:hover { border-color: var(--paper); }
+#game #fire-groups .group-members button[aria-pressed='true']:focus { outline-color: var(--hangar-ui-ink); }
+
+.group-badge:empty { display: none; }
+.group-badge { grid-column: 1 / -1; color: inherit; font: 10px/1.1 var(--mono); }
+.touch-enabled .group-badge { font: 7px/1 var(--mono); }
+.touch-enabled .weapon:has(.group-badge:not(:empty)) { padding-block: 2px; gap: 1px; align-content: center; }
+@media (max-width: 575px) {
+	.group-head { display: none; }
+	.group-row { grid-template-columns: minmax(0, 1fr) 78px; gap: 5px 10px; border-top: 1px solid var(--border); padding-top: 6px; }
+	.group-trigger { grid-column: 1 / -1; justify-content: start; }
+	.group-trigger b { display: inline; margin-inline-end: 8px; }
+	.group-row button { min-height: 38px; }
+	#fire-groups .dialog-body > p { font-size: 13px; }
+}
+@media (max-height: 440px) and (min-width: 576px) {
+	#game #fire-groups { gap: 6px; }
+	#fire-groups .dialog-heading .eyebrow, #fire-groups .group-head { display: none; }
+	#game #fire-groups .dialog-heading h2 { margin: 0; font-size: 23px; }
+	#fire-groups .dialog-body > p { font-size: 13px; margin-bottom: 6px; }
+	#fire-groups .group-row button { min-height: 36px; }
+}

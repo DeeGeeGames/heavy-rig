@@ -91,6 +91,7 @@ export const isStrategicTerms = function (value: unknown, contract: Pick<Contrac
 };
 
 export const strategicBriefing = function (contract: Contract): string {
+	if (contract.duel) return 'The rival has cut the supply road. Clear the crossing so freight can resume.';
 	if (contract.warzone) return 'Engaging the enemy reserve here draws pressure away from local supply routes.';
 	return targets[contract.kind].find(function (target) { return target.role === contract.strategy?.role; })?.briefing ?? '';
 };
