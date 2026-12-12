@@ -1,5 +1,7 @@
 import { html } from 'lit-html';
 import { WEAPONS } from './arsenal';
+import { infestationSites } from './infestation';
+import { PATROL_RANGE, type Priority } from './command-priority';
 import type { Campaign } from './campaign';
 import type { FactionId } from './campaign-types';
 import type { PolicyAxis } from './fleet-policy';
@@ -17,6 +19,7 @@ import { inspectWorkspacePane, selectWorkspacePane, textItems, type WorkspacePan
 export interface FleetActions {
 	shipId: CarrierId;
 	picker: ChoicePicker;
+	setPriority: (id: CarrierId, kind: Priority) => void;
 	selectCarrier: (id: CarrierId) => void;
 	orderShip: (id: CarrierId, order: FleetOrder | undefined) => void;
 	commissionCarrier: (id: PilotId) => void;
@@ -76,6 +79,17 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 	const report = function (id: string, label: string) {
 		return html`<button type="button" class="secondary" data-fleet-view=${id} @click=${function (event: Event) { inspectWorkspacePane(root, id, event.currentTarget); }}>${label} →</button>`;
 	};
+	const directive = company.directives?.[actions.shipId];
+	const anchor = directive?.kind === 'patrol' ? directive.anchor : local.planetId;
+	const priorities = [
+		...(infestationSites(company).length || directive?.kind === 'contain' ? [{ value: 'contain', label: 'Contain the brood', detail: 'Hunt matriarchs on infested worlds. Hold when no suitable hunt remains.' } as const] : []),
+		{ value: 'earn', label: 'Earn credits', detail: 'Maximize expected income on the local board.' },
+		{ value: 'train', label: 'Train field leads', detail: 'Give the least experienced leader the safest job. Require at least 55% success.' },
+		{ value: 'patrol', label: 'Patrol ' + getPlanet(anchor).name, detail: `Stay within ${PATROL_RANGE} LY of the patrol center and respond to nearby offensives.` },
+		{ value: 'freeholds', label: 'Back the Freeholds', detail: 'Freeholds contracts only. Prioritize fronts within reach.' },
+		{ value: 'combine', label: 'Back the Combine', detail: 'Combine contracts only. Prioritize fronts within reach.' },
+		{ value: 'accord', label: 'Back the Accord', detail: 'Accord contracts only. Prioritize fronts within reach.' },
+	] as const;
 	const transfer = destination ? [
 		html`<h3>Transfer from ${carrierName(actions.shipId)}</h3>`,
 		actions.picker.field('fleet-transfer-destination', 'Destination', destination, others.map(function (id) {
@@ -99,6 +113,12 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 				<span><b>${carrierName(id)}</b><small>${getPilot(commander).callsign} · ${carrierInTransit(company, id) ? carrierOrderSummary(company, id) : getPlanet(manifest.planetId).name + ' · ' + carrierOrderSummary(company, id)}</small></span>
 				<small>${id !== 'wayfarer' ? `${(shipAccount(company, id)?.cash ?? 0).toLocaleString()} CR · ` : ''}${manifest.fleet.length}/${CARRIER_RIG_BERTHS} rig berths · ${transportSeats(manifest.transports)}/${CARRIER_TRANSPORT_SEATS} transport seats</small></button>`];
 		}),
+		...(actions.shipId === 'wayfarer' ? [] : [
+			actions.picker.field<Priority>('fleet-priority', 'Commander priority', directive?.kind ?? 'earn', priorities, function (value) {
+				actions.setPriority(actions.shipId, value);
+			}, 'Standing assignment', Boolean(local.transit || company.active)),
+			...textItems('Direct orders take precedence. Commanders follow faction rules and pay expenses from ship funds.'),
+		]),
 		html`<div class="fleet-order-actions"><button class="secondary" data-fleet-hold ?disabled=${currentOrder?.kind === 'hold' || Boolean(holdIssue)}
 			title=${holdIssue ?? ''} @click=${function () { actions.orderShip(actions.shipId, { kind: 'hold' }); }}>HOLD POSITION</button>
 			${currentOrder && !local.transit ? html`<button class="secondary" data-clear-order ?disabled=${Boolean(releaseIssue)} @click=${function () { actions.orderShip(actions.shipId, undefined); }}>${releaseLabel}</button>` : ''}</div>`,

@@ -7,6 +7,8 @@ export { WEAPON_PRICES } from './equipment-prices';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment, weaponOfferPrice } from './market';
 import { localCommerce, priceAtPercent } from './faction-standing';
 import { WEAPONS, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
+import { advanceInfestation } from './infestation';
+import { advanceFronts } from './fronts';
 import { getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
@@ -105,7 +107,7 @@ const refitReserves = function (mech: OwnedMech, target: Loadout): readonly numb
 	return defaultReserves(target).map(function (rounds, slot) { return target[slot] === mech.loadout[slot] ? mech.reserves[slot] ?? rounds : rounds; });
 };
 
-const includeLoadout = function (inventory: Readonly<Record<WeaponId, number>>, loadout: Loadout): Record<WeaponId, number> | undefined {
+export const includeLoadout = function (inventory: Readonly<Record<WeaponId, number>>, loadout: Loadout): Record<WeaponId, number> | undefined {
 	const next = { ...inventory };
 	for (const weapon of loadout) {
 		if (weapon === null) continue;
@@ -208,15 +210,18 @@ export const selectFrame = function (campaign: Campaign, frameId: RigId): Campai
 	if (campaign.deployed || !getOwnedMech(campaign, frameId) || campaign.selectedFrame === frameId) return campaign;
 	return { ...campaign, selectedFrame: frameId };
 };
+export const nextRigId = function (campaign: Campaign, frameId: FrameId): RigId {
+	let serial = 1;
+	const occupied = new Set([...campaign.fleet, ...(campaign.carriers ?? []).flatMap(function (carrier) { return carrier.fleet; })].map(function (rig) { return rig.frameId; }));
+	while (occupied.has(serial === 1 ? frameId : `${frameId}#${serial}`)) serial++;
+	return serial === 1 ? frameId : `${frameId}#${serial}`;
+};
 export const buyFrame = function (campaign: Campaign, frameId: FrameId): Campaign {
 	const { pricePercent } = localCommerce(campaign);
 	if (pricePercent === null || campaign.transit || campaign.deployed || campaign.fleet.length >= CARRIER_RIG_BERTHS || !getMarketFrames(campaign).some(function (frame) { return frame.id === frameId; })) return campaign;
 	const offer = getFrameOffer(campaign, frameId, pricePercent);
 	if (campaign.credits < offer.price) return campaign;
-	let serial = 1;
-	const occupied = new Set([...campaign.fleet, ...(campaign.carriers ?? []).flatMap(function (carrier) { return carrier.fleet; })].map(function (rig) { return rig.frameId; }));
-	while (occupied.has(serial === 1 ? frameId : `${frameId}#${serial}`)) serial++;
-	const id: RigId = serial === 1 ? frameId : `${frameId}#${serial}`;
+	const id = nextRigId(campaign, frameId);
 	const mech: OwnedMech = { frameId: id, integrity: offer.integrity, loadout: offer.loadout, reserves: offer.reserves };
 	const inventory = includeLoadout(campaign.inventory, mech.loadout);
 	if (!inventory) return campaign;
@@ -239,11 +244,13 @@ export const quoteTransportPurchase = function (campaign: Campaign, kind: Transp
 };
 export const buyTransport = function (campaign: Campaign, kind: TransportKind): Campaign {
 	const { price, issue } = quoteTransportPurchase(campaign, kind);
-	if (issue) return campaign;
+	return issue ? campaign : addTransport(postLocalExpense(campaign, 'transports', price), kind);
+};
+export const addTransport = function (campaign: Campaign, kind: TransportKind): Campaign {
 	const ids = new Set([...campaign.transports, ...(campaign.carriers ?? []).flatMap(function (carrier) { return carrier.transports; })].map(function (hull) { return hull.id; }));
 	let serial = 1;
 	while (ids.has(`transport-${serial}`)) serial++;
-	return { ...postLocalExpense(campaign, 'transports', price), transports: [...campaign.transports, { id: `transport-${serial}`, kind }] };
+	return { ...campaign, transports: [...campaign.transports, { id: `transport-${serial}`, kind }] };
 };
 // Grant only missing chassis; existing equipment, damage and deployment stay intact.
 export const unlockAllRigs = function (campaign: Campaign): Campaign {
@@ -438,7 +445,8 @@ export const forecastCalendar = function (campaign: Campaign, days: number): Cam
 	});
 	const due = months * monthlyUpkeep(campaign) + (campaign.upkeepOwed ?? 0);
 	const paid = due ? Math.min(spendableMaintenanceFunds(campaign, day), due) : 0;
-	return closeFleetAccounts(refreshContractBoards({ ...campaign, day, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
+	const infestation = advanceInfestation(campaign, day);
+	return closeFleetAccounts(refreshContractBoards({ ...campaign, day, ...(infestation ? { infestation } : {}), universe: campaign.contractBoards ? advanceFronts(campaign, day) : campaign.universe, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
 		...(deferredRepairs ? { repairDebt: Math.min(MAX_CREDITS, (campaign.repairDebt ?? 0) + deferredRepairs) } : {}),
 		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) }));
 };

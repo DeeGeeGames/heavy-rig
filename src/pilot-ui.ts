@@ -1,3 +1,4 @@
+import { canSplit, quickLineups } from './quick-lineup';
 import { rigName } from './rigs';
 import { carrierCommander, carrierCompany, carrierIds, carrierName, COMMAND_LEAD_WINS } from './carriers';
 import { html } from 'lit-html';
@@ -5,9 +6,11 @@ import { getWeapon } from './arsenal';
 import { fieldLeadFee, reviewOperations, type Campaign } from './campaign';
 import { canDeploySquad, deploymentIssue, getOwnedMech, liveComplement, type OwnedMech } from './company';
 import type { CompanyActions } from './company-ui';
+import { contractTermsPicker } from './contract-terms-ui';
 import { getPilot, getPilotStats, getRecruitOffers, pilotExperienceMultiplier, SQUAD_SIZE, type Pilot } from './pilots';
 import { bindPilotPortrait, helmetPortrait } from './pilot-portraits/portrait';
-import { pilotCoordination, trustCoordination, trustLabel, type PilotCoordination, type PilotRelationship } from './pilot-relationships';
+import { pilotCoordination, retiredPilots, trustCoordination, trustLabel, type PilotCoordination, type PilotRelationship } from './pilot-relationships';
+import { assignmentName, hasRescuePin, QUALIFICATIONS, serviceOf, SPECIALIST_WINS, VETERAN_WINS } from './pilot-service';
 import { textItems, type WorkspacePane } from './workspace';
 import { getPlanet } from './universe';
 import { TRANSPORTS, getTransportsById, transportName, transportSeats } from './transports';
@@ -36,12 +39,52 @@ const frameKit = function (mech: OwnedMech) {
 
 const slotName = function (slot: number, planned: boolean) { return planned ? `Seat ${slot + 1}` : slot === 0 ? 'Player' : `Wing ${slot}`; };
 
+const flightRole = function (campaign: Campaign, pilot: Pilot) {
+	const { specialty, appointment, recovery } = getPilotStats(campaign, pilot.id);
+	return [
+		pilotRole(pilot),
+		specialty && QUALIFICATIONS[specialty].title,
+		appointment && QUALIFICATIONS[appointment].title,
+		recovery && `Shaken −6% until day ${recovery}`,
+	].filter(Boolean).join(' · ');
+};
+
+const rescueRecord = function (campaign: Campaign, pilot: Pilot) {
+	const pickup = serviceOf(campaign, pilot.id)?.pickup;
+	if (!pickup) return '';
+	const name = pickup.partner === 'player' ? 'you' : getPilot(pickup.partner).callsign;
+	const incident = `Hard landing with ${name} · ${assignmentName(pickup)}`;
+	if (pickup.decision === 'settle') return `${incident} · Claim paid`;
+	if (!pickup.award && retiredPilots(campaign).has(pickup.partner)) return `${incident} · Partner retired`;
+	if (!pickup.award && !campaign.pilots.includes(pickup.partner)) return `${incident} · Reunite on one ship to continue`;
+	if (pickup.reunion) {
+		const outcome = pickup.award === 'insignia' ? 'Rescue pins awarded' : pickup.award === 'license' ? 'Recordings sold' : 'Award pending';
+		return `Rescue drill with ${name} · ${assignmentName(pickup.reunion)} · ${outcome}`;
+	}
+	return `${incident} · ${pickup.decision === 'drill' ? 'Win together to complete the rescue drill' : 'Crew decision pending'}`;
+};
+
 const skillText = function (campaign: Campaign, pilot: Pilot, roster: boolean) {
 	if (pilot.id === 'player') return '';
-	const { gunnery, maneuver, leadership, wins, bonus, nextMilestone } = getPilotStats(campaign, pilot.id);
+	const { gunnery, maneuver, leadership, wins, bonus, nextMilestone, specialty, appointment, recovery } = getPilotStats(campaign, pilot.id);
 	const trackingGain = Math.round((pilotExperienceMultiplier(bonus) - 1) * 100);
-	const experience = roster ? html`<br>${wins} successful ${wins === 1 ? 'sortie' : 'sorties'} · ${campaign.leadWins?.[pilot.id] ?? 0} successful as field lead (${COMMAND_LEAD_WINS} to qualify for command)${bonus ? ` · ${trackingGain}% faster target tracking · Tighter shot grouping · Better dispatch odds` : ''}${nextMilestone ? ` · Next bonus at ${nextMilestone} wins` : ''}` : '';
-	return html`<p class="pilot-dispatch-stats">Gunnery ${gunnery}/5 · Maneuver ${maneuver}/5 · Leadership ${leadership}/5${experience}</p>`;
+	const record = serviceOf(campaign, pilot.id);
+	const nextPost = !specialty ? 'Specialist training' : 'Senior post';
+	const goal = specialty ? VETERAN_WINS : SPECIALIST_WINS;
+	const qualified = specialty ? record?.senior : record?.school;
+	const progress = qualified ? `earned on day ${qualified.day} · Crew decision pending` : wins >= goal ? 'after next win' : `at ${goal} wins`;
+	const experience = roster ? html`
+		<br>${wins} ${wins === 1 ? 'win' : 'wins'} · ${campaign.leadWins?.[pilot.id] ?? 0} as field lead (${COMMAND_LEAD_WINS} to qualify for command)
+		${nextMilestone ? ` · Next tracking bonus at ${nextMilestone} wins` : ''}
+		${appointment ? '' : html`<br>${nextPost} ${progress}`}
+	` : '';
+	return html`
+		<p class="pilot-dispatch-stats">Gunnery ${gunnery}/5 · Maneuver ${maneuver}/5 · Leadership ${leadership}/5${experience}</p>
+		${[specialty, appointment].map(function (key) { return key ? html`<p><strong>${QUALIFICATIONS[key].title}</strong> · ${QUALIFICATIONS[key].effect}</p>` : ''; })}
+		${hasRescuePin(campaign, pilot.id) ? html`<p><strong>Rescue pin</strong> · Recovers one day sooner after hard landings</p>` : ''}
+		${recovery ? html`<p><strong>Shaken until day ${recovery}</strong> · Can fly at −6% tracking and dispatch effectiveness</p>` : ''}
+		${bonus ? html`<small>${trackingGain > 0 ? '+' : ''}${trackingGain}% net tracking and dispatch effectiveness</small>` : ''}
+		${roster && record ? html`<small>${record.pickup ? rescueRecord(campaign, pilot) : `Last sortie · ${assignmentName(record.last)}`}</small>` : ''}`;
 };
 
 const romanceLabels: Readonly<Record<PilotRelationship['romance'], string>> = {
@@ -57,7 +100,7 @@ const relationshipPanes = function (campaign: Campaign, fleet: Campaign): Worksp
 	}));
 	return [{ id: 'relationships', label: 'Relationships', scrollable: true, items: [
 		...textItems('When pilots fly together, trust changes hired pilots’ tracking and shot grouping in live combat, and their effectiveness on crew-only sorties.'),
-		...textItems('Each step of trust adds or subtracts 4%, up to 8% per pilot across the squad.'),
+		...textItems('Each step of trust adds or subtracts 4%. Flying with an instructor adds 4%. The combined adjustment is capped at 8% per pilot.'),
 		...[...campaign.relationships].reverse().map(function ({ a, b, affinity, romance }) {
 			const first = getPilot(a);
 			const second = getPilot(b);
@@ -84,7 +127,7 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 	const commander = carrierCommander(actions.fleetCampaign, actions.shipId);
 	const port = getPlanet(campaign.planetId).name;
 	return [
-		{ id: 'roster', label: 'Roster', items: [...(campaign.transit ? textItems('Pilot dismissal is available on arrival.') : []), ...campaign.pilots.map(function (id) {
+		{ id: 'roster', label: 'Roster', scrollable: true, items: [...(campaign.transit ? textItems('Pilot dismissal is available on arrival.') : []), ...campaign.pilots.map(function (id) {
 			const pilot = getPilot(id);
 			const lineup = campaign.operations?.length
 				? campaign.operations.find(function (operation) { return operation.lineup.some(function (seat) { return seat.pilotId === id; }); })?.lineup ?? []
@@ -157,13 +200,23 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 	const live = lineup.some(function (entry) { return entry.pilotId === 'player'; });
 	const extraction = forecast && (forecast.baseExtractionChance === forecast.extractionChance ? `${forecast.extractionChance}%` : `${forecast.baseExtractionChance}% → ${forecast.extractionChance}%`);
 	const ready = canDeploySquad(campaign);
+	const options = operation ? quickLineups(actions.fleetCampaign, operation) : [];
+	const split = operation && !review?.issues.length && canSplit(actions.fleetCampaign, operation);
 	const count = lineup.filter(function (entry) { return entry.pilotId && entry.frameId; }).length;
 	return {
 		id: 'squad', label: 'Squad lineup', scrollable: true,
 		items: [html`<div class="sortie-context">
 			<strong>${contract?.title ?? 'No contract staged'}</strong>
 			<span>${count} / ${lineup.length} RIGS ASSIGNED</span>
-		</div>`, html`<div class="squad-lineup">${lineup.map(function (entry, slot) {
+		</div>`,
+		...(options.length > 1 || options.length && !count || split ? [html`<div class="squad-options">
+			${options.map(function (option) {
+				const assigned = option.operation.lineup.filter(function (seat) { return seat.pilotId; }).length;
+				return html`<button type="button" data-form-squad=${option.formation} @click=${function () { actions.formSquad(option.formation); }}>${option.label} · ${assigned}</button>`;
+			})}
+			${split ? html`<button data-second-team @click=${actions.addTeam}>Stage another team →</button>` : ''}
+		</div>`] : []),
+		html`<div class="squad-lineup">${lineup.map(function (entry, slot) {
 			const pilot = entry.pilotId ? getPilot(entry.pilotId) : undefined;
 			const mech = entry.frameId ? getOwnedMech(campaign, entry.frameId) : undefined;
 			const issue = mech ? deploymentIssue(campaign, mech.frameId) : undefined;
@@ -171,16 +224,17 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			const coordination = pilot ? pilotCoordination(campaign, pilot.id, lineup) : 0;
 			return html`<article class="squad-seat" data-squad-slot=${slot} data-squad-ready=${String(Boolean(mech && !issue))} data-squad-lead=${String(isLead)}>
 				<span class="eyebrow">${isLead ? 'Field lead' : slotName(slot, planned)}</span>
-				${slot === 0 && !planned ? html`<strong class="squad-player">${pilot?.callsign ?? 'Player'}</strong>` : html`<button class="squad-seat-choice" data-choose-pilot=${slot} aria-label=${pilot ? `${pilot.callsign} · change pilot` : `${slotName(slot, planned)} · add pilot`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'pilot' }); }}><b>${pilot?.callsign ?? 'Add pilot'}</b><small>${pilot ? pilotRole(pilot) : 'EMPTY SLOT'}</small></button>`}
+				${slot === 0 && !planned ? html`<strong class="squad-player">${pilot?.callsign ?? 'Player'}</strong>` : html`<button class="squad-seat-choice" data-choose-pilot=${slot} aria-label=${pilot ? `${pilot.callsign} · change pilot` : `${slotName(slot, planned)} · add pilot`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'pilot' }); }}><b>${pilot?.callsign ?? 'Add pilot'}</b><small>${pilot ? flightRole(campaign, pilot) : 'EMPTY SLOT'}</small></button>`}
 				${pilot ? html`
 						<button class="squad-seat-choice squad-rig-choice" data-choose-rig=${slot} aria-label=${mech ? `${rigName(mech.frameId)} · change rig` : `${slotName(slot, planned)} · assign rig`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'rig' }); }}><b>${mech ? rigName(mech.frameId) : 'Assign rig'}</b>${mech ? html`<small>${Math.ceil(mech.integrity)}% INTEGRITY</small>` : ''}</button>
-					${mech ? html`<p>${frameKit(mech)}${coordination ? html`<br><strong>${coordinationText(coordination)} ${live ? 'wing tracking' : 'crew effectiveness'} from trust</strong>` : ''}</p>` : ''}
+					${mech ? html`<p>${frameKit(mech)}${coordination ? html`<br><strong>${coordinationText(coordination)} ${live ? 'wing tracking' : 'crew effectiveness'} from coordination</strong>` : ''}</p>` : ''}
 					${issue || !mech ? html`<p class="squad-readiness">${issue ?? 'Rig required or bench this pilot.'}</p>` : ''}
 					${review && !review.live && mech ? html`<button class="squad-lead-choice" data-assign-lead=${pilot.id} aria-pressed=${isLead} @click=${function () { actions.assignLead(pilot.id); }}>${isLead ? 'Leading' : 'Make lead'} · ${pilot.leadership}/5</button>` : ''}
 				` : ''}
 			</article>`;
 			})}</div>`, ...transportAssignments(campaign, actions, count), ...(contract ? [html`<div class="sortie-context"><strong>${lead ? `${lead.callsign} leads` : 'No field lead'}</strong>${forecast ? html`<span>${Math.round(forecast.successChance)}% CHANCE OF SUCCESS</span>` : html`<span>${leadId === 'player' ? 'YOU PLAY' : 'CREW ONLY'}</span>`}</div>`,
 			...(forecast ? [`Objective ${forecast.objectiveChance}% · Extraction ${extraction} · Leadership ${lead?.leadership}/5`] : review?.issues ?? []).flatMap(textItems),
+			...(operation ? [contractTermsPicker(operation, actions, 'squad')] : []),
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
 		actions: html`
@@ -206,7 +260,7 @@ export const deploymentPanes = function (campaign: Campaign, actions: CompanyAct
 		const pilot = getPilot(id);
 		const other = assignments.findIndex(function (entry, index) { return index !== slot && entry.pilotId === id; });
 		const elsewhere = otherOperations.find(function (entry) { return entry.lineup.some(function (seat) { return seat.pilotId === id; }); });
-		return html`<button class="equipment-choice" data-assign-pilot=${id} aria-label=${`Assign ${pilot.callsign}`} aria-pressed=${selected.pilotId === id} ?disabled=${other >= 0 || Boolean(elsewhere)} @click=${function () { close(); actions.assignPilot(slot, id); }}><span><b>${pilot.callsign}</b><small>${pilotRole(pilot)}${id === 'player' ? '' : ` · Leadership ${pilot.leadership}/5`}</small></span><small>${other >= 0 ? `Assigned to ${slotName(other, planned)}` : elsewhere?.contract.title ?? pilot.name}</small></button>`;
+		return html`<button class="equipment-choice" data-assign-pilot=${id} aria-label=${`Assign ${pilot.callsign}`} aria-pressed=${selected.pilotId === id} ?disabled=${other >= 0 || Boolean(elsewhere)} @click=${function () { close(); actions.assignPilot(slot, id); }}><span><b>${pilot.callsign}</b><small>${flightRole(campaign, pilot)}${id === 'player' ? '' : ` · Leadership ${pilot.leadership}/5`}</small></span><small>${other >= 0 ? `Assigned to ${slotName(other, planned)}` : elsewhere?.contract.title ?? pilot.name}</small></button>`;
 	}) : campaign.fleet.map(function (mech) {
 		const id = mech.frameId;
 		const other = assignments.find(function (entry, index) { return index !== slot && entry.frameId === id; });

@@ -15,7 +15,7 @@ import { createMech, weaponRecoil } from './mech-3d';
 import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, toGround, toScreen, viewScale } from './projection-3d';
-import { cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
+import { engagementView, cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
 import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
@@ -162,13 +162,15 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let width = 1; let height = 1; let disposed = false; let previousState: CombatStateView | undefined; let previousStateTime = 0;
 		let zoom = DEFAULT_COMBAT_ZOOM;
 		let targetZoom = zoom;
+		let manualZoom = false;
 		const setZoom = function (value: number) {
 			if (!Number.isFinite(value)) return;
 			zoom = targetZoom = clampCombatZoom(value);
+			manualZoom = true;
 		};
 		let playerSkin: MechFinish = 'original';
 		const centeredCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
-		const objects = createWorldObjects(scene, function () { return (centeredCamera.right - centeredCamera.left) * zoom / MIN_COMBAT_ZOOM; });
+		const objects = createWorldObjects(scene, function () { return (centeredCamera.right - centeredCamera.left) * zoom / Math.min(zoom, MIN_COMBAT_ZOOM); });
 		allocated.push(function () { objects.dispose(); });
 		let cameraOffset: Point = { x: 0, y: 0 };
 		let cameraTerrain: FieldTerrain | undefined;
@@ -380,9 +382,13 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			if (Math.abs(x) + Math.abs(y) > 0.015) camera.setViewOffset(width, height, -x, -y, width, height);
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		};
-		const updateCamera = function (state: CombatStateView, pointer: Point | undefined, obstructions: readonly ScreenRect[], dt: number) {
+		const updateCamera = function (state: CombatStateView, pointer: Point | undefined, obstructions: readonly ScreenRect[], dt: number, tracked?: Point) {
+			const terrain = state.mission?.map.terrain;
+			const view = tracked && width > 0 && height > 0 ? engagementView(width, height, viewScale(width, height),
+				{ x: tracked.x - state.player.x, y: tracked.y - state.player.y }, groundHeight(terrain, tracked) - groundHeight(terrain, state.player)) : undefined;
+			if (!manualZoom) targetZoom = view?.zoom ?? DEFAULT_COMBAT_ZOOM;
 			if (zoom !== targetZoom) {
-				zoom += (targetZoom - zoom) * -Math.expm1(-dt / zoomResponseSeconds);
+				zoom += (targetZoom - zoom) * -Math.expm1(-dt / (manualZoom ? zoomResponseSeconds : .28));
 				if (Math.abs(targetZoom - zoom) < zoomSettleThreshold) zoom = targetZoom;
 			}
 			const elapsed = cameraSample ? state.time - cameraSample.time : 0;
@@ -392,7 +398,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				cameraOffset = { x: 0, y: 0 };
 			} else if (elapsed > 0) {
 				const velocity = { x: (state.player.x - cameraSample.position.x) / elapsed, y: (state.player.y - cameraSample.position.y) / elapsed };
-				cameraOffset = smoothCameraOffset(cameraOffset, cameraLookAhead({ width, height, velocity, maxSpeed: frame.speed, turret: state.player.turret, pointer, zoom }), elapsed);
+				cameraOffset = smoothCameraOffset(cameraOffset, view?.offset ?? cameraLookAhead({ width, height, velocity, maxSpeed: frame.speed, turret: state.player.turret, pointer, zoom }), elapsed);
 			}
 			cameraSample = { state, time: state.time, position: { x: state.player.x, y: state.player.y } };
 			const clearance = viewScale(width, height) * zoom * frame.size;
@@ -406,13 +412,13 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			resize,
 			// Accumulate inputs from the intended zoom, even mid-transition.
 			zoomWithWheel: function (event: Pick<WheelEvent, 'deltaY' | 'deltaMode'>) {
-				const next = zoomForWheel(targetZoom, event, height);
-				if (Number.isFinite(next)) targetZoom = next;
+				const next = zoomForWheel(manualZoom ? targetZoom : zoom, event, height);
+				if (Number.isFinite(next)) { targetZoom = next; manualZoom = true; }
 			},
-			cycleZoom: function () { targetZoom = zoomForController(targetZoom); },
+			cycleZoom: function () { targetZoom = zoomForController(targetZoom); manualZoom = true; },
 			getZoom: function () { return zoom; },
 			setZoom,
-			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); },
+			resetZoom: function () { setZoom(DEFAULT_COMBAT_ZOOM); manualZoom = false; },
 			createJumpDeparture: function (origin: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 				const shot = createAfterburn(origin, aboard);
 				return { render: function (seconds: number) { shot.render(renderer, seconds, width, height); }, dispose: shot.dispose };
@@ -546,7 +552,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const enemyLabelHeights = new Map<number, number>();
 				const opponentFinish = missionMechFinish(state.mission?.contract);
 				for (const { id, components: { enemy } } of views.enemies()) {
-					if (!enemySpotted(state, enemy)) { views.hide(id); continue; }
+					// Brood have articulated world models independent of the vehicle views.
+					if (enemy.brood || !enemySpotted(state, enemy)) { views.hide(id); continue; }
 					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', opponentFinish,
 						enemy.entry ? fieldClippingPlanes(state.mission?.map ?? ARENA) : undefined, enemy.kind === 'silo-turret' ? enemy.loadout?.[0]?.weapon : undefined);
 					const gait = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);

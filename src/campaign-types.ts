@@ -48,6 +48,7 @@ export interface Contract {
 	commanderTransfer?: true;
 	reserveFlight?: true;
 	warzone?: true;
+	duel?: true;
 }
 
 export interface Landmark extends Point {

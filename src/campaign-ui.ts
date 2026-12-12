@@ -7,6 +7,10 @@ import { reviewFleetDay } from './fleet-day';
 import { carrierCommander, carrierCompany, carrierName } from './carriers';
 import { carrierOrderSummary, commanderLogPane, fleetPane, type FleetActions } from './fleet-ui';
 import { companyRank, getContractTier, reputationProgress } from './reputation';
+import { infestationIntel, infestationSites, invasionBulletin, isContainment } from './infestation';
+import { companyLog } from './company-log';
+import { charterOffers, isCharter } from './charter';
+import { contractOutlook, frontIntel, frontPane } from './front-intel';
 import { commandTargetName, missionOpposition } from './missions';
 import { acquisitionSeconds } from './mission-layout-policy';
 import { DEFENSE_APPROACH_BRIEFING, STAGED_DEFENSE_BRIEFING } from './defense-layout';
@@ -26,9 +30,10 @@ import type { ChoicePicker } from './choice-picker';
 import { contractRiskSummary, operationPanes, type OperationsActions } from './operations-ui';
 import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 import { selectedVariant } from './mission-variants';
+import { RESERVE_BRIEFING } from './recovery-reserve';
 import { warzoneQuota } from './warzone';
 
-export type ShipView = 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad' | 'recruitment';
+export type ShipView = 'brood' | 'fronts' | 'journal' | 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad' | 'recruitment';
 export type BriefingOrigin = 'board' | 'transmission';
 const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquisition' | 'raid'>, string>> = {
 	escort: 'Reach dispatch to release three haulers. Escort at least two to the landing yard, then extract.',
@@ -38,6 +43,7 @@ const OBJECTIVES: Readonly<Record<Exclude<MissionKind, 'assassination' | 'acquis
 	clearance: 'Sweep the marked sectors and eliminate every hostile. Extract once the area is clear.',
 };
 const surfaceObjective = function (contract: Contract): string {
+	if (contract.duel) return 'Destroy the lone rival rig and reach pickup.';
 	if (contract.warzone) return `Any ${warzoneQuota(contract.tier)} squad kills open extraction. All later kills earn a bounty until you leave.`;
 	switch (contract.kind) {
 		case 'assassination': return `Track down the marked ${commandTargetName(contract)}. Destroy it and reach extraction alive.`;
@@ -84,7 +90,7 @@ export interface BridgeActions extends OperationsActions, FleetActions {
 }
 
 const eligiblePostings = function (campaign: Campaign, planetId: PlanetId): Contract[] {
-	return getContracts(campaign, planetId).filter(function (contract) { return meetsContractTerms(campaign, contract); });
+	return [...charterOffers(campaign, planetId), ...getContracts(campaign, planetId)].filter(function (contract) { return meetsContractTerms(campaign, contract); });
 };
 const postingEta = function (campaign: Campaign, planetId: PlanetId): string {
 	const next = nextContractPostingDay(campaign, planetId);
@@ -97,7 +103,8 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const planet = getPlanet(destination);
 	const intel = getSystemIntel(company, destination);
 	const local = destination === campaign.planetId && !campaign.transit;
-	const count = eligiblePostings(company, destination).filter(function (posting) { return !contractPolicyIssue(company, actions.shipId, posting); }).length;
+	const warning = [infestationIntel(company, destination), frontIntel(company, destination)].filter(Boolean).join(' ');
+	const count = eligiblePostings(company, destination).filter(function (posting) { return (actions.shipId === 'wayfarer' || !isCharter(posting)) && !contractPolicyIssue(company, actions.shipId, posting); }).length;
 	const postingIntel = count ? `${count} eligible ${count === 1 ? 'posting' : 'postings'} on today’s board.`
 		: `No eligible postings. ${postingEta(company, destination)}`.trim();
 	const { pricePercent } = localCommerce({ ...company, planetId: destination });
@@ -130,6 +137,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 		<p class="system-control">${intel.owner ? getFaction(intel.owner).name : 'Unclaimed space'}</p>
 		<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>
 		${intel.conflict ? html`<p class="planet-summary">${intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ')}</p>` : nothing}
+		${warning ? html`<p class="system-transmission">${warning}</p>` : nothing}
 		<p class="planet-summary">${postingIntel}</p>
 		${commerceIntel ? html`<p class="planet-summary planet-commerce">${commerceIntel}</p>` : nothing}
 		<p class="planet-summary"><b>${BIOME_NAMES[planet.biome]}</b> · ${planet.description}</p>
@@ -137,13 +145,24 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 		<div class="planet-actions">${local && storyHere ? html`<button class="primary" @click=${function () { closePlanetDetails(root); openTransmission(); }}>CAMPAIGN CONTRACTS →</button>` : html`<button class="primary" ?disabled=${local || Boolean(travelLock)} @click=${orderTravel}>${routeLabel}</button>`}<button @click=${function () { closePlanetDetails(root); actions.navigate('bridge', 'board'); }}>CONTRACTS →</button></div>
 		<button class="planet-full-intel" @click=${function (event: Event) { closePlanetDetails(root); inspectWorkspacePane(root, 'system', event.currentTarget); }}>FULL SYSTEM INTEL →</button>`;
 	const panes: WorkspacePane[] = [
+		frontPane(campaign, function (id) { actions.selectPlanet(id); selectWorkspacePane(root, 'system', true); }),
+		{ id: 'brood', label: 'Containment', items: [
+			html`<h3>Outer survey</h3>`, ...textItems(invasionBulletin(company)),
+			...infestationSites(company).map(function (site) {
+				const days = (campaign.transit?.remainingDays ?? 0) + tripDays(campaign.transit?.destination ?? campaign.planetId, site.planetId);
+				return html`<button class="equipment-choice" data-brood-site=${site.planetId} @click=${function () { actions.selectPlanet(site.planetId); actions.navigate('bridge', 'board'); }}>
+					<span><b>${getPlanet(site.planetId).name}</b><small>${days ? days + ' days to reach' : 'In orbit'} · Open contracts →</small></span>
+					<small>${site.strength}/3 nests</small></button>`;
+			}),
+			...(infestationSites(company).length ? textItems('Destroy the matriarch and extract to clear one nest. Each hatch adds a nest at every affected system, up to three. A mature colony can seed a nearby system. Clear all sites to end the invasion.') : []),
+		] },
 		{ id: 'route', label: 'Starmap', items: [renderTerritoryMap(root, campaign, destination, actions.selectPlanet, details, storyPlanets, carrierName(actions.shipId))] },
 		{ id: 'system', label: 'System intel', items: [
 			html`<span class="eyebrow">${position}</span><h3>${planet.name}</h3><p class="system-control">${intel.owner ? getFaction(intel.owner).name : 'Unclaimed space'}</p>`,
 			...(storyHere ? [html`<p class="system-transmission">◆ CAMPAIGN SIGNAL</p>`] : []),
 			html`<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>${intel.conflict ? '◌ ACTIVE CONFLICT ZONE' : 'NO ACTIVE CONFLICT'}</p>`,
 			...textItems(intel.conflict ? intel.participants.map(function (id) { return getFaction(id).name; }).join(' / ') : ''),
-			...textItems(postingIntel),
+			...textItems(warning), ...textItems(postingIntel),
 			...textItems(commerceIntel),
 			...textItems(`${BIOME_NAMES[planet.biome]} · ${planet.description}`),
 			html`<div class="planet-transit">${transit}</div>`,
@@ -155,6 +174,8 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	renderWorkspace(root, renderShipHeader(campaign, 'starmap', actions), panes, 'route', [
 		{ id: 'route', label: 'Map', panes: ['route'] },
 		{ id: 'system', label: 'Intel', panes: ['system'] },
+		{ id: 'fronts', label: 'War reports', panes: ['fronts'] },
+		...(invasionBulletin(company) ? [{ id: 'brood', label: 'Containment', panes: ['brood'] }] : []),
 	]);
 };
 
@@ -207,7 +228,8 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		return [operation.contract.id, operation];
 	}));
 	const active = actions.shipId === 'wayfarer' ? campaign.active : undefined;
-	const contracts = active ? [active] : eligiblePostings(company, destination).sort(function (a, b) { return b.tier - a.tier; });
+	const contracts = active ? [active] : eligiblePostings(company, destination).filter(function (posting) { return actions.shipId === 'wayfarer' || !isCharter(posting); })
+		.sort(function (a, b) { return Number(isContainment(b)) - Number(isContainment(a)) || Number(isCharter(b)) - Number(isCharter(a)) || b.tier - a.tier; });
 	// Keep staged terms, including older contracts with a legacy posting ID.
 	for (const operation of currentPlans.values()) {
 		if (isAuthoredContract(operation.contract)) continue;
@@ -224,7 +246,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	};
 	const storyOffer = transmission?.offers.find(function ({ contract }) { return contract.id === selection && contract.planetId === destination; });
 	const selected = active ?? storyOffer?.contract ?? contracts.find(function (contract) { return contract.id === selection; }) ?? contracts[0];
-	const upfrontBriefing = selected && (selected.kind === 'escort' || selectedVariant(selected));
+	const upfrontBriefing = selected && (isContainment(selected) || selected.kind === 'escort' || selectedVariant(selected));
 	let inspected = selected;
 	const previewPosting = function (contract: Contract) {
 		if (inspected?.id === contract.id) return;
@@ -235,7 +257,9 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		if (survey instanceof MissionSurvey) survey.contract = contract;
 	};
 	const planned = selected && currentPlans.get(selected.id);
-	const policyIssue = selected && contractPolicyIssue(company, actions.shipId, selected);
+	const policyIssue = selected && (contractPolicyIssue(company, actions.shipId, selected)
+		?? (isCharter(selected) && !planned && company.operations?.some(function (entry) { return isCharter(entry.contract) || entry.lineup.some(function (seat) { return seat.pilotId === 'player'; }); })
+			? 'Commander already assigned' : undefined));
 	const postingOrder = selected && { kind: 'travel', destination, postingId: selected.id } as const;
 	const ordered = getFleetOrder(company, actions.shipId);
 	const orderBlocker = local && !active && !planned && ordered
@@ -268,28 +292,30 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...contracts.map(function (contract) {
 				const employer = getFaction(contract.employer);
 				const risk = contractRiskSummary(contract);
-				return html`<button class="contract-card" value=${contract.id} aria-pressed=${live(String(contract.id === selected?.id))}
+				return html`<button class="contract-card" data-available=${!active && canStageOperation(company, contract, actions.shipId)} value=${contract.id} aria-pressed=${live(String(contract.id === selected?.id))}
 					@focus=${function () { previewPosting(contract); }}
 					@pointermove=${function (event: PointerEvent) {
 						if (event.pointerType === 'mouse' && event.currentTarget instanceof HTMLButtonElement && event.currentTarget !== document.activeElement) event.currentTarget.focus({ preventScroll: true });
 					}} @click=${function (event: Event) { actions.selectContract(contract.id, 'board', event.currentTarget); }} data-contract=${contract.kind}>
 					${factionEmblem(employer)}
-					<span class="contract-type">${MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer">For ${employer.name}</span>
+					<span class="contract-type">${isContainment(contract) ? 'Containment' : isCharter(contract) ? contract.id === 'charter:recovery' ? 'Recovery · Rig + pod' : 'Yard offer' : MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer">For ${employer.name}</span>
 					<span class="contract-bottom">
 						<span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR${contract.warzone ? ' + bounties' : ''}</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span>
-						<small>${active ? 'ACCEPTED' : currentPlans.has(contract.id) ? 'STAGED' : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small>
+						<small>${active ? 'ACCEPTED' : currentPlans.has(contract.id) ? 'STAGED' : isContainment(contract) ? 'NO STANDING COST' : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small>
 						${risk ? html`<small class="contract-risk">${risk}</small>` : ''}
 					</span>
 				</button>`;
 			}),
-			...(!emptyBoard ? textItems(active ? `${getFaction(active.opponent).name}: −${active.hostility} reputation applied on acceptance. Assign pilots and rigs before deployment.` : `Current postings on ${planet.name}. ${local ? 'Local uplink.' : 'Order a carrier to a posting. It stays open until a ship accepts it locally.'}`) : []),
+			...(!emptyBoard ? textItems(active && isContainment(active) ? 'Relief contract accepted. No faction penalties.' : active ? `${getFaction(active.opponent).name}: −${active.hostility} reputation applied on acceptance. Assign pilots and rigs before deployment.` : `Current postings on ${planet.name}. ${local ? 'Local uplink.' : 'Queue travel to a posting. Review the terms on arrival if conditions change.'}`) : []),
 		], ...(emptyBoard ? { actions: signalAction ?? html`<button @click=${function () { actions.navigate('starmap', 'route'); }}>FIND WORK →</button>` } : {}) },
 		{ id: 'briefing', label: 'Briefing', items: selected ? [
-			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
-			...(upfrontBriefing ? textItems(selected.briefing) : []),
+			html`<span class="eyebrow">${getPlanet(selected.planetId).name.toUpperCase()} / ${isContainment(selected) ? 'CONTAINMENT' : MISSION_NAMES[selected.kind].toUpperCase()}</span><h2>${selected.title}</h2>`,
+			...(isCharter(selected) ? [html`<span class="eyebrow">MERIDIAN YARD · COMMANDER REQUIRED</span>`,
+				...textItems(selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.')] : []),
+			...(upfrontBriefing ? textItems(selected.reserveFlight ? RESERVE_BRIEFING : selected.briefing) : []),
 			html`<div class="briefing-factions">
 				${briefingFaction(selected.employer, 'Employer', campaign.reputation[selected.employer], selected.favor)}
-				${briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
+				${isContainment(selected) ? html`<strong>Brood · Matriarch</strong>` : briefingFaction(selected.opponent, 'Opposition', campaign.reputation[selected.opponent], active ? undefined : -selected.hostility)}
 				${campaign.operations?.some(function (operation) { return operation !== planned; }) ? html`<small class="briefing-standing-scope">This contract only · excludes other staged jobs</small>` : nothing}
 			</div>`,
 			...(selected.standingPayPercent === undefined ? [] : textItems(`Employer standing at posting · ${selected.standingPayPercent}% of standard base pay.`)),
@@ -305,13 +331,11 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...textItems(selected.fieldLayout === 'staged-defense' ? STAGED_DEFENSE_BRIEFING : selected.fieldLayout === 'extended-defense' ? DEFENSE_APPROACH_BRIEFING : ''),
 			...textItems(missionOpposition(selected)),
 			...textItems(`SUCCESS: +${getContractTier(selected).reputation} company reputation. ${reputationProgress(campaign)}.`),
-			...textItems(selected.strategy
-				? 'Higher strategic impact can move the border further on success. Enough pressure can end a local conflict.'
-				: 'Success increases local pressure in the employer’s favor. Enough pressure can end a local conflict.'),
+			...textItems(isContainment(selected) ? infestationIntel(company, selected.planetId) + (local ? '' : ' Colony strength and pay can change before arrival.') : contractOutlook(campaign, selected)),
 			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(surfaceObjective(selected))]),
 			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Launching this offer from Calendar closes the other campaign offer.') : []),
 			...(selected.strategy ? [] : [html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR</p>`]),
-			...textItems('Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
+			...textItems(isContainment(selected) ? 'Relief work has no impact on borders and costs no faction standing.' : 'Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
 		] : [], actions: selected ? html`${active ? html`<button id="bridge-deploy" class="primary" @click=${actions.deploy}>PREPARE SQUAD ↘</button><button class="text-button" @click=${actions.abandon}>ABORT</button>`
 			: planned ? html`<button class="primary" @click=${function () { actions.editOperation(selected.id); }}>EDIT LINEUP ↗</button>`
 				: local ? html`<button id="bridge-accept" class="primary" ?disabled=${!canStageOperation(company, selected, actions.shipId)} @click=${function () { actions.stage(selected); }}>${policyIssue ?? 'PREPARE SQUAD →'}</button>${orderBlocker ? html`<p class="workspace-copy" data-staging-blocker>${orderBlocker}</p><button class="secondary" @click=${function () { actions.navigate('bridge', 'fleet'); }}>REVIEW CARRIER ORDERS →</button>` : nothing}`
@@ -320,6 +344,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			<button class="text-button" @click=${backFromBriefing}>← BACK TO ${briefingParent === 'transmission' ? 'CAMPAIGN CONTRACTS' : 'CONTRACT BOARD'}</button>` : html`` },
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),
 		...operationPanes(company, actions, review, actions.shipId),
+		companyLog(company, campaign, actions),
 		fleetPane(root, company, actions, refresh),
 		commanderLogPane(root, company), policyPane(root, company, actions, true), policyPane(root, company, actions, false), ...(finances ? [finances] : []),
 		{ id: 'factions', label: 'Faction standing', secondary: true, items: [
@@ -344,5 +369,6 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		{ id: 'fleet', label: 'Fleet', panes: ['fleet'] },
 		...['fleet-log', 'company-rules', 'ship-rules', ...(finances ? ['ship-finance'] : [])].map(function (id) { return { id, label: id, parentTab: 'fleet', panes: [id] }; }),
 		{ id: 'factions', label: 'Standings', panes: ['factions'] },
+		{ id: 'journal', label: 'Company log', panes: ['journal'] },
 	]);
 };

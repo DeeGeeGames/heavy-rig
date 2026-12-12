@@ -1,3 +1,5 @@
+import { containmentOffer } from './infestation';
+import { charterOffers } from './charter';
 import { ensureContractBoard, getContracts, getTransmission, stageOperation, type Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierName, isCarrierId, type CarrierId, type CarrierTransit } from './carriers';
 import { recordShipExpense, shipAccount, withShipAccount } from './ship-finances';
@@ -20,6 +22,7 @@ export const getFleetOrder = function (campaign: Campaign, shipId: CarrierId): F
 
 const namedPosting = function (campaign: Campaign, id: CarrierId, destination: PlanetId, postingId: string) {
 	return getContracts(campaign, destination).find(function (posting) { return posting.id === postingId; })
+		?? (id === 'wayfarer' ? charterOffers(campaign, destination).find(function (posting) { return posting.id === postingId; }) : undefined)
 		?? (id === 'wayfarer' ? getTransmission(campaign)?.offers.find(function (offer) { return offer.contract.id === postingId && offer.contract.planetId === destination; })?.contract : undefined);
 };
 export const fleetOrderIssue = function (campaign: Campaign, id: CarrierId, order: FleetOrder | undefined): string | undefined {
@@ -140,12 +143,14 @@ export const progressFleetTravel = function (before: Campaign, advanced: Campaig
 		}
 		next = writeOrder(next, id, undefined);
 		if (!postingId) { report(id, 'arrival', `Arrived at ${planet}. Awaiting orders.`); continue; }
-		const contract = namedPosting(next, id, destination, postingId);
+		const replacement = postingId.startsWith('brood:') ? containmentOffer(next, destination) : undefined;
+		const contract = replacement ?? namedPosting(next, id, destination, postingId);
 		if (contract) {
-			const staged = stageOperation(next, postingId, id);
+			const staged = stageOperation(next, contract.id, id);
 			if (staged !== next) {
 				next = staged;
-				report(id, 'staged', `Arrived at ${planet}. Staged “${contract.title}”.`);
+				const change = contract.id === postingId ? '' : ' Colony strength changed en route. Review the new terms before committing.';
+				report(id, 'staged', `Arrived at ${planet}. Staged “${contract.title}”.${change}`);
 				continue;
 			}
 		}

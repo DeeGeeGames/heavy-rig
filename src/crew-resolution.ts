@@ -1,3 +1,4 @@
+import { isContainment } from './infestation';
 import { getWeapon } from './arsenal';
 import type { Campaign } from './campaign';
 import type { Contract, MissionKind } from './campaign-types';
@@ -7,6 +8,7 @@ import { getOwnedMech, type DeployedPilot, type OwnedMech } from './company';
 import { getFrame } from './frames';
 import { getPilotStats, type PilotAssignment, type PilotId } from './pilots';
 import { pilotCombatMultiplier, pilotCoordination } from './pilot-relationships';
+import { LEAD_OBJECTIVE_BONUS, PATHFINDER_DAMAGE_REDUCTION } from './pilot-service';
 import { getContractTier, missionTierPressure } from './reputation';
 import { rigFrameId, type RigId } from './rigs';
 import { randomSource } from './universe';
@@ -90,7 +92,7 @@ const membersFor = function (campaign: Campaign, lineup: readonly PilotAssignmen
 			pilotId,
 			frameId: mech.frameId,
 			integrity: mech.integrity,
-			incomingDamage: weapons.incomingDamage,
+			incomingDamage: weapons.incomingDamage * (pilot.specialty === 'pathfinder' ? 1 - PATHFINDER_DAMAGE_REDUCTION / 100 : 1),
 			capability: {
 				firepower: fireRating(weapons.damage) * gunnery * condition * effectiveness,
 				precision: fireRating(weapons.precisionDamage) * gunnery * condition * effectiveness,
@@ -121,14 +123,19 @@ const assessCrew = function (campaign: Campaign, contract: Contract, lineup: rea
 	}));
 	const extractionStrength = teamRating(members.map(function ({ capability }) { return .6 * capability.mobility + .4 * capability.armor; }));
 	const opposition = missionTierPressure(contract) + (contract.risk ? TERRITORIAL_RISK[contract.risk.zone].crewPressure : 0);
-	const objectiveChance = percentage(58 + (objectiveStrength - 1) * 36 - opposition * 8);
+	const lead = getPilotStats(campaign, leaderId);
+	const chief = lead.appointment === 'chief';
+	// The live board assumes an extraction team is already on standby.
+	// Leave legacy generated agreements on their original odds.
+	const baseObjective = campaign.contractBoards ? 68 - getContractTier(contract).weaponTier * 4 : 58;
+	const objectiveChance = percentage(baseObjective + (objectiveStrength - 1) * 36 - opposition * 8 + (chief ? LEAD_OBJECTIVE_BONUS : 0));
 	const baseExtractionChance = percentage(78 + (extractionStrength - 1) * 28 - opposition * 5);
-	const extractionChance = percentage(baseExtractionChance + (getPilotStats(campaign, leaderId).leadership - 1) * 3);
-	return { members, profile, opposition, objectiveChance, baseExtractionChance, extractionChance };
+	const extractionChance = percentage(baseExtractionChance + (lead.leadership - 1) * 3);
+	return { members, profile, opposition, objectiveChance, baseExtractionChance, extractionChance, chief };
 };
 
 export const forecastCrew = function (campaign: Campaign, contract: Contract, lineup: readonly PilotAssignment[], leaderId: PilotId): CrewForecast {
-	const { members, profile, objectiveChance, baseExtractionChance, extractionChance } = assessCrew(campaign, contract, lineup, leaderId);
+	const { members, profile, objectiveChance, baseExtractionChance, extractionChance, chief } = assessCrew(campaign, contract, lineup, leaderId);
 	const integrity = members.reduce(function (sum, member) { return sum + member.integrity; }, 0) / members.length;
 	return {
 		objectiveChance,
@@ -137,6 +144,7 @@ export const forecastCrew = function (campaign: Campaign, contract: Contract, li
 		successChance: objectiveChance * extractionChance / 100,
 		factors: [
 			`The objective favors ${profile.emphasis}.`,
+			...(chief ? [`Mission chief adds ${LEAD_OBJECTIVE_BONUS} points to objective odds, up to 97%.`] : []),
 			'Maneuver, speed, and armor help the crew extract.',
 			`${members.length} ${members.length === 1 ? 'rig' : 'rigs'} · ${Math.ceil(integrity)}% average integrity · ${getContractTier(contract).name} opposition`,
 		],
@@ -164,16 +172,22 @@ const damageRoll = function (seed: number, frameId: RigId) {
 
 export const resolveCrew = function (campaign: Campaign, contract: Contract, lineup: readonly PilotAssignment[], leaderId: PilotId): CrewResolution {
 	const { members, opposition, objectiveChance, extractionChance } = assessCrew(campaign, contract, lineup, leaderId);
-	// A posting keeps its rolls regardless of the calendar, squad order, or refits.
-	const seed = keyedSeed(0x811c9dc5, `crew:${campaign.seed}/${contract.seed}/${contract.id}`);
+	// Ordinary postings keep their rolls through waits, reordering and refits.
+	// A surviving colony issues a fresh hunt after every settled expedition.
+	const attempt = isContainment(contract) ? '/' + campaign.boardRevision : '';
+	const seed = keyedSeed(0x811c9dc5, `crew:${campaign.seed}/${contract.seed}/${contract.id}${attempt}`);
 	const random = randomSource(seed);
 	const objective = check(random, objectiveChance);
 	const extraction = check(random, extractionChance);
 	const pressure = pressureFrom(objective) + pressureFrom(extraction) + opposition * 2;
+	// Suppression is shared across the formation. The total repair burden
+	// still rises with squad size, without multiplying incoming fire per rig.
+	const threat = getContractTier(contract).weaponTier;
+	const exposureShare = campaign.contractBoards ? (.66 + .18 * threat) / Math.sqrt(members.length) : 1;
 	const damage = members.map(function (member) {
 		const severity = Math.max(0, (damageRoll(seed, member.frameId) - 22) * .42 + pressure);
 		const exposure = Math.max(.75, 1.15 - .15 * member.capability.mobility);
-		return { member, remaining: member.integrity - Math.round(severity * member.incomingDamage * exposure) };
+		return { member, remaining: member.integrity - Math.round(severity * member.incomingDamage * exposure * exposureShare) };
 	});
 	const bestRemaining = damage.reduce<(typeof damage)[number] | undefined>(function (best, entry) {
 		return !best || entry.remaining > best.remaining ? entry : best;

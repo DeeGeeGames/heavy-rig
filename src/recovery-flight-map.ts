@@ -1,11 +1,16 @@
-import type { MissionMap, MissionRuntime } from './campaign-types';
-import { recoveryFlightPlan, RESERVE_FLIGHT_ETA } from './recovery-reserve';
+import { missionPickup, type MissionMap, type MissionRuntime } from './campaign-types';
+import { recoveryFlightPlan, reserveFlightTime } from './recovery-reserve';
 import type { Point } from './simulation';
 
+export const showSurveyedPickup = function (mission: MissionRuntime) {
+	return !mission.fieldPickup || mission.stage === 'extract' || mission.reserveFlight?.status === 'standby';
+};
+
 export const showReserveApproach = function (mission: MissionRuntime | undefined, time: number) {
-	const flight = mission?.reserveFlight;
-	return flight?.status === 'standby' && !mission?.fieldPickup
-		|| flight?.status === 'inbound' && time < flight.dispatchedAt + RESERVE_FLIGHT_ETA;
+	if (!mission) return false;
+	const flight = mission.reserveFlight;
+	return flight?.status === 'standby'
+		|| flight?.status === 'inbound' && time < flight.dispatchedAt + reserveFlightTime(mission.map, missionPickup(mission));
 };
 
 // Link the reserve's actual entry edge to pickup on each map projection.

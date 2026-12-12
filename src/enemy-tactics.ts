@@ -20,6 +20,7 @@ export interface TacticalCandidate extends Point {
 	readonly angle: number;
 	readonly target: 'player' | 'relay';
 	readonly at: Point;
+	readonly flank?: boolean;
 	readonly squad?: SquadOrder;
 	readonly tactics?: EnemyTactics;
 }
@@ -38,8 +39,20 @@ const clampPoint = function (at: Point, bounds: { width: number; height: number 
 	return { x: Math.max(35, Math.min(bounds.width - 35, at.x)), y: Math.max(35, Math.min(bounds.height - 35, at.y)) };
 };
 const firingPosition = function (enemy: TacticalCandidate, bounds: { width: number; height: number }): Point {
-	if (enemy.squad) return squadApproach(enemy, enemy.squad, enemy.at, enemy.range, bounds);
 	const bearing = Math.atan2(enemy.y - enemy.at.y, enemy.x - enemy.at.x);
+	if (enemy.flank) {
+		// Commit to one chord of a flanking pass. Re-evaluate after the pass
+		// instead of chasing a moving point or reversing on every target turn.
+		const side = enemy.squad?.slot === 'left' ? -1 : enemy.squad?.slot === 'right' ? 1 : enemy.id % 2 ? 1 : -1;
+		const sweep = distance(enemy, enemy.at) > enemy.range * 1.5 ? .66 : 1.1;
+		const pass = function (sign: number) {
+			const heading = bearing + sign * sweep;
+			return clampPoint({ x: enemy.at.x + Math.cos(heading) * enemy.range * .9, y: enemy.at.y + Math.sin(heading) * enemy.range * .9 }, bounds);
+		};
+		const preferred = pass(side);
+		return distance(enemy, preferred) > 80 && distance(preferred, enemy.at) >= enemy.range * .55 ? preferred : pass(-side);
+	}
+	if (enemy.squad) return squadApproach(enemy, enemy.squad, enemy.at, enemy.range, bounds);
 	return clampPoint({ x: enemy.at.x + Math.cos(bearing) * enemy.range * 0.85, y: enemy.at.y + Math.sin(bearing) * enemy.range * 0.85 }, bounds);
 };
 
@@ -89,7 +102,7 @@ export const planGroundTactics = function (candidates: readonly TacticalCandidat
 		const separation = distance(enemy, enemy.at);
 		const state: EnemyTactics = {
 			phase: previous?.phase ?? 'engage',
-			remaining: Math.max(0, (previous?.remaining ?? (separation <= enemy.range ? ENGAGE_SECONDS : 0)) - dt),
+			remaining: Math.max(0, (previous?.remaining ?? (!enemy.flank && separation <= enemy.range ? ENGAGE_SECONDS : 0)) - dt),
 			destination: previous?.destination ?? position(enemy), target: enemy.target, lastHp: enemy.hp,
 			pressure: Math.max(0, (previous?.pressure ?? 0) - enemy.maxHp * 0.035 * dt) + Math.max(0, (previous?.lastHp ?? enemy.hp) - enemy.hp),
 			cautionIn: Math.max(0, (previous?.cautionIn ?? 0) - dt),
@@ -129,7 +142,7 @@ export const planGroundTactics = function (candidates: readonly TacticalCandidat
 			const near = separation <= enemy.range + 160 + enemy.speed * dt;
 			if (state.remaining <= 0 || distance(enemy, state.destination) <= 12) {
 				destinations.delete(enemy.id);
-				plans.set(enemy.id, { ...state, phase: 'engage', remaining: near ? ENGAGE_SECONDS : 0, destination: position(enemy) });
+				plans.set(enemy.id, { ...state, phase: 'engage', remaining: near ? enemy.flank ? 1 : ENGAGE_SECONDS : 0, destination: position(enemy) });
 			} else if (near && advancing.has(group)) {
 				destinations.delete(enemy.id);
 				plans.set(enemy.id, { ...state, phase: 'engage', remaining: 0, destination: position(enemy) });
@@ -139,7 +152,7 @@ export const planGroundTactics = function (candidates: readonly TacticalCandidat
 			continue;
 		}
 		plans.set(enemy.id, state);
-		if (state.remaining <= 0 && (enemy.squad || separation > enemy.range)) waiting.push(enemy);
+		if (state.remaining <= 0 && (enemy.flank || enemy.squad || separation > enemy.range)) waiting.push(enemy);
 	}
 	for (const enemy of waiting) {
 		const group = enemy.squad?.id ?? enemy.id;

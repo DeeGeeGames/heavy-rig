@@ -29,6 +29,9 @@ export interface CompanyEditor extends RefitDraft {
 	slot: number | null;
 }
 export interface CompanyActions {
+	formSquad: (formation: import('./quick-lineup').Formation) => void;
+	addTeam: () => void;
+	setTerms: (id: string, terms: import('./contract-terms').ContractTerms | undefined) => void;
 	shipId: CarrierId;
 	fleetCampaign: Campaign;
 	picker: ChoicePicker;

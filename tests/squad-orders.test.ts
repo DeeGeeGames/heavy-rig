@@ -20,6 +20,30 @@ const advanceSquad = function (state: State) {
 	projectilesStep(state, dt);
 };
 
+test('free fire follows the commander to a farther contact without overriding Hold Fire or an explicit attack', function () {
+	const map = { ...generateMissionMap(contract), terrain: { obstacles: [], roads: [] } };
+	const state = createMissionState(contract, { map, squadmates: [{ ...mate, frameId: 'kestrel', loadout: ['machine-gun', null], reserves: [200, 0] }] });
+	const wing = state.squadmates[0];
+	if (!wing) throw new Error('Missing wingmate');
+	const point = { x: 900, y: 700 };
+	Object.assign(wing, point, { angle: 0, turret: 0, order: { kind: 'hold', point } });
+	const near: Unit = { id: state.nextId++, x: 1150, y: 830, hp: 1000, maxHp: 1000, kind: 'scout', heavy: false, angle: 0, cooldown: 3600 };
+	const far: Unit = { ...near, id: state.nextId++, x: 1450, y: 700 };
+	state.enemies = [near, far];
+	state.player.targetId = far.id;
+	for (let tick = 0; tick < 60; tick++) advanceSquad(state);
+	expect(far.hp).toBeLessThan(far.maxHp);
+	expect(near.hp).toBe(near.maxHp);
+	wing.fireDiscipline = 'hold';
+	const shots = wing.shotsFired;
+	for (let tick = 0; tick < 60; tick++) advanceSquad(state);
+	expect(wing.shotsFired).toBe(shots);
+	wing.order = { kind: 'attack', targetId: near.id };
+	for (let tick = 0; tick < 60; tick++) advanceSquad(state);
+	expect(wing.targetId).toBe(near.id);
+	expect(near.hp).toBeLessThan(near.maxHp);
+});
+
 test('wingmates acquire and group shots according to experience and trust in a deployed partner', function () {
 	const company = { ...createCampaign(2, 'career'), pilots: ['player', 'flint', 'kite'] as const };
 	const map = { ...generateMissionMap(contract), terrain: { obstacles: [], roads: [] } };

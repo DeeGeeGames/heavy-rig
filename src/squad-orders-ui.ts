@@ -7,7 +7,7 @@ import { drawTerrainContours } from './terrain-contours';
 import { drawTacticalMapFog } from './tactical-map-fog';
 import { isOptionalOutpost, missionFacilityName, missionSiteName } from './mission-site-labels';
 import { convoyGuardPoint, drawConvoyRoute } from './convoy';
-import { drawRecoveryFlightPath, showReserveApproach } from './recovery-flight-map';
+import { drawRecoveryFlightPath, showReserveApproach, showSurveyedPickup } from './recovery-flight-map';
 import { drawCommanderRoute } from './commander-transfer';
 import { missionPickup, type MissionRuntime } from './campaign-types';
 import type { SquadOrderChange } from './combat-runtime';
@@ -54,6 +54,7 @@ const MOVE_VECTORS: Readonly<Record<MenuDirection, Point>> = {
 
 const targetLabel = function (contact: Contact, mission: MissionRuntime | undefined): string {
 	if (contact.kind === 'structure') return missionFacilityName(mission, contact.id) ?? (contact.id === -1 ? 'Facility' : `Facility ${-contact.id - 1}`);
+	if (contact.body.brood) return contact.body.brood === 'matriarch' ? 'Matriarch' : 'Drone';
 	if (contact.body.commander) return 'Commander';
 	if (contact.body.silo) return 'Silo turret';
 	const kind = contact.body.kind;
@@ -134,7 +135,7 @@ const paintGround = function (ctx: CanvasRenderingContext2D, state: CombatStateV
 		if (showReserveApproach(state.mission, state.time)) {
 			drawRecoveryFlightPath(ctx, map, function (point) { return project(projection, point); }, missionPickup(mission));
 		}
-		if (!mission.fieldPickup || mission.stage === 'extract') ring(missionPickup(mission), EXTRACTION_RADIUS, '#92d6c5');
+		if (showSurveyedPickup(mission)) ring(missionPickup(mission), EXTRACTION_RADIUS, '#92d6c5');
 		for (const site of state.mission?.captureSites ?? []) ring(site, CAPTURE_RADIUS, site.complete ? '#90b79c' : '#e6c38b');
 	}
 	for (const strike of state.strikes) {
@@ -438,7 +439,7 @@ export const mountSquadOrders = function (
 			${sites.filter(function (site) { return !contacts.some(function (contact) { return contact.kind === 'structure' && distance(contact.body, site) < 12; }); }).map(function (site) {
 				return html`<span class="squad-mark map-objective" style=${markerStyle(project(projection, site))} aria-hidden="true">◈</span>`;
 			})}
-			${mission && (!mission.fieldPickup || mission.stage === 'extract') ? html`<span class="squad-mark map-pickup" style=${markerStyle(project(projection, missionPickup(mission)))} aria-hidden="true">△</span>` : nothing}
+			${mission && showSurveyedPickup(mission) ? html`<span class="squad-mark map-pickup" style=${markerStyle(project(projection, missionPickup(mission)))} aria-hidden="true">△</span>` : nothing}
 			${pendingSearchWaypoints(current).map(function (waypoint) {
 				return html`<span class="squad-mark map-search" style=${markerStyle(project(projection, waypoint.point))} title=${`Scout ${waypoint.number}`}>◇</span>`;
 			})}

@@ -1,5 +1,5 @@
 import { getWeapon } from './arsenal';
-import { usableMount } from './combat-resources';
+import { hasAmmunition } from './combat-resources';
 import { createBorrowedRig, type EscapePrompts, type IntroFrame } from './intro';
 import type { LegControls, TorsoAim } from './profile';
 import { angleDelta, type CombatStateView, type Controls, type Point, type State } from './simulation';
@@ -44,7 +44,7 @@ export const bayTanksRemaining = function (state: Pick<CombatStateView, 'enemies
 };
 const restockDryWeapons = function (state: CombatStateView) {
 	// Let the last rounds land before restocking. Keep heat and targets unchanged.
-	if (state.shots.length > 0 || state.loadout.some(usableMount)) return;
+	if (state.shots.length > 0 || state.loadout.some(hasAmmunition)) return;
 	for (const mount of state.loadout) mount.rounds = getWeapon(mount.weapon).ammunition?.defaultLoad ?? 0;
 };
 
