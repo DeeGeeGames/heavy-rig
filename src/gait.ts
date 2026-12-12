@@ -7,7 +7,18 @@ export { STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 interface Body extends Point { angle: number; flightBank?: number }
 export interface Foot extends Point { lift: number; angle: number }
 type FootIndex = 0 | 1;
-interface Swing { index: FootIndex; from: Foot; elapsed: number; duration: number; launchPitch?: number; direction?: number }
+interface WalkStep { readonly duration: number; readonly period: number }
+export interface Landing extends Point { angle: number }
+interface Swing {
+	index: FootIndex;
+	from: Foot;
+	elapsed: number;
+	duration: number;
+	launchPitch?: number;
+	direction?: number;
+	period?: number;
+	target?: Landing;
+}
 export interface FootPose extends Foot { pitch: number; toePitch: number }
 interface BodyMotion { lift: number; roll: number; pitch: number; impact: number }
 export interface WalkerGait {
@@ -17,6 +28,7 @@ export interface WalkerGait {
 	swing: Swing | undefined;
 	nextFoot: FootIndex;
 	travelSpeed?: number;
+	doubleSupport?: number;
 }
 export interface Gaits { player: WalkerGait; squadmates: ReadonlyMap<string, WalkerGait>; enemies: ReadonlyMap<number, WalkerGait>; time: number }
 interface Joint extends Point { z: number }
@@ -27,6 +39,14 @@ export const advanceGaitHeading = function (from: number, to: number, dt: number
 };
 const mix = function (from: number, to: number, t: number) { return from + (to - from) * t; };
 const smooth = function (value: number) { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
+// A late turn or a blocked hull can change the predicted landing in one
+// tick. Ease the correction while leaving the planted foot in world space.
+export const retargetLanding = function (prior: Landing | undefined, desired: Landing, dt: number): Landing {
+	if (!prior) return desired;
+	const correction = distance(prior, desired);
+	const response = Math.min(1, dt * 10, dt * 180 / Math.max(correction, 1e-8));
+	return { x: mix(prior.x, desired.x, response), y: mix(prior.y, desired.y, response), angle: prior.angle + angleDelta(prior.angle, desired.angle) * response };
+};
 const humanoidStancePitch = function (gait: WalkerGait, foot: Foot, size: number, rig: LegRig) {
 	const direction = clamp(-gait.motion.pitch / 0.02, -1, 1);
 	const trailing = ((gait.body.x - foot.x) * Math.cos(foot.angle) + (gait.body.y - foot.y) * Math.sin(foot.angle)) / size + rig.hipForward + 5;
@@ -52,12 +72,12 @@ export const createGait = function (body: Body, size = 1, rig: LegRig = STANDARD
 	return { body: { ...body }, motion: { lift: 0, roll: 0, pitch: 0, impact: 0 }, feet: [restFoot(body, 0, size, rig), restFoot(body, 1, size, rig)], swing: undefined, nextFoot: 0, ...(rig.kneeDirection === 1 ? { travelSpeed: 0 } : {}) };
 };
 
-const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined, forwardSpeed: number, dt: number): BodyMotion {
+const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined, forwardSpeed: number, dt: number, effort = 1): BodyMotion {
 	const progress = swing ? swing.elapsed / swing.duration : 0;
-	const weight = Math.sin(progress * Math.PI) ** 2;
+	const weight = Math.sin(progress * Math.PI) ** 2 * effort;
 	const supportSide = swing?.index === 0 ? 1 : -1;
 	// Touchdown loads the suspension; its compression outlasts the foot swing.
-	const impact = progress === 1 ? 1 : motion.impact * Math.exp(-dt * 14);
+	const impact = progress === 1 ? effort : motion.impact * Math.exp(-dt * 14);
 	const stride = clamp(forwardSpeed / 90, -1, 1);
 	const response = 1 - Math.exp(-dt * 12);
 	return {
@@ -70,7 +90,7 @@ const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined
 
 // Presentation advances on simulation steps, never render frames. Stance feet
 // retain their world position AND heading while the hull passes over them.
-export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: number, size = 1, stride = 1, rig: LegRig = STANDARD_LEG_RIG, exchangeAtHips = false): WalkerGait {
+export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: number, size = 1, stride = 1, rig: LegRig = STANDARD_LEG_RIG, step?: WalkStep): WalkerGait {
 	if (dt <= 0) return gait;
 	if (distance(gait.body, actualBody) > 80 * size) return createGait(actualBody, size, rig);
 	// AI aim can change instantly on a target switch. Let the visible hull turn
@@ -92,12 +112,7 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 	const starting = humanoid && previousSpeed <= 0.1 && travelSpeed > previousSpeed + 0.001;
 	const settling = humanoid && !starting && speed <= 0.1;
 	const needsStep = function (index: FootIndex) {
-		if (exchangeAtHips && !settling) {
-			const [left, right] = gait.feet;
-			const midX = (left.x + right.x) / 2, midY = (left.y + right.y) / 2;
-			const hipsAhead = (body.x - midX) * Math.cos(body.angle) + (body.y - midY) * Math.sin(body.angle) + rig.hipForward * size;
-			return index === gait.nextFoot && hipsAhead >= 0;
-		}
+		if (step && !settling) return index === gait.nextFoot && (gait.doubleSupport ?? 0) <= dt / 2;
 		return distance(gait.feet[index], restFoot(body, index, size, rig)) > (settling ? 0.05 * size : 10 * size * stepStride)
 			|| (settling && Math.abs(angleDelta(gait.feet[index].angle, body.angle)) > 0.005);
 	};
@@ -109,28 +124,39 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 		if (starting || needsStep(index)) {
 			const from = gait.feet[index]; const rest = restFoot(body, index, size, rig);
 			const direction = clamp(((rest.x - from.x) * Math.cos(from.angle) + (rest.y - from.y) * Math.sin(from.angle)) / (8 * size), -1, 1);
-			swing = { index, from, elapsed: 0, duration: settling ? 0.24 : clamp(26 * size * stepStride / speed, 0.12 * stride, 0.65 * stride), launchPitch: humanoid ? humanoidStancePitch(gait, from, size, rig) : stancePitch(gait, from, size), direction };
+			const duration = settling ? 0.24 : step?.duration ?? clamp(26 * size * stepStride / speed, 0.12 * stride, 0.65 * stride);
+			swing = { index, from, elapsed: 0, duration, launchPitch: humanoid ? humanoidStancePitch(gait, from, size, rig) : stancePitch(gait, from, size), direction, ...(step ? { period: settling ? duration : step.period } : {}) };
 		}
 	}
-	if (!swing) return { ...gait, ...travel, body, motion: advanceBodyMotion(gait.motion, undefined, forwardSpeed, dt) };
+	if (!swing) {
+		// Time the weight transfer independently of where the boots started.
+		// The neutral stance can be a full step ahead of the walking stance.
+		const support = gait.doubleSupport ? { doubleSupport: Math.max(0, gait.doubleSupport - dt) } : {};
+		return { ...gait, ...travel, ...support, body, motion: advanceBodyMotion(gait.motion, undefined, forwardSpeed, dt) };
+	}
 	const elapsed = Math.min(swing.duration, swing.elapsed + dt);
 	const progress = elapsed / swing.duration;
 	// Predict touchdown from actual translation and turning. Re-evaluating this
 	// during swing lets reversing and braking redirect the airborne foot.
-	const lead = swing.duration - elapsed + swing.duration * 0.4;
-	const target = restFoot({ x: body.x + dx * lead, y: body.y + dy * lead, angle: body.angle + turn * lead }, swing.index, size, rig);
-	const eased = progress * progress * (3 - 2 * progress);
+	const lead = swing.duration - elapsed + (swing.period ? swing.period - swing.duration / 2 : swing.duration * 0.4);
+	const desired = restFoot({ x: body.x + dx * lead, y: body.y + dy * lead, angle: body.angle + turn * lead }, swing.index, size, rig);
+	const target = swing.period ? retargetLanding(swing.target, desired, dt) : desired;
+	// Scale both clearance and suspension to the actual step length. This
+	// also keeps the last small adjustments under braking close to the floor.
+	const effort = swing.period ? clamp(distance(swing.from, target) / ((rig.upper + rig.lower) * size * .64), .02, 1) : 1;
+	const eased = smooth(progress);
 	const foot: Foot = {
 		x: mix(swing.from.x, target.x, eased), y: mix(swing.from.y, target.y, eased),
 		angle: swing.from.angle + angleDelta(swing.from.angle, target.angle) * eased,
-		lift: progress === 1 ? 0 : Math.sin(progress * Math.PI) ** 2 * (humanoid ? 6 : 10) * size,
+		lift: progress === 1 ? 0 : Math.sin(progress * Math.PI) ** 2 * (humanoid ? 6 : 10) * size * effort,
 	};
 	return {
 		...travel,
-		body, motion: advanceBodyMotion(gait.motion, { ...swing, elapsed }, forwardSpeed, dt),
+		body, motion: advanceBodyMotion(gait.motion, { ...swing, elapsed }, forwardSpeed, dt, effort),
 		feet: swing.index === 0 ? [foot, gait.feet[1]] : [gait.feet[0], foot],
-		swing: progress === 1 ? undefined : { ...swing, elapsed },
+		swing: progress === 1 ? undefined : { ...swing, elapsed, ...(swing.period ? { target } : {}) },
 		nextFoot: swing.index === 0 ? 1 : 0,
+		...(progress === 1 && swing.period ? { doubleSupport: Math.max(0, swing.period - swing.elapsed - dt) } : {}),
 	};
 };
 
