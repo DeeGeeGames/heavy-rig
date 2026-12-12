@@ -78,7 +78,7 @@ straight to full screen, select **Full** on the title screen or use
 **Settings → Display**.
 
 Once ready, you can cold-launch, load a company, or play Instant Action and
-Training without a connection. The first visit downloads about 30 MB. Saves
+Training without a connection. The first visit downloads about 41 MB. Saves
 remain local to your browser or app profile. Use **Saved companies** to export
 a backup before clearing site data or moving to another profile.
 
@@ -1093,16 +1093,26 @@ walk, reverse, turn, independent aim, firing, playback and orbit controls.
 and open directly from disk. Crowd profiling and shared model resources
 remain tracked in [performance issue #10](https://github.com/DeeGeeGames/heavy-rig/issues/10).
 
-Combat and Frame Training rotate through “Two Tons Over,” “Shear Pin,” “Quarry
-Teeth” and “Governor Override.” Each sortie loops one cue and resumes it after
-a pause. The 96-BPM synth score plays in ship menus and covers combat while a
-recording loads or if it is unavailable. Mission launches play “Break the
-Clamps,” a 17-second industrial rock cue timed to the dropship sequence.
-The playable intro escape selects the
-144-BPM Pursuit theme with a running bass pulse, tense brass-like phrases, and
-industrial percussion, alongside the facility alarms. Set `AudioFrame.theme` to
-`pursuit` to reuse it independently of facility alarms. Weapon, mechanical, damage,
-coolant, artillery, and outcome effects have separate mix controls. Audio starts
+“Wayfarer, Come In” plays across the title screen and ship departments. Its
+five-note piano theme returns on guitar in “Red Clay.” Mission launches keep
+“Break the Clamps,” timed to the 17-second dropship sequence.
+
+Missions and Frame Training share a rotation of “Red Clay,” “Cut Bank,”
+“Relay Blackout” and “Iron Dividend.” Each piece loops after 80–100 seconds.
+Firing or taking a hit brings up a second layer of drums and instruments.
+It recedes after eight quiet seconds, keeping a stronger pulse during
+extraction. Pause and mute preserve both parts at the same point. The opening
+escape uses the full arrangement of “Relay Blackout” alongside the alarms,
+without advancing the rotation. “Homebound” and “Empty Seat” play once after
+a successful or failed sortie. A synthesized score covers slow or failed loads.
+
+The [MIDI scores](./design/music/samples/) include arrangement markers and
+identify the parts in each `-drive.mp3` layer. Keep each pair the same length
+and export from the same downbeat. The MIDI files capture the notes, while the
+recordings include custom synth patches, effects and percussion sampled from
+the dropship sequence.
+
+Audio starts
 after browser activation and reports when a click or key press is required.
 Settings include master/music/effects levels, controller vibration, a larger
 interface, and optional touch controls.

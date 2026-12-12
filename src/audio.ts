@@ -4,6 +4,7 @@ import type { FeedbackFamily, WeaponCue } from './weapon-feedback';
 import { firingReportTime, reserveImpactOnsets, type FireReport } from './audio-timing';
 import type { ArmorBurst } from './rig-defeat-audio';
 import { createInductionCoil } from './induction-coil';
+import { createSoundtrack, loadAudio } from './soundtrack';
 
 export type AudioPhase = 'briefing' | 'launch' | 'combat' | 'result';
 export type AudioTheme = 'standard' | 'pursuit';
@@ -19,6 +20,7 @@ export interface AudioFrame {
 	intensity?: number;
 	danger?: number;
 	victory?: boolean;
+	extracting?: boolean;
 	alarm?: boolean;
 	theme?: AudioTheme;
 	/** Seconds on the orbital jump cinematic's clock. */
@@ -45,9 +47,6 @@ interface Recording {
 	file: string;
 	buffer?: AudioBuffer;
 	loading?: boolean;
-}
-interface CombatRecording extends Recording {
-	request?: AbortController;
 }
 interface Voice {
 	source: OscillatorNode | AudioBufferSourceNode;
@@ -112,7 +111,6 @@ const CHORDS = [
 	{ root: 36, notes: [48, 55, 62, 64] }, // C suspended / added ninth
 ];
 const FIGURE = [0, 2, 1, 3, 2, 1, 3, 2];
-const COMBAT_TRACKS = ['two-tons-over.flac', 'shear-pin.flac', 'quarry-teeth.flac', 'governor-override.flac'] as const;
 const PURSUIT_SIXTEENTH = 60 / 144 / 4;
 const PURSUIT_CHORDS = [
 	{ root: 38, notes: [50, 57, 62, 65] }, // D minor, held over the running bass
@@ -158,10 +156,7 @@ export const createAudio = function () {
 	const launchScore: Recording = { file: 'break-the-clamps.flac' };
 	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
 	const recordings = [jog, hatch, launchScore, jumpSound];
-	let nextCombatTrack = 0;
-	let combatScore: CombatRecording | undefined;
-	let combatPlayback: { voice: Voice; origin: number } | undefined;
-	let combatOffset = 0;
+	const soundtrack = createSoundtrack();
 	let launchScoreStarted = false;
 	let launchEffectsScheduled = false;
 	let jogVoice: Voice | undefined;
@@ -182,10 +177,6 @@ export const createAudio = function () {
 		if (jogVoice === voice) jogVoice = undefined;
 		if (hatchVoice === voice) hatchVoice = undefined;
 		if (jumpVoice === voice) jumpVoice = undefined;
-		if (combatPlayback?.voice === voice) {
-			combatOffset = voice.source.context.currentTime - combatPlayback.origin;
-			combatPlayback = undefined;
-		}
 	};
 	const stopVoice = function (voice: Voice) {
 		try { voice.source.stop(); } catch { /* A scheduled source can already have ended. */ }
@@ -193,7 +184,7 @@ export const createAudio = function () {
 	};
 	const clearVoices = function (bus?: Bus) {
 		for (const voice of voices) if (!bus || voice.bus === bus || (bus === 'effects' && voice.bus === 'contact')) stopVoice(voice);
-		if (!bus || bus === 'music') launchScoreStarted = false;
+		if (!bus || bus === 'music') { launchScoreStarted = false; soundtrack.pause(); }
 		if (!bus || bus === 'effects') {
 			synth?.laser.clear();
 			launchEffectsScheduled = false;
@@ -283,30 +274,21 @@ export const createAudio = function () {
 	};
 	const reset = function () {
 		clearVoices(); lastEvent.clear();
-		combatOffset = 0;
+		soundtrack.rewind();
 		hatchComplete = false; jumpComplete = false;
 		nextWarning = 0; nextAlarm = 0; nextMusic = 0; musicStep = 0; intensity = 0; musicDuckUntil = 0; lastCue = -10;
 	};
 	const beginSortie = function () {
 		reset();
-		combatScore?.request?.abort();
-		combatScore = { file: COMBAT_TRACKS[nextCombatTrack] ?? COMBAT_TRACKS[0] };
-		nextCombatTrack = (nextCombatTrack + 1) % COMBAT_TRACKS.length;
+		soundtrack.beginSortie();
 	};
 
-	const preload = async function (context: AudioContext, recording: Recording, signal = recordingRequests.signal) {
+	const preload = async function (context: AudioContext, recording: Recording) {
 		if (recording.buffer || recording.loading) return;
 		recording.loading = true;
-		try {
-			const response = await fetch(`./audio/${recording.file}`, { signal });
-			if (!response.ok) throw new Error(`HTTP ${response.status}`);
-			const data = await response.arrayBuffer();
-			if (signal.aborted) return;
-			const buffer = await context.decodeAudioData(data);
-			if (!signal.aborted) recording.buffer = buffer;
-		} catch (error) {
-			if (!signal.aborted) console.warn(`Could not load ${recording.file}.`, error);
-		} finally { recording.loading = false; }
+		const buffer = await loadAudio(context, recording.file, recordingRequests.signal);
+		if (buffer && !disposed) recording.buffer = buffer;
+		recording.loading = false;
 	};
 	const unlock = async function (): Promise<boolean> {
 		if (disposed || typeof globalThis.AudioContext !== 'function') { unavailable = true; return false; }
@@ -490,20 +472,10 @@ export const createAudio = function () {
 		register({ source, nodes: [trim], bus: 'music' }, at, buffer.duration - time, time);
 		launchScoreStarted = true;
 	};
-	const playCombatScore = function (output: Synth, buffer: AudioBuffer) {
-		if (combatPlayback) return;
+	const clearFallback = function () {
 		clearVoices('music');
-		const at = output.context.currentTime;
-		const offset = combatOffset % buffer.duration;
-		const source = output.context.createBufferSource();
-		source.buffer = buffer; source.loop = true;
-		const gain = output.context.createGain();
-		gain.gain.setValueAtTime(0, at);
-		gain.gain.linearRampToValueAtTime(1, at + 0.02);
-		source.connect(gain).connect(output.music);
-		const voice: Voice = { source, nodes: [gain], bus: 'music' };
-		combatPlayback = { voice, origin: at - offset };
-		register(voice, at, undefined, offset);
+		nextMusic = 0;
+		musicStep = 0;
 	};
 	const scoreStep = function (at: number, frame: AudioFrame) {
 		const bar = Math.floor(musicStep / 16); const beat = musicStep % 16;
@@ -623,25 +595,22 @@ export const createAudio = function () {
 		laser.update(at, driving && frame.laser && mix.effects > 0, clamp(frame.heat, 0, 100));
 		if (!uiActive) clearVoices('ui');
 		if (!audible) { clearVoices('music'); clearVoices('effects'); nextMusic = 0; return; }
-		if (combatScore && !combatScore.request && mix.music > 0 && theme === 'standard' && (phase === 'launch' || driving)) {
-			combatScore.request = new AbortController();
-			void preload(context, combatScore, combatScore.request.signal);
+		if (phase === 'launch') {
+			if (mix.music > 0) soundtrack.prepare(context);
+			updateLaunch(frame.launchTime);
+			return;
 		}
-		if (phase === 'launch') { updateLaunch(frame.launchTime); return; }
 		if (driving && mix.effects > 0 && (frame.danger ?? 0) > 0.4 && at >= nextWarning) {
 			tone({ at, frequency: 440, duration: 0.13, volume: 0.07, type: 'triangle' });
 			tone({ at: at + 0.18, frequency: 330, duration: 0.13, volume: 0.06, type: 'triangle' });
 			nextWarning = at + 4;
 		}
-		if (driving && theme === 'standard' && mix.music > 0 && combatScore?.buffer) {
-			playCombatScore(synth, combatScore.buffer);
-			return;
-		}
+		if (mix.music === 0 || soundtrack.update(context, synth.music, frame, clearFallback)) return;
 		intensity += (clamp(frame.intensity ?? 0.3) - intensity) * 0.025;
 		if (nextMusic < at - 0.2 || nextMusic === 0) nextMusic = at + 0.035;
 		// Bound catch-up work after a slow frame; normal frames schedule 0–2 notes.
 		for (let scheduled = 0; nextMusic < at + 0.16 && scheduled < 4; scheduled++) {
-			if (mix.music > 0) { if (theme === 'pursuit') pursuitStep(nextMusic); else scoreStep(nextMusic, frame); }
+			if (theme === 'pursuit') pursuitStep(nextMusic); else scoreStep(nextMusic, frame);
 			nextMusic += theme === 'pursuit' ? PURSUIT_SIXTEENTH : SIXTEENTH; musicStep++;
 		}
 	};
@@ -748,8 +717,12 @@ export const createAudio = function () {
 	};
 
 	const play = function (events: readonly CombatEvent[], cues: readonly WeaponCue[] = []) {
-		if (!synth || disposed || muted || !active || mix.effects === 0 || mix.master === 0 || synth.context.state !== 'running') return;
+		if (!synth || disposed || muted || !active || mix.master === 0 || synth.context.state !== 'running') return;
 		if (events.length === 0 && cues.length === 0) return;
+		if (phase === 'combat' && events.some(function (event) {
+			return event === 'player-hit' || event === 'relay-hit' || event === 'ppc' || FIRE_FAMILIES[event] !== undefined;
+		})) soundtrack.contact();
+		if (mix.effects === 0) return;
 		const now = synth.context.currentTime;
 		const contacts = cues.filter(function (cue) { return cue.type === 'impact'; });
 		const reports = new Set<CombatEvent>();
@@ -882,8 +855,7 @@ export const createAudio = function () {
 		if (disposed) return;
 		disposed = true; active = false; clearVoices();
 		recordingRequests.abort();
-		combatScore?.request?.abort();
-		combatScore = undefined;
+		soundtrack.release();
 		for (const recording of recordings) delete recording.buffer;
 		if (!synth) return;
 		const current = synth; synth = undefined;
