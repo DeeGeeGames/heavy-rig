@@ -2842,6 +2842,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return { speed: combat ? state.player.speed : 0, laser: combat && !!state.beam, heat: state.player.heat,
 			theme: escape && !bayLesson ? 'pursuit' as const : 'standard' as const,
 			alarm: combat && escape && !bayLesson,
+			extracting: state.mission?.stage === 'extract',
 			jumpTime: jumping && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			launchTime: launching && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			jogTime: navigation.screen === 'intro' && narrativePart === 'before' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary && [1, 2].includes(introDialogue.frame().index)
@@ -2851,7 +2852,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				? introDialogue.elapsed : undefined,
 			active: !contextLost && focused && !document.hidden && !campaignConflict && (combat || audibleMenu), uiActive: !contextLost && focused && !document.hidden,
 			phase: launching ? 'launch' as const : briefing ? 'briefing' as const : result ? 'result' as const : 'combat' as const,
-			intensity: bayLesson ? 0 : Math.min(1, state.enemies.length / 5 + (state.wave - 1) * 0.08), danger: Math.max(0, 1 - Math.min(state.player.hp, state.relay) / 50), victory: state.outcome === 'won' };
+			intensity: bayLesson ? 0 : Math.min(1, state.enemies.length / 5 + (state.wave - 1) * 0.08), danger: Math.max(0, 1 - Math.min(state.player.hp, state.relay) / 50),
+			// Crew dispatch and saved reports need the settled result, even without a live battlefield.
+			victory: navigation.screen === 'result' ? campaign.lastResult?.won === true : state.outcome === 'won' };
 	};
 	let frameTime = 0;
 	let makeInput = function (): Controls { return { drive: 0, stop: false, turn: 0, aim, fire: [false, false, false, false], coolant: false }; };

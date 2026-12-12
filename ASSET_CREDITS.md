@@ -10,9 +10,9 @@ window uses the same procedural planet relief as the jump sequence.
 “Field Lock” is an original synthesized cue that follows the ship from the
 exterior departure into the bridge.
 
-## Mission launch music
+## Music
 
-“Break the Clamps” uses the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
+“Red Clay,” “Cut Bank,” “Relay Blackout,” “Iron Dividend,” “Wayfarer, Come In,” “Homebound,” “Empty Seat” and “Break the Clamps” use the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
 
 ## Intro sound effects
 
