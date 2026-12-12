@@ -4,7 +4,7 @@ import ECSpresso from 'ecspresso';
 import { createMount, getWeapon, WEAPONS } from '../src/arsenal';
 import { consumeFire, coolReactor, frameWeight, isReserveLoadout, loadedMounts, weightSpeedModifier } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
-import { createMissionState, createState, deathsStep, enemiesStep, enemyWeight, ENEMY_STATS, movementStep, outcomeStep, weaponsStep, artilleryStep, type Controls } from '../src/simulation';
+import { coolingStep, createMissionState, createState, deathsStep, enemiesStep, enemyWeight, ENEMY_STATS, movementStep, outcomeStep, weaponsStep, artilleryStep, type Controls } from '../src/simulation';
 import { FRAMES, getFrame } from '../src/frames';
 import type { Contract } from '../src/campaign-types';
 
@@ -147,4 +147,52 @@ test('live enemy resources are authoritative, freeze on pause and are released o
 		combat.attach(createState()); expect(world.getComponent(id, 'enemyReactor')).toBeUndefined();
 		expect(world.getEntitiesWithQuery(['enemyWeapons'])).toHaveLength(0);
 	} finally { await world.dispose(); }
+});
+
+test('staggered Rattlers reload independently and the last partial belt cannot create rounds', function () {
+	const state = createState({ frame: 'kestrel' });
+	const left = createMount('machine-gun', 14);
+	const right = createMount('machine-gun', 12);
+	state.loadout = [left, right];
+	const dt = 1 / 60;
+	for (let tick = 0; tick < 180; tick++) {
+		coolingStep(state, idle, dt);
+		weaponsStep(state, { ...idle, fire: [true, tick >= 100, false, false] }, dt);
+	}
+	expect(left.rounds).toBe(2);
+	expect(left.cooldown).toBeGreaterThan(0);
+	expect(right.rounds).toBeLessThan(12);
+	expect(right.rounds).toBeGreaterThan(0);
+	for (let tick = 0; tick < 180; tick++) {
+		coolingStep(state, idle, dt);
+		weaponsStep(state, fire, dt);
+	}
+	expect(state.stats.shotsFired).toBe(26);
+	expect([left.rounds, right.rounds]).toEqual([0, 0]);
+});
+
+test('sustained fire limits torso travel more on a Maul and releases it between bursts', function () {
+	const tracking = function (frame: 'maul' | 'kestrel') {
+		const state = createState({ frame, starter: 'machine-gun' });
+		const dt = 1 / 60;
+		const traverse = function () {
+			const before = state.player.turret;
+			coolingStep(state, idle, dt);
+			movementStep(state, { ...idle, turretTurn: 1 }, dt);
+			return state.player.turret - before;
+		};
+		const normal = traverse();
+		weaponsStep(state, fire, dt);
+		const limited = traverse();
+		for (let tick = 0; tick < 20; tick++) {
+			weaponsStep(state, fire, dt);
+			expect(traverse()).toBeCloseTo(limited, 8);
+		}
+		for (let tick = 0; tick < 15; tick++) traverse();
+		expect(traverse()).toBeCloseTo(normal, 8);
+		return limited / normal;
+	};
+	const light = tracking('kestrel');
+	expect(light).toBeLessThan(1);
+	expect(tracking('maul')).toBeLessThan(light);
 });

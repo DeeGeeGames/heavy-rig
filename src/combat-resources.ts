@@ -1,4 +1,4 @@
-import { createMount, getWeapon, isReserve, type WeaponId, type WeaponMount } from './arsenal';
+import { BELT_SIZE, LASER_CHARGE_SECONDS, createMount, getWeapon, isReserve, type WeaponId, type WeaponMount } from './arsenal';
 import { getFrame, type FrameId } from './frames';
 import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 
@@ -60,4 +60,19 @@ export const consumeFire = function (mount: WeaponMount, reactor: ReactorState, 
 	reactor.heat = Math.min(HEAT_LOCK, reactor.heat + (weapon.kind === 'laser' ? weapon.heat * beamSeconds : weapon.heat / weapon.projectiles));
 	if (reactor.heat >= HEAT_LOCK) reactor.overheated = true;
 	return true;
+};
+
+// Rounds already include the loaded belt. Cycling it never transfers or creates ammunition.
+export const reloadingBelt = function (mount: WeaponMount): boolean {
+	return mount.beltSpent === BELT_SIZE && !mount.offline && mount.rounds > 0 && mount.cooldown > 0;
+};
+
+// Bridge the gaps between tracers, but release the torso during a reload.
+// A beam commits only after ignition and a salvo only while rounds are streaming.
+export const barrageTracking = function (mass: number, mounts: readonly WeaponMount[]): number {
+	const committed = mounts.some(function (mount) {
+		return !mount.offline && (mount.rocketVolley || (mount.laserElapsed ?? 0) >= LASER_CHARGE_SECONDS
+			|| mount.beltCycling);
+	});
+	return committed ? Math.max(.25, .95 - mass * .007) : 1;
 };
