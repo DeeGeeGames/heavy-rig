@@ -41,7 +41,9 @@ export const WEAPON_SIZE_LABELS: Readonly<Record<WeaponSize, string>> = { small:
 export type FireInputs = readonly [boolean, boolean, boolean, boolean];
 export const LASER_CHARGE_SECONDS = 0.5;
 export const LASER_IGNITION_SECONDS = LASER_CHARGE_SECONDS + 0.11;
-export interface WeaponMount { offline?: boolean; weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
+export const BELT_SIZE = 12;
+export const BELT_RELOAD = 1.5;
+export interface WeaponMount { beltSpent?: number; beltCycling?: boolean; offline?: boolean; weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
 export interface AmmunitionDefinition { mass: number; capacity: number; defaultLoad: number }
 export interface WeaponDefinition {
 	mass: number;
@@ -76,7 +78,7 @@ const GUIDED_FAN_SPREAD = 0.28;
 const BASE_WEAPONS: readonly BaseWeapon[] = [
 	{ id: 'autocannon', family: 'ballistic', size: 'medium', name: 'AC/38', type: 'Auto Cannon', role: 'Precise impact', description: 'Heavy, accurate shells. Reliable opening fire with modest reactor demand.', color: '#ffd28b', icon: '╋', kind: 'cannon', damage: 38, interval: 1, heat: 7, range: 845, speed: 2600, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'laser', family: 'energy', size: 'small', name: 'ARC', type: 'Laser', role: 'Continuous beam', description: 'Hold for half a second to charge the emitter. Keep holding to cut into the first target the beam touches.', color: '#8ff5e7', icon: 'ϟ', kind: 'laser', damage: 56, interval: 0, heat: 40, range: 1240, speed: 0, projectiles: 1, spread: 0, splash: 0 },
-	{ id: 'machine-gun', family: 'ballistic', size: 'small', name: 'RATTLER', type: 'Machine Gun', role: 'Cool sustained fire', description: 'Rapid low-heat tracers. Rounds spread wider the farther they travel.', color: '#fff2ba', icon: '≋', kind: 'bullet', damage: 4, interval: 0.16, heat: 0.45, range: 700, speed: 4000, projectiles: 1, spread: RATTLER_SPREAD, splash: 0 },
+	{ id: 'machine-gun', family: 'ballistic', size: 'small', name: 'RATTLER', type: 'Machine Gun', role: 'Cool sustained fire', description: `Low-heat tracers spread at range. Stagger ${BELT_SIZE}-round belts to cover each ${BELT_RELOAD}s reload. Sustained fire slows torso tracking.`, color: '#fff2ba', icon: '≋', kind: 'bullet', damage: 4, interval: 0.16, heat: 0.45, range: 700, speed: 4000, projectiles: 1, spread: RATTLER_SPREAD, splash: 0 },
 	{ id: 'ppc', family: 'energy', size: 'medium', name: 'TEMPEST', type: 'Particle Projection Cannon', role: 'Piercing pulse', description: 'A fast charged particle bolt punches through a line of rigs. Long recharge; heavy heat.', color: '#b1a0ff', icon: '◉', kind: 'ppc', damage: 160, interval: 2.4, heat: 36, range: 1000, speed: 2200, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'stream-missiles', family: 'launcher', size: 'small', name: 'NEEDLE', type: 'Stream Missiles', role: 'Guided pressure', description: 'A steady stream of guided missiles fans out, then converges on the selected target.', color: '#9be99e', icon: '↗', kind: 'missile', damage: 25, interval: 1.8, heat: 2.5, range: 2000, speed: 2400, projectiles: 1, spread: GUIDED_FAN_SPREAD, splash: 0 },
 	{ id: 'cluster-missiles', family: 'launcher', size: 'small', name: 'TRIDENT', type: 'Cluster Missiles', role: 'Guided area salvo', description: 'Guided warheads fan out, converge and burst against clustered enemies.', color: '#b7e876', icon: '⋀', kind: 'missile', damage: 30, interval: 1.4, heat: 5, range: 2000, speed: 2160, projectiles: 3, spread: GUIDED_FAN_SPREAD, splash: 65 },

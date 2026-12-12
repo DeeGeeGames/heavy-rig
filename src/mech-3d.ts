@@ -4,7 +4,8 @@ import { Box3, Group, Matrix4, Mesh, Quaternion, Vector3, type Plane } from 'thr
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { getFrame, type FrameId } from './frames';
 import { mountInterval } from './frame-tactics';
-import { getWeapon, type WeaponFamily, type WeaponId, type WeaponMount } from './arsenal';
+import { reloadingBelt } from './combat-resources';
+import { BELT_RELOAD, getWeapon, type WeaponFamily, type WeaponId, type WeaponMount } from './arsenal';
 import { ankleJoint, footPose, solveLegToAnkle, mechScale, posedLegRig, STANDARD_LEG_RIG, type WalkerGait } from './gait';
 import { FRAME_RIGS } from './frame-rig';
 import { createLowPolyParts } from './low-poly-parts';
@@ -36,7 +37,8 @@ export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: 
 		if (weapon.kind === 'laser') return Math.max(largest, mount.firing ? 0.12 : 0);
 		const interval = frame ? mountInterval(frame, mount.slot ?? index, weapon) : weapon.interval;
 		const duration = Math.min(0.22, interval * 0.8);
-		const impulse = Math.max(0, (mount.cooldown - interval + duration) / duration);
+		const elapsed = (reloadingBelt(mount) ? BELT_RELOAD : interval) - mount.cooldown;
+		const impulse = Math.max(0, 1 - elapsed / duration);
 		const weight = weapon.kind === 'bullet' ? 0.35 : weapon.kind === 'missile' ? 0.65 : 1;
 		return Math.max(largest, Math.min(1, impulse) * weight);
 	}, 0);

@@ -11,8 +11,8 @@ import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
-import { createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
+import { barrageTracking, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
+import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
@@ -907,8 +907,11 @@ const serviceRig = function (body: RigBody, mounts: readonly WeaponMount[], cool
 	coolReactor(body, cooling * coolingFactor(owner, body.overheated), dt);
 	for (const mount of mounts) {
 		mount.firing = false;
+		// Sample before decrement so the tick that unlocks the next shot still counts.
+		if (mount.beltSpent) mount.beltCycling = usableMount(mount) && mount.cooldown > 0 && mount.beltSpent < BELT_SIZE;
 		// Disruptors slow targeting, but a severed bank reconnects on ship time.
 		mount.cooldown = Math.max(0, mount.cooldown - (mount.offline ? dt : cycleDt));
+		if (mount.beltSpent === BELT_SIZE && mount.cooldown < 1e-9) { delete mount.beltSpent; delete mount.beltCycling; mount.cooldown = 0; }
 		if (mount.offline && mount.cooldown < 1e-9) { delete mount.offline; mount.cooldown = 0; }
 	}
 };
@@ -1018,7 +1021,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	}
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 	const turretRate = input.centerTorso ? frame.turretRate * 0.5 : frame.turretRate;
-	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate, input.turretTurn);
+	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate * barrageTracking(frame.mass, state.loadout), input.turretTurn);
 	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain);
 
 };
@@ -1339,7 +1342,12 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			const remaining = weapon.kind === 'missile' ? weapon.projectiles - 1 : Math.min(weapon.projectiles - 1, mount.rounds);
 			mount.rocketVolley = { remaining, nextIn: volleySpacing(weapon) };
 		}
-		mount.cooldown = frame ? mountInterval(frame, slot, weapon) : weapon.interval; mount.firing = true;
+		mount.cooldown = frame ? mountInterval(frame, slot, weapon) : weapon.interval;
+		if (frame && weapon.kind === 'bullet') {
+			mount.beltSpent = (mount.beltSpent ?? 0) + 1;
+			if (mount.beltSpent === BELT_SIZE && mount.rounds > 0) mount.cooldown = BELT_RELOAD;
+		}
+		mount.firing = true;
 		if (!automated) {
 			if (weapon.kind === 'cannon' || weapon.kind === 'ppc') state.cannonIn = 0.65;
 			if (weapon.kind === 'ppc') state.shake = 4;
@@ -1604,7 +1612,7 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 		}
 		const aim = target?.body ?? { x: mate.x + Math.cos(mate.angle), y: mate.y + Math.sin(mate.angle) };
 		const aimAngle = Math.atan2(aim.y - mate.y, aim.x - mate.x);
-		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
+		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * barrageTracking(frame.mass, mate.loadout) * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
 		if (advancePose) mate.authoredPose = advancePose(previousPose, mate, state.time, terrain);
 		const ready = target !== undefined && Math.abs(angleDelta(mate.turret, aimAngle)) <= (mate.specialty === 'marksman' ? 0.035 : 0.075);
 		const fire = pilotFire(mate, mate.loadout, mate, distance(mate, aim), MISSILE_MIN_RANGE, ready, dt);
@@ -1884,7 +1892,7 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 		} else if (dry) intent = 'EXPOSED';
 		else if (lob && (body.brace ?? 0) < HARROW_BRACE_SECONDS) intent = 'BRACING';
 	}
-	body.turret = turnTorso(body.angle, body.turret, followingRoute && !enemy.engaged ? body.angle : Math.atan2(target.y - body.y, target.x - body.x), cycleDt * frame.turretRate);
+	body.turret = turnTorso(body.angle, body.turret, followingRoute && !enemy.engaged ? body.angle : Math.atan2(target.y - body.y, target.x - body.x), cycleDt * frame.turretRate * barrageTracking(frame.mass, loadout));
 	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain);
 	enemy.cooldown -= cycleDt;
 	const ready = enemy.cooldown <= 0 && Boolean(selected) && Math.abs(angleDelta(body.turret, Math.atan2(target.y - body.y, target.x - body.x))) < .18;
@@ -1893,11 +1901,12 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	pilot.burstRemaining = heavyBurst ? .55 : Math.max(0, (pilot.burstRemaining ?? 0) - dt);
 	if (!selected) delete pilot.intent;
 	else if (body.overheated) pilot.intent = 'EXPOSED';
+	else if (loadout.some(reloadingBelt) && !loadout.some(function (mount) { return usableMount(mount) && !reloadingBelt(mount); })) pilot.intent = 'RELOADING';
 	else if (pilot.burstRemaining > 0) pilot.intent = 'FIRING';
 	else if (pilot.cooling) pilot.intent = 'COOLING';
 	else if (body.missileLock && body.missileLock.progress < 1 && body.missileLock.interrupted === 0 && !insideMissileMinimumRange(distance(body, target))) pilot.intent = 'LOCKING';
 	else if (intent === 'AIMING' && ready && loadout.some(function (mount) { return !mount.offline && mount.cooldown > 0; })) {
-		pilot.intent = loadout.some(function (mount) { return !mount.offline && mount.cooldown > 0 && getWeapon(mount.weapon).kind === 'bullet'; }) ? 'FIRING' : 'RELOADING';
+		pilot.intent = loadout.some(function (mount) { return usableMount(mount) && !reloadingBelt(mount) && mount.cooldown > 0 && getWeapon(mount.weapon).kind === 'bullet'; }) ? 'FIRING' : 'RELOADING';
 	} else pilot.intent = intent;
 	enemy.x = body.x; enemy.y = body.y; enemy.hullAngle = body.angle; enemy.angle = body.turret;
 	pilot.speed = body.speed; pilot.motorSpeed = body.motorSpeed; pilot.throttle = body.throttle; pilot.brace = body.brace; pilot.designation = body.designation;

@@ -124,16 +124,16 @@ test('standard and exceptional ARC beams damage distant targets and stop at thei
 	}
 });
 
-test('RATTLER still hits beyond its old range but loses accuracy as the same burst travels farther', function () {
+test('RATTLER still hits beyond its old range but loses accuracy as the same rounds travel farther', function () {
 	const burstHits = function (range: number): number {
 		const state = createState({ frame: 'kestrel', starter: 'machine-gun' });
 		Object.assign(state.player, { x: 100, angle: 0, turret: 0 });
 		const target = enemy(1, state.player.x + range, 'scout');
 		state.enemies = [target];
 		const controls: Controls = { ...idle, aim: target, targetId: target.id, fire: [true, false, false, false] };
-		for (let round = 0; round < 64; round++) {
-			coolingStep(state, controls, .17);
-			weaponsStep(state, controls, .17);
+		for (let tick = 0; tick < 30 * 60 && state.stats.shotsFired < 64; tick++) {
+			coolingStep(state, controls, 1 / 60);
+			weaponsStep(state, controls, 1 / 60);
 			while (state.shots.length) projectilesStep(state, 1 / 60);
 		}
 		expect(state.stats.shotsFired).toBe(64);

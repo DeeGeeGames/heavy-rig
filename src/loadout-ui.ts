@@ -1,4 +1,4 @@
-import { getWeapon, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinition, type WeaponFamily, type WeaponSize } from './arsenal';
+import { BELT_RELOAD, BELT_SIZE, getWeapon, WEAPON_FAMILY_LABELS, WEAPON_SIZE_LABELS, type WeaponDefinition, type WeaponFamily, type WeaponSize } from './arsenal';
 import { frameWeight, loadedMounts } from './combat-resources';
 import type { Loadout } from './company';
 import type { FrameId } from './frames';
@@ -14,7 +14,10 @@ export const massLabel = function (mass: number) { return `${mass.toFixed(3).rep
 export const weaponClassLabel = function (family: WeaponFamily, size: WeaponSize) {
 	return `${WEAPON_SIZE_LABELS[size]} ${WEAPON_FAMILY_LABELS[family]}`;
 };
-export const sustainedHeat = function (weapon: WeaponDefinition) { return weapon.kind === 'laser' ? weapon.heat : weapon.heat / weapon.interval; };
+export const sustainedHeat = function (weapon: WeaponDefinition) {
+	if (weapon.kind === 'bullet') return weapon.heat * BELT_SIZE / ((BELT_SIZE - 1) * weapon.interval + BELT_RELOAD);
+	return weapon.kind === 'laser' ? weapon.heat : weapon.heat / weapon.interval;
+};
 export const supplySummary = function (frame: FrameId, loadout: Loadout, reserves: readonly number[]): string {
 	return numberedHardpoints(frame).flatMap(function ({ slot, number }) {
 		const id = loadout[slot];
