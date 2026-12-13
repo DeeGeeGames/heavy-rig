@@ -68,6 +68,30 @@ test('command helicopters, tanks and rigs keep their crossing appointment under 
 	}
 });
 
+test('a command vehicle that rejoins its garrison must acquire a returning rig again', function () {
+	const dt = 1 / 60;
+	const state = createSituationMission({ ...setup, tier: 2 }, 317, 'standard');
+	const mission = state.mission, route = mission?.map.commanderRoute;
+	const tank = state.enemies.find(function (unit) { return unit.id === mission?.targetId; });
+	if (!mission || !route || !tank) throw new Error('Missing command vehicle');
+	delete mission.map.terrain;
+	state.enemies = [tank];
+	tank.engaged = true;
+	state.player.x = route.destination.x + 1100; state.player.y = route.destination.y;
+	state.time = route.destination.time - 3;
+	for (let tick = 0; tick < 300; tick++) {
+		state.time += dt;
+		enemiesStep(state, dt);
+	}
+	expect(tank.engaged).toBeFalsy();
+	state.player.x = tank.x + 245;
+	enemiesStep(state, dt);
+	expect(tank.engaged).toBe(true);
+	expect(state.shots).toHaveLength(0);
+	for (let tick = 0; tick < 20; tick++) enemiesStep(state, dt);
+	expect(state.shots[0]?.owner).toBe(tank.id);
+});
+
 test('an overheated command rig drives its route at half speed and delays the crossing objective', function () {
 	const dt = 1 / 60;
 	const state = createSituationMission({ ...setup, tier: 7 }, 317, 'standard');

@@ -35,7 +35,7 @@ test('a stock enemy rig shares its player counterpart’s weight, PPC behavior, 
 	const ppc = stock.find(function (mount) { return getWeapon(mount.weapon).kind === 'ppc'; });
 	if (!ppc) throw new Error('Missing stock PPC');
 	enemy.loadout = [{ ...ppc }]; state.loadout = [{ ...ppc }];
-	enemiesStep(state, dt);
+	for (let tick = 0; tick < 30 && !state.shots.length; tick++) enemiesStep(state, dt);
 	const hostile = state.shots[0];
 	expect(hostile).toMatchObject({ owner: enemy.id, weapon: ppc.weapon, kind: 'ppc', hitIds: [] });
 	state.player.angle = Math.PI; state.player.turret = Math.PI;
@@ -136,7 +136,7 @@ test('a catalog PPC cannot one-shot an untouched defense relay', function () {
 	state.player.x = 3200; enemy.x = 1400; enemy.y = map.objective.y;
 	enemy.loadout = stock.filter(function (mount) { return getWeapon(mount.weapon).kind === 'ppc'; });
 	state.enemies = [enemy];
-	enemiesStep(state, dt);
+	for (let tick = 0; tick < 30 && !state.shots.length; tick++) enemiesStep(state, dt);
 	expect(state.shots[0]?.kind).toBe('ppc');
 	projectilesStep(state, 0.5);
 	expect(state.relay).toBeLessThan(100);
