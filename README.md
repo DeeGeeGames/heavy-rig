@@ -748,6 +748,13 @@ gun, ARC or Tempest. These hits wear down the indicated arm at the cost of
 the rival. If **Arm targeted** appears, move or break sight. Rival pilots
 need three uninterrupted seconds to aim at a stationary rig.
 
+The target readout shows the pilot or vehicle crew's rank. **Recruits**
+take half a second to acquire a target, **Regulars** about a third and
+**Veterans** a fifth. A steady course lets them settle their aim. Change
+direction to throw them off, or break sight and reappear somewhere else.
+They remember the last visible position briefly and need time to reacquire
+you. Indirect fire can still reach over cover.
+
 Watch the rival's heat and movement. Skirmishers strafe, missile pilots
 try to hold range, and hot pilots can back off and keep firing lighter
 weapons. Free wingmates can support your target from a different angle.

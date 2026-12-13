@@ -3,6 +3,7 @@ import type { Campaign } from './campaign';
 import { createBattlefieldFog, updateBattlefieldFog } from './battlefield-fog';
 import { loadedMounts } from './combat-resources';
 import { createCompany } from './company';
+import { assignCrew } from './enemy-aim';
 import type { FrameId } from './frames';
 import { stockPackage } from './hardpoints';
 import type { LegControls, TorsoAim } from './profile';
@@ -76,7 +77,11 @@ export const createEscape = function (frame: IntroFrame): State {
 		{ x: 3370, y: 2500 },
 		{ x: 3800, y: 2780 },
 		{ x: 4110, y: 3020 },
-	].map(function (point) { return { ...point, id: state.nextId++, angle: heading + Math.PI, hp: 120, maxHp: 120, cooldown: 5, heavy: false, kind: 'scout' as const, engaged: false, loadout: createEnemyLoadout('scout'), reactor: { heat: 0, overheated: false } }; });
+	].map(function (point, index) {
+		const id = state.nextId++;
+		return { ...point, id, crew: assignCrew(state, index), angle: heading + Math.PI, hp: 120, maxHp: 120, cooldown: 5,
+			heavy: false, kind: 'scout' as const, engaged: false, loadout: createEnemyLoadout('scout'), reactor: { heat: 0, overheated: false } };
+	});
 	return state;
 };
 

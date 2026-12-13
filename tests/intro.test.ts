@@ -64,6 +64,7 @@ for (const frame of INTRO_FRAMES) test(`${frame} can escape through real ECS com
 	await world.initialize();
 	try {
 		const state = combat.attach(createEscape(frame));
+		expect(state.enemies.every(function (guard) { return guard.crew && guard.crew.rank !== 'veteran'; })).toBe(true);
 		const mission = state.mission;
 		if (!mission) throw new Error('Escape must have an evacuation point');
 		expect(mission.map.width * mission.map.height).toBeCloseTo(2600 * 2000 * 3, 5);

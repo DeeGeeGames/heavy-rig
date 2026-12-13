@@ -4,7 +4,7 @@ import { getFrame } from './frames';
 import { hasBastionPlate } from './frame-tactics';
 import { missionFacilityName } from './mission-site-labels';
 import { presentedSection, type RigArmor, type Section } from './rig-armor';
-import { armOpportunity, distance, type CombatStateView, type CombatTarget, type MountSolution, type Unit } from './simulation';
+import { armOpportunity, distance, isEnemyMech, type CombatStateView, type CombatTarget, type MountSolution, type Unit } from './simulation';
 
 const plates = [
 	['front', 'M10 10 V6 L15 1 H29 L34 6 V10 Z'],
@@ -55,7 +55,8 @@ export const solutionWarning = function (solution: MountSolution | undefined, co
 
 const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateResult | string, solutions: readonly MountSolution[]) {
 	const pilot = enemy.catalog;
-	if (!pilot) return nothing;
+	const rank = enemy.crew ? html`<span class="scope-data">${isEnemyMech(enemy) ? 'Pilot' : 'Crew'} <strong>${enemy.crew.rank}</strong></span>` : nothing;
+	if (!pilot) return rank;
 	const p = state.player;
 	const side = presentedSection(enemy.angle, Math.atan2(p.y - enemy.y, p.x - enemy.x));
 	const plate = hasBastionPlate(pilot.frameId) && side === 'front';
@@ -68,7 +69,7 @@ const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateR
 		: enemy.armor?.front === 0 ? 'Drive impaired' : enemy.armor?.rear === 0 ? 'Cooling impaired' : nothing;
 	return html`<div class="scope-detail">
 		${armorGauge(enemy.armor, state.time, progress >= 1 ? p.armTrack?.arm : side)}
-		<div><span class="scope-data">${facing} <strong>${enemy.reactor?.overheated ? 'LOCKOUT' : pilot.intent ?? 'Watching'}</strong></span>
+		<div>${rank}<span class="scope-data">${facing} <strong>${enemy.reactor?.overheated ? 'LOCKOUT' : pilot.intent ?? 'Watching'}</strong></span>
 		<span class="scope-data">Heat <i><b style=${'width:' + (enemy.reactor?.heat ?? 0) + '%'}></b></i> ${Math.round(enemy.reactor?.heat ?? 0)}%</span></div>
 	</div>${hint === nothing ? nothing : html`<div class="scope-cue" data-active=${progress >= 1 || Boolean(offline)}>${hint}</div>`}`;
 };
