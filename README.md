@@ -755,6 +755,12 @@ direction to throw them off, or break sight and reappear somewhere else.
 They remember the last visible position briefly and need time to reacquire
 you. Indirect fire can still reach over cover.
 
+On a Kestrel, sustained Rattler fire slows torso rotation from about 178°/s
+to 25°/s over a quarter second. Both arms share the slowdown. If a crossing
+target pulls ahead, release both triggers to catch up. Full tracking returns
+within 0.15 seconds after the last firing cycle ends. Rival Kestrels follow
+the same rule.
+
 Watch the rival's heat and movement. Skirmishers strafe, missile pilots
 try to hold range, and hot pilots can back off and keep firing lighter
 weapons. Free wingmates can support your target from a different angle.

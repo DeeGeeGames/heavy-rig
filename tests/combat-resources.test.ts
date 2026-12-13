@@ -171,8 +171,8 @@ test('staggered Rattlers reload independently and the last partial belt cannot c
 	expect([left.rounds, right.rounds]).toEqual([0, 0]);
 });
 
-test('sustained fire limits torso travel more on a Maul and releases it between bursts', function () {
-	const tracking = function (frame: 'maul' | 'kestrel') {
+test('sustained fire limits torso travel more on a Maul than a Warden and releases it between bursts', function () {
+	const tracking = function (frame: 'maul' | 'warden') {
 		const state = createState({ frame, starter: 'machine-gun' });
 		const dt = 1 / 60;
 		const traverse = function () {
@@ -192,7 +192,47 @@ test('sustained fire limits torso travel more on a Maul and releases it between 
 		expect(traverse()).toBeCloseTo(normal, 8);
 		return limited / normal;
 	};
-	const light = tracking('kestrel');
+	const light = tracking('warden');
 	expect(light).toBeLessThan(1);
 	expect(tracking('maul')).toBeLessThan(light);
+});
+
+test('Kestrel arms share one progressive tracking penalty that freezes on pause and clears after cycling', async function () {
+	const dt = 1 / 60;
+	const combat = createCombatRuntime();
+	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(dt).build();
+	try {
+		await world.initialize();
+		const initial = createState({ frame: 'kestrel' });
+		initial.loadout = loadedMounts(['machine-gun', 'machine-gun']);
+		const state = combat.attach(initial);
+		combat.setEnabled(true);
+		const turn = function (left = false, right = false) {
+			combat.setControls(function () { return { ...idle, turretTurn: 1, fire: [left, right, false, false] }; });
+			const before = state.player.turret;
+			world.update(dt);
+			return (state.player.turret - before) / dt;
+		};
+		const normal = getFrame('kestrel').turretRate;
+		const limited = 25 * Math.PI / 180;
+		expect(turn(true)).toBeCloseTo(normal, 8);
+		const first = turn();
+		expect(first).toBeLessThan(normal);
+		for (let tick = 2; tick < 10; tick++) turn();
+		// Switch arms just as the first cycle ends. The second arm continues the ramp.
+		const midway = turn(false, true);
+		expect(midway).toBeLessThan(first);
+		expect(midway).toBeGreaterThan(limited);
+		for (let tick = 11; tick < 15; tick++) turn();
+		expect(turn()).toBeCloseTo(limited, 8);
+		for (let tick = 16; tick <= 20; tick++) expect(turn()).toBeCloseTo(limited, 8);
+		const recovering = turn();
+		expect(recovering).toBeGreaterThan(limited);
+		expect(recovering).toBeLessThan(normal);
+		combat.setEnabled(false);
+		world.update(.2);
+		combat.setEnabled(true);
+		for (let tick = 22; tick < 29; tick++) expect(turn()).toBeLessThan(normal);
+		expect(turn()).toBeCloseTo(normal, 8);
+	} finally { await world.dispose(); }
 });

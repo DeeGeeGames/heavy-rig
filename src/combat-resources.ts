@@ -1,5 +1,5 @@
 import { BELT_SIZE, LASER_CHARGE_SECONDS, createMount, getWeapon, isReserve, type WeaponId, type WeaponMount } from './arsenal';
-import { getFrame, type FrameId } from './frames';
+import { getFrame, type FrameDefinition, type FrameId } from './frames';
 import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 
 export interface ReactorState { heat: number; overheated: boolean }
@@ -67,12 +67,25 @@ export const reloadingBelt = function (mount: WeaponMount): boolean {
 	return mount.beltSpent === BELT_SIZE && !mount.offline && mount.rounds > 0 && mount.cooldown > 0;
 };
 
-// Bridge the gaps between tracers, but release the torso during a reload.
-// A beam commits only after ignition and a salvo only while rounds are streaming.
-export const barrageTracking = function (mass: number, mounts: readonly WeaponMount[]): number {
-	const committed = mounts.some(function (mount) {
-		return !mount.offline && (mount.rocketVolley || (mount.laserElapsed ?? 0) >= LASER_CHARGE_SECONDS
-			|| mount.beltCycling);
+export interface BarrageState { beltSlowdown?: number | undefined }
+const KESTREL_FIRING_TURN_RATE = 25 * Math.PI / 180;
+const BELT_RAMP_SECONDS = .25;
+const BELT_RECOVERY_SECONDS = .15;
+
+// Share one ramp across both arms. Cycling bridges the gaps between rounds,
+// so a missed firing tick only recovers part of the accumulated slowdown.
+export const advanceBarrageTracking = function (aim: BarrageState, frame: FrameDefinition, mounts: readonly WeaponMount[], dt: number): number {
+	const kestrel = frame.chassisId === 'kestrel';
+	const cycling = mounts.some(function (mount) { return !mount.offline && mount.beltCycling; });
+	const committed = !kestrel && cycling || mounts.some(function (mount) {
+		return !mount.offline && (mount.rocketVolley || (mount.laserElapsed ?? 0) >= LASER_CHARGE_SECONDS);
 	});
-	return committed ? Math.max(.25, .95 - mass * .007) : 1;
+	const tracking = committed ? Math.max(.25, .95 - frame.mass * .007) : 1;
+	if (!kestrel) return tracking;
+
+	const previous = aim.beltSlowdown ?? 0;
+	const slowdown = cycling ? Math.min(1, previous + dt / BELT_RAMP_SECONDS) : Math.max(0, previous - dt / BELT_RECOVERY_SECONDS);
+	if (slowdown !== previous) aim.beltSlowdown = slowdown;
+	// Mixed loadouts keep the stronger limit without stacking penalties.
+	return Math.min(tracking, 1 - slowdown * (1 - KESTREL_FIRING_TURN_RATE / frame.turretRate));
 };

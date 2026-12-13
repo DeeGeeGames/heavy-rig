@@ -36,6 +36,17 @@ test('duel ranks change the first shot on top of deployment, independently of gl
 	}
 });
 
+test('a dueling Kestrel turns at the sustained Rattler rate when its target crosses', function () {
+	const { state, enemy } = duel(1);
+	for (let tick = 0; tick < 120 && !state.shots.length; tick++) enemiesStep(state, dt);
+	expect(state.shots).toHaveLength(2);
+	for (let tick = 0; tick < 15; tick++) enemiesStep(state, dt);
+	const before = enemy.angle;
+	state.player.y += 500;
+	enemiesStep(state, dt);
+	expect(enemy.angle - before).toBeCloseTo(25 * Math.PI / 180 * dt, 8);
+});
+
 test('firing before a reinforcement wave cannot reroll its crews', function () {
 	const arrivals = function (fire: boolean) {
 		const state = createMissionState({ ...contract, kind: 'defend', seed: 3 }, { frame: 'harrow', map });
