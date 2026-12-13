@@ -11,7 +11,7 @@ import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { barrageTracking, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
+import { advanceBarrageTracking, type BarrageState, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
 import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
@@ -57,7 +57,7 @@ export type PresetEnemyKind = MechEnemyKind | 'helicopter' | 'vtol' | 'tank' | '
 export type EnemyKind = PresetEnemyKind | 'silo-turret';
 export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
-interface CatalogPilot extends PilotDiscipline, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
+interface CatalogPilot extends PilotDiscipline, BarrageState, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
 	frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined;
 	intent?: PilotIntent;
 	reconsiderIn?: number;
@@ -110,7 +110,7 @@ export type SquadOrder =
 	| { kind: 'hold'; point: Point }
 	| { kind: 'move'; point: Point; progress?: SquadMoveProgress }
 	| { kind: 'attack'; targetId: number };
-interface RigBody extends Point, ReactorState {
+interface RigBody extends Point, ReactorState, BarrageState {
 	armor?: RigArmor | undefined;
 	armTrack?: ArmTrack | undefined;
 	brace?: number | undefined;
@@ -1054,7 +1054,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	}
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 	const turretRate = input.centerTorso ? frame.turretRate * 0.5 : frame.turretRate;
-	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate * barrageTracking(frame.mass, state.loadout), input.turretTurn);
+	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate * advanceBarrageTracking(p, frame, state.loadout, dt), input.turretTurn);
 	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain);
 
 };
@@ -1649,7 +1649,7 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 		}
 		const aim = target?.body ?? { x: mate.x + Math.cos(mate.angle), y: mate.y + Math.sin(mate.angle) };
 		const aimAngle = Math.atan2(aim.y - mate.y, aim.x - mate.x);
-		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * barrageTracking(frame.mass, mate.loadout) * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
+		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * advanceBarrageTracking(mate, frame, mate.loadout, dt) * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
 		if (advancePose) mate.authoredPose = advancePose(previousPose, mate, state.time, terrain);
 		const ready = target !== undefined && Math.abs(angleDelta(mate.turret, aimAngle)) <= (mate.specialty === 'marksman' ? 0.035 : 0.075);
 		const fire = pilotFire(mate, mate.loadout, mate, distance(mate, aim), MISSILE_MIN_RANGE, ready, dt);
@@ -1957,7 +1957,7 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	const bearing = Math.atan2(target.y - body.y, target.x - body.x);
 	const mortarOnly = selected !== undefined && lob && !aim.acquired;
 	const heading = mortarOnly ? bearing : aim.heading;
-	body.turret = turnTorso(body.angle, body.turret, selected ? heading : body.angle, cycleDt * frame.turretRate * barrageTracking(frame.mass, loadout));
+	body.turret = turnTorso(body.angle, body.turret, selected ? heading : body.angle, cycleDt * frame.turretRate * advanceBarrageTracking(pilot, frame, loadout, dt));
 	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain);
 	enemy.cooldown -= cycleDt;
 	const ready = enemy.cooldown <= 1e-9 && (aim.acquired || mortarOnly) && Math.abs(angleDelta(body.turret, bearing)) < .18;
