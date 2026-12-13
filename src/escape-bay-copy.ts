@@ -29,8 +29,8 @@ const controlLabels = function (prompts: BayPrompts) {
 		return actions.map(function (action) { return key(action); }).join(' / ');
 	};
 	const fire = touch ? 'FIRE' : gamepad ? `${button('mount-0')} or ${button('mount-1')}` : keyboardFireHint(prompts.keyboard);
-	const closest = touch ? 'NEAREST' : gamepad ? button('target-nearest') : prompts.keyboard['target-nearest'].length ? `${key('target-nearest')} or CLOSEST` : 'CLOSEST';
-	const next = touch ? 'NEXT' : gamepad ? button('target-next') : prompts.keyboard['target-next'].length ? `${key('target-next')} or NEXT` : 'NEXT';
+	const closest = gamepad ? button('target-nearest') : 'NEAREST';
+	const next = gamepad ? button('target-next') : 'NEXT';
 	const stop = touch ? 'STOP' : gamepad ? button('stop') : key('stop');
 	const holdSprint = !touch && (gamepad ? prompts.controllerSprintMode : prompts.keyboardSprintMode) === 'hold';
 	const sprintButton = prompts.controller.sprint;
@@ -86,8 +86,10 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		rotate: ['Rotate aim', hold('right')],
 		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
 		fire: ['Fire a weapon', fireCue],
-		nearest: ['Acquire a target', `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
-		next: ['Switch targets', `Use ${next} with two tanks in view to switch to a different one.`],
+		nearest: ['Acquire a target', prompts.device === 'keyboard' ? 'Move the mouse reticle over an unmanned tank.'
+			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
+		next: ['Switch targets', prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
+			: `Use ${next} with two tanks in view to switch to a different one.`],
 		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue}${tankTip}`],
 		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to lockout', sprintCue],
 		overheat: ['Reactor lockout', recoverCue],
@@ -194,8 +196,12 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			title: 'Weapons and targeting',
 			controls: [
 				{ action: 'Fire', input: fire, detail: touch ? 'Your mounts start armed. Hold FIRE. Tap a mount chip to toggle it.' : 'Hold to fire the corresponding mount.' },
-				{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
-				{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
+				...(prompts.device === 'keyboard' ? [
+					{ action: 'Aim', input: 'Mouse', detail: 'Keep the reticle on a tank. Move it to another tank to switch targets.' },
+				] : [
+					{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
+					{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
+				]),
 			],
 			note: `Hold one trigger for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all. If all weapons run dry, the bay reloads them.`,
 		};

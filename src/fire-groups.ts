@@ -73,7 +73,7 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 		const first = preferred !== undefined && groups.has(preferred) ? preferred : groups.keys().next().value;
 		return new Set(first === undefined ? rows.map(function (row) { return row.slot; }) : [first]);
 	};
-	const resolve = function (state: CombatStateView, input: Controls, solution: (state: CombatStateView, targetId: number) => readonly MountSolution[]): Controls {
+	const resolve = function (state: CombatStateView, input: Controls, solution: (state: CombatStateView, targetId: number, aim: Controls['aim']) => readonly MountSolution[]): Controls {
 		if (!groups.size) return input;
 		// An unbraced mortar or a shot interrupted during the movement phase
 		// should yield to the next weapon without consuming a chain interval.
@@ -103,7 +103,7 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 				if (!row || fire[row.slot] || !usableMount(row.mount) || row.mount.rocketVolley || chain && row.mount.cooldown > 0) continue;
 				const { mount, weapon } = row;
 				if (input.targetId !== undefined) {
-					options ??= solution(state, input.targetId);
+					options ??= solution(state, input.targetId, input.aim);
 					const status = options.find(function (item) { return item.slot === member; })?.status;
 					if (status !== 'READY' && status !== 'FIRING' && status !== 'CHARGE' && (chain || status !== 'CYCLE')) continue;
 				} else if (weapon.kind === 'missile') continue;

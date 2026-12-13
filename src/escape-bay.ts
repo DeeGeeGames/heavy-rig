@@ -107,7 +107,7 @@ export const createBayLesson = function () {
 	let directionIndex = 0, heldFor = 0;
 	const fireHolds = new Map<number, { time: number; fired: boolean }>();
 	let swing = 0, manualHold = 0, stopped = false;
-	let nearestId: number | undefined;
+	let firstTarget: number | undefined;
 	const interrupt = function () {
 		heldFor = 0; swing = 0; manualHold = 0;
 		fireHolds.clear();
@@ -144,6 +144,11 @@ export const createBayLesson = function () {
 	};
 	const canSprint = function () { return stage === 'sprint' || stage === 'exit'; };
 	const canFire = function () { return stage === 'fire' || stage === 'destroy' || canSprint(); };
+	const target = function (action: 'nearest' | 'cycle' | 'reticle', contact: number | undefined) {
+		if (heatStage || contact === undefined) return;
+		if (stage === 'nearest' && action !== 'cycle') { firstTarget = contact; advance('next'); }
+		else if (stage === 'next' && action !== 'nearest' && contact !== firstTarget) advance('destroy');
+	};
 	return {
 		get stage(): BayStage { return heatStage ?? stage; },
 		get choice(): BayChoice | undefined { return stage === 'legs-choice' ? 'legs' : stage === 'torso-choice' ? 'torso' : undefined; },
@@ -185,11 +190,7 @@ export const createBayLesson = function () {
 		resumeAfterOverheat: function (state: CombatStateView) {
 			if (heatStage === 'overheat') heatStage = state.coolantCharges > 0 ? 'coolant' : 'recover';
 		},
-		target: function (action: 'nearest' | 'cycle', contact: number | undefined) {
-			if (heatStage || contact === undefined) return;
-			if (stage === 'nearest' && action === 'nearest') { nearestId = contact; advance('next'); }
-			else if (stage === 'next' && action === 'cycle' && contact !== nearestId) advance('destroy');
-		},
+		target,
 		finishStep: function (state: CombatStateView, step: BayStep): BayStepResult {
 			const { player } = state;
 			const { device } = step;
@@ -251,6 +252,8 @@ export const createBayLesson = function () {
 					fireHolds.set(slot, hold);
 				}
 				restockDryWeapons(state);
+			} else if (stage === 'nearest' || stage === 'next') {
+				if (device === 'keyboard' && step.manualAim) target('reticle', player.targetId);
 			} else if (stage === 'destroy') {
 				if (bayTanksRemaining(state) === 0) {
 					advance('sprint');

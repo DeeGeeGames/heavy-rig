@@ -14,9 +14,9 @@ import { FRAME_RIGS } from './frame-rig';
 import { createMech, weaponRecoil } from './mech-3d';
 import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
-import { alignCamera, toGround, toScreen, viewScale } from './projection-3d';
+import { alignCamera, reticleRay, toGround, toScreen, viewScale } from './projection-3d';
 import { engagementView, cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
+import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -93,7 +93,7 @@ interface MechPose {
 	siloDeployment?: number;
 }
 interface OverlayFrame {
-	state: CombatStateView; aim: Point; gaits: Gaits; obstructions: readonly ScreenRect[]; couchMode: boolean;
+	state: CombatStateView; aim: AimPoint; gaits: Gaits; obstructions: readonly ScreenRect[]; couchMode: boolean;
 	player: MechView | undefined;
 	emitters: readonly RigHeadlightEmitter[] | undefined;
 	enemyLabelHeights: ReadonlyMap<number, number>;
@@ -430,6 +430,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				launchDockHeight = dockHeight;
 			},
 			toGround: function (point: Point) { return toGround(point, camera, width, height, cameraTerrain); },
+			reticleRay: function (point: Point) { return reticleRay(point, camera, width, height, cameraTerrain); },
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
 			canCompareKestrel: function () { return (ink ??= createSolidInk(renderer)).available && !!getMechAssetBinding('kestrel'); },
 			canBakeYard: objects.canBakeTerrain,
@@ -441,7 +442,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				comparison = state?.frame === 'kestrel' ? { state, enabled, lighter, bakedYard } : undefined;
 			},
 			setSkin: function (id: LiveryPresetId) { playerSkin = getLiveryPreset(id).finish; },
-			prepare: function (state: CombatStateView, aim: Point, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number, showIndicatorInfo = false) {
+			prepare: function (state: CombatStateView, aim: AimPoint, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number, showIndicatorInfo = false) {
 				if (disposed || !views || !combat || width <= 0 || height <= 0) { overlay = undefined; return; }
 				if (launchOwner && launchOwner !== state) releaseLaunch();
 				if (pickup && (pickup.owner !== state || pickupElapsed === undefined)) releasePickup();
@@ -526,7 +527,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						loadout: state.loadout, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
 						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
 						legGait: arrival?.gait,
-						target: attract || hangar || landing ? undefined : playerAimPoint(state),
+						target: attract || hangar || landing ? undefined : playerAimPoint(state, aim),
 						mountDirections: attract || hangar || landing ? undefined : laserMounts.get(undefined),
 						manualAim: attract || hangar || landing ? undefined : aim,
 					});
@@ -580,7 +581,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
-				reticle.visible = barrel.visible = state.player.hp > 0 && !attract && !landing;
+				barrel.visible = state.player.hp > 0 && !attract && !landing;
+				reticle.visible = barrel.visible && !('elevation' in aim);
 				reticle.position.set(aim.x, groundHeight(terrain, aim) + .25, aim.y);
 				barrel.position.set(state.player.x, playerGround + .25, state.player.y);
 				barrel.rotation.y = -state.player.turret;

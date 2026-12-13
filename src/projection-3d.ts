@@ -30,11 +30,12 @@ export const toScreen = function (point: Point, camera: OrthographicCamera, widt
 	return { x: (at.x + 1) * width / 2, y: (1 - at.y) * height / 2 };
 };
 
-export const toGround = function (point: Point, camera: OrthographicCamera, width: number, height: number, terrain?: FieldTerrain): Point | undefined {
+export const reticleRay = function (point: Point, camera: OrthographicCamera, width: number, height: number, terrain?: FieldTerrain) {
 	if (width <= 0 || height <= 0) return undefined;
 	const ray = new Raycaster(); ray.setFromCamera(new Vector2(point.x / width * 2 - 1, 1 - point.y / height * 2), camera);
+	const { origin, direction } = ray.ray;
+	const start = { x: origin.x, y: origin.z, elevation: origin.y };
 	if (terrain?.elevation) {
-		const { origin, direction } = ray.ray;
 		if (direction.y >= 0) return undefined;
 		// Only the slice of the ray spanning the map's elevations can touch terrain.
 		const top = Math.max(0, (Math.max(0, terrain.elevation.maxHeight) + 1 - origin.y) / direction.y);
@@ -44,8 +45,13 @@ export const toGround = function (point: Point, camera: OrthographicCamera, widt
 		const hit = groundContact(terrain, { x: from.x, y: from.z, elevation: from.y }, { x: to.x, y: to.z, elevation: to.y });
 		if (!hit) return undefined;
 		const at = from.lerp(to, hit.fraction);
-		return { x: at.x, y: at.z };
+		return { start, end: { x: at.x, y: at.z, elevation: at.y } };
 	}
 	const at = ray.ray.intersectPlane(new Plane(new Vector3(0, 1, 0), 0), new Vector3());
-	return at ? { x: at.x, y: at.z } : undefined;
+	return at ? { start, end: { x: at.x, y: at.z, elevation: 0 } } : undefined;
+};
+
+export const toGround = function (point: Point, camera: OrthographicCamera, width: number, height: number, terrain?: FieldTerrain): Point | undefined {
+	const ground = reticleRay(point, camera, width, height, terrain)?.end;
+	return ground && { x: ground.x, y: ground.y };
 };
