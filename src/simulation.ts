@@ -45,6 +45,8 @@ import { nearbyFieldPickup } from './field-pickup';
 import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
+// A manual sight on an elevated surface retains the exact point under the cursor.
+export type AimPoint = Point | SpatialPoint;
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
@@ -82,7 +84,7 @@ export interface Wreck extends Point {
 	vehicle?: VehicleDefeat;
 	brood?: { kind: BroodKind; defeatedAt: number };
 }
-export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: Point; targetId?: number; fire: FireInputs; coolant: boolean }
+export interface Controls { sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: AimPoint; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
 	push(...items: T[]): number;
 }
@@ -465,6 +467,22 @@ export const enemyWeight = function (enemy: Unit) {
 const targetVolume = function (target: CombatTarget, terrain: FieldTerrain | undefined): HitVolume {
 	return target.kind === 'enemy' ? enemyVolume(target.body, terrain) : facilityVolume(target.body, target.radius, terrain);
 };
+// The same hit volumes govern mouse acquisition and impacts. Take the midpoint
+// inside the foremost volume so the sights stay on the cursor at any elevation.
+export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }) {
+	let nearest = Infinity;
+	let picked: { id: number; aim: SpatialPoint } | undefined;
+	for (const target of playerCombatTargets(state)) {
+		const volume = targetVolume(target, state.mission?.map.terrain);
+		const entry = hitVolumeFraction(ray.start, ray.end, volume);
+		if (entry === undefined || entry >= nearest) continue;
+		const reverse = hitVolumeFraction(ray.end, ray.start, volume);
+		if (reverse === undefined) continue;
+		nearest = entry;
+		picked = { id: target.id, aim: pointAlong(ray.start, ray.end, (entry + 1 - reverse) / 2) };
+	}
+	return picked;
+};
 const contactObstructs = function (origin: SpatialPoint, at: SpatialPoint, id: number, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined) {
 	return contacts.some(function (other) {
 		return other.id !== id && other.body.hp > 0 && hitVolumeFraction(origin, at, targetVolume(other, terrain)) !== undefined;
@@ -516,7 +534,8 @@ const rigAimPoint = function (state: CombatStateView, rig: RigBody): SpatialPoin
 	const target = combatTargets(state).find(function (candidate) { return candidate.id === rig.targetId && spottedTarget(state, candidate); });
 	return target ? projectAim(rig, rig.turret, targetVolume(target, state.mission?.map.terrain)) : undefined;
 };
-export const playerAimPoint = function (state: CombatStateView): SpatialPoint | undefined {
+export const playerAimPoint = function (state: CombatStateView, aim?: AimPoint): SpatialPoint | undefined {
+	if (aim && 'elevation' in aim) return projectAim(state.player, state.player.turret, aim);
 	return rigAimPoint(state, state.player);
 };
 export const squadmateAimPoint = function (state: CombatStateView, mate: Squadmate): SpatialPoint | undefined {
@@ -637,12 +656,11 @@ const mountedDirection = function (gunner: RigGunner, base: WeaponBody, slot: nu
 	const { platform, body: { turret } } = gunner;
 	return typeof platform === 'string' ? getPlayerFiringDirection(platform, slot, base, turret, origin, target) : weaponDirection(platform, base, turret, target);
 };
-const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: WeaponBody, mount: WeaponMount, angle: number, slot: number, selected: FireContact | undefined, volleyRound?: number) {
+const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: WeaponBody, mount: WeaponMount, angle: number, slot: number, selected: FireContact | undefined, aim: SpatialPoint | undefined, volleyRound?: number) {
 	const weapon = getWeapon(mount.weapon);
 	if (weapon.kind === 'laser') throw new RangeError('Beam weapons do not launch projectiles');
 	const { body, platform, source } = gunner;
 	gunner.countShot();
-	const aim = selected ? projectAim(body, body.turret, selected.volume) : undefined;
 	// Each rack cycles its own physical exits even when both triggers are held.
 	const terrain = state.mission?.map.terrain;
 	const muzzle = mountedMuzzle(gunner, base, slot, mount.rounds, aim);
@@ -971,7 +989,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		p.throttle = input.stop ? 0 : throttle + clamp(demand - throttle, -throttleChange, throttleChange);
 		const heading = demand > 0 && !input.stop ? input.heading ?? p.angle + turn : undefined;
 		const mouse = input.arcadeMouseAim;
-		// Dead zone follows the raw cursor, even when the torso snaps to a nearby contact.
+		// The dead zone follows the cursor on the ground as well as elevated sights.
 		const mouseBearing = mouse && distance(mouse, p) > RIG_RADIUS && distance(input.aim, p) > RIG_RADIUS
 			? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
 		const aimBearing = input.faceAim && (input.aim.x !== p.x || input.aim.y !== p.y) ? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
@@ -1058,15 +1076,14 @@ export interface MountSolution {
 
 // The console and grouped triggers share the same solution. Individual triggers
 // still allow manual shots, including leading a crossing target and firing at cover.
-export const playerFiringSolution = function (state: CombatStateView, targetId = state.player.targetId): readonly MountSolution[] {
+export const playerFiringSolution = function (state: CombatStateView, targetId = state.player.targetId, aim?: AimPoint): readonly MountSolution[] {
 	const p = state.player;
 	const targets = targetId === undefined ? [] : combatTargets(state);
 	const target = targets.find(function (candidate) { return candidate.id === targetId && spottedTarget(state, candidate); });
 	const terrain = state.mission?.map.terrain;
-	const at = target && targetVolume(target, terrain);
-	const separation = at ? distance(p, at) : 0;
+	const volume = target && targetVolume(target, terrain);
+	const manual = aim && 'elevation' in aim ? aim : undefined;
 	const base = weaponBase(p, terrain);
-	const aligned = at && Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) <= Math.atan2(at.radius, separation);
 	const status = function (mount: WeaponMount, slot: number, range: number): MountSolution['status'] {
 		if (mount.offline) return 'OFFLINE';
 		if (!usableMount(mount)) return 'EMPTY';
@@ -1075,7 +1092,9 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 		const weapon = getWeapon(mount.weapon);
 		const guided = weapon.kind === 'missile';
 		const mortar = mortarProfile(state.frame, slot);
-		if (target && at) {
+		if (target && volume) {
+			const at = guided ? volume : manual ?? volume;
+			const separation = distance(p, at);
 			if (!inFiringArc(p, p.angle, at)) return 'ARC';
 			if (!withinWeaponRange(separation, range)) return 'FAR';
 			if (mortar) {
@@ -1088,7 +1107,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 				if (missileTracking(state, target.id) === 'BLOCKED') return 'COVER';
 				if (p.missileLock?.targetId !== target.id || p.missileLock.progress < 1 - 1e-9) return 'LOCK';
 			} else {
-				if (!aligned) return 'TRACK';
+				if (Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
 				const muzzle = getPlayerMuzzle(state.frame, slot, base, p.turret, undefined, at, state.authoredPose);
 				if (terrain && muzzleBlocked(terrain, p, muzzle, at)
 					|| weapon.kind !== 'ppc' && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
@@ -1204,11 +1223,10 @@ const sweepLaser = function (previous: Readonly<SpatialPoint>, desired: SpatialP
 	const pitch = oldPitch + clamp(pitchTravel, -LASER_PITCH_RATE * dt, LASER_PITCH_RATE * dt);
 	return { x: Math.cos(yaw) * Math.cos(pitch), y: Math.sin(yaw) * Math.cos(pitch), elevation: Math.sin(pitch) };
 };
-const aimLaser = function (state: CombatStateView, gunner: RigGunner, base: WeaponBody, slot: number, selected: FireContact | undefined, dt: number) {
+const aimLaser = function (state: CombatStateView, gunner: RigGunner, base: WeaponBody, slot: number, target: SpatialPoint | undefined, dt: number) {
 	const { platform, source, body, pose } = gunner;
 	const { turret } = body;
 	const terrain = state.mission?.map.terrain;
-	const target = selected ? projectAim(body, turret, selected.volume) : undefined;
 	const binding = typeof platform === 'string' ? getMechAssetBinding(platform) : undefined;
 	const rig = typeof platform !== 'string' ? platform : binding ? undefined : getPlayerWeaponRig(platform)[slot];
 	const authoredMount = binding?.laserMount?.(base, turret, slot, pose);
@@ -1224,7 +1242,7 @@ const aimLaser = function (state: CombatStateView, gunner: RigGunner, base: Weap
 	const previous = previousBeams.get(state)?.find(function (beam) {
 		return beam.slot === slot && beam.owner === source.owner && beam.squadmateId === source.squadmateId;
 	})?.aim;
-	const targetId = selected?.id;
+	const targetId = body.targetId;
 	// Only retargeting slews. Ordinary tracking and the first shot remain responsive.
 	const swept = previous && (previous.sweeping || previous.targetId !== targetId)
 		? sweepLaser(previous.direction, desired, dt) : desired;
@@ -1245,6 +1263,9 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	const automated = gunner.source.squadmateId !== undefined || gunner.source.owner !== undefined;
 	const selected = targets.find(function (target) { return target.id === input.targetId && contactAlive(target); });
 	p.targetId = selected?.id;
+	const manual = !automated && 'elevation' in input.aim ? input.aim : undefined;
+	const at = manual ?? selected?.volume;
+	const convergence = at && projectAim(p, p.turret, at);
 	if (frame && mortarProfile(frame)) p.brace = braceMoving(p) ? 0 : Math.min(HARROW_BRACE_SECONDS, (p.brace ?? 0) + dt);
 	const fireDt = targetingDt(state, p, dt, gunner.source.owner !== undefined);
 	const terrain = state.mission?.map.terrain;
@@ -1265,7 +1286,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		const decayTime = Math.max(0, interrupted - MISSILE_LOCK_GRACE) - Math.max(0, lock.interrupted - MISSILE_LOCK_GRACE);
 		p.missileLock = { targetId: selected.id, interrupted, progress: clamp(lock.progress + (tracking === 'TRACKING' ? fireDt : -decayTime) / (frame === 'morrow-pursuer' ? .8 : MISSILE_LOCK_SECONDS), 0, 1) };
 	}
-	const canFire = inFiringArc(p, p.angle, selected?.body ?? (input.turretTurn === undefined ? input.aim : { x: p.x + Math.cos(p.turret), y: p.y + Math.sin(p.turret) }));
+	const canFire = inFiringArc(p, p.angle, manual ?? selected?.body ?? (input.turretTurn === undefined ? input.aim : { x: p.x + Math.cos(p.turret), y: p.y + Math.sin(p.turret) }));
 	const targetRange = selected ? distance(p, selected.body) : Infinity;
 	const locked = tracking === 'TRACKING' && (p.missileLock?.progress ?? 0) >= 1 - 1e-9;
 	const wasOverheated = p.overheated;
@@ -1279,13 +1300,14 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		firingSlots.add(slot);
 		const weapon = getWeapon(mount.weapon);
 		if (frame && mortarProfile(frame, slot)) {
-			if (input.fire[slot] && (!automated || !selected?.airborne)) fireMortar(state, gunner, frame, mount, selected?.body ?? input.aim);
+			if (input.fire[slot] && (!automated || !selected?.airborne)) fireMortar(state, gunner, frame, mount, manual ?? selected?.body ?? input.aim);
 			return;
 		}
 		const withinRange = withinWeaponRange(targetRange, weapon.range);
-		if (!canFire || weapon.kind === 'missile' && (!locked || !withinRange || insideMissileMinimumRange(targetRange)) || automated && (!withinRange || !input.fire[slot])) { delete mount.rocketVolley; return; }
+		const ready = weapon.kind === 'missile' ? locked && withinRange && !insideMissileMinimumRange(targetRange) : canFire;
+		if (!ready || automated && (!withinRange || !input.fire[slot])) { delete mount.rocketVolley; return; }
 		if (automated && selected && terrain && weapon.kind !== 'laser') {
-			const muzzle = mountedMuzzle(gunner, base, slot, Math.max(0, mount.rounds - 1), projectAim(p, p.turret, selected.volume));
+			const muzzle = mountedMuzzle(gunner, base, slot, Math.max(0, mount.rounds - 1), convergence);
 			if (muzzleBlocked(terrain, p, muzzle, selected.volume)) { delete mount.rocketVolley; return; }
 		}
 		const volley = mount.rocketVolley;
@@ -1295,7 +1317,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 				if (!consumeFire(mount, p)) { volley.remaining = 0; break; }
 				const round = weapon.projectiles - volley.remaining;
 				const spread = weapon.kind === 'missile' ? fanPosition(round, weapon.projectiles) * weapon.spread * gunner.spread : 0;
-				launchWeapon(state, gunner, base, mount, p.turret + spread, slot, selected, round);
+				launchWeapon(state, gunner, base, mount, p.turret + spread, slot, selected, convergence, round);
 				volley.remaining--; volley.nextIn += volleySpacing(weapon); mount.firing = true;
 				if (!automated) state.events.push(weapon.kind === 'missile' ? 'missile' : 'rocket');
 			}
@@ -1304,7 +1326,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		}
 		if (p.overheated || !usableMount(mount) || !input.fire[slot]) return;
 		if (weapon.kind === 'laser') {
-			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, selected, fireDt);
+			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, convergence, fireDt);
 			// AI waits for a clear lane to start. Once held, the beam can strike intervening cover.
 			if (automated && previousElapsed === 0 && selected && terrain
 				&& (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
@@ -1335,7 +1357,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			const sequence = gunner.shots();
 			const dispersion = weapon.kind === 'bullet' ? bulletSpread(sequence) : weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
 			const spread = dispersion * weapon.spread;
-			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected);
+			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, convergence);
 		}
 		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) {
 			// A partly loaded missile pod starts at the same edge of the fan and stops when empty.

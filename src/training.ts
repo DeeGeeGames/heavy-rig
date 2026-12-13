@@ -5,7 +5,7 @@ import { loadedMounts } from './combat-resources';
 import { RIG_RADIUS } from './combat-spatial';
 import type { FrameId } from './frames';
 import { isFrameLoadout } from './hardpoints';
-import { ARENA, angleDelta, createEnemyLoadout, createState, distance, MISSILE_MIN_RANGE, step, type Controls, type CombatStateView } from './simulation';
+import { ARENA, angleDelta, createEnemyLoadout, createState, distance, MISSILE_LOCK_SECONDS, MISSILE_MIN_RANGE, step, type Controls, type CombatStateView } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 
 export const TRAINING_STAGES = ['drive', 'neutral', 'steer', 'cannon', 'missiles', 'combined', 'heat', 'coolant', 'evade', 'complete'] as const;
@@ -208,7 +208,9 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 		neutral: ['BRING IT TO NEUTRAL', `${controls.stop} until the frame settles. Neutral cuts engine demand; eighty tons still need time to stop.`],
 		steer: ['TURN THE HULL', `${controls.steer}. The hull and your turret turn independently.`],
 		cannon: ['PUT A ROUND ON TARGET', `${controls.aim}; use ${controls.cannon}. Ammunition is finite; this simulator reloads dry weapons for retries.`],
-		missiles: ['GUIDED FIRE', `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Hold it in the firing arc for 1.5 seconds, then fire. Trident climbs and dives toward the acquired target.`],
+		missiles: ['GUIDED FIRE', controller || mappings.touch
+			? `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Hold it in the firing arc for ${MISSILE_LOCK_SECONDS} seconds, then fire. Trident climbs and dives toward the acquired target.`
+			: `Keep the mouse reticle on a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree} while still aiming at it.`],
 		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two mount chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped weapon inputs or on-screen mounts together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
 		heat: ['FEEL THE REACTOR', `Switched to Warden B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
 		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. At 100% heat, weapons lock until heat falls to 35%.`],

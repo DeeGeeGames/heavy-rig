@@ -713,11 +713,17 @@ and Maul an upright stance with short armored forearms. Authored hip
 heights, knee directions, and planted-foot animation distinguish their motion.
 These presentation differences do not change collision shapes.
 
-Select the closest contact in squad sight with **T / right-stick click**, or
-cycle with **Tab / Y (Triangle)**. Touch uses **NEAREST** and **NEXT**.
-The camera widens to frame the fight and closes back in as you approach.
-Manual zoom takes over for the sortie. Tracking lasts until the squad loses
-sight or the target dies. Move the mouse or aim stick to aim manually.
+With a mouse, aim directly at the rig, aircraft or structure. Keep the reticle
+on the contact to see its readout, focus squad support and acquire a guided
+missile lock. Moving off the contact clears selection and acquisition. Missiles
+already in flight keep their guidance. Lead moving targets yourself for direct
+fire. The turret still takes time to turn.
+
+On controller, select the closest contact in squad sight with **right-stick
+click**, or cycle with **Y (Triangle)**. Touch uses **NEAREST** and **NEXT**.
+While tracking, the camera widens to frame the fight and closes back in as
+you approach. Manual zoom takes over for the sortie. Losing squad sight or
+destroying the target ends tracking. Move the mouse or aim stick to aim manually.
 
 ### Reading a duel
 
@@ -813,8 +819,10 @@ within the displayed mount limit; energy and empty slots carry zero reserves.
 
 Each mount has its own cooldown. All installed weapons track the same turret
 and share reactor heat. Guided missiles need a target at least 1,000 m away.
-Lock takes 1.5s (0.8s on the Pursuer) and starts decaying after a 0.3s
-interruption. A missile whose target is lost continues straight. Rockets keep
+Lock takes 1.5s (0.8s on the Pursuer). Moving the mouse reticle off the
+target resets it immediately. If the target stays selected, a tracking
+interruption such as cover starts draining the lock after 0.3s.
+A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.
 
@@ -896,7 +904,7 @@ arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 | Neutral; momentum decays | X | A / Cross / Switch B | STOP |
 | Sprint | Left Shift (hold) | L3 / left stick press (toggle) | SPRINT (toggle) |
 | Move sideways in Arcade or turn in Tank | A/D or left/right | Left stick left/right | Drag left stick left/right |
-| Aim independent turret | Mouse | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
+| Aim independent turret | Mouse. Hold the reticle on a contact for guided fire | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
 | Fire Weapon 1 | Left mouse / hold 1 or Space | RT / R2 | Arm Weapon 1; hold FIRE |
 | Fire Weapon 2 | Right mouse / hold 2 or E | LT / L2 | Arm Weapon 2; hold FIRE |

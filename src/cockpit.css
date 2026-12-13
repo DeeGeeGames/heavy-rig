@@ -90,13 +90,13 @@
 .input-unbound { color: var(--muted); font: 8px var(--mono); }
 #pause .combat-prompt { margin-left: 4px; }
 .touch-enabled #pause-prompt { display: none; }
-#hud :is(.target-controls button, #coolant) { border-color: var(--rig-edge); background: var(--rig-panel); }
-#hud :is(.target-controls button, #coolant):hover:not(:disabled) { border-color: var(--rig-amber); }
+#hud #coolant { border-color: var(--rig-edge); background: var(--rig-panel); }
+#hud #coolant:hover:not(:disabled) { border-color: var(--rig-amber); }
 
-.target-controls { display: flex; gap: 6px; margin-bottom: 6px; }
-.target-controls button { flex: 1; min-height: 28px; padding: 5px; font: 10px var(--mono); }
+.target-controls { display: none; gap: 6px; margin-bottom: 6px; }
+.using-gamepad .target-controls { display: flex; }
+.target-controls > span { flex: 1; min-height: 28px; padding: 5px; font: 10px var(--mono); text-align: center; border: 1px solid var(--rig-edge); background: var(--rig-panel); }
 .target-controls .combat-prompt { margin-left: 4px; }
-.touch-enabled .target-controls { display: none; }
 
 @media (orientation: portrait) and (max-height: 560px) {
 	.touch-enabled #mobile-fullscreen {

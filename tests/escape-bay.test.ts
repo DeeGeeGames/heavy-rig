@@ -7,11 +7,11 @@ import { createEscape } from '../src/intro';
 import { distance, playerCombatTargets, type Controls } from '../src/simulation';
 
 const scenarios = [
-	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: true },
-	{ frame: 'specter', weaponOverheat: true, hasCoolant: true },
-	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: false },
+	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: true, targeting: 'gamepad' },
+	{ frame: 'specter', weaponOverheat: true, hasCoolant: true, targeting: 'mouse' },
+	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: false, targeting: 'handoff' },
 ] as const;
-for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qualifies through ${weaponOverheat ? 'weapon' : 'sprint'} lockout ${hasCoolant ? 'with' : 'without'} coolant`, async function () {
+for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`${frame} qualifies with ${targeting} targeting through ${weaponOverheat ? 'weapon' : 'sprint'} lockout ${hasCoolant ? 'with' : 'without'} coolant`, async function () {
 	const combat = createCombatRuntime();
 	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
 	await world.initialize();
@@ -25,9 +25,10 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		let crossed = false;
 		let interruptions = 0;
 		let raw = neutral, stickAim = 0;
+		let mouse = false;
 		let before: BayStep | undefined;
 		combat.setControls(function () {
-			before = { time: state.time, turret: state.player.turret, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: stickAim !== 0, device: 'gamepad' };
+			before = { time: state.time, turret: state.player.turret, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: mouse || stickAim !== 0, device: mouse ? 'keyboard' : 'gamepad' };
 			return lesson.prepare(raw);
 		});
 		combat.setHooks({ afterStep: function () {
@@ -161,11 +162,23 @@ for (const { frame, weaponOverheat, hasCoolant } of scenarios) test(`${frame} qu
 		const [first, second] = playerCombatTargets(state);
 		if (first?.kind !== 'enemy' || second?.kind !== 'enemy') throw new Error('Target selection needs multiple real combat contacts');
 		lesson.target('cycle', second.id);
+		step({ aim: first.body, targetId: first.id }, .9);
 		expect(lesson.stage).toBe('nearest');
-		lesson.target('nearest', first.id);
-		lesson.target('cycle', first.id);
+		mouse = targeting === 'mouse';
+		if (mouse) step({ aim: first.body, targetId: first.id });
+		else lesson.target('nearest', first.id);
 		expect(lesson.stage).toBe('next');
-		lesson.target('cycle', second.id);
+		mouse = targeting !== 'gamepad';
+		if (mouse) {
+			step();
+			step({ aim: first.body, targetId: first.id });
+			expect(lesson.stage).toBe('next');
+			step({ aim: second.body, targetId: second.id });
+		} else {
+			lesson.target('cycle', first.id);
+			expect(lesson.stage).toBe('next');
+			lesson.target('cycle', second.id);
+		}
 		expect(lesson.stage).toBe('destroy');
 		if (frame === 'kestrel' && hasCoolant) {
 			const tanks = state.enemies.map(function (tank) { return { id: tank.id, hp: tank.hp }; });

@@ -10,7 +10,7 @@ import { getWeapon, withinWeaponRange } from './arsenal';
 import { mechScale, type Gaits } from './gait';
 import { toScreen } from './projection-3d';
 import { groundHeight } from './terrain-elevation';
-import { ARENA, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type Point, type CombatStateView, type Unit } from './simulation';
+import { ARENA, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type AimPoint, type Point, type CombatStateView, type Unit } from './simulation';
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
@@ -116,34 +116,34 @@ const placeObjectiveMarker = function (anchor: Point, width: number, height: num
 };
 
 // Keep the existing presentation helper signature for callers. Guidance follows selection.
-export const targetSolution = function (state: CombatStateView, target: Unit, _aim: Point): { guided: boolean; inRange: boolean } {
-	void _aim;
-	return solutionFor(state, target, target.id);
+const hasMissileLock = function (state: CombatStateView, id: number) {
+	return state.player.targetId === id && state.player.missileLock?.targetId === id && state.player.missileLock.progress >= 1 - 1e-9;
 };
-const solutionFor = function (state: CombatStateView, target: Point, id: number): { guided: boolean; inRange: boolean } {
-	const weapons = state.loadout;
-	const separation = distance(target, state.player);
-	const guided = !insideMissileMinimumRange(separation) && missileTracking(state, id) === 'TRACKING' && state.player.targetId === id && state.player.missileLock?.targetId === id && state.player.missileLock.progress >= 1 - 1e-9;
-	return { guided, inRange: weapons.some(function (mount, index) {
+export const targetSolution = function (state: CombatStateView, target: Unit, aim: AimPoint): { guided: boolean; inRange: boolean } {
+	const range = distance(target, state.player);
+	const directRange = 'elevation' in aim ? distance(aim, state.player) : range;
+	const guided = !insideMissileMinimumRange(range) && missileTracking(state, target.id) === 'TRACKING' && hasMissileLock(state, target.id);
+	return { guided, inRange: state.loadout.some(function (mount, index) {
 		if (!usableMount(mount)) return false;
-		if (mortarProfile(state.frame, mount.slot ?? index)) return mortarInRange(separation);
+		if (mortarProfile(state.frame, mount.slot ?? index)) return mortarInRange(directRange);
 		const weapon = getWeapon(mount.weapon);
-		return withinWeaponRange(separation, weapon.range) && (weapon.kind !== 'missile' || !insideMissileMinimumRange(separation));
+		if (weapon.kind === 'missile') return withinWeaponRange(range, weapon.range) && !insideMissileMinimumRange(range);
+		return withinWeaponRange(directRange, weapon.range);
 	}) };
 };
 
-const getWeaponFeedback = function (state: CombatStateView, target: Point, id: number): string {
-	if (!inFiringArc(state.player, state.player.angle, target)) return 'OUT OF ARC';
-	const solutions = playerFiringSolution(state, id);
+const getWeaponFeedback = function (state: CombatStateView, target: Point, id: number, aim: AimPoint): string {
+	const solutions = playerFiringSolution(state, id, aim);
 	const clear = solutions.filter(function (item) { return item.status === 'READY' || item.status === 'CHARGE' || item.status === 'FIRING'; }).length;
 	const text = clear ? `${clear}/${solutions.length} READY` : '';
 	const tracking = missileTracking(state, id);
 	if (tracking === 'TRACKING' && !insideMissileMinimumRange(distance(state.player, target))) {
-		const label = solutionFor(state, target, id).guided ? 'LOCKED' : 'ACQUIRING';
+		const label = hasMissileLock(state, id) ? 'LOCKED' : 'ACQUIRING';
 		return text ? `${text} · ${label}` : label;
 	}
 	if (text) return text;
 	const status = solutions[0]?.status;
+	if (status === 'ARC') return 'OUT OF ARC';
 	if (status === 'MIN') return 'TOO CLOSE';
 	if (status === 'FAR') return 'OUT OF RANGE';
 	if (status === 'COVER') return 'BLOCKED';
@@ -286,7 +286,7 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 
 // World labels use the same projection as ground picking and the 3D scene.
 // Tactical diagrams remain screen-space, so they stay legible while moving.
-export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: number, height: number, state: CombatStateView, aim: Point, options: OverlayOptions) {
+export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: number, height: number, state: CombatStateView, aim: AimPoint, options: OverlayOptions) {
 	ctx.clearRect(0, 0, width, height);
 	if (width <= 0 || height <= 0) return;
 	ctx.save();
@@ -528,16 +528,16 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			: selected.unmanned ? 'UNMANNED TANK' : mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
 			: frame ? `${frame.chassisName} ${frame.variant}` : isPriorityTarget(state, selected) ? 'PRIORITY TARGET' : selected.kind === 'artillery' ? 'ARTILLERY EMPLACEMENT' : selected.kind === 'tank' ? 'TANK / FLANK ARMOR' : selected.kind === 'siege' ? defense.exposed ? 'SIEGE / EXPOSED' : 'SIEGE / FLANK ARMOR' : selected.kind.toUpperCase();
 		text(role, selected, elevation, '#ffe1aa', 10, reticle.labelOffset / scale);
-		text(`${Math.round(distance(selected, state.player))} M / ${getWeaponFeedback(state, selected, selected.id)}`, selected, elevation, reticle.locked ? '#ff6863' : solution.inRange ? '#ebc184' : '#98a8a7', 8, (reticle.labelOffset + minimumText + 7) / scale);
+		text(`${Math.round(distance(selected, state.player))} M / ${getWeaponFeedback(state, selected, selected.id, aim)}`, selected, elevation, reticle.locked ? '#ff6863' : solution.inRange ? '#ebc184' : '#98a8a7', 8, (reticle.labelOffset + minimumText + 7) / scale);
 	}
 	if (showInfo && selectedFacility && selectedStructure && facilityReticle) {
 		const reticle = facilityReticle;
-		text(`${Math.round(distance(selectedFacility, state.player))} M / ${getWeaponFeedback(state, selectedFacility, selectedStructure.id)}`, selectedFacility, 45, reticle.locked ? '#ff6863' : '#ebc184', 10, reticle.labelOffset / scale);
+		text(`${Math.round(distance(selectedFacility, state.player))} M / ${getWeaponFeedback(state, selectedFacility, selectedStructure.id, aim)}`, selectedFacility, 45, reticle.locked ? '#ff6863' : '#ebc184', 10, reticle.labelOffset / scale);
 	}
 	// A precise sight remains useful when aiming ahead of a moving contact.
 	const mortar = mortarProfile(state.frame);
-	const aimGround = mortar ? selected ?? selectedFacility ?? aim : aim;
-	const cursor = at(aimGround, 0);
+	const aimGround = mortar && !('elevation' in aim) ? selected ?? selectedFacility ?? aim : aim;
+	const cursor = 'elevation' in aim ? toScreen(aim, options.camera, width, height, aim.elevation) : at(aimGround, 0);
 	const groundArc = function (point: Point, radius: number, start: number, end: number, color: string) {
 		ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
 		for (let i = 0; i <= 34; i++) {

@@ -3,6 +3,17 @@ import { defaultController, defaultKeyboard } from '../src/bindings';
 import { parseProfile } from '../src/profile';
 import { createGamepadInput, type GamepadSnapshot } from '../src/gamepad';
 
+test('retired desktop targeting shortcuts cannot return through a saved key or mouse binding', function () {
+	const settings = parseProfile(JSON.stringify({ settings: {
+		keyboard: { 'target-nearest': ['Mouse4'], 'target-next': ['KeyT', 'Tab'], stop: ['KeyZ'] },
+		controller: { 'target-nearest': 3, 'target-next': 11 },
+	} })).settings;
+	expect(settings.keyboard).toEqual({ ...defaultKeyboard(), stop: ['KeyZ'] });
+	expect(settings.keyboard).not.toHaveProperty('target-nearest');
+	expect(settings.keyboard).not.toHaveProperty('target-next');
+	expect(settings.controller).toMatchObject({ 'target-nearest': 3, 'target-next': 11 });
+});
+
 test('device mappings survive reload independently and invalid storage retains usable defaults', function () {
 	const settings = parseProfile(null).settings;
 	settings.keyboard.forward = ['KeyI']; settings.controller['mount-0'] = 3;
