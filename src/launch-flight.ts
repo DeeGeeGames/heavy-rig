@@ -139,7 +139,8 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			}
 		};
 		const { x, y, z } = lead.body.position;
-		const turnEnd = LAUNCH_TIMING.approach - .25;
+		// Ease to a stop beyond the cut so both cameras keep turning through the fade.
+		const turnEnd = LAUNCH_TIMING.approach + .25;
 		if (seconds < LAUNCH_TIMING.deck) {
 			const pan = (seconds - LAUNCH_TIMING.carrier) / (LAUNCH_TIMING.deck - LAUNCH_TIMING.carrier);
 			frame(31, 1.64, .24);
