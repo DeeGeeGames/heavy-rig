@@ -14,6 +14,8 @@ exterior departure into the bridge.
 
 “Red Clay,” “Cut Bank,” “Relay Blackout,” “Iron Dividend,” “Wayfarer, Come In,” “Homebound” and “Empty Seat” use the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
 
+“Chain Drive” uses Frank Wen’s FluidR3 GM instrument bank. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
+
 ## Intro sound effects
 
 - Rig Bay footsteps use “concrete_17c_boots_run.wav” by sturmankin, edited for the intro. [Freesound recording](https://freesound.org/people/sturmankin/sounds/272301/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)

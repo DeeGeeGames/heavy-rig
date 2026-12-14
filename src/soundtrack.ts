@@ -78,6 +78,7 @@ export const createSoundtrack = function () {
 	let sortie: typeof ROTATION[number] = ROTATION[0];
 	let track: Track | undefined;
 	let playing: Playback | undefined;
+	let launchPart: ReturnType<typeof startPart> | undefined;
 	// Elapsed musical time keeps the contact hold and the two sources together through pauses.
 	let elapsed = 0;
 	let contactUntil = 0;
@@ -85,6 +86,8 @@ export const createSoundtrack = function () {
 		return playing ? Math.max(elapsed, playing.base.context.currentTime - playing.origin) : elapsed;
 	};
 	const pause = function () {
+		launchPart?.stop();
+		launchPart = undefined;
 		if (!playing) return;
 		elapsed = position();
 		playing.base.stop();
@@ -113,6 +116,13 @@ export const createSoundtrack = function () {
 			track = loadTrack(context, song);
 		}
 		return track;
+	};
+	const launch = function (context: AudioContext, destination: GainNode, buffer: AudioBuffer | undefined, time: number | undefined) {
+		// Keep the combat layers loading independently of the one-shot launch score.
+		prepare(context);
+		if (!buffer || launchPart || time === undefined || !Number.isFinite(time) || time < 0 || time >= buffer.duration) return;
+		// Late loads and resumes join the cinematic at its current position.
+		launchPart = startPart(context, destination, buffer, false, context.currentTime, time, 1);
 	};
 	const update = function (context: AudioContext, destination: GainNode, frame: AudioFrame, clearFallback: () => void) {
 		const song = frame.phase === 'briefing' ? 'wayfarer-come-in'
@@ -144,5 +154,5 @@ export const createSoundtrack = function () {
 		}
 		return true;
 	};
-	return { beginSortie, prepare, update, contact, pause, rewind, release };
+	return { beginSortie, launch, update, contact, pause, rewind, release };
 };
