@@ -5,29 +5,38 @@ import { terrainPathClear } from '../src/field-terrain';
 import { shuttleBeamScale } from '../src/launch-berths';
 import { launchFootprint } from '../src/launch-footprint';
 import { createFleetLanding, planInsertion, createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
-import { cloudEntry, cloudExit, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchSceneTime } from '../src/launch-timing';
+import { descentStart, descentEnd, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchFade, launchSceneTime } from '../src/launch-timing';
 import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-ships';
 import { combatTargets, type Point } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 
 const { touchdown, lift } = LAUNCH_TIMING;
 
-test('the ship keeps moving through the clouds and stays in sync with sound effects throughout the 17-second launch', function () {
+test('the ship keeps moving through the camera cut and stays in sync with sound effects throughout the 17-second launch', function () {
 	const extra = LAUNCH_DURATION - LAUNCH_TIMING.end;
 	expect(LAUNCH_DURATION).toBe(17);
 	expect(Object.fromEntries(launchCues.map(function (cue) { return [cue.kind, cue.at]; })))
 		.toEqual({ latch: 2, release: 4, land: 10.5, lift: 14.5 });
-	expect(launchSceneTime(cloudEntry)).toBe(cloudEntry);
-	let previous = cloudEntry;
-	for (let frame = 1; cloudEntry + frame / 60 < cloudExit + extra; frame++) {
-		const scene = launchSceneTime(cloudEntry + frame / 60);
+	expect(launchSceneTime(descentStart)).toBe(descentStart);
+	let previous = descentStart;
+	for (let frame = 1; descentStart + frame / 60 < descentEnd + extra; frame++) {
+		const scene = launchSceneTime(descentStart + frame / 60);
 		expect(scene).toBeGreaterThan(previous);
 		previous = scene;
 	}
-	expect(launchSceneTime(cloudExit + extra)).toBeCloseTo(cloudExit);
+	expect(launchSceneTime(descentEnd + extra)).toBeCloseTo(descentEnd);
 	const effects = Object.fromEntries(launchCues.map(function (cue) { return [cue.kind, launchSceneTime(cue.at)] as const; }));
 	expect(effects).toMatchObject({ release: LAUNCH_TIMING.release, land: touchdown + .5, lift });
 	expect(launchSceneTime(LAUNCH_DURATION)).toBe(LAUNCH_TIMING.end);
+});
+
+test('the fade covers both sides of the camera switch and clears for the landing', function () {
+	const { approach } = LAUNCH_TIMING;
+	expect(launchFade(descentStart)).toBe(0);
+	expect(launchFade(approach - 1 / 30)).toBe(1);
+	expect(launchFade(approach)).toBe(1);
+	expect(launchFade(approach + 1 / 30)).toBe(1);
+	expect(launchFade(descentEnd)).toBe(0);
 });
 
 test('skipping mid-ramp and completing the landing both hand off the original deployed formation', function () {

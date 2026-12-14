@@ -11,7 +11,7 @@ import { DROPSHIP_DECK, type LaunchBerth } from './launch-berths';
 import { createWayfarer } from './launch-ships';
 import { createTransportBay, departureInterval, podDropDelay } from './transport-bay';
 import type { OwnedTransport } from './transports';
-import { cloudEntry, LAUNCH_TIMING } from './launch-timing';
+import { descentStart, LAUNCH_TIMING } from './launch-timing';
 import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
@@ -134,9 +134,8 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			camera.fov = MathUtils.radToDeg(2 * Math.atan(half * Math.max(1, minAspect / aspect)));
 			const map = plateMaterial.map;
 			if (map) {
-				const approach = ease((seconds - cloudEntry) / (LAUNCH_TIMING.approach - cloudEntry));
-				map.repeat.set(.91 - .26 * approach, .45 - .13 * approach);
-				map.offset.set(.04 + .10 * approach, MathUtils.lerp(horizon, .08, approach));
+				map.repeat.set(.91, .45);
+				map.offset.set(.04, horizon);
 			}
 		};
 		const { x, y, z } = lead.body.position;
@@ -156,7 +155,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			} else {
 				// Push through the two bows as the leading pod drops past the
 				// deck. Later pods remain overhead in their own lanes.
-				const push = ease(fall / Math.max(1.1, cloudEntry + .12 - podRelease));
+				const push = ease(fall / Math.max(1.1, descentStart + .12 - podRelease));
 				frame(39, 1.09, .51 - .10 * push);
 				cameraFrom(carrier.bay, pod.x * .64 - 110 + 62 * push, pod.y - 319 + 331 * push, 1480 - 638 * push,
 					pod.x * (.7 + .3 * push), pod.y + 85 - 18 * push, pod.z);
