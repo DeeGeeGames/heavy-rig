@@ -139,6 +139,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			}
 		};
 		const { x, y, z } = lead.body.position;
+		const turnEnd = LAUNCH_TIMING.approach - .25;
 		if (seconds < LAUNCH_TIMING.deck) {
 			const pan = (seconds - LAUNCH_TIMING.carrier) / (LAUNCH_TIMING.deck - LAUNCH_TIMING.carrier);
 			frame(31, 1.64, .24);
@@ -156,8 +157,11 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 				// Push through the two bows as the leading pod drops past the
 				// deck. Later pods remain overhead in their own lanes.
 				const push = ease(fall / Math.max(1.1, descentStart + .12 - podRelease));
-				frame(39, 1.09, .51 - .10 * push);
-				cameraFrom(carrier.bay, pod.x * .64 - 110 + 62 * push, pod.y - 319 + 331 * push, 1480 - 638 * push,
+				// Rise above the falling pod to bring the planet back into view.
+				const turn = MathUtils.smoothstep(seconds, podRelease + .7, turnEnd);
+				frame(39, 1.09, .51 - .10 * push - .30 * turn);
+				cameraFrom(carrier.bay, pod.x * .64 - 110 + 62 * push - 82 * turn,
+					pod.y - 319 + 331 * push + 257 * turn, 1480 - 638 * push,
 					pod.x * (.7 + .3 * push), pod.y + 85 - 18 * push, pod.z);
 			}
 		} else if (sinceRelease < 2) {
@@ -167,12 +171,15 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			cameraFrom(carrier.bay, x * (1 - wide) + 39 * chase, y + 123 + 58 * wide + 30 * chase,
 				z - 347 - 252 * wide - 110 * chase, x * (1 - wide), y + 55, z + 50);
 		} else {
-			// Once the stern is clear of the tips, reverse to look back up
-			// the lane. The carrier recedes above the banking ferry.
-			const dive = ease((sinceRelease - 2) / 1.75);
-			frame(39, 1.38, .506 - .17 * dive);
-			cameraFrom(carrier.bay, x - 95 - 64 * dive, y + 105 + 46 * dive, z + 434 - 20 * dive,
-				x - 38, y + 73, z);
+			// Look back at the carrier, then arc around the outside of the
+			// lead ship's lane and follow its nose down toward the planet.
+			const turn = MathUtils.smoothstep(seconds, LAUNCH_TIMING.release + 2.2, turnEnd);
+			const angle = .22 + 2.58 * turn;
+			const elevation = .08 + .8 * turn;
+			const radius = 460 * Math.cos(elevation);
+			frame(39, 1.38, .506 - .39 * turn);
+			cameraFrom(carrier.bay, x - radius * Math.sin(angle), y + 65 + 460 * Math.sin(elevation),
+				z + radius * Math.cos(angle), x - 32 * (1 - turn), y + 65, z + 42 * turn);
 		}
 	};
 	return {
