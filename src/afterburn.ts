@@ -39,8 +39,8 @@ const createPlumeMaterial = function (headTaper: number, strength = { value: 1 }
 export const createAfterburn = function (origin: PlanetDefinition, aboard: readonly OwnedTransport[]) {
 	const scene = new Scene(); scene.background = new Color('#101827');
 	const camera = new OrthographicCamera(-1, 1, 1, -1, 1, 40000);
-	// Sight through the starboard opening so the roof clears the aft berths.
-	camera.position.set(-1850, 1500, 10600); camera.lookAt(0, 0, 0); scene.add(camera);
+	// Look down into the open channel, keeping both pairs of drives in view.
+	camera.position.set(-2350, 6450, 10600); camera.lookAt(0, 0, 0); scene.add(camera);
 	const sky = new HemisphereLight('#c8d8ee', origin.color, 1.45);
 	const daylight = new Color(0xffffff);
 	const key = new DirectionalLight(new Color(origin.color).lerp(daylight, .5), 3.2); key.position.set(-1700, 2500, 1400);
@@ -71,7 +71,7 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 
 	const render = function (renderer: WebGLRenderer, seconds: number, width: number, height: number) {
 		if (width <= 0 || height <= 0) return;
-		const aspect = width / height, span = Math.max(6700, 4210 * aspect), tall = span / aspect;
+		const aspect = width / height, span = Math.max(7020, 3990 * aspect), tall = span / aspect;
 		camera.left = -span / 2; camera.right = span / 2; camera.top = tall * .46; camera.bottom = -tall * .54;
 		camera.updateProjectionMatrix();
 		plate.scale.set(span, tall, 1); plate.position.y = -.04 * tall;
@@ -87,12 +87,12 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 		carrier.root.visible = leap < 1;
 		const power = leap === 1 ? 0 : .14 + .86 * spool * spool;
 		const flicker = 1 + .045 * Math.sin(seconds * 51);
-		for (const jet of jets.children) jet.scale.set((100 + 1420 * power * power) * flicker, 60 + 97 * power, 1);
+		for (const jet of jets.children) jet.scale.set((100 + 1420 * power * power) * flicker, 147 + 172 * power, 1);
 		wake.visible = seconds >= ignition && seconds < ignition + .57;
 		if (wake.visible) {
 			const fade = progress(seconds, ignition + dash, .52);
 			wake.position.x = span * (departureX + .47 * leap);
-			for (const streak of wake.children) streak.scale.set((950 + 1850 * leap) * (1 - .32 * fade), 105 - 55 * fade, 1);
+			for (const streak of wake.children) streak.scale.set((950 + 1850 * leap) * (1 - .32 * fade), 220 - 111 * fade, 1);
 			wakeStrength.value = 1 - fade;
 		}
 		renderer.render(scene, camera);

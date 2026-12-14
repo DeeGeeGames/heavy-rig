@@ -1,12 +1,10 @@
 import type { TransportKind } from './transports';
 
-export const cabinBeam = 1.47;
 export const shuttleBeamScale = .77;
 export const podBerthZ = 100;
-export const rampFrameHalfWidth = 106;
-export const DROPSHIP_DECK = { height: 30, hinge: 205, toe: 350, halfWidth: rampFrameHalfWidth * cabinBeam } as const;
-export const podCenter = 219;
-export const DROPSHIP_WIDTH = 2 * (podCenter + 33);
+export const DROPSHIP_DECK = { height: 30, hinge: 205, toe: 350, halfWidth: 155.82 } as const;
+export const oxEngineX = 209;
+export const DROPSHIP_WIDTH = 2 * (oxEngineX + 43);
 
 export interface LaunchBerth {
 	readonly x: number;
@@ -46,7 +44,8 @@ export const boardingLayouts = function (goals: readonly { x: number; z: number 
 			const berths = goals.map(function (_, index) {
 				const port = left.includes(index), exitOrder = exits.indexOf(index);
 				const ahead = exits.slice(0, exitOrder).some(function (other) { return left.includes(other) === port; });
-				return { x: port ? -82 : 82, z: index === 0 || ahead ? -25 : 132, exitOrder };
+				// Leave room for Blackstep’s forward overhang behind the closed ramp.
+				return { x: port ? -82 : 82, z: index === 0 || ahead ? -25 : 123, exitOrder };
 			});
 			layouts.push(berths);
 		}

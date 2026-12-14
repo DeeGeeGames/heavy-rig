@@ -1,6 +1,7 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, Vector3, type MeshStandardMaterial } from 'three';
+import { CylinderGeometry, Group, Vector3, type MeshStandardMaterial } from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { DROPSHIP_DECK, podBerthZ } from './launch-berths';
+import { createLiftExhaust, type LiftPort } from './lander-engines';
 import { createShipParts } from './launch-ship-parts';
 import { finishMiniature } from './painted-miniature';
 
@@ -8,16 +9,16 @@ type Corner = readonly [x: number, z: number];
 type Ring = readonly [y: number, scale: number];
 const sides = [-1, 1] as const;
 const hatchZ = DROPSHIP_DECK.hinge - podBerthZ;
-// Start and end at the hatch jambs. The broad, flat face between them opens
-// far enough for a heavy rig's shoulders. The other seven facets stay sealed.
+// Seven ceramic facets and one full-height opening for the walking rig.
 const perimeter: readonly Corner[] = [
 	[94, hatchZ], [124, 53], [124, -42], [70, -106],
 	[-70, -106], [-124, -42], [-124, 53], [-94, hatchZ],
 ];
 
 export const createDropPod = function () {
-	const parts = createShipParts('#dddcc8', '#488e96');
+	const parts = createShipParts('#eedfc4', '#eb6725');
 	const { box, beam, cylinder, steel, accent, dark, trim, recess, piston, glass } = parts;
+	trim.color.set('#798890');
 	const root = new Group(); root.name = 'company-pod-vehicle';
 	const capsule = parts.group(root, 'capsule'); capsule.position.z = podBerthZ;
 	const { height, hinge, toe } = DROPSHIP_DECK;
@@ -27,91 +28,88 @@ export const createDropPod = function () {
 		});
 		parts.mesh(capsule, name, parts.own(new ConvexGeometry(vertices)), material);
 	};
-	plate('ablative-heat-shield', dark, perimeter, [[5, .78], [13, .97], [24, 1.04]]);
+	plate('heat-shield', dark, perimeter, [[5, .76], [16, 1], [24, 1.04]]);
 	plate('deck', trim, perimeter, [[24, 1.04], [height, 1]]);
 	plate('deck-inset', dark, perimeter, [[height, .94], [height + .5, .94]]);
 	for (const [i, a] of perimeter.entries()) {
 		const b = perimeter[i + 1];
 		if (!b) break;
 		const wall: readonly Corner[] = [a, b, [b[0] * .94, b[1] * .94], [a[0] * .94, a[1] * .94]];
-		plate('lower-skirt', dark, wall, [[height, 1], [52, 1.035]]);
-		plate('bumper-band', accent, wall, [[52, 1.035], [67, 1.035]]);
-		plate('ceramic-shell', steel, wall, [[67, 1.03], [124, 1.01], [207, .89]]);
+		plate('thermal-tile', dark, wall, [[height, 1.04], [51, 1.057], [65, 1.04]]);
+		plate('seam', recess, wall, [[65, 1.035], [70, 1.035]]);
+		plate('ceramic-petal', steel, wall, [[70, 1.04], [95, 1.04], [212, .82]]);
+		beam(capsule, 'panel-edge', trim, [a[0] * 1.04, 95, a[1] * 1.04], [a[0] * .82, 212, a[1] * .82], 2, 2);
 	}
-	plate('shoulder-seal', dark, perimeter, [[207, .89], [212, .89]]);
-	plate('recovery-band', accent, perimeter, [[212, .89], [224, .78]]);
-	plate('crown', steel, perimeter, [[224, .78], [247, .50], [253, .37]]);
-	cylinder(capsule, 'docking-collar', 33, 8, dark, 0, 255, 0);
-	cylinder(capsule, 'docking-lip', 26, 3, trim, 0, 260, 0);
-	cylinder(capsule, 'docking-socket', 18, 3, recess, 0, 262, 0);
-
-	// The guidance optics and the berth bulkhead follow the slope of the shell.
+	plate('pressure-ring', dark, perimeter, [[212, .82], [218, .82]]);
+	plate('recovery-band', accent, perimeter, [[218, .84], [240, .68]]);
+	plate('crown', steel, perimeter, [[240, .68], [252, .53]]);
+	// Reusable docking socket with a dark well and eight capture dogs.
+	cylinder(capsule, 'collar', 48, 9, dark, 0, 255, 0);
+	cylinder(capsule, 'lip', 38, 5, piston, 0, 260, 0);
+	cylinder(capsule, 'socket', 32, 3, recess, 0, 262, 0);
+	for (let i = 0; i < 8; i++) {
+		const angle = Math.PI * i / 4;
+		box(capsule, 'capture-dog', steel, 42 * Math.sin(angle), 260, 42 * Math.cos(angle), 8, 5, 6).rotation.y = angle;
+	}
 	const guidance = parts.group(capsule, 'guidance-head');
-	guidance.position.set(0, 151, -103); guidance.rotation.x = .15;
-	parts.hull(guidance, 'optics-surround', dark, 'x', 0, [[-55, 2, 7, 3], [-45, 4, 14, 5], [39, 4, 14, 5], [53, 2, 8, 3]]);
-	box(guidance, 'optical-recess', recess, -9, 4, -5, 58, 15, 2);
-	box(guidance, 'guidance-lens', glass, -19, 5, -6.4, 27, 6, 2);
-	box(guidance, 'running-light', glass, 33, 4, -5.6, 5, 5, 2);
-	const bulkhead = parts.group(capsule, 'berth-bulkhead');
-	bulkhead.position.set(0, 113, -96); bulkhead.rotation.x = .1;
-	box(bulkhead, 'service-recess', dark, 0, 0, 0, 85, 83, 6);
-	for (const y of [-22, -8, 6]) box(bulkhead, 'service-louver', trim, 0, y, 4, 56, 3, 5);
-	box(bulkhead, 'bay-light', glass, 0, 29, 4, 42, 4, 2);
+	guidance.position.set(0, 182, -94); guidance.rotation.x = .2;
+	parts.hull(guidance, 'visor', dark, 'x', 0, [[-54, 0, 7, 5], [-45, 0, 12, 6], [45, 0, 12, 6], [54, 0, 7, 5]]);
+	box(guidance, 'optical-recess', recess, 0, 0, -6, 82, 16, 2);
+	box(guidance, 'guidance-lens', glass, 0, 0, -7, 62, 6, 2);
+	box(capsule, 'service-hatch', dark, 0, 101, -108, 77, 39, 6).rotation.x = .14;
+	for (const y of [91, 100, 109]) box(capsule, 'louver', trim, 0, y, -111 + (y - 100) * .14, 58, 4, 3);
+	box(capsule, 'berth-light', glass, 0, 194, -82, 52, 4, 3);
 
-	const cowl = parts.own(new CylinderGeometry(12, 22, 65, 8));
-	const bell = parts.own(new CylinderGeometry(14, 20, 18, 8));
+	const ports: LiftPort[] = [];
+	const cowl = parts.own(new CylinderGeometry(16, 25, 54, 8));
+	const bell = parts.own(new CylinderGeometry(14, 19, 17, 8));
 	for (const side of sides) {
-		beam(capsule, 'hatch-jamb', dark, [side * 94, height, hatchZ], [side * 83, 208, hatchZ - 9], 7, 11);
+		beam(capsule, 'hatch-jamb', dark, [side * 94, height, hatchZ], [side * 80, 213, hatchZ - 18], 8, 13);
 		box(capsule, 'sill-light', glass, side * 89, 60, hatchZ + 1, 3, 23, 3);
-		box(capsule, 'berth-rail', piston, side * 48, height + 1, 0, 6, 1.2, 145);
-		const vent = parts.group(capsule, 'radiator');
-		vent.position.set(side * 122, 144, 3); vent.rotation.z = side * .18;
-		box(vent, 'radiator-recess', dark, 0, 0, 0, 5, 29, 59);
-		for (const z of [-20, -7, 6, 19]) box(vent, 'radiator-fin', trim, side * 3, 0, z, 3, 18, 4);
+		box(capsule, 'berth-rail', piston, side * 48, height + .5, 0, 6, .6, 145);
 		for (const z of [-65, 65]) {
-			const x = side * 120;
-			// Independent retro packs straddle the bay, leaving the deck and the hatch clear.
-			parts.mesh(capsule, 'retro-cowl', cowl, steel, x, 84, z);
-			cylinder(capsule, 'retro-collar', 22, 13, accent, x, 48, z);
-			parts.mesh(capsule, 'retro-bell', bell, dark, x, 34, z);
-			cylinder(capsule, 'retro-throat', 13, 3, recess, x, 25, z);
-			beam(capsule, 'landing-strut', piston, [side * 108, 42, z], [side * 144, 6, z], 9, 10);
-			box(capsule, 'landing-shoe', dark, side * 144, 3, z, 23, 6, 33);
+			const x = side * 130;
+			ports.push([x, z]);
+			beam(capsule, 'pack-mount', trim, [side * 96, 133, z], [x, 95, z], 32, 32);
+			parts.mesh(capsule, 'retro-cowl', cowl, steel, x, 104, z);
+			cylinder(capsule, 'igniter-cap', 14, 10, dark, x, 135, z);
+			cylinder(capsule, 'retro-collar', 25, 15, accent, x, 71, z);
+			cylinder(capsule, 'insulator', 21, 6, recess, x, 61, z);
+			parts.mesh(capsule, 'retro-bell', bell, dark, x, 50, z);
+			cylinder(capsule, 'retro-throat', 14, 3, recess, x, 41, z);
+			const legZ = Math.sign(z) * 91;
+			beam(capsule, 'shock', piston, [side * 81, 50, legZ * .9], [side * 103, 7, legZ], 12, 12);
+			beam(capsule, 'knee', dark, [side * 69, 25, legZ], [side * 103, 7, legZ], 11, 9);
+			box(capsule, 'landing-shoe', dark, side * 102, 4, legZ, 44, 8, 28);
+			box(capsule, 'toe-cap', steel, side * 113, 9, legZ, 19, 5, 26);
 		}
 	}
 
-	// The lower hatch is the boarding ramp. A short brow folds up over it
-	// so even the tallest chassis can walk out beneath the tapered crown.
 	const ramp = parts.group(root, 'aft-ramp'); ramp.position.set(0, height, hinge);
 	const run = toe - hinge, fall = height - 1, length = Math.hypot(run, fall);
 	const down = Math.atan2(fall, run);
-	parts.hull(ramp, 'hatch-plate', steel, 'z', 0, [[0, -2, 2, 92], [length - 12, -2.6, 2.6, 84], [length, -.75, .75, 81]]);
+	parts.hull(ramp, 'hatch-liner', dark, 'z', 0, [[0, -2, 2, 92], [length - 12, -2.6, 2.6, 84], [length, -.75, .75, 81]]);
+	parts.hull(ramp, 'ceramic-door', steel, 'z', 0, [[31, -5, 2, 91], [length - 15, -5, 2, 81], [length - 3, -4, 2, 76]]);
+	parts.hull(ramp, 'inset-panel', trim, 'z', 0, [[45, -7, 1, 61], [126, -7, 1, 47]]);
+	parts.hull(ramp, 'panel-lid', steel, 'z', 0, [[48, -8, 1, 57], [123, -8, 1, 44]]);
 	for (const side of sides) {
 		box(ramp, 'threshold-stripe', accent, side * 77, .5, length / 2, 4, 1, length - 9);
-		box(ramp, 'hatch-chevron', accent, side * 34, -5.8, 90, 63, 2, 14).rotation.y = side * .39;
-		box(ramp, 'hatch-lock', dark, side * 71, -6, 119, 11, 3, 18);
+		for (const z of [58, 113]) box(ramp, 'hatch-lock', dark, side * (69 - z * .16), -8, z, 7, 3, 13);
 	}
-	for (const z of [18, 43, 68, 93, 118]) box(ramp, 'non-slip-tread', dark, 0, .7, z, 140, 1.4, 3);
-	const brow = parts.group(root, 'upper-hatch'); brow.position.set(0, 208, hinge - 8);
-	parts.hull(brow, 'upper-hatch-plate', dark, 'x', 0, [[-85, -15, 14, 8], [-76, -15, 16, 9], [76, -15, 16, 9], [85, -15, 14, 8]]);
-	box(brow, 'hatch-lamp', glass, 0, -15, 9, 52, 5, 2);
+	for (const z of [18, 43, 68, 93, 118]) box(ramp, 'non-slip-tread', piston, 0, .7, z, 140, 1.4, 3);
+	const brow = parts.group(root, 'upper-hatch'); brow.position.set(0, 212, hinge - 16);
+	parts.hull(brow, 'upper-hatch-plate', steel, 'x', 0, [[-82, -17, 16, 9], [-72, -17, 18, 11], [72, -17, 18, 11], [82, -17, 16, 9]]);
+	box(brow, 'hatch-lamp', glass, 0, -12, 11, 52, 5, 2);
 	parts.batch(root);
-
-	const jets = parts.group(capsule, 'retro-exhaust'); jets.position.y = 24;
-	const flame = parts.own(new CylinderGeometry(12, 3, 46, 8));
-	const exhaust = new MeshBasicMaterial({ color: '#ffd79c' });
-	for (const side of sides) for (const z of [-65, 65]) {
-		const plume = new Mesh(flame, exhaust); plume.position.set(side * 120, -23, z); jets.add(plume);
-	}
+	const jets = createLiftExhaust(capsule, ports, 40, 14);
 	const setRamp = function (open: number) {
 		const travel = Math.max(0, Math.min(1, open));
-		ramp.rotation.x = -Math.PI / 2 + travel * (Math.PI / 2 + down);
+		// Close against the tapered jambs. The brow folds above walking height.
+		const closed = -Math.PI / 2 - .084;
+		ramp.rotation.x = closed + travel * (down - closed);
 		brow.rotation.x = -Math.PI / 2 * travel;
 	};
-	const setThrust = function (level: number) {
-		jets.visible = level > 0; jets.scale.y = Math.max(0, Math.min(1, level));
-	};
-	setRamp(0); setThrust(0);
+	setRamp(0);
 	finishMiniature(root, 'structure');
-	return { root, setRamp, setThrust, dispose: function () { root.clear(); exhaust.dispose(); parts.dispose(); } };
+	return { root, setRamp, setThrust: jets.setThrust, dispose: function () { root.clear(); jets.dispose(); parts.dispose(); } };
 };

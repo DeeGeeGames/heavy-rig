@@ -2903,7 +2903,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	world.addSystem('mission-launch').inScreens(['launch']).inPhase('preUpdate').setProcess(function () {
 		if (navigation.transitioning || !focused || document.hidden || contextLost || campaignConflict) return;
 		if (cinematicStartedAt === undefined) {
-			// Start the soundtrack before drawing the first shot. Both use foreground real time.
+			// Schedule launch effects against the cinematic clock before drawing the first shot.
 			cinematicStartedAt = performance.now() - cinematicElapsed * 1000;
 			audio.update(audioFrame(frameTime));
 		}

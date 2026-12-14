@@ -380,7 +380,7 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 	// Aim the wide shot at the hull halfway along the flight path, above the ground.
 	const hullCenter = altitude(touchdown) + approachDescent / 2 + (vertical ? approachRun / 2 + 130 : 100);
 	const approachFocus = { x: midpoint.x - hullCenter, y: midpoint.y - hullCenter };
-	const rampHeight = vertical ? 118 : 71;
+	const rampHeight = vertical ? 118 : 90;
 	const rampFocus = { x: rear.x - rampHeight, y: rear.y - rampHeight };
 	const liftoffFocus = mixPoint({ x: center.x - 60, y: center.y - 60 }, state.player, .45);
 	const normalClose = lift - .125;
@@ -398,7 +398,10 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 		const scale = viewScale(w, h) * Math.sqrt(3 / 2);
 		const approachZoom = vertical ? Math.min(.85, w / (scale * 400), h / (scale * 1000))
 			: Math.min(.70, w / (scale * (arrivalRun + Math.SQRT2 * DROPSHIP_WIDTH)));
-		const tight = Math.max(1, Math.min(2.5, w / (scale * (DROPSHIP_WIDTH - 75)), h / (scale * (vertical ? 410 : 235))));
+		// Frame the extended ramp and both lift housings even when terrain
+		// forces a broadside landing. Follow the crew back to normal zoom.
+		const span = vertical ? 429 : DROPSHIP_WIDTH + (DROPSHIP_DECK.toe - DROPSHIP_DECK.hinge);
+		const tight = Math.max(1, Math.min(2.5, w / (scale * span), h / (scale * (vertical ? 410 : 465))));
 		const wide = mixPoint(rampFocus, liftoffFocus, ease(between(time, touchdown, lift)));
 		const blend = ease(between(time, lift + .625, lastPose));
 		const settle = vertical ? ease(between(time, touchdown - .85, touchdown)) : 0;

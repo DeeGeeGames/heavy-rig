@@ -1,20 +1,23 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, Shape, ShapeGeometry, Vector2 } from 'three';
-import { DROPSHIP_WIDTH, podBerthZ, shuttleBeamScale } from './launch-berths';
+import { podBerthZ } from './launch-berths';
 import type { TransportKind } from './transports';
 import { drapeGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
 import type { FieldTerrain } from './field-terrain';
 import type { Point } from './simulation';
 
-// Plan view of the transport, including both outboard lift pods.
-const silhouette = [[-78, -207], [78, -207], [110, -155], [110, -92], [135, -92], [140, -148], [175, -130], [180, 101], [157, 143], [128, 136], [119, 95], [108, 95], [107, 196], [-107, 196], [-108, 95], [-119, 95], [-128, 136], [-157, 143], [-180, 101], [-175, -130], [-140, -148], [-135, -92], [-110, -92], [-110, -155]] as const;
-const capsule = [[-72, -110], [72, -110], [102, -80], [154, -82], [154, -49], [129, -43], [129, 47], [154, 49], [154, 82], [108, 83], [96, 108], [-96, 108], [-108, 83], [-154, 82], [-154, 49], [-129, 47], [-129, -43], [-154, -49], [-154, -82], [-102, -80]] as const;
+// Half outlines from nose to stern, mirrored about the ship centreline.
+const outlines = {
+	dropship: [[95, -233], [165, -185], [182, -185], [209, -197], [237, -197], [252, -179], [252, -117], [235, -100], [195, -100], [195, 102], [236, 102], [252, 119], [252, 181], [236, 198], [185, 198], [176, 210]],
+	shuttle: [[64, -233], [106, -222], [169, -220], [194, -200], [194, -128], [169, -108], [145, -108], [145, 36], [178, 36], [194, 100], [194, 174], [188, 195], [140, 195], [140, 210]],
+	pod: [[72, -110], [102, -82], [124, -105], [124, -90], [155, -78], [155, -54], [130, -42], [130, 42], [155, 54], [155, 78], [124, 90], [124, 105], [96, 109]],
+} satisfies Record<TransportKind, [number, number][]>;
 
-export const createDropshipShadow = function (yaw: number, kind?: TransportKind) {
-	const beam = DROPSHIP_WIDTH / 360 * (kind === 'shuttle' ? shuttleBeamScale : 1);
-	const outline = kind === 'pod'
-		? capsule.map(function ([x, z]) { return new Vector2(x, -(z + podBerthZ)); })
-		: silhouette.map(function ([x, z]) { return new Vector2(x * beam, -z); });
+export const createDropshipShadow = function (yaw: number, kind: TransportKind = 'dropship') {
+	const half = outlines[kind];
+	const zOffset = kind === 'pod' ? podBerthZ : 0;
+	const outline = half.map(function ([x, z]) { return new Vector2(x, -z - zOffset); });
+	outline.push(...[...half].reverse().map(function ([x, z]) { return new Vector2(-x, -z - zOffset); }));
 	const shape = new Shape(outline);
 	shape.closePath();
 	const geometry = new ShapeGeometry(shape).rotateX(-Math.PI / 2);

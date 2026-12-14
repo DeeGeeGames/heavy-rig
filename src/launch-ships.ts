@@ -1,266 +1,246 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, type Vector3 } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 import { createShipParts } from './launch-ship-parts';
+import { createLiftExhaust, type LiftPort } from './lander-engines';
 import { createDropPod } from './drop-pod';
 import { finishMiniature } from './painted-miniature';
 import type { TransportKind } from './transports';
-import { cabinBeam, DROPSHIP_DECK, podCenter, rampFrameHalfWidth, shuttleBeamScale } from './launch-berths';
+import { DROPSHIP_DECK, oxEngineX, shuttleBeamScale } from './launch-berths';
 export { DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-berths';
+export { createWayfarer } from './wayfarer';
 
+type Parts = ReturnType<typeof createShipParts>;
 const sides = [-1, 1] as const;
-const clamp = function (value: number) { return Math.max(0, Math.min(1, value)); };
+const { height, hinge, toe, halfWidth } = DROPSHIP_DECK;
 
-// The open stern is +Z. The split shell leaves an actual hold between the forward
-// pressure bulkhead and the hinged aft ramp, visible from both camera positions.
-export const createDropship = function (livery?: { steel: string; accent: string }, beamScale = 1) {
-	const parts = createShipParts(livery?.steel ?? '#899ba4', livery?.accent);
-	const { box, hull, beam, sash, steel, dark, trim, accent, piston, recess, glass } = parts;
-	const craft = new Group(); craft.name = livery ? 'hostile-dropship-vehicle' : 'company-dropship-vehicle';
-	// Widen the cargo hold for two rigs abreast. The lift modules inherit
-	// the transport's overall beam scale independently of this cabin stretch.
-	const root = parts.group(craft, 'pressure-hull'); root.scale.x = cabinBeam * beamScale;
-	const engines = parts.group(root, 'lift-modules'); engines.scale.x = 1 / cabinBeam;
-	const { height, hinge, toe } = DROPSHIP_DECK;
-	box(root, 'cargo-deck', dark, 0, height - 6, 35, 234, 12, 347);
-	box(root, 'hold-floor', steel, 0, height - 1, 35, 211, 2.4, 340);
-	hull(root, 'forward-keel', dark, 'z', 0, [[-233, 62, 17, 62], [-194, 66, 40, 96], [-129, 80, 59, 116]]);
-	hull(root, 'sloped-prow', steel, 'z', 0, [[-231, 69, 18, 62], [-191, 88, 43, 97], [-129, 101, 78, 120]]);
-	hull(root, 'flight-deck-coaming', dark, 'z', 0, [[-222, 98, 4, 48], [-198, 122, 9, 87], [-162, 154, 13, 83], [-140, 167, 10, 62]]);
-	hull(root, 'armored-canopy-brow', steel, 'z', 0, [[-159, 165, 6, 76], [-133, 190, 12, 82], [-111, 197, 11, 81]]);
+// Both ferries take the same walkable deck and door hardware. Dimensions are
+// in rig space throughout, with +Z out the stern and no stretch on the engines.
+const buildHold = function (parts: Parts, root: Group, half: number) {
+	const { box, hull, beam, steel, dark, trim, accent, piston, recess, glass } = parts;
+	const single = half < halfWidth;
+	box(root, 'keel', dark, 0, height - 8, 34, 2 * half + 32, 15, 343);
+	box(root, 'deck', steel, 0, height - 1, 35, 2 * half, 2, 340);
+	box(root, 'forward-bulkhead', dark, 0, 115, -124, 2 * half + 22, 170, 14);
 	for (const side of sides) {
-		box(root, 'cockpit-windscreen', recess, side * 32, 145, -185, 57, 4, 65).rotation.x = -0.72;
-		beam(root, 'canopy-glint', glass, [side * 45, 141, -195], [side * 52, 150, -185], 3.5, 3.5);
-		box(root, 'prow-lamp', glass, side * 46, 71, -231, 16, 3.5, 3);
-	}
-	box(root, 'cabin-bulkhead', dark, 0, 116, -133, 228, 172, 12);
-	for (const side of sides) {
-		hull(root, 'cargo-cheek', steel, 'z', side * 117, [[-140, 114, 88, 8], [-70, 117, 91, 11], [164, 117, 91, 11], [205, 117, 88, 8]]);
-		box(root, 'internal-belt-rail', dark, side * 107, 84, 36, 5, 11, 332);
-		for (const z of [-98, -20, 72, 169]) {
-			box(root, 'hold-frame', dark, side * 110, 111, z, 9, 163, 9);
-			beam(root, 'upper-knee', trim, [side * 109, 182, z], [side * 96, 198, z], 7, 8);
+		const x = side * (half + 10);
+		hull(root, 'hold-wall', steel, 'z', x, [[-132, 111, 87, 10], [-94, 115, 93, 10], [158, 115, 93, 10], [204, 111, 87, 10]]);
+		box(root, 'inner-rail', dark, side * half, 83, 40, 4, 10, 315);
+		box(root, 'floor-line', accent, side * (half - 9), height + .3, 39, 3, .6, 312);
+		for (const z of [-100, -13, 76, 168]) {
+			box(root, 'rib', dark, side * half, 112, z, 6, 166, 10);
+			beam(root, 'roof-knee', piston, [side * half, 175, z], [side * (half - 18), 199, z], 5, 7);
+			box(root, 'rib-latch', trim, side * (half - 2.8), 96, z, 1.5, 16, 7);
+			box(root, 'tie-down', recess, side * (single ? 40 : 83), height + .4, z, 35, .8, 9);
 		}
-		box(root, 'floor-edge', accent, side * 98, 30.8, 39, 4, 1.4, 315);
-		for (const z of [-46, 114]) {
-			// Painted lock pockets define both rows even when a berth is empty.
-			box(root, 'berth-pocket', dark, side * 54, 30.8, z, 48, 1.4, 12);
-			box(root, 'lock-jaw', piston, side * 54, 32, z, 17, 2.2, 5);
+		for (const z of [-85, 6, 97, 174]) {
+			const span = z === 174 ? 60 : 87;
+			box(root, 'flank-armor', dark, x + side * 10, 108, z, 6, 138, span);
+			box(root, 'flank-tile', steel, x + side * 13, 127, z, 5, 89, span - 4);
+			box(root, 'flank-latch', piston, x + side * 16, 98, z, 2, 6, 13);
 		}
+		box(root, 'door-jamb', dark, x, 112, 201, 20, 168, 14);
+		box(root, 'edge-guard', accent, x, 114, 209, 10, 110, 3);
+		for (const y of [50, 179]) box(root, 'jamb-marker', glass, x, y, 209, 6, 8, 3);
 	}
-	hull(root, 'roof-frame', dark, 'z', 0, [[-143, 204, 4, 113], [-107, 207, 7, 120], [163, 207, 7, 122], [206, 204, 5, 115]]);
-	hull(root, 'fore-roof-armor', steel, 'z', 0, [[-142, 206, 3, 108], [-106, 212, 5, 119], [7, 212, 5, 119]]);
-	hull(root, 'aft-roof-armor', steel, 'z', 0, [[15, 212, 5, 119], [161, 212, 5, 119], [204, 206, 5, 114]]);
-	const wrap = [[-129, 103], [-129, 174], [-124, 205], [-119, 215], [-74, 218], [74, 218], [119, 215], [124, 205], [129, 174], [129, 103]] as const;
-	sash(root, 'company-sash', accent, 0, 51, 42, -0.25, wrap);
-	sash(root, 'company-keyline', dark, 0, 98, 9, -0.25, wrap);
-	box(root, 'stern-lintel', dark, 0, 205, 201, 232, 13, 14);
-	for (const side of sides) {
-		box(root, 'door-jamb', dark, side * 112, 114, 202, 13, 164, 14);
-		box(root, 'jamb-marker', accent, side * 113, 110, 210, 11, 72, 3);
-		box(root, 'roof-rub-rail', dark, side * 92, 214, -38, 7, 7, 121);
+	box(root, 'pressure-roof', dark, 0, 202, 36, 2 * half + 23, 13, 341);
+	for (const z of [-84, 0, 84, 168]) {
+		const depth = z === 168 ? 75 : 81;
+		hull(root, 'roof-slab', steel, 'x', z, [[-half - 20, 197, 7, depth / 2], [-half + 6, 210, 7, depth / 2],
+			[half - 6, 210, 7, depth / 2], [half + 20, 197, 7, depth / 2]]);
 	}
-	box(root, 'roof-service-recess', dark, 0, 217.4, -58, 91, 3, 66);
-	for (const z of [-80, -65, -50, -35]) {
-		box(root, 'radiator-blade', steel, 0, 220, z, 72, 3.5, 5);
+	for (const z of [-49, 48, 147]) {
+		box(root, 'overhead-frame', steel, 0, 193, z, half * 2, 6, 10);
+		for (const side of sides) box(root, 'fixture', recess, side * 49, 194, z, 21, 7, 77);
 	}
-	for (const side of sides) {
-		box(root, 'service-hatch', dark, side * 43, 214, 169, 40, 5, 35);
-		box(root, 'service-hatch-lid', trim, side * 43, 217, 169, 29, 2, 24);
-	}
-	for (const side of sides) {
-		const x = side * podCenter;
-		for (const z of [-68, 104]) box(root, 'thrust-spar', dark, side * 134, 82, z, 39, 17, 25);
-		// Broad, independently armored lift pods give the caravan ferry its short T silhouette.
-		hull(engines, 'lift-pod-spine', dark, 'z', x, [[-141, 85, 31, 22], [-112, 96, 56, 32], [116, 97, 57, 32], [157, 91, 41, 25]]);
-		hull(engines, 'forward-pod-cowl', steel, 'z', x, [[-145, 111, 27, 21], [-105, 127, 39, 31], [2, 124, 42, 31]]);
-		hull(engines, 'aft-pod-cowl', trim, 'z', x, [[11, 125, 41, 31], [119, 126, 40, 31], [159, 114, 29, 25]]);
-		const podWrap = [[-33, 68], [-33, 137], [-31.4, 151], [-20, 167], [20, 167], [31.4, 151], [33, 137], [33, 68]] as const;
-		sash(engines, 'pod-service-belt', accent, x, 16, 34, -0.20, podWrap);
-		box(engines, 'pod-aft-guard', dark, x, 109, 157, 47, 54, 7);
-		box(engines, 'pod-aft-livery', accent, x, 112, 161.5, 42, 26, 3);
-		for (const offset of [-10, 6]) box(engines, 'pod-aft-notch', trim, x + offset, 112, 163.5, 5, 22, 2).rotation.z = -0.29;
-		for (const z of [-77, 85]) {
-			box(engines, 'pod-intake', recess, x, 166, z, 28, 3, 49);
-			for (const offset of [-13, 0, 13]) box(engines, 'intake-baffle', dark, x, 168, z + offset, 26, 3, 4);
-			parts.cylinder(engines, 'venturi-mount', 23, 15, dark, x, 46, z);
-			parts.cylinder(engines, 'lift-nozzle', 18, 5, piston, x, 37, z);
-			parts.cylinder(engines, 'lift-throat', 14, 2, recess, x, 34, z);
-		}
-		box(engines, 'aft-navigation-lamp', glass, x, 130, 162, 27, 4, 3);
-		for (const z of [-118, 135]) {
-			const skidX = side * 109;
-			beam(root, 'landing-piston', piston, [side * 100, 30, z - 10], [skidX, 4, z + 5], 10, 9);
-			box(root, 'landing-pad', dark, skidX, 3, z + 4, 25, 6, 32);
-		}
-	}
-
+	box(root, 'lintel', trim, 0, 204, 205, 2 * half + 10, 16, 8);
 	const ramp = parts.group(root, 'aft-ramp');
 	ramp.position.set(0, height, hinge);
-	const run = toe - hinge, fall = height - 1;
-	const length = Math.hypot(run, fall);
-	const down = Math.atan2(fall, run);
-	hull(ramp, 'ramp-armature', steel, 'z', 0, [[0, -3, 3, rampFrameHalfWidth], [length - 8, -3, 3, rampFrameHalfWidth], [length, -0.6, 0.6, 103]]);
+	const run = toe - hinge, fall = height - 1, length = Math.hypot(run, fall);
+	hull(ramp, 'ramp-armature', dark, 'z', 0, [[0, -3, 3, half], [length - 9, -3, 3, half], [length, -.6, .6, half - 4]]);
+	box(ramp, 'walkway', piston, 0, 0, length / 2, 2 * half - 18, .8, length - 5);
 	for (const side of sides) {
-		box(ramp, 'ramp-edge', accent, side * 93, 0.55, length * 0.48, 5, 1, length - 13);
-		box(ramp, 'outer-door-plate', trim, side * 51, -6.2, length * 0.5, 93, 2, length - 17);
-		box(ramp, 'door-spine', dark, side * 5, -7, length * 0.5, 5, 3, length - 4);
-		box(ramp, 'door-chevron', accent, side * 50, -8, length * 0.48, 88, 1.8, 23).rotation.y = side * 0.34;
-		for (const z of [23, 113]) box(ramp, 'door-latch', dark, side * 79, -8.5, z, 17, 3, 10);
+		box(ramp, 'ramp-edge', accent, side * (half - 8), .6, length / 2, 5, 1, length - 9);
+		box(ramp, 'door-plate', steel, side * half / 2, -6.6, length / 2, half - 9, 2, length - 15);
+		box(ramp, 'hinge', dark, side * half * .71, -8, length - 20, 37, 3, 11);
+		box(ramp, 'pin', piston, side * half * .71, -9.5, length - 20, 23, 1, 4);
+		box(ramp, 'door-sill', dark, side * half / 2, -8, 16, half - 9, 3, 11);
+		box(ramp, 'lock', recess, side * (half - 27), -8, 31, 27, 3, 15);
+		box(ramp, 'lock-handle', piston, side * (half - 27), -9.7, 31, 17, .6, 6);
+		box(ramp, 'door-marker', accent, side * half * .35, -8, 16, 27, 4, 4);
 	}
-	for (const z of [19, 45, 71, 97, 123]) box(ramp, 'ramp-tread', dark, 0, 0.7, z, 172, 1.2, 3.5);
-	const upperSeal = parts.group(root, 'upper-door-seal');
-	box(upperSeal, 'seal-plate', dark, 0, 192, 201, 213, 30, 6);
-	for (const side of sides) box(upperSeal, 'seal-stripe', accent, side * 63, 189, 205, 49, 8, 3);
-	parts.batch(craft);
+	for (let z = 13; z < length; z += 19) box(ramp, 'tread', dark, 0, .7, z, 2 * half - 28, .8, 3);
+	const seal = parts.group(root, 'upper-door-seal');
+	box(seal, 'weather-strip', dark, 0, 189, 202, 2 * half, 24, 10);
+	for (const side of sides) box(seal, 'header-stripe', accent, side * half * .73, 188, 208, 30, 6, 3);
+	return function (open: number) {
+		ramp.rotation.x = -Math.PI / 2 + (Math.PI / 2 + Math.atan2(fall, run)) * open;
+		seal.scale.y = 1 - open; seal.position.y = 201 * open; seal.visible = open < 1;
+	};
+};
 
-	// Only the animated lenses and exhaust share unlit colors. Hulls keep the battle palette.
+const radiator = function (parts: Parts, root: Group, x: number, y: number, z: number, width: number) {
+	parts.box(root, 'vent-tray', parts.dark, x, y, z, width, 5, 50);
+	parts.box(root, 'radiator', parts.recess, x, y + 3, z, width - 7, 2, 43);
+	for (let dz = -16; dz <= 16; dz += 8) parts.box(root, 'louver', parts.steel, x, y + 4, z + dz, width - 13, 3, 3);
+};
+
+const buildOx = function (parts: Parts, root: Group): LiftPort[] {
+	const { hull, box, beam, cylinder, steel, trim, dark, accent, glass, recess, piston } = parts;
+	hull(root, 'chin', dark, 'z', 0, [[-226, 77, 37, 99], [-180, 85, 65, 157], [-126, 85, 65, 173]]);
+	hull(root, 'armored-bow', trim, 'z', 0, [[-229, 119, 44, 95], [-186, 136, 65, 164], [-125, 145, 71, 174]]);
+	hull(root, 'bow-spine', steel, 'z', 0, [[-226, 151, 12, 43], [-188, 198, 13, 55], [-99, 211, 9, 54]]);
+	radiator(parts, root, 0, 219, -140, 79);
+	// The off-centre bridge sits above the starboard front lifting frame.
+	hull(root, 'wheelhouse', trim, 'z', 100, [[-209, 183, 17, 30], [-189, 202, 29, 41], [-124, 211, 22, 42], [-97, 219, 9, 34]]);
+	hull(root, 'wraparound-visor', recess, 'z', 100, [[-203, 232, 8, 33], [-190, 232, 12, 40], [-131, 232, 10, 40]]);
+	for (const side of sides) {
+		box(root, 'windscreen', glass, 100 + side * 16, 233, -203, 29, 7, 2);
+		box(root, 'side-window', glass, 100 + side * 40, 233, -169, 2, 7, 34);
+		box(root, 'headlamp-socket', dark, side * 68, 110, -230, 43, 15, 3);
+		box(root, 'bow-light', glass, side * 68, 110, -232, 27, 6, 2);
+		box(root, 'bow-lug', dark, side * 45, 70, -229, 17, 15, 5);
+		box(root, 'tow-eye', accent, side * 45, 70, -232, 9, 8, 3);
+	}
+	hull(root, 'tow-plate', steel, 'x', -228, [[-34, 116, 13, 3], [-26, 116, 22, 4], [26, 116, 22, 4], [34, 116, 13, 3]]);
+	for (const y of [108, 118, 128]) box(root, 'nose-slot', dark, 0, y, -232, 41, 5, 2);
+	hull(root, 'bridge-cap', trim, 'z', 100, [[-206, 242, 4, 34], [-181, 246, 8, 40], [-130, 244, 6, 36]]);
+	cylinder(root, 'beacon-base', 8, 9, dark, 111, 256, -151);
+	cylinder(root, 'beacon', 2, 14, piston, 111, 267, -151);
+	box(root, 'roof-hatch', dark, 0, 218, 13, 141, 5, 116);
+	box(root, 'raised-hatch', steel, 0, 222, 13, 129, 5, 104);
+	const ports: LiftPort[] = [];
+	for (const side of sides) {
+		radiator(parts, root, side * 64, 218, 148, 79);
+		const x = side * oxEngineX, rail = side * 174;
+		// A clear gap beneath each long orange arch separates it from the hold.
+		box(root, 'arch-web', dark, rail, 226, 2, 30, 10, 246);
+		hull(root, 'lifting-arch', accent, 'z', rail, [[-140, 236, 13, 22], [141, 236, 13, 22]]);
+		for (const z of [-148, 150]) {
+			ports.push([x, z]);
+			hull(root, 'arch-knee', accent, 'z', rail, [[Math.sign(z) * 136, 232, 17, 22], [Math.sign(z) * 195, 158, 25, 19]]);
+			beam(root, 'sponson', dark, [side * 166, 99, z], [x, 141, z], 40, 69);
+			hull(root, 'lift-house', trim, 'z', x, [[z - 48, 122, 56, 27], [z - 31, 126, 76, 42],
+				[z + 31, 126, 76, 42], [z + 48, 122, 56, 27]]);
+			hull(root, 'service-band', accent, 'z', x, [[z - 49, 142, 12, 28], [z - 32, 142, 12, 43],
+				[z + 32, 142, 12, 43], [z + 49, 142, 12, 28]]);
+			box(root, 'arch-bearing', dark, rail, 233, z * .83, 45, 34, 9);
+			box(root, 'bolt', piston, rail, 250, z * .83, 25, 2, 6);
+			box(root, 'access-slot', recess, x, 95, z + Math.sign(z) * 48, 31, 13, 2);
+			box(root, 'service-lamp', glass, x, 95, z + Math.sign(z) * 49, 19, 3, 2);
+		}
+	}
+	return ports;
+};
+
+// The shuttle's bow is also its forward engine mount. In plan the crossbar
+// overhangs the narrow spine, with daylight between it and the two aft packs.
+const buildHammerhead = function (parts: Parts, root: Group): LiftPort[] {
+	const { hull, box, steel, trim, dark, accent, glass, recess } = parts;
+	hull(root, 'chin', dark, 'z', 0, [[-224, 78, 38, 71], [-182, 84, 61, 111], [-121, 91, 68, 129]]);
+	hull(root, 'pilothouse', recess, 'z', 0, [[-230, 132, 21, 60], [-215, 136, 24, 110], [-126, 132, 32, 127]]);
+	hull(root, 'hammerhead', trim, 'x', -164, [[-194, 132, 39, 36], [-169, 134, 61, 56], [-106, 150, 55, 58],
+		[106, 150, 55, 58], [169, 134, 61, 56], [194, 132, 39, 36]]);
+	hull(root, 'visor-brow', steel, 'z', 0, [[-233, 158, 9, 64], [-217, 178, 18, 103], [-183, 192, 19, 121], [-105, 204, 12, 124]]);
+	box(root, 'sight-recess', recess, 0, 137, -229, 120, 24, 5);
+	box(root, 'keel-plate', trim, 0, 85, -224, 110, 47, 5);
+	radiator(parts, root, 0, 217, -80, 132);
+	radiator(parts, root, 0, 217, 93, 105);
+	parts.sash(root, 'squadron-band', accent, 0, 3, 43, 0, [[-147, 70], [-147, 196], [-115, 219], [115, 219], [147, 196], [147, 70]]);
+	const ports: LiftPort[] = [];
+	for (const side of sides) {
+		const x = side * 161;
+		box(root, 'windshield', glass, side * 29, 138, -232, 54, 10, 2);
+		box(root, 'corner-light', glass, side * 83, 138, -224, 44, 9, 2).rotation.y = -side * .30;
+		box(root, 'keel-latch', dark, side * 39, 84, -227, 14, 12, 2);
+		box(root, 'shoulder-line', dark, side * 103, 217, 68, 7, 4, 264);
+		hull(root, 'wing-band', accent, 'x', -164, [[side * 121, 146, 58, 59], [side * 139, 141, 60, 59]]);
+		box(root, 'wing-recess', dark, side * 165, 133, -220, 27, 18, 4);
+		box(root, 'wing-light', glass, side * 165, 133, -222, 18, 5, 2);
+		hull(root, 'aft-outrigger', dark, 'z', x, [[34, 98, 21, 18], [93, 109, 56, 31], [179, 106, 44, 30]]);
+		hull(root, 'aft-pack', trim, 'z', x, [[74, 119, 27, 27], [100, 116, 55, 32], [174, 119, 52, 32], [195, 117, 42, 27]]);
+		hull(root, 'engine-band', accent, 'z', x, [[111, 116, 57, 33], [132, 116, 57, 33]]);
+		box(root, 'aft-cap', dark, x, 114, 195, 47, 64, 5);
+		box(root, 'tail-light', glass, x, 134, 198, 29, 4, 2);
+		radiator(parts, root, x, 171, 150, 39);
+		ports.push([x, -162], [x, 141]);
+	}
+	return ports;
+};
+
+// Paint the seat count on a roof panel with the same stenciled strokes at
+// either scale. The digits face the ramp, readable in the departure shot.
+const roofNumber = function (parts: Parts, root: Group, shuttle: boolean) {
+	const paint = shuttle ? parts.dark : parts.trim;
+	const scale = shuttle ? .62 : 1, y = shuttle ? 219.5 : 225, z = shuttle ? 24 : 13;
+	const stroke = function (x: number, dz: number, w: number, d: number) {
+		parts.box(root, 'roof-stencil', paint, x * scale, y, z + dz * scale, w * scale, 1, d * scale);
+	};
+	for (const side of sides) {
+		stroke(-21 + side * 13, 0, 6, 48);
+		stroke(-21, side * 24, 27, 6);
+	}
+	stroke(21, 0, 31, 6);
+	if (shuttle) {
+		stroke(21, -24, 31, 6); stroke(34, -12, 6, 24);
+		stroke(8, 12, 6, 24); stroke(21, 24, 31, 6);
+	} else {
+		stroke(32, 0, 6, 54); stroke(8, -12, 6, 27);
+	}
+};
+
+const createFerry = function (shuttle: boolean, livery?: { steel: string; accent: string }) {
+	const parts = createShipParts(livery?.steel ?? '#758a99', livery?.accent ?? (shuttle ? '#ffb536' : '#e76522'));
+	const { box, beam, cylinder, dark, trim, recess, piston } = parts;
+	trim.color.set(livery ? livery.steel : '#eedfc4');
+	const root = new Group();
+	root.name = livery ? 'hostile-dropship-vehicle' : shuttle ? 'company-shuttle-vehicle' : 'company-dropship-vehicle';
+	const half = halfWidth * (shuttle ? shuttleBeamScale : 1);
+	const moveRamp = buildHold(parts, root, half);
+	const ports = shuttle ? buildHammerhead(parts, root) : buildOx(parts, root);
+	roofNumber(parts, root, shuttle);
+	const radius = shuttle ? 26 : 34;
+	const nozzle = parts.own(new CylinderGeometry(radius * .78, radius, 27, 12));
+	for (const [x, z] of ports) {
+		cylinder(root, 'lift-collar', radius + 5, shuttle ? 58 : 36, dark, x, shuttle ? 82 : 71, z);
+		parts.mesh(root, 'rocket-bell', nozzle, piston, x, 43, z);
+		cylinder(root, 'bell-rim', radius + 1, 9, dark, x, 31, z);
+		cylinder(root, 'throat', radius - 5, 3, recess, x, 26, z);
+		const foot = Math.sign(x) * (half - 8);
+		// The fore legs sit behind the crossbar. All four struts attach
+		// under the keel, below the walking surface and inboard of the bells.
+		const axle = z < 0 ? -108 : z;
+		box(root, 'gear-well', dark, foot * .94, 19, axle, 40, 12, 50);
+		beam(root, 'landing-piston', piston, [foot * .94, 21, axle], [foot, 6, axle + 12], 12, 11);
+		beam(root, 'shoe-brace', dark, [foot, 19, axle - 22], [foot, 6, axle + 3], 10, 9);
+		box(root, 'landing-shoe', dark, foot, 4, axle + 5, 35, 8, 44);
+		box(root, 'heel', trim, foot, 10, axle + 16, 28, 6, 18);
+	}
+	parts.batch(root);
+
 	const lamps = new MeshBasicMaterial({ color: '#e8f3ce' });
 	const lens = parts.own(new BoxGeometry(1, 1, 1));
 	const lamp = function (x: number, y: number, z: number, width: number, depth: number) {
 		const mesh = new Mesh(lens, lamps); mesh.position.set(x, y, z); mesh.scale.set(width, 3, depth); root.add(mesh);
 	};
-	lamp(0, 198, 191, 83, 5);
-	for (const side of sides) { lamp(side * 102, 66, 178, 5, 21); lamp(side * 72, 198, 26, 8, 38); }
-	const jets = new Group(); jets.position.y = 34; engines.add(jets);
-	const exhaust = new MeshBasicMaterial({ color: '#ffce81' });
-	const flame = parts.own(new CylinderGeometry(13, 4, 37, 8));
-	for (const side of sides) for (const z of [-77, 85]) {
-		const plume = new Mesh(flame, exhaust); plume.position.set(side * podCenter, -18.5, z); jets.add(plume);
+	lamp(0, 194, 188, 92, 6);
+	for (const side of sides) {
+		lamp(side * (half - 1.8), 66, 178, 3, 21);
+		for (const z of [-49, 48, 147]) lamp(side * 49, 190, z, 7, 55);
 	}
+	const jets = createLiftExhaust(root, ports, 25, radius - 6);
 	const setRamp = function (open: number) {
-		const travel = clamp(open);
-		ramp.rotation.x = -Math.PI / 2 + (Math.PI / 2 + down) * travel;
-		upperSeal.scale.y = 1 - travel;
-		upperSeal.position.y = 207 * travel; upperSeal.visible = travel < 1;
-		lamps.color.setHex(travel > 0.5 ? 0xe8f3ce : 0xff794e);
+		moveRamp(Math.min(1, Math.max(0, open)));
+		lamps.color.setHex(open > .5 ? 0xe8f3ce : 0xff794e);
 	};
-	const setThrust = function (level01: number) {
-		const level = clamp(level01);
-		jets.visible = level > 0; jets.scale.y = level;
-	};
-	setRamp(0); setThrust(0);
-	finishMiniature(craft, 'structure');
-	return { root: craft, setRamp, setThrust, dispose: function () { craft.clear(); lamps.dispose(); exhaust.dispose(); parts.dispose(); } };
+	setRamp(0);
+	finishMiniature(root, 'structure');
+	return { root, setRamp, setThrust: jets.setThrust, dispose: function () { root.clear(); lamps.dispose(); jets.dispose(); parts.dispose(); } };
+};
+
+export const createDropship = function (livery?: { steel: string; accent: string }) {
+	return createFerry(false, livery);
 };
 
 export const createCompanyTransport = function (kind: TransportKind | undefined) {
 	if (kind === 'pod') return createDropPod();
-	if (kind !== 'shuttle') return createDropship();
-	const ship = createDropship({ steel: '#909c97', accent: '#edbc60' }, shuttleBeamScale);
-	ship.root.name = 'company-shuttle-vehicle';
-	return ship;
-};
-
-// X follows the orbital tender's keel. Its working bay is built between the
-// fore and aft hulls, with a recessed deck at y=0 and an open starboard mouth.
-export const createWayfarer = function () {
-	const parts = createShipParts('#768da2');
-	const { box, hull, beam, steel, dark, trim, accent, piston, recess, glass } = parts;
-	const root = new Group(); root.name = 'wayfarer-vehicle';
-	const drivePorts: Vector3[] = [];
-	hull(root, 'engine-block', steel, 'x', -16, [[-2060, 42, 140, 315], [-1870, 60, 229, 463], [-1040, 73, 224, 474], [-332, 80, 210, 462]]);
-	hull(root, 'fore-hull', steel, 'x', 0, [[679, 78, 213, 460], [1480, 73, 214, 457], [1990, 30, 147, 308], [2150, -2, 65, 178]]);
-	hull(root, 'underslung-keel', dark, 'x', -38, [[-2070, -77, 54, 260], [-1730, -125, 91, 397], [-550, -135, 98, 402], [1260, -125, 89, 402], [2000, -75, 44, 221]]);
-	hull(root, 'port-engineering-spine', steel, 'x', -472, [[-800, 94, 136, 69], [-365, 116, 218, 88], [720, 116, 218, 88], [1130, 89, 150, 62]]);
-	hull(root, 'hangar-roof', steel, 'x', 4, [[-580, 324, 22, 439], [-326, 343, 29, 492], [684, 343, 29, 492], [930, 319, 20, 435]]);
-	box(root, 'upper-cross-deck', dark, 180, 323, 46, 1018, 26, 911);
-	box(root, 'flight-deck-raft', dark, 180, -48, 20, 1018, 96, 985);
-	for (const side of sides) {
-		const z = side * 292;
-		hull(root, 'armored-shoulder', trim, 'x', z, [[-1880, 223, 32, 73], [-1510, 266, 46, 94], [-731, 265, 45, 94], [-512, 242, 27, 61]]);
-		hull(root, 'forecastle', trim, 'x', z * 0.83, [[820, 262, 24, 88], [1100, 286, 37, 108], [1660, 247, 41, 80], [1920, 184, 25, 48]]);
-		// Long recessed thermal radiators lie below the broad armor plates.
-		for (const x of [-1580, -1120, 1020, 1430]) {
-			box(root, 'radiator-trough', recess, x, 47, side * 457, 305, 86, 23);
-			for (const offset of [-108, -54, 0, 54, 108]) {
-				box(root, 'radiator-fin', dark, x + offset, 47, side * 473, 26, 73, 14).rotation.z = -0.22;
-			}
-		}
-		hull(root, 'engine-sponson', dark, 'x', side * 290, [[-2180, 38, 104, 98], [-1950, 66, 124, 133], [-1530, 99, 116, 141], [-1310, 108, 74, 94]]);
-		for (const y of [0, 131]) {
-			parts.cylinder(root, 'drive-collar', 78, 116, dark, -2178, y, side * 288, 'x');
-			parts.cylinder(root, 'drive-lip', 65, 15, piston, -2241, y, side * 288, 'x');
-			parts.cylinder(root, 'drive-throat', 51, 5, recess, -2250, y, side * 288, 'x');
-			const core = parts.cylinder(root, 'drive-core', 22, 5, glass, -2253, y, side * 288, 'x');
-			drivePorts.push(core.position.clone());
-		}
-		for (const x of [-1780, -1310, -830, 998, 1330]) {
-			box(root, 'running-light', glass, x, 158, side * 469, 34, 8, 8);
-		}
-		for (const x of [768, 846]) {
-			box(root, 'fore-service-bands', accent, x, 85, side * 463, 44, 213, 10).rotation.z = -0.35;
-		}
-		// A raised service trunk and its narrow windows give the tender a second deck of scale.
-		hull(root, 'aft-service-trunk', dark, 'x', side * 449, [[-1790, 168, 12, 21], [-1680, 184, 28, 36], [-704, 183, 27, 36], [-620, 166, 14, 20]]);
-		for (const x of [-1596, -1488, -1380, -1070, -962, -854]) {
-			box(root, 'crew-window', glass, x, 181, side * 486, 45, 8, 5);
-		}
-		hull(root, 'fore-keel-fairing', dark, 'x', z, [[1092, -108, 32, 93], [1265, -145, 66, 100], [1780, -118, 49, 47], [1951, -68, 19, 31]]);
-	}
-	hull(root, 'bridge-plinth', dark, 'x', -60, [[-1420, 278, 37, 170], [-1170, 315, 69, 204], [-568, 313, 59, 185], [-390, 289, 21, 119]]);
-	hull(root, 'bridge-brow', trim, 'x', -88, [[-1220, 377, 34, 121], [-1080, 399, 40, 157], [-656, 397, 43, 166], [-501, 362, 23, 118]]);
-	for (const x of [-1028, -932, -836, -740]) {
-		box(root, 'bridge-window-recess', dark, x, 400, 74, 81, 27, 13);
-		box(root, 'bridge-window', glass, x, 403, 81, 60, 9, 5);
-	}
-	box(root, 'communications-mast', dark, -1090, 462, -90, 14, 100, 16);
-	box(root, 'mast-array', trim, -1090, 488, -90, 115, 9, 20);
-	for (const x of [937, 1046]) box(root, 'company-flash', accent, x, 299, 229, 63, 53, 174).rotation.z = -0.12;
-
-	const bay = parts.group(root, 'wayfarer-flight-deck');
-	bay.position.set(180, 0, 65);
-	box(bay, 'hangar-deck', steel, 0, -5, -15, 982, 10, 928);
-	box(bay, 'belly-lip', trim, 0, -18, 438, 998, 34, 29);
-	box(bay, 'back-pressure-wall', dark, 0, 154, -475, 987, 310, 20);
-	box(bay, 'service-door-surround', trim, 272, 107, -460, 174, 185, 14);
-	box(bay, 'service-shutter', steel, 272, 106, -451, 152, 168, 10);
-	for (const y of [49, 81, 113, 145]) box(bay, 'shutter-slat', dark, 272, y, -444, 148, 5, 5);
-	// The bay behind the ramp has a lit open service gantry and cargo, visibly
-	// deeper than the plated door which will close in front of it.
-	box(bay, 'rear-gallery', steel, -52, 143, -429, 532, 13, 90);
-	box(bay, 'gallery-task-light', glass, -67, 136, -382, 418, 5, 7);
-	box(bay, 'rear-gallery-rail', piston, -52, 171, -384, 535, 5, 6);
-	for (const x of [-314, -226, -138, -50, 38, 126, 210]) {
-		box(bay, 'gantry-railing-post', dark, x, 159, -384, 6, 27, 6);
-	}
-	for (const x of [-299, -99, 101]) {
-		beam(bay, 'deck-brace', steel, [x, 22, -458], [x + 85, 132, -458], 14, 13);
-		beam(bay, 'wall-upright', trim, [x, 0, -452], [x, 255, -452], 18, 19);
-	}
-	for (const [x, y] of [[-183, 32], [-93, 32], [-181, 94]] as const) {
-		box(bay, 'freight-case', steel, x, y, -409, 85, 61, 74);
-		for (const offset of [-27, 27]) {
-			box(bay, 'case-strap', accent, x + offset, y, -370, 9, 61, 7);
-		}
-		box(bay, 'cargo-mark', trim, x, y + 10, -369, 16, 7, 5);
-	}
-	for (const side of sides) {
-		box(bay, 'inner-sidewall', steel, side * 490, 156, -10, 40, 312, 921);
-		box(bay, 'portal-jamb', dark, side * 484, 158, 427, 56, 330, 49);
-		box(bay, 'portal-corner-paint', accent, side * 492, 139, 453, 27, 203, 6);
-		box(bay, 'portal-marker', glass, side * 470, 250, 455, 10, 78, 6);
-		box(bay, 'deck-guide', trim, side * 218, 0.6, -10, 12, 1, 837);
-		for (const z of [-365, -140, 90, 318]) {
-			box(bay, 'service-gallery-column', dark, side * 436, 142, z, 23, 281, 27);
-			beam(bay, 'gantry-knee', trim, [side * 433, 213, z], [side * 363, 292, z], 15, 19);
-			box(bay, 'deck-caution-mark', accent, side * 244, 0.7, z, 30, 1.2, 11).rotation.y = side * 0.48;
-		}
-		box(bay, 'service-gallery', dark, side * 437, 115, -26, 84, 13, 851);
-		box(bay, 'gallery-rail', piston, side * 394, 137, -26, 5, 5, 849);
-		box(bay, 'gantry-practical', glass, side * 348, 292, -24, 12, 7, 759);
-	}
-	for (const z of [-360, -145, 125, 414]) {
-		box(bay, 'hangar-transverse', dark, 0, 314, z, 948, 30, 25);
-		box(bay, 'deck-light', glass, 0, 296, z, 248, 5, 13);
-	}
-	box(bay, 'bridge-crane', trim, 0, 259, -312, 837, 16, 28);
-	box(bay, 'travel-carriage', accent, 62, 243, -318, 112, 22, 52);
-	for (const side of sides) {
-		beam(bay, 'hoist-strap', piston, [62 + side * 39, 231, -318], [62 + side * 27, 155, -325], 5, 5);
-	}
-	box(bay, 'lifting-yoke', dark, 62, 150, -325, 88, 12, 18);
-	hull(bay, 'suspended-drive', accent, 'x', -325, [[24, 124, 15, 20], [37, 124, 25, 29], [90, 124, 25, 29], [101, 124, 15, 19]]);
-	box(bay, 'drive-band', dark, 54, 124, -325, 13, 51, 59);
-	parts.batch(root);
-	finishMiniature(root, 'structure');
-	return { root, bay, drivePorts, dispose: function () { root.clear(); parts.dispose(); } };
+	return createFerry(kind === 'shuttle');
 };

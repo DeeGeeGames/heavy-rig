@@ -153,11 +153,9 @@ export const createAudio = function () {
 	let contactSerial = 0;
 	const jog: Recording = { file: 'boots-concrete-cleaned.wav' };
 	const hatch: Recording = { file: 'mech-hatch-close.wav' };
-	const launchScore: Recording = { file: 'break-the-clamps.flac' };
 	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
-	const recordings = [jog, hatch, launchScore, jumpSound];
+	const recordings = [jog, hatch, jumpSound];
 	const soundtrack = createSoundtrack();
-	let launchScoreStarted = false;
 	let launchEffectsScheduled = false;
 	let jogVoice: Voice | undefined;
 	let hatchVoice: Voice | undefined;
@@ -184,7 +182,7 @@ export const createAudio = function () {
 	};
 	const clearVoices = function (bus?: Bus) {
 		for (const voice of voices) if (!bus || voice.bus === bus || (bus === 'effects' && voice.bus === 'contact')) stopVoice(voice);
-		if (!bus || bus === 'music') { launchScoreStarted = false; soundtrack.pause(); }
+		if (!bus || bus === 'music') soundtrack.pause();
 		if (!bus || bus === 'effects') {
 			synth?.laser.clear();
 			launchEffectsScheduled = false;
@@ -456,21 +454,12 @@ export const createAudio = function () {
 
 	const updateLaunch = function (time: number | undefined) {
 		if (!synth || time === undefined || !Number.isFinite(time) || time < 0) return;
+		if (launchEffectsScheduled || mix.effects === 0) return;
 		const at = synth.context.currentTime;
-		if (!launchEffectsScheduled && mix.effects > 0) {
-			for (const cue of launchCues) {
-				if (cue.at >= time) launchCue(cue.kind, at + cue.at - time);
-			}
-			launchEffectsScheduled = true;
+		for (const cue of launchCues) {
+			if (cue.at >= time) launchCue(cue.kind, at + cue.at - time);
 		}
-		const buffer = launchScore.buffer;
-		if (launchScoreStarted || !buffer || mix.music === 0 || time >= buffer.duration) return;
-		const source = synth.context.createBufferSource(); source.buffer = buffer;
-		// Match the audition's music-to-effects ratio through the game's master compressor.
-		const trim = synth.context.createGain(); trim.gain.value = 1.12;
-		source.connect(trim).connect(synth.music);
-		register({ source, nodes: [trim], bus: 'music' }, at, buffer.duration - time, time);
-		launchScoreStarted = true;
+		launchEffectsScheduled = true;
 	};
 	const clearFallback = function () {
 		clearVoices('music');

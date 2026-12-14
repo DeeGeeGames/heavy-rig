@@ -183,11 +183,14 @@ explicitly abort it. Interrupted sorties restart with their committed crews stil
 Crew-only days resolve immediately at commitment. The
 debrief reports every result and links damaged rigs to Engineering.
 
-Playable contracts, Instant Action and the Cinder field trial open aboard the
-dropship in the Wayfarer’s hangar. The Wayfarer stays in orbit while the
-dropship banks toward the planet, passes through cloud and flies over the
-mission’s landing site. The rigs board
-in the left-to-right order of their ground formation. Wingmates unload in an
+Playable contracts, Instant Action and the Cinder field trial open inside the
+commander’s transport on the HRV Wayfarer. The flight deck ends between the
+carrier’s twin bows. Reusable one-rig pods drop through this gap. Two-rig
+Hammerhead shuttles and four-rig Ox dropships fly the length of the slipway
+before banking toward the planet. The Wayfarer stays in orbit with the
+remaining transports in its side hangars.
+
+The rigs board in the left-to-right order of their ground formation. Wingmates unload in an
 order that leaves room for the rigs behind them. The commander steps off last,
 and the ramp stays down until the squad clears it. The camera
 pulls back to gameplay distance as the empty ship leaves. Travel and camera
@@ -1115,8 +1118,8 @@ and open directly from disk. Crowd profiling and shared model resources
 remain tracked in [performance issue #10](https://github.com/DeeGeeGames/heavy-rig/issues/10).
 
 “Wayfarer, Come In” plays across the title screen and ship departments. Its
-five-note piano theme returns on guitar in “Red Clay.” Mission launches keep
-“Break the Clamps,” timed to the 17-second dropship sequence.
+five-note piano theme returns on guitar in “Red Clay.” Mission launches play
+sound effects only.
 
 Missions and Frame Training share a rotation of “Red Clay,” “Cut Bank,”
 “Relay Blackout” and “Iron Dividend.” Each piece loops after 80–100 seconds.
