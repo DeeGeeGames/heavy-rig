@@ -148,14 +148,11 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			const fall = seconds - podRelease;
 			const pod = firstPod.body.position;
 			if (fall < 0) {
-				// From the launch controller's station the whole manifest is in
-				// view. Pan down the deck to follow the last vertical departure.
-				const slide = ease((sinceRelease - .18) / (podRelease - LAUNCH_TIMING.release));
+				// The window and console share the camera transform. Hold the
+				// station fixed in the bay until the cut below the bows.
 				const solo = assigned.length === 1;
-				const dolly = assigned.length === 4 ? 0 : assigned.length === 3 ? slide * .32 : slide;
 				frame(assigned.length === 4 ? 44 : 41, solo ? 1.05 : 1.72, .26);
-				cameraFrom(carrier.bay, (solo ? -173 : -279) + 92 * slide, (solo ? 184 : 281) + 34 * slide,
-					(solo ? -335 : -565) + 326 * dolly, pod.x * dolly * .58, 51 + 16 * slide, 31 + 445 * dolly);
+				cameraFrom(carrier.bay, solo ? -173 : -279, solo ? 184 : 281, solo ? -335 : -565, 0, 51, 31);
 			} else {
 				// Push through the two bows as the leading pod drops past the
 				// deck. Later pods remain overhead in their own lanes.
