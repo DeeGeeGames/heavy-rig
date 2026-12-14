@@ -154,7 +154,8 @@ export const createAudio = function () {
 	const jog: Recording = { file: 'boots-concrete-cleaned.wav' };
 	const hatch: Recording = { file: 'mech-hatch-close.wav' };
 	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
-	const recordings = [jog, hatch, jumpSound];
+	const launchMusic: Recording = { file: 'chain-drive.mp3' };
+	const recordings = [jog, hatch, jumpSound, launchMusic];
 	const soundtrack = createSoundtrack();
 	let launchEffectsScheduled = false;
 	let jogVoice: Voice | undefined;
@@ -585,7 +586,7 @@ export const createAudio = function () {
 		if (!uiActive) clearVoices('ui');
 		if (!audible) { clearVoices('music'); clearVoices('effects'); nextMusic = 0; return; }
 		if (phase === 'launch') {
-			if (mix.music > 0) soundtrack.prepare(context);
+			if (mix.music > 0) soundtrack.launch(context, synth.music, launchMusic.buffer, frame.launchTime);
 			updateLaunch(frame.launchTime);
 			return;
 		}

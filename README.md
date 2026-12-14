@@ -1118,8 +1118,9 @@ and open directly from disk. Crowd profiling and shared model resources
 remain tracked in [performance issue #10](https://github.com/DeeGeeGames/heavy-rig/issues/10).
 
 “Wayfarer, Come In” plays across the title screen and ship departments. Its
-five-note piano theme returns on guitar in “Red Clay.” Mission launches play
-sound effects only.
+five-note piano theme returns on guitar in “Red Clay.” “Chain Drive” plays once
+during mission launch, cutting out at touchdown for the landing effect.
+Skipping launch goes straight to the mission soundtrack.
 
 Missions and Frame Training share a rotation of “Red Clay,” “Cut Bank,”
 “Relay Blackout” and “Iron Dividend.” Each piece loops after 80–100 seconds.
