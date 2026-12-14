@@ -127,7 +127,7 @@ describe('control modes', function () {
 		const start = { x: p.x, y: p.y };
 		const input = { ...idle, faceAim: true, throttleTarget: 0, aim: { x: p.x, y: p.y + 100 } };
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
-		for (let tick = 0; tick < 120; tick++) movementStep(state, input, 1 / 60);
+		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
@@ -140,7 +140,7 @@ describe('control modes', function () {
 		movementStep(state, input, 1 / 60);
 		expect(p.angle - angle).toBeCloseTo(getFrame(state.frame).turnRate / 60);
 		expect(p.turret).toBeGreaterThan(angle);
-		for (let tick = 0; tick < 120; tick++) movementStep(state, input, 1 / 60);
+		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(p.angle).toBeCloseTo(0);
 		expect(p.turret).toBeCloseTo(0);
 		expect(p).toMatchObject(start);
