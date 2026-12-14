@@ -17,7 +17,16 @@ const stage = join(temporary, 'app');
 const steamInput = join(temporary, 'steam-input');
 const nativeModules = join(temporary, 'node_modules');
 try {
-	await buildGame(join(stage, 'game'));
+	const game = join(stage, 'game');
+	await buildGame(game);
+	// The canonical URL and social previews belong only to the public web page.
+	const index = Bun.file(join(game, 'index.html'));
+	const html = new HTMLRewriter()
+		.on('link[rel="canonical"], meta[name^="twitter:"], meta[property^="og:"]', {
+			element(element) { element.remove(); },
+		})
+		.transform(await index.text());
+	await Bun.write(index, html);
 	const git = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: projectRoot, stderr: 'ignore' });
 	const revision = git.success ? git.stdout.toString().trim() : 'unknown';
 	const shell = await Bun.build({

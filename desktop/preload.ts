@@ -54,7 +54,6 @@ const steamInput = function (): NonNullable<DesktopControls['steamInput']> {
 const controls: DesktopControls = {
 	demo: HEAVY_RIG_DEMO,
 	quit: function () { ipcRenderer.send('heavy-rig:quit'); },
-	...(HEAVY_RIG_DEMO ? { openDevelopmentSite: function () { ipcRenderer.send('heavy-rig:development-site'); } } : {}),
 	getFullscreen: async function () {
 		const active: unknown = await ipcRenderer.invoke('heavy-rig:get-fullscreen');
 		if (typeof active !== 'boolean') throw new Error('Missing desktop fullscreen state');

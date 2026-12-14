@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, net, protocol } from 'electron';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -160,11 +160,6 @@ if (!app.requestSingleInstanceLock()) {
 		});
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
-		});
-		if (HEAVY_RIG_DEMO) ipcMain.on('heavy-rig:development-site', function (event) {
-			if (fromGame(event)) void shell.openExternal('https://heavyrig.deegeegames.com/').catch(function (error: unknown) {
-				console.warn('Could not open the Heavy Rig development site.', error);
-			});
 		});
 		if (steamCloud) {
 			// Synchronous transactions preserve the game's checkpoint and quit semantics.

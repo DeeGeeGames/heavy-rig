@@ -513,7 +513,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	if (!desktop) alphaInterstitial.classList.add('alpha-with-release');
 	if (demo) {
 		element('alpha-save-warning').hidden = true;
-		element('alpha-demo-message').hidden = false;
 		titleDeck.classList.add('title-demo-deck');
 		element('title-save-status').textContent = 'Steam demo';
 		element('title-company').hidden = true;
@@ -1788,7 +1787,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		setPaused(navigation.screen === 'playing');
 	};
 	const listen = function (id: string, callback: () => void) { element(id).addEventListener('click', function () { if (!navigation.transitioning) callback(); }, listenerOptions); };
-	listen('alpha-demo-site', function () { if (demo) desktop?.openDevelopmentSite?.(); });
 	listen('alpha-continue', async function () {
 		if (!alphaNoticePending || !startupCover.hidden) return;
 		alphaInterstitial.inert = true;

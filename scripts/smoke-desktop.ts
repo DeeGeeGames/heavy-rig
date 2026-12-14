@@ -29,8 +29,11 @@ try {
 		if (await page.evaluate(function () { return window.heavyRigDesktop?.demo === true; }) !== demo) {
 			throw new Error('The packaged game opened in the wrong edition.');
 		}
-		if (demo && (!await page.locator('#alpha-demo-site').isVisible() || await page.locator('#alpha-save-warning').isVisible())) {
-			throw new Error('The demo did not display its development-site notice.');
+		if ((await page.content()).includes('heavyrig.deegeegames.com')) {
+			throw new Error('The Steam build includes a link to the browser game.');
+		}
+		if (await page.locator('#alpha-save-warning').isVisible() === demo) {
+			throw new Error('The save warning should appear only in the full game.');
 		}
 		await page.locator('#alpha-continue').click();
 		const loaded = await page.evaluate(async function () {

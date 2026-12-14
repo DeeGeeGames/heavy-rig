@@ -4,7 +4,6 @@ import type { SteamCompanySaves } from './steam-company-saves';
 export interface DesktopControls {
 	readonly demo?: boolean;
 	readonly quit: () => void;
-	readonly openDevelopmentSite?: () => void;
 	readonly getFullscreen: () => Promise<boolean>;
 	readonly toggleFullscreen: () => void;
 	readonly onFullscreenChanged: (listener: (active: boolean) => void) => () => void;
