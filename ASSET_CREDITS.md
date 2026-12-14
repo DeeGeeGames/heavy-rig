@@ -12,7 +12,7 @@ exterior departure into the bridge.
 
 ## Music
 
-“Red Clay,” “Cut Bank,” “Relay Blackout,” “Iron Dividend,” “Wayfarer, Come In,” “Homebound,” “Empty Seat” and “Break the Clamps” use the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
+“Red Clay,” “Cut Bank,” “Relay Blackout,” “Iron Dividend,” “Wayfarer, Come In,” “Homebound” and “Empty Seat” use the MuseScore General (MS Basic) instrument bank. Frank Wen created FluidR3, Michael Cowgill made the mono conversion, and S. Christian Collins adapted it for MuseScore General. [Instrument credits and MIT license](./public/licenses/MS-Basic.txt)
 
 ## Intro sound effects
 

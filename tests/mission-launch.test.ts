@@ -1,18 +1,18 @@
 import { expect, test } from 'bun:test';
-import { Box3, Matrix4, Scene, Vector3 } from 'three';
+import { Box3, Matrix4, Mesh, Scene, Vector3 } from 'three';
 import { createBiomeScenery } from '../src/biome-scenery';
 import { terrainPathClear } from '../src/field-terrain';
 import { shuttleBeamScale } from '../src/launch-berths';
 import { launchFootprint } from '../src/launch-footprint';
 import { createFleetLanding, planInsertion, createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
 import { cloudEntry, cloudExit, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchSceneTime } from '../src/launch-timing';
-import { DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-ships';
+import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from '../src/launch-ships';
 import { combatTargets, type Point } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 
 const { touchdown, lift } = LAUNCH_TIMING;
 
-test('the ship keeps moving through the clouds and meets the cues in the 17-second launch score', function () {
+test('the ship keeps moving through the clouds and stays in sync with sound effects throughout the 17-second launch', function () {
 	const extra = LAUNCH_DURATION - LAUNCH_TIMING.end;
 	expect(LAUNCH_DURATION).toBe(17);
 	expect(Object.fromEntries(launchCues.map(function (cue) { return [cue.kind, cue.at]; })))
@@ -180,6 +180,29 @@ test('two equipped rigs fit inside the narrow shuttle with clearance at the clos
 	if (!commander || !wingmate) throw new Error('Missing shuttle passenger');
 	expect(commander.front).toBeLessThan(wingmate.back);
 	expect(wingmate.front).toBeLessThan(DROPSHIP_DECK.hinge);
+});
+
+test('the ferry meshes leave both the standing berths and the route to the ramp clear', function () {
+	for (const kind of ['dropship', 'shuttle'] as const) {
+		const ship = createCompanyTransport(kind);
+		const half = kind === 'shuttle' ? 71 : 152;
+		const deck = DROPSHIP_DECK.height;
+		// Allow for floor tread, the overhead knee braces and the edges of
+		// the door. Check the actual batched geometry, including landing gear.
+		const aisle = new Box3(new Vector3(-half, deck + 1, -91), new Vector3(half, deck + 153, 202));
+		const point = new Vector3();
+		try {
+			ship.root.updateMatrixWorld(true);
+			ship.root.traverseVisible(function (mesh) {
+				if (!(mesh instanceof Mesh)) return;
+				const positions = mesh.geometry.getAttribute('position');
+				for (let i = 0; i < positions.count; i++) {
+					point.fromBufferAttribute(positions, i).applyMatrix4(mesh.matrixWorld);
+					if (aisle.containsPoint(point)) throw new Error(`${kind} intrudes into aisle at ${point.toArray()}`);
+				}
+			});
+		} finally { ship.dispose(); }
+	}
 });
 
 test('the ship keeps the ramp down while the last rig still has a foot on it', function () {

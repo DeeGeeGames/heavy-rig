@@ -16,7 +16,7 @@ export interface LandingSite {
 }
 
 export const approachRun = 550, approachDescent = 150;
-// The transport banks ten degrees on departure. Allow for the outside pod
+// The transport banks ten degrees on departure. Allow for the outside engine
 // dipping and the roof swinging beyond the level hull.
 const bankClearance = Math.ceil(DROPSHIP_WIDTH / 2 * Math.sin(Math.PI / 18));
 

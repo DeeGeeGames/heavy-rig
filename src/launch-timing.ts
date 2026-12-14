@@ -1,8 +1,8 @@
-// Keyframes on the animation clock. The score and combat handoff use elapsed time.
+// Keyframes on the animation clock. Sound effects and combat handoff use elapsed time.
 export const LAUNCH_TIMING = {
-	carrier: 2.5,
+	carrier: 2.17,
+	deck: 3.2,
 	release: 4,
-	descent: 5.5,
 	approach: 8.25,
 	touchdown: 9.75,
 	lift: 14.25,
@@ -11,7 +11,7 @@ export const LAUNCH_TIMING = {
 
 export const cloudEntry = LAUNCH_TIMING.approach - .85;
 export const cloudExit = LAUNCH_TIMING.approach + .65;
-const extraCloudSeconds = .25; // Half a beat of drift through the cloud bank.
+const extraCloudSeconds = .25; // Extra drift through the cloud bank.
 export const LAUNCH_DURATION = LAUNCH_TIMING.end + extraCloudSeconds;
 
 // Ease into and out of the cloud bank. Both cameras and the drifting clouds

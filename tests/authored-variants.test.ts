@@ -2,6 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 import { FileLoader, Mesh, Raycaster, Vector3, type Object3D } from 'three';
 import { createMount, getWeapon, type FireInputs } from '../src/arsenal';
 import { authoredMuzzleError, loadPlayableMechFamily, playableMechUrl } from '../src/authored-mech';
+import { boardingLayouts, DROPSHIP_DECK } from '../src/launch-berths';
+import { launchFootprint } from '../src/launch-footprint';
 import { createGait } from '../src/gait';
 import { canEquipWeapon, getHardpoints, stockPackage } from '../src/hardpoints';
 import { createMech } from '../src/mech-3d';
@@ -95,6 +97,36 @@ test('playable B/C cartridges fit their approved body and use their physical fir
 			}
 		}
 	} finally { load.mockRestore(); }
+});
+
+test('every equipped chassis clears its neighbours and the sealed Ox ramp', async function () {
+	const [layout] = boardingLayouts([-2, -1, 1, 2].map(function (x) { return { x, z: 0 }; }), 'dropship');
+	if (!layout) throw new Error('Missing full dropship layout');
+	const load = loadLocalMechs();
+	let front = 0, back = 0, width = 0;
+	try {
+		for (const chassis of CHASSIS_IDS) {
+			const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis));
+			for (const factory of factories) {
+				const uninstall = factory.install();
+				try {
+					const kit = stockPackage(factory.frame);
+					const shape = launchFootprint(factory.frame, loadedMounts(kit.loadout, kit.reserves));
+					front = Math.max(front, shape.halfLength + shape.forward);
+					back = Math.max(back, shape.halfLength - shape.forward);
+					width = Math.max(width, shape.halfWidth + Math.abs(shape.side));
+				} finally { uninstall(); factory.dispose(); }
+			}
+		}
+	} finally { load.mockRestore(); }
+	for (const berth of layout) {
+		expect(Math.abs(berth.x) + width).toBeLessThan(DROPSHIP_DECK.halfWidth);
+		expect(berth.z + front).toBeLessThan(DROPSHIP_DECK.hinge);
+		for (const other of layout) {
+			if (berth.x === other.x && berth.z < other.z) expect(berth.z + front).toBeLessThan(other.z - back);
+			if (berth.x < other.x) expect(berth.x + width).toBeLessThan(other.x - width);
+		}
+	}
 });
 
 test('every playable body fits its driving lamps and can sweep the searchlight independently', async function () {
