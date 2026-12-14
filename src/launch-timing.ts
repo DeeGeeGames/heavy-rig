@@ -9,23 +9,34 @@ export const LAUNCH_TIMING = {
 	end: 16.75,
 } as const;
 
-export const cloudEntry = LAUNCH_TIMING.approach - .85;
-export const cloudExit = LAUNCH_TIMING.approach + .65;
-const extraCloudSeconds = .25; // Extra drift through the cloud bank.
-export const LAUNCH_DURATION = LAUNCH_TIMING.end + extraCloudSeconds;
+export const descentStart = LAUNCH_TIMING.approach - .85;
+export const descentEnd = LAUNCH_TIMING.approach + .65;
+const descentDelay = .25;
+export const LAUNCH_DURATION = LAUNCH_TIMING.end + descentDelay;
 
-// Ease into and out of the cloud bank. Both cameras and the drifting clouds
-// keep moving through the cut and return to their authored speed at the edges.
+const smoothstep = function (value: number) {
+	const t = Math.max(0, Math.min(1, value));
+	return t * t * (3 - 2 * t);
+};
+
+// Spread the extra quarter second across the descent so both shots keep moving.
 export const launchSceneTime = function (elapsed: number) {
-	const progress = Math.max(0, Math.min(1, (elapsed - cloudEntry) / (cloudExit + extraCloudSeconds - cloudEntry)));
-	const delay = extraCloudSeconds * progress * progress * (3 - 2 * progress);
+	const progress = smoothstep((elapsed - descentStart) / (descentEnd + descentDelay - descentStart));
+	const delay = descentDelay * progress;
 	return Math.min(elapsed - delay, LAUNCH_TIMING.end);
+};
+
+// Briefly hold at black across the switch from orbit to the landing camera.
+export const launchFade = function (time: number) {
+	const offset = time - LAUNCH_TIMING.approach;
+	const duration = offset < 0 ? .38 : .3;
+	return 1 - smoothstep((Math.abs(offset) - .05) / duration);
 };
 
 export const launchCues = [
 	{ at: 2, kind: 'latch' },
 	{ at: LAUNCH_TIMING.release, kind: 'release' },
-	{ at: LAUNCH_TIMING.touchdown + 0.5 + extraCloudSeconds, kind: 'land' },
-	{ at: LAUNCH_TIMING.lift + extraCloudSeconds, kind: 'lift' },
+	{ at: LAUNCH_TIMING.touchdown + 0.5 + descentDelay, kind: 'land' },
+	{ at: LAUNCH_TIMING.lift + descentDelay, kind: 'lift' },
 ] as const;
 export type LaunchCue = (typeof launchCues)[number]['kind'];

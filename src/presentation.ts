@@ -36,10 +36,9 @@ import { createDriveVectors } from './drive-vectors-3d';
 import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
 import { createLaunchFlight, type LaunchTransports } from './launch-flight';
-import { createLaunchClouds } from './launch-clouds';
 import type { OwnedTransport } from './transports';
 import { createFleetLanding, createSurfacePickup, planInsertion } from './launch-surface';
-import { LAUNCH_TIMING } from './launch-timing';
+import { launchFade, LAUNCH_TIMING } from './launch-timing';
 import type { FieldTerrain } from './field-terrain';
 import type { FallenRigPose } from './rig-collapse';
 import { groundAimSlope, groundHeight } from './terrain-elevation';
@@ -193,11 +192,9 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const complements = new WeakMap<CombatStateView, LaunchTransports>();
 		let launchPlan: ReturnType<typeof planInsertion> | undefined;
 		let flight: ReturnType<typeof createLaunchFlight> | undefined;
-		let clouds: ReturnType<typeof createLaunchClouds> | undefined;
 		let surface: ReturnType<typeof createFleetLanding> | undefined;
 		const releaseLaunch = function () {
 			flight?.dispose(); flight = undefined;
-			clouds = undefined;
 			surface?.dispose(); surface = undefined;
 			launchOwner = undefined;
 			launchPlan = undefined;
@@ -450,7 +447,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					launchOwner = state;
 					const transports = complements.get(state) ?? simulationTransports;
 					launchPlan ??= planInsertion(state, state.mission.map, transports.assigned);
-					clouds ??= createLaunchClouds(state.mission.map);
 					if (launchTime < LAUNCH_TIMING.approach) {
 						const lead = launchPlan[0];
 						if (!lead) throw new Error('Missing launch transport');
@@ -593,7 +589,14 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			drawOverlay: function (showIndicatorInfo: boolean) {
 				if (launchTime !== undefined || pickup) {
 					ctx.clearRect(0, 0, width, height);
-					if (launchTime !== undefined) clouds?.(ctx, width, height, launchTime);
+					const opacity = launchTime === undefined ? 0 : launchFade(launchTime);
+					if (opacity > 0) {
+						ctx.save();
+						ctx.fillStyle = '#060a10';
+						ctx.globalAlpha = opacity;
+						ctx.fillRect(0, 0, width, height);
+						ctx.restore();
+					}
 					return;
 				}
 				if (disposed || !overlay || width <= 0 || height <= 0) return;
