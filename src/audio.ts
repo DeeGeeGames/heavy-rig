@@ -5,6 +5,7 @@ import type { FeedbackFamily, WeaponCue } from './weapon-feedback';
 import { firingReportTime, reserveImpactOnsets, type FireReport } from './audio-timing';
 import type { ArmorBurst } from './rig-defeat-audio';
 import { createInductionCoil } from './induction-coil';
+import { clampCombatZoom, MAX_COMBAT_ZOOM } from './shared/camera-zoom';
 import { createSoundtrack, loadAudio } from './soundtrack';
 
 // Ground Pound contains six −6 dB takes per chassis, each padded to 750 ms.
@@ -23,6 +24,7 @@ export interface AudioFrame {
 	heat: number;
 	active: boolean;
 	uiActive?: boolean;
+	combatZoom?: number;
 	phase?: AudioPhase;
 	intensity?: number;
 	danger?: number;
@@ -139,6 +141,7 @@ export const createAudio = function () {
 	let disposed = false;
 	let muted = false;
 	let active = false;
+	let zoomGain = 1;
 	let uiActive = false;
 	let unlocking = false;
 	let unavailable = false;
@@ -266,7 +269,7 @@ export const createAudio = function () {
 		const at = synth.context.currentTime;
 		synth.master.gain.setTargetAtTime(!muted ? mix.master * 0.72 : 0, at, 0.012);
 		synth.music.gain.setTargetAtTime(active ? mix.music * (at < musicDuckUntil ? 0.55 : 1) : 0, at, 0.04);
-		synth.effects.gain.setTargetAtTime(active ? mix.effects : 0, at, 0.025);
+		synth.effects.gain.setTargetAtTime(active ? mix.effects * zoomGain : 0, at, 0.025);
 		synth.ui.gain.setTargetAtTime(uiActive ? mix.effects : 0, at, 0.012);
 	};
 	const setMix = function (value: AudioMix) {
@@ -563,6 +566,7 @@ export const createAudio = function () {
 
 	const update = function (frame: AudioFrame) {
 		active = frame.active;
+		zoomGain = frame.combatZoom === undefined ? 1 : Math.sqrt(clampCombatZoom(frame.combatZoom) / MAX_COMBAT_ZOOM);
 		uiActive = frame.uiActive ?? frame.active;
 		if (!synth || disposed) return;
 		const { context, engine, engineFilter, engineGain, mechanicalGain, laser } = synth;
