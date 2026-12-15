@@ -92,7 +92,7 @@ test('ECS beam feedback stays authoritative through pause, resource replacement,
 		world.update(1 / 60);
 		expect(state.beams.map(function (beam) { return beam.slot; })).toEqual([2, 3]);
 		expect(state.beams).toBe(world.getResource('combatFeedback').beams);
-		world.addResource('combatFeedback', { ...world.getResource('combatFeedback'), beams: [{ slot: 3, x: 1200, y: 700 }] });
+		world.setResource('combatFeedback', { ...world.getResource('combatFeedback'), beams: [{ slot: 3, x: 1200, y: 700 }] });
 		expect(state.beam).toBe(state.beams[0]); expect(state.beam?.x).toBe(1200);
 		state.beam = undefined; expect(world.getResource('combatFeedback').beams).toEqual([]);
 		const next = combat.attach(scenario());

@@ -612,7 +612,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		};
 	} catch (error: unknown) {
 		try { disposeAllocated(); }
-		catch (cleanupError: unknown) { throw new AggregateError([error, cleanupError], 'Presentation initialization failed'); }
+		catch (cleanupError: unknown) { throw new AggregateError([error, cleanupError], 'Presentation initialization failed', { cause: cleanupError }); }
 		throw error;
 	}
 };
