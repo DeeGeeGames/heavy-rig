@@ -2846,6 +2846,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const briefing = usesMenuScore(navigation.screen);
 		const audibleMenu = (launching && !navigation.transitioning && !navigation.auxiliary) || briefing || (result && (finishing || now < terminalUntil + 30000));
 		return { speed: combat ? state.player.speed : 0, laser: combat && !!state.beam, heat: state.player.heat,
+			...(combat || finishing ? { combatZoom: presentation.getZoom() } : {}),
 			theme: escape && !bayLesson ? 'pursuit' as const : 'standard' as const,
 			alarm: combat && escape && !bayLesson,
 			extracting: state.mission?.stage === 'extract',
