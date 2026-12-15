@@ -17,7 +17,7 @@ const track = function (state: ReturnType<typeof createState>, controls: Control
 
 test('controller missiles lock off center without steering, then drop acquisition when the torso turns away', function () {
 	const { state, first, controls } = setup();
-	first.y += GUIDED_TEST_RANGE * .04;
+	first.y += GUIDED_TEST_RANGE * Math.tan(6 * Math.PI / 180);
 	const visible = function () { return true; };
 	expect(controllerTarget(state, visible)).toBe(first.id);
 	const held: Controls = { ...controls, aim: { x: first.x, y: state.player.y, controller: true } };
@@ -26,10 +26,10 @@ test('controller missiles lock off center without steering, then drop acquisitio
 		weaponsStep(state, held, dt);
 	}
 	expect(state.player.turret).toBeCloseTo(0);
-	expect(missileLockLabel(state, first.id)).toContain('LOCKED');
+	expect(missileLockLabel(state, first.id)).toBe('LOCKED 100%');
 	weaponsStep(state, { ...held, fire: [true, false, false, false] }, dt);
 	expect(state.shots.length).toBeGreaterThan(0);
-	state.player.turret = -.1;
+	state.player.turret = -2 * Math.PI / 180;
 	expect(controllerTarget(state, visible)).toBeUndefined();
 	weaponsStep(state, held, dt);
 	expect(state.player.targetId).toBeUndefined();

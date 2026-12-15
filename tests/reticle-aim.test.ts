@@ -71,7 +71,7 @@ test('linked mortar fire and the HUD follow a reticle beyond minimum range even 
 	expect(state.strikes).toHaveLength(1);
 });
 
-test('a stationary cursor loses a moving contact immediately and must reacquire before guided fire', function () {
+test('a stationary cursor assists a near miss, loses a contact outside the radius and must reacquire before guided fire', function () {
 	const state = createState({ frame: 'morrow' });
 	Object.assign(state.player, { x: 200, y: 600, angle: 0, turret: 0 });
 	const scout = target('scout', 1400);
@@ -81,27 +81,32 @@ test('a stationary cursor loses a moving contact immediately and must reacquire 
 	const screen = toScreen(scout, camera, width, height, enemyVolume(scout).elevation);
 	const ray = rayAt(screen, camera);
 	const tick = function () {
-		const contact = reticleContact(state, ray);
+		const contact = reticleContact(state, ray, {
+			cursor: screen, pixelsPerMeter: width / (camera.right - camera.left),
+			project: function (point) { return toScreen(point, camera, width, height, point.elevation); },
+		});
 		weaponsStep(state, {
 			aim: contact?.aim ?? { x: ray.end.x, y: ray.end.y }, ...(contact ? { targetId: contact.id } : {}),
 			drive: 0, turn: 0, stop: false, fire: [true, false, false, false], coolant: false,
 		}, dt);
 	};
-	for (let i = 0; i < 89; i++) tick();
+	for (let i = 0; i < 88; i++) tick();
+	scout.y += 60;
+	expect(reticleContact(state, ray)).toBeUndefined();
+	tick();
 	expect(state.player.missileLock?.progress).toBeCloseTo(89 / 90);
-	// At wide zoom this is still well inside the previous cursor snap radius.
-	scout.y += 70;
+	scout.y += 40;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.player.missileLock).toBeUndefined();
 	expect(state.shots).toHaveLength(0);
 	expect(state.player.heat).toBe(0);
-	scout.y -= 70;
+	scout.y -= 100;
 	for (let i = 0; i < 89; i++) tick();
 	expect(state.shots).toHaveLength(0);
 	tick();
 	expect(state.shots[0]?.target).toBe(scout.id);
-	scout.y += 70;
+	scout.y += 100;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.shots[0]?.target).toBe(scout.id);
