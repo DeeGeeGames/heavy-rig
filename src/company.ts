@@ -6,7 +6,7 @@ import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-pri
 export { WEAPON_PRICES } from './equipment-prices';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment, weaponOfferPrice } from './market';
 import { localCommerce, priceAtPercent } from './faction-standing';
-import { WEAPONS, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
+import { EXPANSION_MODELS, WEAPONS, WEAPON_TIERS, weaponIdForTier, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
 import { advanceInfestation } from './infestation';
 import { advanceFronts } from './fronts';
 import { getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
@@ -566,11 +566,20 @@ export const isAssignment = function (value: unknown): value is PilotAssignment 
 const isInventory = function (value: unknown): value is Record<WeaponId, number> {
 	return isObject(value) && WEAPONS.every(function (weapon) { return isInteger(value[weapon.id], 0, MAX_INVENTORY); });
 };
+// Older stores predate all four additions. Only backfill a wholly absent set
+// so a partially written inventory still fails validation.
+const expansionIds = EXPANSION_MODELS.flatMap(function (model) {
+	return WEAPON_TIERS.map(function ({ tier }) { return weaponIdForTier(model, tier); });
+});
+const migrateInventory = function (value: unknown) {
+	if (!isObject(value) || expansionIds.some(function (id) { return Object.hasOwn(value, id); })) return value;
+	return { ...value, ...Object.fromEntries(expansionIds.map(function (id) { return [id, 0]; })) };
+};
 // Validate the whole ownership transaction, not just individual shapes. An
 // edited/corrupt save must not equip or reserve more copies than were owned.
 export type ShipHoldings = Pick<CompanyState, 'fleet' | 'pilots' | 'inventory' | 'transports' | 'workOrders'>;
 export const parseHoldings = function (value: Record<string, unknown>, day: number): ShipHoldings | undefined {
-	const fleet = value['fleet'], pilots = value['pilots'], inventory = value['inventory'], savedOrders = value['workOrders'], transports = value['transports'];
+	const fleet = value['fleet'], pilots = value['pilots'], inventory = migrateInventory(value['inventory']), savedOrders = value['workOrders'], transports = value['transports'];
 	if (!Array.isArray(fleet) || !fleet.every(isOwnedMech) || new Set(fleet.map(function (rig) { return rig.frameId; })).size !== fleet.length
 		|| !Array.isArray(pilots) || !pilots.every(isPilotId) || new Set(pilots).size !== pilots.length
 		|| !Array.isArray(transports) || !transports.every(isOwnedTransport) || new Set(transports.map(function (hull) { return hull.id; })).size !== transports.length

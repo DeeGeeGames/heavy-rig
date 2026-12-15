@@ -592,6 +592,8 @@ export const isEnemyMech = function (enemy: Pick<Unit, 'kind'>): boolean { retur
 const enemyRigSpeedMultiplier = function (enemy: Unit) { return rigSpeedMultiplier(isEnemyMech(enemy) && enemy.reactor?.overheated === true); };
 const enemyCanFire = function (enemy: Unit, target: Point): boolean { return !isEnemyMech(enemy) || inFiringArc(enemy, enemy.hullAngle ?? enemy.angle, target); };
 const volleySpacing = function (weapon: WeaponDefinition): number { return 0.1 * getWeaponTier(weapon.tier).interval; };
+// Keep the first round on aim even when ammunition or heat cuts a burst short.
+const scatterPosition = function (index: number) { return index % 2 === 0 ? index / 2 : -(index + 1) / 2; };
 const fanPosition = function (projectile: number, count: number): number { return projectile - (count - 1) / 2; };
 const tubeIndex = function (count: number, sequence: number): number { return count > 0 ? sequence % count : 0; };
 const weaponBase = function (body: WeaponBody, terrain: FieldTerrain | undefined, aim?: Point): WeaponBody {
@@ -696,7 +698,7 @@ const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: 
 		...(missileLoftSeconds === undefined ? {} : { missileLoftSeconds }),
 		...(body.armTrack && body.armTrack.progress === 1 && weapon.family !== 'launcher' ? { called: body.armTrack } : {}),
 		kind: weapon.kind, weapon: weapon.id, slot, target: weapon.kind === 'missile' ? selected?.id : undefined, damage: weapon.damage * gunner.damage, ...source,
-		...(weapon.splash > 0 ? { splash: weapon.splash } : {}), ...(weapon.kind === 'ppc' ? { hitIds: [] } : {}),
+		...(weapon.splash > 0 ? { splash: weapon.splash } : {}), ...(weapon.piercing ? { hitIds: [] } : {}),
 		...(dashTracerRound(weapon.kind, mount.rounds, slot) ? { dashTracer: true } : {}) });
 	muzzleFlash(state, origin, heading, weapon, slot, source);
 };
@@ -1125,7 +1127,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 				if (Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
 				const muzzle = getPlayerMuzzle(state.frame, slot, base, p.turret, undefined, at, state.authoredPose);
 				if (terrain && muzzleBlocked(terrain, p, muzzle, at)
-					|| weapon.kind !== 'ppc' && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
+					|| !weapon.piercing && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
 			}
 		} else if (guided) return 'LOCK';
 		if (mount.firing || mount.rocketVolley) return 'FIRING';
@@ -1370,7 +1372,9 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		for (let projectile = 0; projectile < (weapon.kind === 'rocket' || weapon.stream ? 1 : weapon.projectiles); projectile++) {
 			if (!consumeFire(mount, p)) break;
 			const sequence = gunner.shots();
-			const dispersion = weapon.kind === 'bullet' ? bulletSpread(sequence) : weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
+			const dispersion = weapon.kind === 'bullet' ? bulletSpread(sequence)
+				: weapon.modelId === 'scattergun' ? scatterPosition(projectile)
+				: weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
 			const spread = dispersion * weapon.spread;
 			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, convergence);
 		}
@@ -1387,7 +1391,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		mount.firing = true;
 		if (!automated) {
 			if (weapon.kind === 'cannon' || weapon.kind === 'ppc') state.cannonIn = 0.65;
-			if (weapon.kind === 'ppc') state.shake = 4;
+			if (weapon.kind === 'ppc' && weapon.size === 'medium') state.shake = 4;
 			state.events.push(weapon.kind === 'bullet' ? 'machine-gun' : weapon.kind);
 		}
 	});
@@ -2510,7 +2514,7 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 				const armor = hit.target.kind === 'enemy';
 				projectileImpact(state, shot, family, impact, shot.splash ?? (shot.kind === 'ppc' ? 55 : shot.kind === 'cannon' ? 45 : 20), shot.kind === 'ppc' ? '#b1a0ff' : '#ffd28b',
 					{ surface: armor ? 'armor' : 'concrete', normal: volumeNormal(targetVolume(hit.target, terrain), impact), target: armor ? hit.target.id : undefined, affected });
-				if (playerFire && shot.kind === 'ppc') state.shake = Math.max(state.shake, 2);
+				if (playerFire && shot.kind === 'ppc' && (!shot.weapon || getWeapon(shot.weapon).size === 'medium')) state.shake = Math.max(state.shake, 2);
 				if (!shot.hitIds) break;
 			}
 		}

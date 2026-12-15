@@ -92,6 +92,19 @@ describe('Heavy Rig arsenal', function () {
 		advance(state, 0.1); expect(missile.vx).toBe(headingX); expect(missile.vy).toBe(headingY);
 	});
 
+	test('pulse and plasma stop at first contact and only plasma damages adjacent rigs', function () {
+		for (const starter of ['pulse-emitter', 'plasma-cannon'] as const) {
+			const state = createState({ starter, frame: 'longbow' }); state.spawnIn = 3600;
+			const first = target(state, 900, 480), nearby = target(state, 960, 480), behind = target(state, 900, 300);
+			step(state, { ...idle, targetId: behind.id, aim: behind, fire: [true, false, false, false] }, 1 / 60);
+			advance(state, 1);
+			const damage = getWeapon(starter).damage;
+			expect(first.hp).toBe(1000 - damage);
+			expect(nearby.hp).toBeCloseTo(starter === 'plasma-cannon' ? 1000 - damage * .6 : 1000);
+			expect(behind.hp).toBe(1000);
+		}
+	});
+
 	test('particle bolts pierce multiple targets once each without inflating projectile hit rate', function () {
 		const state = createState({ starter: 'ppc' }); state.spawnIn = 3600;
 		const enemies = [target(state, 900, 480), target(state, 900, 420), target(state, 900, 360)];

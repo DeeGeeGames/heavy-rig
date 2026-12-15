@@ -1,5 +1,6 @@
 export type LauncherId = 'stream-missiles' | 'cluster-missiles' | 'stream-rockets' | 'cluster-rockets';
-export type WeaponModelId = `${LauncherId}-${4 | 6}` | 'laser' | 'machine-gun' | 'autocannon' | 'ppc' | 'stream-missiles' | 'cluster-missiles' | 'stream-rockets' | 'cluster-rockets';
+export const EXPANSION_MODELS = ['slug-driver', 'scattergun', 'pulse-emitter', 'plasma-cannon'] as const;
+export type WeaponModelId = typeof EXPANSION_MODELS[number] | `${LauncherId}-${4 | 6}` | 'laser' | 'machine-gun' | 'autocannon' | 'ppc' | 'stream-missiles' | 'cluster-missiles' | 'stream-rockets' | 'cluster-rockets';
 export type WeaponTier = 0 | 1 | 2 | 3 | 4 | 5;
 export type WeaponId = WeaponModelId | `${WeaponModelId}:t${Exclude<WeaponTier, 0>}`;
 export interface WeaponTierDefinition {
@@ -69,6 +70,7 @@ export interface WeaponDefinition {
 	spread: number;
 	splash: number;
 	stream?: boolean;
+	piercing?: true;
 }
 type HardwareWeapon = Omit<WeaponDefinition, 'modelId' | 'tier' | 'id'> & { id: WeaponModelId };
 type BaseWeapon = Omit<WeaponDefinition, 'mass' | 'ammunition' | 'modelId' | 'tier' | 'id'> & { id: WeaponModelId };
@@ -79,15 +81,21 @@ const BASE_WEAPONS: readonly BaseWeapon[] = [
 	{ id: 'autocannon', family: 'ballistic', size: 'medium', name: 'AC/38', type: 'Auto Cannon', role: 'Precise impact', description: 'Heavy, accurate shells. Reliable opening fire with modest reactor demand.', color: '#ffd28b', icon: '╋', kind: 'cannon', damage: 38, interval: 1, heat: 7, range: 845, speed: 2600, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'laser', family: 'energy', size: 'small', name: 'ARC', type: 'Laser', role: 'Continuous beam', description: 'Hold for half a second to charge the emitter. Keep holding to cut into the first target the beam touches.', color: '#8ff5e7', icon: 'ϟ', kind: 'laser', damage: 56, interval: 0, heat: 40, range: 1240, speed: 0, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'machine-gun', family: 'ballistic', size: 'small', name: 'RATTLER', type: 'Machine Gun', role: 'Cool sustained fire', description: `Low-heat tracers spread at range. Stagger ${BELT_SIZE}-round belts to cover each ${BELT_RELOAD}s reload. Sustained fire slows torso tracking.`, color: '#fff2ba', icon: '≋', kind: 'bullet', damage: 4, interval: 0.16, heat: 0.45, range: 700, speed: 4000, projectiles: 1, spread: RATTLER_SPREAD, splash: 0 },
-	{ id: 'ppc', family: 'energy', size: 'medium', name: 'TEMPEST', type: 'Particle Projection Cannon', role: 'Piercing pulse', description: 'A fast charged particle bolt punches through a line of rigs. Long recharge; heavy heat.', color: '#b1a0ff', icon: '◉', kind: 'ppc', damage: 160, interval: 2.4, heat: 36, range: 1000, speed: 2200, projectiles: 1, spread: 0, splash: 0 },
+	{ id: 'ppc', family: 'energy', size: 'medium', name: 'TEMPEST', type: 'Particle Projection Cannon', role: 'Piercing pulse', description: 'A fast charged particle bolt punches through a line of rigs. Long recharge; heavy heat.', color: '#b1a0ff', icon: '◉', kind: 'ppc', piercing: true, damage: 160, interval: 2.4, heat: 36, range: 1000, speed: 2200, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'stream-missiles', family: 'launcher', size: 'small', name: 'NEEDLE', type: 'Stream Missiles', role: 'Guided pressure', description: 'A steady stream of guided missiles fans out, then converges on the selected target.', color: '#9be99e', icon: '↗', kind: 'missile', damage: 25, interval: 1.8, heat: 2.5, range: 2000, speed: 2400, projectiles: 1, spread: GUIDED_FAN_SPREAD, splash: 0 },
 	{ id: 'cluster-missiles', family: 'launcher', size: 'small', name: 'TRIDENT', type: 'Cluster Missiles', role: 'Guided area salvo', description: 'Guided warheads fan out, converge and burst against clustered enemies.', color: '#b7e876', icon: '⋀', kind: 'missile', damage: 30, interval: 1.4, heat: 5, range: 2000, speed: 2160, projectiles: 3, spread: GUIDED_FAN_SPREAD, splash: 65 },
 	{ id: 'stream-rockets', family: 'launcher', size: 'small', name: 'LANCE', type: 'Stream Rockets', role: 'Unguided pressure', description: 'Fast rockets fly straight along the turret bearing. Lead moving targets.', color: '#ffad6a', icon: '⇢', kind: 'rocket', damage: 31, interval: 1.7, heat: 2.5, range: 1000, speed: 2080, projectiles: 1, spread: 0, splash: 0 },
 	{ id: 'cluster-rockets', family: 'launcher', size: 'small', name: 'HAILSTORM', type: 'Cluster Rockets', role: 'Unguided area volley', description: 'Unguided rockets fire straight forward from random tubes in the pod. Lead moving targets.', color: '#ff837a', icon: '⋔', kind: 'rocket', damage: 32, interval: 1.3, heat: 4.5, range: 900, speed: 1880, projectiles: 5, spread: 0, splash: 80 },
+	{ id: 'slug-driver', family: 'ballistic', size: 'small', name: 'SPIKE', type: 'Slug Driver', role: 'Precision fire', description: 'Single fast slugs fly straight at long range. A slow cycle punishes misses.', color: '#f5de98', icon: '➤', kind: 'cannon', damage: 24, interval: 1.2, heat: 5, range: 1160, speed: 3400, projectiles: 1, spread: 0, splash: 0 },
+	{ id: 'scattergun', family: 'ballistic', size: 'medium', name: 'BREAKER', type: 'Scattergun', role: 'Close-range burst', description: 'Fires five rounds in a horizontal fan. Close the distance to land the whole burst.', color: '#ffac76', icon: '⋔', kind: 'cannon', damage: 15, interval: 1.35, heat: 12, range: 360, speed: 1900, projectiles: 5, spread: .045, splash: 0 },
+	{ id: 'pulse-emitter', family: 'energy', size: 'small', name: 'FLICKER', type: 'Pulse Emitter', role: 'Snap shots', description: 'Rapid pulses fire without charging and stop on the first hit. Tap between maneuvers to manage heat.', color: '#92dfff', icon: '✦', kind: 'ppc', damage: 16, interval: .4, heat: 9, range: 740, speed: 2300, projectiles: 1, spread: 0, splash: 0 },
+	{ id: 'plasma-cannon', family: 'energy', size: 'medium', name: 'NOVA', type: 'Plasma Cannon', role: 'Area blast', description: 'A slow plasma bolt bursts on first contact, damaging nearby targets. Lead moving groups.', color: '#ec9aff', icon: '✹', kind: 'ppc', damage: 88, interval: 1.8, heat: 32, range: 830, speed: 760, projectiles: 1, spread: 0, splash: 105 },
 ];
 // Bare launcher model IDs denote the compact two-round variants.
 const hardware = function (weapon: BaseWeapon): HardwareWeapon {
-	if (weapon.family === 'energy') return { ...weapon, mass: weapon.kind === 'ppc' ? 8 : 5, ammunition: null };
+	if (weapon.id === 'slug-driver') return { ...weapon, mass: 2.5, ammunition: { mass: .01, capacity: 240, defaultLoad: 120 } };
+	if (weapon.id === 'scattergun') return { ...weapon, mass: 6, ammunition: { mass: .005, capacity: 1600, defaultLoad: 800 } };
+	if (weapon.family === 'energy') return { ...weapon, mass: weapon.size === 'medium' ? 8 : 5, ammunition: null };
 	if (weapon.kind === 'bullet') return { ...weapon, mass: 2, ammunition: { mass: 0.001, capacity: 2400, defaultLoad: 1200 } };
 	if (weapon.kind === 'cannon') return { ...weapon, mass: 6, ammunition: { mass: 0.025, capacity: 480, defaultLoad: 240 } };
 	return { ...weapon, mass: weapon.kind === 'missile' ? 6 : 5, ammunition: { mass: weapon.kind === 'missile' ? 0.025 : 0.018, capacity: 720, defaultLoad: 360 } };
