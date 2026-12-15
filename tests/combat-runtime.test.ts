@@ -455,7 +455,7 @@ test('capability and resource replacement remain authoritative through live view
 		world.addComponent(enemy, 'enemyWeapons', { mounts: [createMount('stream-missiles')] });
 		expect([unit.x, unit.y, unit.hp, unit.maxHp, unit.loadout?.[0]?.weapon]).toEqual([700, 800, 333, 400, 'stream-missiles']);
 		unit.hp = 222; expect(world.getComponent(enemy, 'health')?.hp).toBe(222);
-		const progress = world.getResource('combatProgress'); world.addResource('combatProgress', { ...progress, time: 81 });
+		const progress = world.getResource('combatProgress'); world.setResource('combatProgress', { ...progress, time: 81 });
 		expect(state.time).toBe(81); state.time = 82; expect(world.getResource('combatProgress').time).toBe(82);
 	} finally { await world.dispose(); }
 });

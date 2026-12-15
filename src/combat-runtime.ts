@@ -202,8 +202,8 @@ export const createCombatRuntime = function () {
 					laserIgnitions: snapshot.laserIgnitions.map(function (ignition) { return { ...ignition }; }),
 					shake: snapshot.shake, cannonIn: snapshot.cannonIn, events: snapshot.events, weaponCues: [],
 				};
-				world.addResource('combatPose', { value: snapshot.authoredPose });
-				world.addResource('combatConfig', config); world.addResource('combatProgress', progress); world.addResource('combatFeedback', feedback); world.addResource('combatStats', snapshot.stats);
+				world.setResource('combatPose', { value: snapshot.authoredPose });
+				world.setResource('combatConfig', config); world.setResource('combatProgress', progress); world.setResource('combatFeedback', feedback); world.setResource('combatStats', snapshot.stats);
 				bindMission(snapshot.mission);
 				const position = { x: snapshot.player.x, y: snapshot.player.y }; const heading = { angle: snapshot.player.angle };
 				const { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting } = snapshot.player;
@@ -262,7 +262,7 @@ export const createCombatRuntime = function () {
 					get events() { return world.getResource('combatFeedback').events; }, set events(value) { world.getResource('combatFeedback').events = value; },
 					get coolantCharges() { return component(playerEntity.id, 'reactor').coolantCharges; }, set coolantCharges(value) { writeField(playerEntity.id, 'reactor', 'coolantCharges', value); },
 					get coolantHeld() { return component(playerEntity.id, 'reactor').coolantHeld; }, set coolantHeld(value) { writeField(playerEntity.id, 'reactor', 'coolantHeld', value); },
-					get stats() { return world.getResource('combatStats'); }, set stats(value) { world.addResource('combatStats', value); },
+					get stats() { return world.getResource('combatStats'); }, set stats(value) { world.setResource('combatStats', value); },
 					get loadout() { return component(playerEntity.id, 'weaponBank').mounts; }, set loadout(value) { writeField(playerEntity.id, 'weaponBank', 'mounts', value); },
 					get enemies() { return enemyCollection.read(); }, set enemies(value) { enemyCollection.replace(value); },
 					get shots() { return shots.read(); }, set shots(value) { shots.replace(value); },
