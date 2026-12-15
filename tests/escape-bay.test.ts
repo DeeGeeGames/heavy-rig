@@ -162,11 +162,10 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 		const [first, second] = playerCombatTargets(state);
 		if (first?.kind !== 'enemy' || second?.kind !== 'enemy') throw new Error('Target selection needs multiple real combat contacts');
 		lesson.target('cycle', second.id);
-		step({ aim: first.body, targetId: first.id }, .9);
+		step({ aim: first.body, targetId: first.id });
 		expect(lesson.stage).toBe('nearest');
 		mouse = targeting === 'mouse';
-		if (mouse) step({ aim: first.body, targetId: first.id });
-		else lesson.target('nearest', first.id);
+		step({ aim: first.body, targetId: first.id }, mouse ? 0 : .9);
 		expect(lesson.stage).toBe('next');
 		mouse = targeting !== 'gamepad';
 		if (mouse) {
@@ -175,9 +174,9 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 			expect(lesson.stage).toBe('next');
 			step({ aim: second.body, targetId: second.id });
 		} else {
-			lesson.target('cycle', first.id);
+			step({ aim: first.body, targetId: first.id }, .9);
 			expect(lesson.stage).toBe('next');
-			lesson.target('cycle', second.id);
+			step({ aim: second.body, targetId: second.id }, -.9);
 		}
 		expect(lesson.stage).toBe('destroy');
 		if (frame === 'kestrel' && hasCoolant) {

@@ -253,7 +253,7 @@ export const createBayLesson = function () {
 				}
 				restockDryWeapons(state);
 			} else if (stage === 'nearest' || stage === 'next') {
-				if (device === 'keyboard' && step.manualAim) target('reticle', player.targetId);
+				if (device !== 'touch' && step.manualAim) target('reticle', player.targetId);
 			} else if (stage === 'destroy') {
 				if (bayTanksRemaining(state) === 0) {
 					advance('sprint');

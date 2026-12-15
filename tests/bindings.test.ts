@@ -11,7 +11,7 @@ test('retired desktop targeting shortcuts cannot return through a saved key or m
 	expect(settings.keyboard).toEqual({ ...defaultKeyboard(), stop: ['KeyZ'] });
 	expect(settings.keyboard).not.toHaveProperty('target-nearest');
 	expect(settings.keyboard).not.toHaveProperty('target-next');
-	expect(settings.controller).toMatchObject({ 'target-nearest': 3, 'target-next': 11 });
+	expect(settings.controller).toEqual(defaultController());
 });
 
 test('device mappings survive reload independently and invalid storage retains usable defaults', function () {
@@ -39,7 +39,7 @@ test('legacy profiles pick up the default A/X swap without overwriting a custom 
 });
 
 test('Sprint migration preserves custom controls and independent activation modes', function () {
-	const old = { stop: 0, zoom: 2, 'mount-0': 10, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1, 'target-nearest': 11, 'target-next': 3 };
+	const old = { stop: 0, zoom: 2, 'mount-0': 10, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1 };
 	const restored = parseProfile(JSON.stringify({ settings: { controller: old } })).settings.controller;
 	expect(restored).toMatchObject(old);
 	expect(restored.sprint).toBe(7);

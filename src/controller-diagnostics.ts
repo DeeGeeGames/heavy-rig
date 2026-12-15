@@ -34,7 +34,6 @@ export const createControllerDiagnostics = function (send: (line: string) => voi
 		const actions = {
 			confirm: pad.confirm, back: pad.back, pause: pad.pause, direction: pad.direction, department: pad.department, page: pad.page,
 			fire: pad.fire, stop: pad.stop, coolant: pad.coolant, zoom: pad.zoom,
-			targetNearest: pad.targetNearest, targetNext: pad.targetNext,
 		};
 		const edge = JSON.stringify({
 			...context, ...ownership, ...actions, direction: context.screen === 'playing' ? undefined : pad.direction,

@@ -93,10 +93,6 @@
 #hud #coolant { border-color: var(--rig-edge); background: var(--rig-panel); }
 #hud #coolant:hover:not(:disabled) { border-color: var(--rig-amber); }
 
-.target-controls { display: none; gap: 6px; margin-bottom: 6px; }
-.using-gamepad .target-controls { display: flex; }
-.target-controls > span { flex: 1; min-height: 28px; padding: 5px; font: 10px var(--mono); text-align: center; border: 1px solid var(--rig-edge); background: var(--rig-panel); }
-.target-controls .combat-prompt { margin-left: 4px; }
 
 @media (orientation: portrait) and (max-height: 560px) {
 	.touch-enabled #mobile-fullscreen {

@@ -47,7 +47,7 @@ import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
-export type AimPoint = Point | SpatialPoint;
+export type AimPoint = Point | SpatialPoint | (Point & { controller: true });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
@@ -497,6 +497,27 @@ export const reticleContact = function (state: CombatStateView, ray: { start: Sp
 	}
 	return picked;
 };
+// Only the mounts converge. Steering always uses the unmodified stick direction.
+const controllerAssistAngle = function (p: RigBody, point: Point) {
+	const delta = Math.abs(angleDelta(p.turret, Math.atan2(point.y - p.y, point.x - p.x)));
+	return delta <= Math.PI / 60 && inFiringArc(p, p.angle, point) ? delta : Infinity;
+};
+export const controllerTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean): number | undefined {
+	const p = state.player;
+	let best: number | undefined;
+	let angle = Infinity;
+	let range = Infinity;
+	for (const { id, body } of playerCombatTargets(state)) {
+		const delta = controllerAssistAngle(p, body);
+		if (!Number.isFinite(delta) || delta > angle) continue;
+		const separation = distance(p, body);
+		if (!separation || delta === angle && separation >= range || !inRange(body, separation)) continue;
+		best = id;
+		angle = delta;
+		range = separation;
+	}
+	return best;
+};
 const contactObstructs = function (origin: SpatialPoint, at: SpatialPoint, id: number, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined) {
 	return contacts.some(function (other) {
 		return other.id !== id && other.body.hp > 0 && hitVolumeFraction(origin, at, targetVolume(other, terrain)) !== undefined;
@@ -543,14 +564,16 @@ export const missileLockLabel = function (state: CombatStateView, id: number): s
 	const progress = value >= 1 - 1e-9 ? 1 : value;
 	return `${status === 'TRACKING' ? progress >= 1 ? 'LOCKED' : 'ACQUIRING' : status} ${Math.floor(progress * 100)}%`;
 };
-const rigAimPoint = function (state: CombatStateView, rig: RigBody): SpatialPoint | undefined {
+const rigAimPoint = function (state: CombatStateView, rig: RigBody, assisted = false): SpatialPoint | undefined {
 	if (rig.targetId === undefined) return undefined;
 	const target = combatTargets(state).find(function (candidate) { return candidate.id === rig.targetId && spottedTarget(state, candidate); });
-	return target ? projectAim(rig, rig.turret, targetVolume(target, state.mission?.map.terrain)) : undefined;
+	if (!target) return undefined;
+	const at = targetVolume(target, state.mission?.map.terrain);
+	return assisted ? at : projectAim(rig, rig.turret, at);
 };
 export const playerAimPoint = function (state: CombatStateView, aim?: AimPoint): SpatialPoint | undefined {
 	if (aim && 'elevation' in aim) return projectAim(state.player, state.player.turret, aim);
-	return rigAimPoint(state, state.player);
+	return rigAimPoint(state, state.player, aim && 'controller' in aim);
 };
 export const squadmateAimPoint = function (state: CombatStateView, mate: Squadmate): SpatialPoint | undefined {
 	return rigAimPoint(state, mate);
@@ -1124,7 +1147,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 				if (missileTracking(state, target.id) === 'BLOCKED') return 'COVER';
 				if (p.missileLock?.targetId !== target.id || p.missileLock.progress < 1 - 1e-9) return 'LOCK';
 			} else {
-				if (Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
+				if (!(aim && 'controller' in aim) && Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
 				const muzzle = getPlayerMuzzle(state.frame, slot, base, p.turret, undefined, at, state.authoredPose);
 				if (terrain && muzzleBlocked(terrain, p, muzzle, at)
 					|| !weapon.piercing && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
@@ -1282,7 +1305,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	p.targetId = selected?.id;
 	const manual = !automated && 'elevation' in input.aim ? input.aim : undefined;
 	const at = manual ?? selected?.volume;
-	const convergence = at && projectAim(p, p.turret, at);
+	const convergence = 'controller' in input.aim ? at : at && projectAim(p, p.turret, at);
 	if (frame && mortarProfile(frame)) p.brace = braceMoving(p) ? 0 : Math.min(HARROW_BRACE_SECONDS, (p.brace ?? 0) + dt);
 	const fireDt = targetingDt(state, p, dt, gunner.source.owner !== undefined);
 	const terrain = state.mission?.map.terrain;
@@ -1413,7 +1436,13 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 		if (hit) hurtTarget(state, hit, damage, origin, !mate, incoming, mate ? undefined : state.player.armTrack);
 	}, dt);
 };
-export const weaponsStep = function (state: CombatStateView, input: Controls, dt: number) {
+export const weaponsStep = function (state: CombatStateView, controls: Controls, dt: number) {
+	// Movement can carry the torso past a contact between sampling and firing.
+	const { targetId, ...unguided } = controls;
+	const input: Controls = targetId !== undefined && 'controller' in controls.aim && !playerCombatTargets(state).some(function (target) {
+		return target.id === targetId && Number.isFinite(controllerAssistAngle(state.player, target.body));
+	}) ? unguided : controls;
+	if ('controller' in input.aim) state.player.targetId = input.targetId;
 	state.player.armTrack = trackArm(state, input, dt);
 	previousBeams.set(state, laserAimSources(state));
 	state.beams = [];
