@@ -31,7 +31,7 @@ import { createPlayerCoverContour } from './player-cover-contour';
 import { battlefieldInkCells } from './solid-ink-grid';
 import type { AuthoredGait } from './authored-run';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { createFiringArc } from './firing-arc-3d';
+import { createAssistCone, createFiringArc } from './firing-arc-3d';
 import { createDriveVectors } from './drive-vectors-3d';
 import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
@@ -147,6 +147,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		sun.shadow.normalBias = 1.5; sun.shadow.radius = 2.65; sun.shadow.intensity = .92; scene.add(sun, sun.target);
 		const fitShadows = createBattlefieldShadowFit(sun);
 		const fill = new DirectionalLight('#bedbfb', daylight.fill); scene.add(fill, fill.target);
+		const assistCone = createAssistCone(); allocated.push(assistCone.dispose); scene.add(assistCone.mesh);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
 		const driveVectors = createDriveVectors(scene); allocated.push(driveVectors.dispose);
 		const reticleGeometry = new RingGeometry(17, 18.5, 48).rotateX(-Math.PI / 2); allocated.push(function () { reticleGeometry.dispose(); });
@@ -427,6 +428,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				launchDockHeight = dockHeight;
 			},
 			toGround: function (point: Point) { return toGround(point, camera, width, height, cameraTerrain); },
+			get pixelsPerMeter() { return width / (camera.right - camera.left); },
+			projectSpatial: function (point: SpatialPoint) { return toScreen(point, camera, width, height, point.elevation); },
 			reticleRay: function (point: Point) { return reticleRay(point, camera, width, height, cameraTerrain); },
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
 			canCompareKestrel: function () { return (ink ??= createSolidInk(renderer)).available && !!getMechAssetBinding('kestrel'); },
@@ -576,6 +579,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
+				assistCone.update(state, firingArc.mesh.visible && 'controller' in aim);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
 				barrel.visible = state.player.hp > 0 && !attract && !landing;
 				reticle.visible = barrel.visible && !('elevation' in aim);

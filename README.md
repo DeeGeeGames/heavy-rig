@@ -718,12 +718,16 @@ These presentation differences do not change collision shapes.
 
 With a mouse, aim directly at the rig, aircraft or structure. Keep the reticle
 on the contact to see its readout, focus squad support and acquire a guided
-missile lock. Moving off the contact clears selection and acquisition. Missiles
+missile lock. Direct hits keep your exact aim point. A near miss assists the
+closest visible target center within the cursor’s invisible assist area. Its
+radius is the target’s on-screen radius plus 16 pixels, with a minimum of
+28 pixels. Moving clear of the area and contact resets acquisition. Missiles
 already in flight keep their guidance. Lead moving targets yourself for direct
 fire. The turret still takes time to turn.
 
 On controller, aim the torso with the right stick. Weapons assist the contact
-closest to the firing direction within 3° on either side. Keep it in the cone
+closest to the firing direction within 7.5° on either side. The ground cone
+shows this arc and cyan brackets mark the assisted contact. Keep it in the cone
 to build missile lock. The torso holds its heading when you release the stick,
 within its mechanical limits.
 
@@ -839,9 +843,9 @@ within the displayed mount limit; energy and empty slots carry zero reserves.
 
 Each mount has its own cooldown. All installed weapons track the same turret
 and share reactor heat. Guided missiles need a target at least 1,000 m away.
-Lock takes 1.5s (0.8s on the Pursuer). Moving the mouse reticle off the
-target resets it immediately. If the target stays selected, a tracking
-interruption such as cover starts draining the lock after 0.3s.
+Lock takes 1.5s (0.8s on the Pursuer). Moving the mouse reticle beyond
+the target and its assist radius resets it immediately. If the target stays
+selected, a tracking interruption such as cover starts draining the lock after 0.3s.
 A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.

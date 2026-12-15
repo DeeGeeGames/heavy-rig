@@ -47,7 +47,7 @@ import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
-export type AimPoint = Point | SpatialPoint | (Point & { controller: true });
+export type AimPoint = Point | (SpatialPoint & { cursor?: Point }) | (Point & { controller: true });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
@@ -483,24 +483,43 @@ const targetVolume = function (target: CombatTarget, terrain: FieldTerrain | und
 };
 // The same hit volumes govern mouse acquisition and impacts. Take the midpoint
 // inside the foremost volume so the sights stay on the cursor at any elevation.
-export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }) {
+export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }, mouse?: { cursor: Point; pixelsPerMeter: number; project: (point: SpatialPoint) => Point | undefined }) {
 	let nearest = Infinity;
-	let picked: { id: number; aim: SpatialPoint } | undefined;
+	let picked: { id: number; aim: SpatialPoint & { cursor?: Point } } | undefined;
+	let assisted: typeof picked;
+	let closest = Infinity;
 	for (const target of playerCombatTargets(state)) {
 		const volume = targetVolume(target, state.mission?.map.terrain);
 		const entry = hitVolumeFraction(ray.start, ray.end, volume);
-		if (entry === undefined || entry >= nearest) continue;
+		if (entry === undefined) {
+			if (!mouse || picked || !inFiringArc(state.player, state.player.angle, volume)) continue;
+			const center = mouse.project(volume);
+			if (!center) continue;
+			const gap = distance(mouse.cursor, center);
+			// Keep distant contacts selectable and leave room outside close silhouettes.
+			if (gap < closest && gap <= Math.max(28, volume.radius * mouse.pixelsPerMeter + 16)) {
+				closest = gap;
+				assisted = { id: target.id, aim: { x: volume.x, y: volume.y, elevation: volume.elevation, cursor: mouse.cursor } };
+			}
+			continue;
+		}
+		if (entry >= nearest) continue;
 		const reverse = hitVolumeFraction(ray.end, ray.start, volume);
 		if (reverse === undefined) continue;
 		nearest = entry;
 		picked = { id: target.id, aim: pointAlong(ray.start, ray.end, (entry + 1 - reverse) / 2) };
 	}
-	return picked;
+	return picked ?? assisted;
+};
+export const CONTROLLER_HALF_ANGLE = 7.5 * Math.PI / 180;
+export const CONTROLLER_NEAR_RANGE = 850;
+export const controllerAssistRange = function (state: CombatStateView) {
+	return Math.max(CONTROLLER_NEAR_RANGE, missileLockRange(state.frame, state.loadout), mortarProfile(state.frame) ? HARROW_MAX_RANGE : 0);
 };
 // Only the mounts converge. Steering always uses the unmodified stick direction.
 const controllerAssistAngle = function (p: RigBody, point: Point) {
 	const delta = Math.abs(angleDelta(p.turret, Math.atan2(point.y - p.y, point.x - p.x)));
-	return delta <= Math.PI / 60 && inFiringArc(p, p.angle, point) ? delta : Infinity;
+	return delta <= CONTROLLER_HALF_ANGLE && inFiringArc(p, p.angle, point) ? delta : Infinity;
 };
 export const controllerTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean): number | undefined {
 	const p = state.player;
@@ -1030,8 +1049,9 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const heading = demand > 0 && !input.stop ? input.heading ?? p.angle + turn : undefined;
 		const mouse = input.arcadeMouseAim;
 		// The dead zone follows the cursor on the ground as well as elevated sights.
-		const mouseBearing = mouse && distance(mouse, p) > RIG_RADIUS && distance(input.aim, p) > RIG_RADIUS
-			? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
+		const steering = mouse && 'elevation' in input.aim && input.aim.cursor ? mouse : input.aim;
+		const mouseBearing = mouse && distance(mouse, p) > RIG_RADIUS && distance(steering, p) > RIG_RADIUS
+			? Math.atan2(steering.y - p.y, steering.x - p.x) : undefined;
 		const aimBearing = input.faceAim && (input.aim.x !== p.x || input.aim.y !== p.y) ? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
 		const backingBearing = mouse ? mouseBearing ?? p.angle : aimBearing;
 		// A little hysteresis keeps the feet from flipping at the edge of traverse.

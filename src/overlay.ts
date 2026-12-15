@@ -537,7 +537,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	// A precise sight remains useful when aiming ahead of a moving contact.
 	const mortar = mortarProfile(state.frame);
 	const aimGround = mortar && !('elevation' in aim) ? selected ?? selectedFacility ?? aim : aim;
-	const cursor = 'elevation' in aim ? toScreen(aim, options.camera, width, height, aim.elevation) : at(aimGround, 0);
+	const cursor = 'elevation' in aim ? aim.cursor ?? toScreen(aim, options.camera, width, height, aim.elevation) : at(aimGround, 0);
 	const groundArc = function (point: Point, radius: number, start: number, end: number, color: string) {
 		ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
 		for (let i = 0; i <= 34; i++) {
