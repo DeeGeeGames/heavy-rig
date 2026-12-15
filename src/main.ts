@@ -43,7 +43,7 @@ import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
-import { artilleryAimStatus, controllerTarget, playerCombatTargets, playerFiringSolution, reticleContact, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, controllerAssistRange, CONTROLLER_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, coneTarget, playerCombatTargets, playerFiringSolution, mouseAim, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, coneRange, CONE_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -3033,9 +3033,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
 			const stickAim = rotateAim ? undefined : pad.pointDirection;
-			const assistRange = pad.connected ? controllerAssistRange(state) : 0;
-			const inStickRange = function (point: Point, assistDistance: number) {
-				if (assistDistance < CONTROLLER_NEAR_RANGE) return true;
+			const assistRange = coneRange(state);
+			const inAssistRange = function (point: Point, assistDistance: number) {
+				if (assistDistance < CONE_NEAR_RANGE) return true;
 				if (!withinWeaponRange(assistDistance, assistRange)) return false;
 				return isContactVisible(presentation.toScreen(point, targetElevation(point)), width, height, hudObstructions);
 			};
@@ -3051,20 +3051,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
 				if (aimMode === 'pointer') {
 					// Re-evaluate moving contacts every step, even with a stationary mouse.
-					const contact = ray && canPick && pointer ? reticleContact(state, ray, {
-						cursor: pointer, pixelsPerMeter: presentation.pixelsPerMeter,
-						project: function (point) {
-							const center = presentation.projectSpatial(point);
-							return isContactVisible(center, width, height, pointerObstructions) ? center : undefined;
-						},
-					}) : undefined;
+					const contact = ray && canPick ? mouseAim(state, ray, inAssistRange) : undefined;
 					acquiredTargetId = contact?.id;
 					aim = contact?.aim ?? pointerGround ?? { x: aim.x, y: aim.y };
 				} else if (aimMode === 'gamepad') {
 					const p = state.player;
 					const direction = pointed ?? touchAimPoint(p, p.turret);
 					aim = { x: direction.x, y: direction.y, controller: true };
-					acquiredTargetId = controllerTarget(state, inStickRange);
+					acquiredTargetId = coneTarget(state, inAssistRange);
 				} else {
 					const locked = touchTargeting.resolveCombat(state);
 					acquiredTargetId = locked?.id;
@@ -3241,7 +3235,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (navigation.screen === 'launch') return;
 			const contacts = touchContacts();
 			const touchTracking = aimMode === 'touch' && acquiredTargetId !== undefined;
-			const markedId = aimMode === 'gamepad' ? state.player.targetId : touchTracking ? acquiredTargetId : undefined;
+			const markedId = aimMode === 'touch' ? acquiredTargetId : state.player.targetId;
 			const locked = contacts.find(function (contact) { return contact.id === markedId; });
 			const groundAnchor = aimMode === 'touch' ? touchFacing.anchor() : undefined;
 			const lockScreen = locked?.screen ?? (groundAnchor ? presentation.toScreen(groundAnchor) : undefined);

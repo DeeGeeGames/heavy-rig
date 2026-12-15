@@ -16,7 +16,7 @@ import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, reticleRay, toGround, toScreen, viewScale } from './projection-3d';
 import { engagementView, cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
+import { ARENA, coneBearing, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -428,8 +428,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				launchDockHeight = dockHeight;
 			},
 			toGround: function (point: Point) { return toGround(point, camera, width, height, cameraTerrain); },
-			get pixelsPerMeter() { return width / (camera.right - camera.left); },
-			projectSpatial: function (point: SpatialPoint) { return toScreen(point, camera, width, height, point.elevation); },
 			reticleRay: function (point: Point) { return reticleRay(point, camera, width, height, cameraTerrain); },
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
 			canCompareKestrel: function () { return (ink ??= createSolidInk(renderer)).available && !!getMechAssetBinding('kestrel'); },
@@ -579,7 +577,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
-				assistCone.update(state, firingArc.mesh.visible && 'controller' in aim);
+				assistCone.update(state, firingArc.mesh.visible ? coneBearing(state.player, aim) : undefined);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
 				barrel.visible = state.player.hp > 0 && !attract && !landing;
 				reticle.visible = barrel.visible && !('elevation' in aim);
