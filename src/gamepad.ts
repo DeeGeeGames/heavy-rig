@@ -23,14 +23,13 @@ export interface PadInput {
 	turn: number;
 	aimX: number;
 	aimY: number;
+	pointDirection: { x: number; y: number } | undefined;
 	fire: FireInputs;
 	coolant: boolean;
 	stop: boolean;
 	sprintHeld: boolean;
 	sprintPressed: boolean;
 	zoom: boolean;
-	targetNearest: boolean;
-	targetNext: boolean;
 	indicatorInfo: boolean;
 	tacticalMap: boolean;
 	throttleDecayPressed: boolean;
@@ -188,6 +187,10 @@ export const createGamepadInput = function () {
 		if (menuReady && direction && (navigation !== direction || now >= repeatAt)) { navigate = direction === 'up' || direction === 'left' ? -1 : 1; repeatAt = now + (navigation === direction ? 160 : 400); }
 		navigation = direction;
 		const ready = gameplayReady;
+		// Point uses the physical angle. Per-axis dead zones bend shallow diagonals.
+		const pointX = deadZone(axesInput[2] ?? 0, 0);
+		const pointY = deadZone(axesInput[3] ?? 0, 0);
+		const length = Math.hypot(pointX, pointY);
 		const combatEdge = function (button: number) { return ready && before !== undefined && pressed(button) && !before.has(button); };
 		const auxiliaryEdge = function (button: number) { return !boundButtons.includes(button) && combatEdge(button); };
 		const result: PadInput = {
@@ -196,13 +199,12 @@ export const createGamepadInput = function () {
 			...(sample?.pad.steamInput ? { steamInput: sample.pad.steamInput } : {}),
 			drive: ready ? 0 - y : 0, turn: ready ? x : 0,
 			aimX: ready ? aimX : 0, aimY: ready ? aimY : 0,
+			pointDirection: ready && deadZone(length) > .2 ? { x: pointX / length, y: pointY / length } : undefined,
 			fire: [ready && pressed(activeBindings['mount-0']), ready && pressed(activeBindings['mount-1']), ready && pressed(activeBindings['mount-2']), ready && pressed(activeBindings['mount-3'])],
 			coolant: ready && pressed(activeBindings.coolant), stop: ready && pressed(activeBindings.stop),
 			sprintHeld: ready && pressed(activeBindings.sprint),
 			sprintPressed: combatEdge(activeBindings.sprint),
 			zoom: combatEdge(activeBindings.zoom),
-			targetNearest: combatEdge(activeBindings['target-nearest']),
-			targetNext: combatEdge(activeBindings['target-next']),
 			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
 			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
 			throttleDecayPressed: auxiliaryEdge(DPAD_LEFT),

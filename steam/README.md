@@ -218,7 +218,7 @@ Layout editor, start with Gamepad and make these changes:
 | Right trackpad motion | As Mouse. Leave the trackpad click unbound to avoid accidental shots. |
 | Gyro (optional) | Gyro to Mouse, active while touching the right trackpad. Try it separately before combining it with trackpad motion. |
 | L4 / upper left grip | Gamepad A, the default Stop in combat and Confirm in menus. |
-| R4 / upper right grip | Gamepad Y, the default Target Next in combat and Help where offered in menus. |
+| R4 / upper right grip | Gamepad Y, unassigned by default in combat and Help where offered in menus. |
 
 Leave the right stick and all standard buttons bound. If you remapped A or Y
 in Heavy Rig, those grips will mirror the new in-game combat actions. Try the

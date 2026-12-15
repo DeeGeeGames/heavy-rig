@@ -43,7 +43,7 @@ import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
-import { artilleryAimStatus, playerCombatTargets, playerFiringSolution, reticleContact, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, missileLockRange, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, controllerTarget, playerCombatTargets, playerFiringSolution, reticleContact, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, missileLockRange, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -379,7 +379,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		back: function () { backFromSquadOrders(); },
 	}, abort.signal);
 	let acquiredTargetId: number | undefined;
-	let aim: AimPoint = { x: 900, y: 450 }; let pointer: Point | undefined; let aimMode: 'pointer' | 'gamepad' | 'touch' | 'target' = 'pointer';
+	let aim: AimPoint = { x: 900, y: 450 }; let pointer: Point | undefined; let aimMode: 'pointer' | 'gamepad' | 'touch' = 'pointer';
 	const touchTargeting = createTouchTargeting();
 	const touchFacing = createTouchFacing();
 	let touchAimPointer: number | undefined;
@@ -468,10 +468,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const sensorContacts = function () {
 		return playerCombatTargets(state).map(function ({ id, body }) { return { id, point: body }; });
 	};
-	const selectTarget = function (action: 'nearest' | 'cycle', touch = false) {
+	const selectTarget = function (action: 'nearest' | 'cycle') {
 		if (!playing()) return;
-		if (touch) { setInputMode('touch'); clearTouchFacing(); }
-		aimMode = touch ? 'touch' : 'target'; pointer = undefined;
+		setInputMode('touch'); clearTouchFacing();
+		aimMode = 'touch'; pointer = undefined;
 		const contacts: readonly { id: number; point: Point }[] = bayLesson || training ? touchContacts() : sensorContacts();
 		touchTargeting[action](contacts, state.player);
 		if (bayLesson) {
@@ -481,7 +481,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	for (const [suffix, action] of [['nearest', 'nearest'], ['next', 'cycle']] as const) {
 		element(`touch-${suffix}`).addEventListener('click', function () {
-			if (inputMode === 'touch') selectTarget(action, true);
+			if (inputMode === 'touch') selectTarget(action);
 		}, listenerOptions);
 	}
 	const keyboardAction = function (code: string) { return ACTIONS.find(function (action) { return profile.settings.keyboard[action].includes(code); }); };
@@ -1059,8 +1059,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (campaignConflict) return;
 		if (paused) silenceAudio();
 		if (paused && navigation.screen === 'playing') {
-			// Mouse and Steam trackpad aim can coexist with controller prompts.
-			pausedTargetId = aimMode === 'pointer' ? undefined : state.player.targetId;
+			// Only touch may resume following a moving contact.
+			pausedTargetId = aimMode === 'touch' ? state.player.targetId : undefined;
 			element('pause-mission').hidden = true;
 			element('pause-status').setAttribute('aria-expanded', 'false');
 			transition(navigation.pause());
@@ -1069,11 +1069,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			aimMode = defaultAimMode();
 			transition(navigation.resume(), function () {
 				syncScreen();
-				if (pausedTargetId === undefined || inputMode === 'keyboard' || !companies.openForPlay || !campaign.deployed || training || escape) return;
+				if (pausedTargetId === undefined || inputMode !== 'touch' || !companies.openForPlay || !campaign.deployed || training || escape) return;
 				const target = playerCombatTargets(state).find(function (contact) { return contact.id === pausedTargetId; });
 				if (!target) return;
 				acquiredTargetId = target.id; touchTargeting.track(target.id);
-				aimMode = inputMode === 'touch' ? 'touch' : 'target'; pointer = undefined;
+				aimMode = 'touch'; pointer = undefined;
 				aim = { x: target.body.x, y: target.body.y };
 			});
 			unlockSound();
@@ -2714,7 +2714,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.phase.textContent = task.title;
 		const findRival = state.mission?.contract.duel && state.mission.stage === 'active' && p.targetId === undefined;
 		const rivalCue = inputMode === 'keyboard' ? 'Aim at the rival with the mouse'
-			: `${inputMode === 'touch' ? 'NEAREST' : prompts.buttonLabel(prompts.controller['target-nearest'])} to track`;
+			: inputMode === 'touch' ? 'NEAREST to track' : 'Aim at the rival with the right stick';
 		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : findRival ? `${task.detail} · ${rivalCue}` : task.detail;
 		if (bayHoldProgress) {
 			const progress = bayPractice?.direction?.progress ?? bayLesson?.holdProgress;
@@ -2829,10 +2829,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '');
 		const coolantPrompt = element('coolant').querySelector<HTMLElement>('.combat-prompt');
 		if (coolantPrompt) render(touchLayout ? nothing : combatPrompt('coolant'), coolantPrompt);
-		if (inputMode === 'gamepad') for (const action of ['target-nearest', 'target-next'] as const) {
-			const prompt = element(action).querySelector<HTMLElement>('.combat-prompt');
-			if (prompt) render(renderControllerButton(controllerFamily, combatBindings()[action], gameplayGlyphs()), prompt);
-		}
 		updateRadar();
 		refreshHudObstructions();
 		const audioState = audio.status(); const needsGesture = audioState === 'locked' || audioState === 'pending';
@@ -2957,7 +2953,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		if (pad.promptActivity && focused && !document.hidden) {
 			controllerFamily = detectControllerFamily(pad.id ?? '');
-			if (rotateAim && pad.claimed) aimMode = 'gamepad';
+			if (pad.claimed || !pointer && aimMode === 'pointer') aimMode = 'gamepad';
 			setInputMode('gamepad');
 		}
 		if (steamChanged && inputMode === 'gamepad') {
@@ -3015,12 +3011,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			lastHud = 0;
 		}
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
-		const framing = !bayLesson && !training && !escape && (aimMode === 'target' || aimMode === 'touch')
+		const framing = !bayLesson && !training && !escape && aimMode === 'touch'
 			? touchTargeting.resolveCombat(state)?.point : undefined;
 		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt, framing);
 		if (combatInput) {
-			if (pad.targetNearest) selectTarget('nearest');
-			if (pad.targetNext) selectTarget('cycle');
 			const arcade = (bayLesson?.legs(profile.settings.legControls) ?? profile.settings.legControls) === 'arcade' || inputMode === 'touch';
 			const gamepadArcade = inputMode === 'gamepad' && arcade;
 			if (!gamepadArcade) arcadeThrottle.reset();
@@ -3038,58 +3032,38 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
 			const mortar = mortarProfile(state.frame);
-			const stickAim = !rotateAim && Math.hypot(pad.aimX, pad.aimY) > 0.2;
+			const stickAim = rotateAim ? undefined : pad.pointDirection;
 			const assistRange = pad.connected ? Math.max(missileLockRange(state.frame, state.loadout), mortar ? HARROW_MAX_RANGE : 0) : 0;
 			const inStickRange = function (point: Point, assistDistance: number) {
 				if (assistDistance < 850) return true;
-				if (!withinWeaponRange(distance(point, state.player), assistRange)) return false;
+				if (!withinWeaponRange(assistDistance, assistRange)) return false;
 				return isContactVisible(presentation.toScreen(point, targetElevation(point)), width, height, hudObstructions);
 			};
-			if (rotateAim && pad.aimX !== 0) {
-				aimMode = 'gamepad';
-			} else if (stickAim) {
-				aimMode = 'gamepad';
-				const origin = presentation.toScreen(state.player); const length = Math.hypot(pad.aimX, pad.aimY);
-				const projected = presentation.toGround({ x: origin.x + pad.aimX / length * 380, y: origin.y + pad.aimY / length * 380 });
-				if (projected) aim = projected;
-				const targets = sensorContacts().map(function (target) {
-					const at = presentation.toScreen(target.point, targetElevation(target.point));
-					const dx = at.x - origin.x; const dy = at.y - origin.y;
-					return { ...target, alignment: (dx * pad.aimX + dy * pad.aimY) / Math.max(1, Math.hypot(dx, dy) * length) };
-				}).filter(function (target) { return target.alignment > 0.975 && inStickRange(target.point, distance(target.point, state.player)); })
-					.sort(function (a, b) { return b.alignment - a.alignment; });
-				const target = targets[0];
-				acquiredTargetId = target?.id;
-				if (target) aim = { x: target.point.x, y: target.point.y };
-			}
-			if (rotateAim && aimMode === 'gamepad') {
-				const forwardX = Math.cos(state.player.turret); const forwardY = Math.sin(state.player.turret);
-				aim = { x: state.player.x + forwardX * 600, y: state.player.y + forwardY * 600 };
-				const target = sensorContacts().map(function (candidate) {
-					const dx = candidate.point.x - state.player.x; const dy = candidate.point.y - state.player.y;
-					return { ...candidate, along: dx * forwardX + dy * forwardY, across: Math.abs(dx * forwardY - dy * forwardX) };
-				}).filter(function (candidate) { return candidate.along > 0 && candidate.across <= 25 && inStickRange(candidate.point, candidate.along); })
-					.sort(function (a, b) { return a.along - b.along; })[0];
-				acquiredTargetId = target?.id;
-			}
+			if (stickAim || rotateAim && pad.aimX !== 0) aimMode = 'gamepad';
+			const stickOrigin = presentation.toScreen(state.player);
+			const pointed = stickAim ? presentation.toGround({ x: stickOrigin.x + stickAim.x * 380, y: stickOrigin.y + stickAim.y * 380 }) : undefined;
 			const ray = aimMode === 'pointer' && pointer ? presentation.reticleRay(pointer) : undefined;
 			const pointerGround = ray && { x: ray.end.x, y: ray.end.y };
 			const canPick = pointer && isContactVisible(pointer, width, height, pointerObstructions);
 			syncFireGroups();
 			makeInput = function (): Controls {
-				let centerTorso = !rotateAim && !stickAim
-					&& (aimMode === 'gamepad' || inputMode === 'gamepad' && aimMode === 'pointer' && !pointer);
-				let faceAim = aimMode === 'gamepad' && stickAim;
+				let centerTorso = false;
+				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
 				if (aimMode === 'pointer') {
 					// Keep the ray fixed through catch-up steps. A moving contact
 					// must still be under the reticle to acquire or fire.
 					const contact = ray && canPick ? reticleContact(state, ray) : undefined;
 					acquiredTargetId = contact?.id;
 					aim = contact?.aim ?? pointerGround ?? { x: aim.x, y: aim.y };
-				} else if (aimMode === 'touch' || aimMode === 'target') {
+				} else if (aimMode === 'gamepad') {
+					const p = state.player;
+					const direction = pointed ?? touchAimPoint(p, p.turret);
+					aim = { x: direction.x, y: direction.y, controller: true };
+					acquiredTargetId = controllerTarget(state, inStickRange);
+				} else {
 					const locked = touchTargeting.resolveCombat(state);
 					acquiredTargetId = locked?.id;
-					const trackedAim = locked?.point ?? (aimMode === 'touch' ? touchFacing.resolve(state.player) : undefined);
+					const trackedAim = locked?.point ?? touchFacing.resolve(state.player);
 					centerTorso = trackedAim === undefined;
 					faceAim = trackedAim !== undefined;
 					if (trackedAim) aim = { x: trackedAim.x, y: trackedAim.y };
@@ -3110,7 +3084,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					...(arcade ? { throttleTarget: Math.min(1, length), ...(destination ? { heading: Math.atan2(destination.y - state.player.y, destination.x - state.player.x) } : {}) } : {}),
 					...(arcade && state !== stockArcadeYard && inputMode === 'keyboard' && aimMode === 'pointer' && pointerGround ? { arcadeMouseAim: pointerGround } : {}),
 					...(faceAim ? { faceAim } : {}),
-					...(rotateAim && aimMode === 'gamepad' ? { turretTurn: pad.aimX } : {}),
+					...(aimMode === 'gamepad' && !pointed ? { turretTurn: rotateAim ? pad.aimX : 0 } : {}),
 					...(centerTorso ? { centerTorso } : {}),
 					sprint: sprint.requested, drive: -y, stop: active('stop') || pad.stop, turn: x, aim, ...(acquiredTargetId !== undefined ? { targetId: acquiredTargetId } : {}),
 					fire: hardpointFire(state.frame, function (weapon, slot) {
@@ -3258,7 +3232,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (navigation.screen === 'launch') return;
 			const contacts = touchContacts();
 			const touchTracking = aimMode === 'touch' && acquiredTargetId !== undefined;
-			const locked = touchTracking || aimMode === 'target' ? contacts.find(function (contact) { return contact.id === acquiredTargetId; }) : undefined;
+			const locked = touchTracking ? contacts.find(function (contact) { return contact.id === acquiredTargetId; }) : undefined;
 			const groundAnchor = aimMode === 'touch' ? touchFacing.anchor() : undefined;
 			const lockScreen = locked?.screen ?? (groundAnchor ? presentation.toScreen(groundAnchor) : undefined);
 			const rect = canvas.getBoundingClientRect();

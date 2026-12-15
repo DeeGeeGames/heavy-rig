@@ -722,11 +722,15 @@ missile lock. Moving off the contact clears selection and acquisition. Missiles
 already in flight keep their guidance. Lead moving targets yourself for direct
 fire. The turret still takes time to turn.
 
-On controller, select the closest contact in squad sight with **right-stick
-click**, or cycle with **Y (Triangle)**. Touch uses **NEAREST** and **NEXT**.
+On controller, aim the torso with the right stick. Weapons assist the contact
+closest to the firing direction within 3° on either side. Keep it in the cone
+to build missile lock. The torso holds its heading when you release the stick,
+within its mechanical limits.
+
+Touch uses **NEAREST** and **NEXT**.
 While tracking, the camera widens to frame the fight and closes back in as
 you approach. Manual zoom takes over for the sortie. Losing squad sight or
-destroying the target ends tracking. Move the mouse or aim stick to aim manually.
+destroying the target ends tracking. Tap empty ground to aim manually.
 
 ### Reading a duel
 
@@ -1000,12 +1004,9 @@ Stop or pause cancels Sprint. Set Hold or Toggle independently for keyboard and 
 **Controller Torso Aim** selects **Rotate** or **Point** (default). In Rotate,
 push the right stick left or right to turn the torso. Release it to hold the
 current heading within the firing arc. In Point, hold the stick in the screen
-direction you want to aim and release it to return to forward aim. With Arcade
+direction you want to aim and release it to hold your heading. With Arcade
 legs and Point aim, the legs turn to keep that aim in the firing arc and the rig
 backs up at reverse speed when you drive away from where you are aiming.
-An explicit controller target lock (CLOSEST or NEXT) uses the same Arcade leg
-behavior in either torso aim setting, like a touch lock. Move the right stick
-to take back manual aim.
 Each chassis keeps its leg and torso rotation speeds. Mouse aiming works
 in either mode, including while moving or firing with a controller. The touch
 stick always uses Arcade movement, with its own aiming controls.

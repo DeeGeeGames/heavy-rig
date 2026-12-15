@@ -24,7 +24,6 @@ export const steamActions: Readonly<Record<SteamInputContext, readonly SteamActi
 	gameplay: [
 		button('game_stop', 'Stop / Continue drill', bindings.stop), button('game_coolant', 'Vent coolant', bindings.coolant),
 		button('game_zoom', 'Cycle zoom', bindings.zoom), button('game_sprint', 'Sprint', bindings.sprint),
-		button('game_target_nearest', 'Target closest', bindings['target-nearest']), button('game_target_next', 'Target next', bindings['target-next']),
 		button('game_fire_one', 'Fire weapon 1', bindings['mount-0']), button('game_fire_two', 'Fire weapon 2', bindings['mount-1']),
 		button('game_fire_three', 'Fire weapon 3', bindings['mount-2']), button('game_fire_four', 'Fire weapon 4', bindings['mount-3']),
 		button('game_pause', 'Pause', 9), button('game_squad_orders', 'Squad orders', VIEW_BUTTON),

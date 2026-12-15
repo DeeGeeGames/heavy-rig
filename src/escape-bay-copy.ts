@@ -29,8 +29,8 @@ const controlLabels = function (prompts: BayPrompts) {
 		return actions.map(function (action) { return key(action); }).join(' / ');
 	};
 	const fire = touch ? 'FIRE' : gamepad ? `${button('mount-0')} or ${button('mount-1')}` : keyboardFireHint(prompts.keyboard);
-	const closest = gamepad ? button('target-nearest') : 'NEAREST';
-	const next = gamepad ? button('target-next') : 'NEXT';
+	const closest = 'NEAREST';
+	const next = 'NEXT';
 	const stop = touch ? 'STOP' : gamepad ? button('stop') : key('stop');
 	const holdSprint = !touch && (gamepad ? prompts.controllerSprintMode : prompts.keyboardSprintMode) === 'hold';
 	const sprintButton = prompts.controller.sprint;
@@ -75,7 +75,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
 		: 'Arm a ready mount, then track a tank and hold FIRE.';
 	const destroyCue = touch ? touchDestroyCue
-		: gamepad ? `Aim or track a tank, then hold ${fire}.` : `Aim at a tank and hold ${fire}.`;
+		: `Aim at a tank and hold ${fire}.`;
 	const tankTip = !touch && prompts.legControls === 'tank' ? ' Steer the legs if the target is out of arc.' : '';
 	const copy: Record<BayStage, readonly [string, string]> = {
 		arcade: ['Arcade movement', hold('left')],
@@ -86,9 +86,9 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		rotate: ['Rotate aim', hold('right')],
 		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
 		fire: ['Fire a weapon', fireCue],
-		nearest: ['Acquire a target', prompts.device === 'keyboard' ? 'Move the mouse reticle over an unmanned tank.'
+		nearest: ['Acquire a target', gamepad ? 'Use the right stick to aim the torso at an unmanned tank.' : prompts.device === 'keyboard' ? 'Move the mouse reticle over an unmanned tank.'
 			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
-		next: ['Switch targets', prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
+		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
 			: `Use ${next} with two tanks in view to switch to a different one.`],
 		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue}${tankTip}`],
 		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to lockout', sprintCue],
@@ -179,7 +179,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 		case 'aim': return {
 			title: gamepad ? 'Point Aim' : 'Torso Aim',
 			controls: [
-				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to aim forward.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' },
+				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to hold your heading.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' },
 				torsoMovement(stage, prompts),
 			],
 			note: 'Follow the objective bar. Continue from the lit start pad when you’re ready.',
@@ -196,7 +196,9 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			title: 'Weapons and targeting',
 			controls: [
 				{ action: 'Fire', input: fire, detail: touch ? 'Your mounts start armed. Hold FIRE. Tap a mount chip to toggle it.' : 'Hold to fire the corresponding mount.' },
-				...(prompts.device === 'keyboard' ? [
+				...(gamepad ? [
+					{ action: 'Aim', input: 'Right stick', detail: 'Aim the torso at one tank, then another. Look for the reticle around each tank.' },
+				] : prompts.device === 'keyboard' ? [
 					{ action: 'Aim', input: 'Mouse', detail: 'Keep the reticle on a tank. Move it to another tank to switch targets.' },
 				] : [
 					{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
