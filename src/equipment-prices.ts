@@ -2,6 +2,7 @@ import { createWeaponRecord, getWeaponTier, type WeaponId, type WeaponModelId } 
 import type { FrameId } from './frames';
 
 const MODEL_PRICES: Readonly<Record<WeaponModelId, number>> = {
+	'slug-driver': 650, scattergun: 950, 'pulse-emitter': 800, 'plasma-cannon': 1400,
 	'machine-gun': 500, autocannon: 750, laser: 800, 'stream-rockets': 850,
 	'stream-rockets-4': 1700, 'stream-rockets-6': 2550, 'stream-missiles-4': 2000, 'stream-missiles-6': 3000,
 	'cluster-rockets-4': 2400, 'cluster-rockets-6': 3600, 'cluster-missiles-4': 2800, 'cluster-missiles-6': 4200,

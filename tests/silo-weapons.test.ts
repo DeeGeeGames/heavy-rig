@@ -40,7 +40,8 @@ test('every mech weapon fires its own beam or ammunition from a deployed silo', 
 				origins.add(JSON.stringify(shot.origin));
 			}
 			expect(rounds - mount.rounds).toBe(weapon.ammunition ? weapon.projectiles : 0);
-			expect(origins.size).toBe(weapon.projectiles);
+			expect(origins.size).toBe(weapon.family === 'launcher' ? weapon.projectiles : 1);
+			if (weapon.modelId === 'scattergun') expect(new Set(state.shots.map(function (shot) { return Math.atan2(shot.vy, shot.vx); })).size).toBe(5);
 			for (let tick = 0; tick < 150 && state.shots.length; tick++) projectilesStep(state, dt);
 		}
 		expect(state.player.hp).toBeLessThan(100);
