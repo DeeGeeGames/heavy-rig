@@ -20,6 +20,7 @@ exterior departure into the bridge.
 
 - Rig Bay footsteps use “concrete_17c_boots_run.wav” by sturmankin, edited for the intro. [Freesound recording](https://freesound.org/people/sturmankin/sounds/272301/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
 - The mech hatch uses the closing portion of “Smooth_Scifi_Sliding_Door_Open_and_Close” by SoundsofTheMachine. [Freesound recording](https://freesound.org/people/SoundsofTheMachine/sounds/809436/) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+- Ground Pound rig footsteps combine original synthesized impacts with processed excerpts from the two CC0 boot and hatch recordings above.
 
 ## Typeface
 
