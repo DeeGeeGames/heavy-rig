@@ -96,6 +96,7 @@ interface OverlayFrame {
 	player: MechView | undefined;
 	emitters: readonly RigHeadlightEmitter[] | undefined;
 	enemyLabelHeights: ReadonlyMap<number, number>;
+	chargingMuzzles: ReadonlyMap<number, readonly Vector3[]> | undefined;
 	squadmateLabelHeights: ReadonlyMap<string, number>;
 }
 
@@ -547,6 +548,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					squadmateLabelHeights.set(mate.pilotId, (view.fall?.pose.labelHeight ?? view.model.labelHeight) + 12);
 				}
 				const enemyLabelHeights = new Map<number, number>();
+				const chargingMuzzles = state.mission?.contract.duel ? new Map<number, readonly Vector3[]>() : undefined;
+				if (player && state.player.windup) chargingMuzzles?.set(0, player.model.muzzles);
 				const opponentFinish = missionMechFinish(state.mission?.contract);
 				for (const { id, components: { enemy } } of views.enemies()) {
 					// Brood have articulated world models independent of the vehicle views.
@@ -560,6 +563,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						target: enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id),
 					});
 					if (enemy.catalog || isFixedEmplacement(enemy.kind) || isVehicleKind(enemy.kind)) enemyLabelHeights.set(enemy.id, view.model.labelHeight + 16);
+					if (enemy.windup) chargingMuzzles?.set(enemy.id, view.model.muzzles);
 				}
 				const worldAnchor = function (anchor: Vector3) { return new Vector3(anchor.x + state.player.x, anchor.y + playerGround, anchor.z + state.player.y); };
 				// The simulation clock starts at touchdown handoff. Run surface scenery
@@ -584,7 +588,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				barrel.rotation.y = -state.player.turret;
 				drapeGroundGeometry(reticleGeometry, terrain, aim);
 				drapeGroundGeometry(barrelGeometry, terrain, state.player, state.player.turret);
-				overlay = { state, aim, gaits, obstructions, couchMode, player, emitters: lightsOn ? player?.headlights?.emitters : undefined, enemyLabelHeights, squadmateLabelHeights };
+				overlay = { state, aim, gaits, obstructions, couchMode, player, emitters: lightsOn ? player?.headlights?.emitters : undefined, enemyLabelHeights, squadmateLabelHeights, chargingMuzzles };
 			},
 			drawOverlay: function (showIndicatorInfo: boolean) {
 				if (launchTime !== undefined || pickup) {
@@ -603,6 +607,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				const { state, aim, gaits, obstructions, couchMode, player, enemyLabelHeights, squadmateLabelHeights } = overlay;
 				if (state.player.hp <= 0) { ctx.clearRect(0, 0, width, height); return; }
 				drawOverlay(ctx, width, height, state, aim, { radar, gaits, camera, obstructions, couchMode, enemyLabelHeights, squadmateLabelHeights, showIndicatorInfo,
+					chargingMuzzles: overlay.chargingMuzzles,
 					armorHit: Math.max(0, 1 - (state.time - (player?.damage.hitAt ?? -10)) / 0.9),
 					...(player && getFrame(state.frame).chassisId !== 'warden' ? { armorHitHeight: player.model.labelHeight + 20 } : {}),
 					relayHit: Math.max(0, 1 - (state.time - relayHitAt) / 1.6) });

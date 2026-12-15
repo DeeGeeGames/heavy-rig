@@ -8,7 +8,7 @@ test('retired desktop targeting shortcuts cannot return through a saved key or m
 		keyboard: { 'target-nearest': ['Mouse4'], 'target-next': ['KeyT', 'Tab'], stop: ['KeyZ'] },
 		controller: { 'target-nearest': 3, 'target-next': 11 },
 	} })).settings;
-	expect(settings.keyboard).toEqual({ ...defaultKeyboard(), stop: ['KeyZ'] });
+	expect(settings.keyboard).toEqual({ ...defaultKeyboard(), stop: ['KeyZ'], 'boost-left': [] });
 	expect(settings.keyboard).not.toHaveProperty('target-nearest');
 	expect(settings.keyboard).not.toHaveProperty('target-next');
 	expect(settings.controller).toEqual(defaultController());

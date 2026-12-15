@@ -68,7 +68,12 @@
 				<div><small id="strip-drive-label">Drive</small><b id="strip-drive"></b></div>
 				<button id="coolant" data-control="coolant" title="Vent coolant">VENT <strong id="coolant-value">×2</strong><span class="combat-prompt"></span></button>
 			</div>
-			<div class="strip-task"><b id="phase"></b><span id="status"></span><progress id="bay-hold-progress" max="1" value="0" hidden>Hold progress</progress><span id="message" role="status"></span><strong id="strip-relay" hidden></strong><div id="warzone-tally" hidden></div></div>
+			<div class="strip-task"><b id="phase"></b><span id="status"></span><progress id="bay-hold-progress" max="1" value="0" hidden>Hold progress</progress><span id="message" role="status"></span><strong id="strip-relay" hidden></strong><div id="warzone-tally" hidden></div>
+				<div id="duel-boost" hidden>
+					<button data-control="boost-left" type="button" aria-label="Boost left">◀</button>
+					<span id="boost-status"></span>
+					<button data-control="boost-right" type="button" aria-label="Boost right">▶</button>
+				</div></div>
 			<div class="strip-actions">
 				<button id="bay-continue" type="button" hidden>Continue <span class="combat-prompt"></span></button>
 				<button id="open-squad-orders" aria-label="Squad orders" hidden>Orders <span id="orders-shortcut" class="combat-prompt"></span></button>
