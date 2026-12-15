@@ -5,7 +5,7 @@ import { enemyVolume } from '../src/combat-spatial';
 import { createFireGroups } from '../src/fire-groups';
 import { stockPackage } from '../src/hardpoints';
 import { alignCamera, reticleRay, toScreen } from '../src/projection-3d';
-import { artilleryAimStatus, createState, movementStep, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
+import { artilleryAimStatus, createState, movementStep, mouseAim, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
 
 const dt = 1 / 60;
 const width = 1280, height = 800;
@@ -71,7 +71,24 @@ test('linked mortar fire and the HUD follow a reticle beyond minimum range even 
 	expect(state.strikes).toHaveLength(1);
 });
 
-test('a stationary cursor assists a near miss, loses a contact outside the radius and must reacquire before guided fire', function () {
+test('mouse assist follows the cursor while linked fire waits for the torso', function () {
+	const state = createState();
+	Object.assign(state.player, { x: 700, y: 600, angle: 0, turret: .5 });
+	const scout = target('scout', 1100);
+	state.enemies = [scout];
+	const camera = new OrthographicCamera();
+	alignCamera(camera, width, height, state);
+	const cursor = toScreen({ x: 950, y: 625 }, camera, width, height);
+	const { aim, id } = mouseAim(state, rayAt(cursor, camera), function () { return true; });
+	expect(id).toBe(scout.id);
+	expect(aim.x).toBeCloseTo(950);
+	expect(aim.y).toBeCloseTo(625);
+	expect(playerFiringSolution(state, scout.id, aim)[0]?.status).toBe('TRACK');
+	state.player.turret = Math.atan2(25, 250);
+	expect(playerFiringSolution(state, scout.id, aim)[0]?.status).toBe('READY');
+});
+
+test('a stationary cursor assists a near miss, loses a contact outside the cone and must reacquire before guided fire', function () {
 	const state = createState({ frame: 'morrow' });
 	Object.assign(state.player, { x: 200, y: 600, angle: 0, turret: 0 });
 	const scout = target('scout', 1400);
@@ -81,12 +98,9 @@ test('a stationary cursor assists a near miss, loses a contact outside the radiu
 	const screen = toScreen(scout, camera, width, height, enemyVolume(scout).elevation);
 	const ray = rayAt(screen, camera);
 	const tick = function () {
-		const contact = reticleContact(state, ray, {
-			cursor: screen, pixelsPerMeter: width / (camera.right - camera.left),
-			project: function (point) { return toScreen(point, camera, width, height, point.elevation); },
-		});
+		const { aim, id } = mouseAim(state, ray, function () { return true; });
 		weaponsStep(state, {
-			aim: contact?.aim ?? { x: ray.end.x, y: ray.end.y }, ...(contact ? { targetId: contact.id } : {}),
+			aim, ...(id === undefined ? {} : { targetId: id }),
 			drive: 0, turn: 0, stop: false, fire: [true, false, false, false], coolant: false,
 		}, dt);
 	};
@@ -95,18 +109,19 @@ test('a stationary cursor assists a near miss, loses a contact outside the radiu
 	expect(reticleContact(state, ray)).toBeUndefined();
 	tick();
 	expect(state.player.missileLock?.progress).toBeCloseTo(89 / 90);
-	scout.y += 40;
+	// Still inside the torso cone, just outside the ground cursor's cone.
+	scout.y += 70;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.player.missileLock).toBeUndefined();
 	expect(state.shots).toHaveLength(0);
 	expect(state.player.heat).toBe(0);
-	scout.y -= 100;
+	scout.y -= 130;
 	for (let i = 0; i < 89; i++) tick();
 	expect(state.shots).toHaveLength(0);
 	tick();
 	expect(state.shots[0]?.target).toBe(scout.id);
-	scout.y += 100;
+	scout.y += 130;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.shots[0]?.target).toBe(scout.id);

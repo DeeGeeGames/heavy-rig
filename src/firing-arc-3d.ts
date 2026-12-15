@@ -1,6 +1,6 @@
 import { CircleGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, BufferGeometry, Line, LineBasicMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ARENA, angleDelta, CONTROLLER_HALF_ANGLE, controllerAssistRange, type CombatStateView } from './simulation';
+import { ARENA, angleDelta, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simulation';
 import { TORSO_LIMIT } from './torso-arc';
 import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
@@ -106,16 +106,18 @@ export const createAssistCone = function () {
 
 	return {
 		mesh,
-		update: function (state: CombatStateView, visible: boolean) {
-			mesh.visible = visible;
-			if (!visible) return;
+		update: function (state: CombatStateView, direction: number | undefined) {
+			mesh.visible = false;
+			if (direction === undefined) return;
 			const { player, mission } = state;
 			const terrain = mission?.map.terrain;
-			const bearing = angleDelta(player.angle, player.turret);
-			const start = Math.max(-TORSO_LIMIT, bearing - CONTROLLER_HALF_ANGLE);
-			const end = Math.min(TORSO_LIMIT, bearing + CONTROLLER_HALF_ANGLE);
+			const bearing = angleDelta(player.angle, direction);
+			const start = Math.max(-TORSO_LIMIT, bearing - CONE_HALF_ANGLE);
+			const end = Math.min(TORSO_LIMIT, bearing + CONE_HALF_ANGLE);
+			if (start >= end) return;
+			mesh.visible = true;
 			const heading = player.angle + (start + end) / 2;
-			const range = controllerAssistRange(state);
+			const range = coneRange(state);
 			// Keep both boundaries circular as range changes or the torso reaches a stop.
 			const half = (end - start) / 2;
 			if (range !== previousRange || Math.abs(half - previousHalf) > 1e-9) {
