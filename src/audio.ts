@@ -1,3 +1,4 @@
+import type { ChassisId } from './frames';
 import type { CombatEvent } from './simulation';
 import { launchCues, type LaunchCue } from './launch-timing';
 import type { FeedbackFamily, WeaponCue } from './weapon-feedback';
@@ -5,6 +6,12 @@ import { firingReportTime, reserveImpactOnsets, type FireReport } from './audio-
 import type { ArmorBurst } from './rig-defeat-audio';
 import { createInductionCoil } from './induction-coil';
 import { createSoundtrack, loadAudio } from './soundtrack';
+
+// Ground Pound contains six −6 dB takes per chassis, each padded to 750 ms.
+const FOOTSTEP_BANK: Readonly<Record<ChassisId, number>> = {
+	kestrel: 0, specter: 1, rook: 2, longbow: 3, morrow: 4,
+	warden: 5, harrow: 6, bastion: 7, maul: 8, blackstep: 9,
+};
 
 export type AudioPhase = 'briefing' | 'launch' | 'combat' | 'result';
 export type AudioTheme = 'standard' | 'pursuit';
@@ -155,7 +162,9 @@ export const createAudio = function () {
 	const hatch: Recording = { file: 'mech-hatch-close.wav' };
 	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
 	const launchMusic: Recording = { file: 'chain-drive.mp3' };
-	const recordings = [jog, hatch, jumpSound, launchMusic];
+	const footsteps: Recording = { file: 'ground-pound.flac' };
+	let stepTake = 0;
+	const recordings = [jog, hatch, jumpSound, launchMusic, footsteps];
 	const soundtrack = createSoundtrack();
 	let launchEffectsScheduled = false;
 	let jogVoice: Voice | undefined;
@@ -369,12 +378,15 @@ export const createAudio = function () {
 		tone({ at, frequency: frequency(note), endFrequency: frequency(note + (kind === 'confirm' ? 7 : kind === 'unavailable' ? -3 : 0)), duration: kind === 'focus' ? 0.055 : 0.16, volume: kind === 'focus' ? 0.065 : 0.1, type: 'triangle', cutoff: 2200, bus: 'ui' });
 		if (kind === 'confirm') tone({ at: at + 0.07, frequency: frequency(81), duration: 0.16, volume: 0.06, type: 'sine', bus: 'ui' });
 	};
-	const footstep = function (side: -1 | 1, strength = 1) {
+	const footstep = function (chassis: ChassisId) {
 		if (!synth || disposed || !active || phase !== 'combat' || muted || mix.effects === 0 || mix.master === 0 || synth.context.state !== 'running') return;
-		const at = synth.context.currentTime; const weight = 0.65 + clamp(strength) * 0.35;
-		tone({ at, frequency: 74, endFrequency: 29, duration: 0.19, volume: 0.24 * weight, pan: side * 0.16 });
-		noise({ at, duration: 0.16, volume: 0.12 * weight, frequency: 560, pan: side * 0.16 });
-		tone({ at: at + 0.055, frequency: 230, endFrequency: 150, duration: 0.07, volume: 0.045 * weight, type: 'triangle', pan: side * 0.16 });
+		if (!footsteps.buffer) return;
+		const source = synth.context.createBufferSource();
+		source.buffer = footsteps.buffer;
+		source.connect(synth.effectsInput);
+		const offset = (FOOTSTEP_BANK[chassis] * 6 + stepTake) * .75;
+		stepTake = (stepTake + 1) % 6;
+		register({ source, nodes: [], bus: 'effects' }, synth.context.currentTime, .69, offset);
 	};
 	const launchCue = function (kind: LaunchCue, when?: number) {
 		if (!synth || disposed || !active || muted || mix.effects === 0 || mix.master === 0 || synth.context.state !== 'running') return;
