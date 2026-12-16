@@ -32,7 +32,8 @@ export const pilotFire = function (pilot: PilotDiscipline & { frameId: FrameId }
 	for (const mount of mounts) {
 		if (!mount.rocketVolley || !usableMount(mount)) continue;
 		const weapon = getWeapon(mount.weapon);
-		projected += weapon.heat * Math.min(mount.rounds, mount.rocketVolley.remaining) / weapon.projectiles;
+		const remaining = weapon.ammunition ? Math.min(mount.rounds, mount.rocketVolley.remaining) : mount.rocketVolley.remaining;
+		projected += weapon.heat * remaining / weapon.projectiles;
 	}
 	for (const [index, mount] of mounts.entries()) {
 		if (!usableMount(mount)) continue;

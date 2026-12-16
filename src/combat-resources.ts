@@ -78,7 +78,7 @@ export const advanceBarrageTracking = function (aim: BarrageState, frame: FrameD
 	const kestrel = frame.chassisId === 'kestrel';
 	const cycling = mounts.some(function (mount) { return !mount.offline && mount.beltCycling; });
 	const committed = !kestrel && cycling || mounts.some(function (mount) {
-		return !mount.offline && (mount.rocketVolley || (mount.laserElapsed ?? 0) >= LASER_CHARGE_SECONDS);
+		return !mount.offline && (mount.rocketVolley && getWeapon(mount.weapon).family === 'launcher' || (mount.laserElapsed ?? 0) >= LASER_CHARGE_SECONDS);
 	});
 	const tracking = committed ? Math.max(.25, .95 - frame.mass * .007) : 1;
 	if (!kestrel) return tracking;
