@@ -12,7 +12,7 @@ import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { advanceBarrageTracking, type BarrageState, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
-import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
+import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponModelId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
@@ -48,7 +48,7 @@ import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
-export type AimPoint = Point | SpatialPoint | (Point & { controller: true });
+export type AimPoint = Point | SpatialPoint | (Point & { controller: true }) | ((Point | SpatialPoint) & { mouseGround: Point });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
@@ -56,7 +56,7 @@ export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: n
 export type MechEnemyKind = 'scout' | 'striker' | 'siege';
 export type PresetEnemyKind = MechEnemyKind | 'helicopter' | 'vtol' | 'tank' | 'artillery';
 export type EnemyKind = PresetEnemyKind | 'silo-turret';
-export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
+export type CombatEvent = 'scattergun' | 'plasma-cannon' | 'pulse-laser' | 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
 interface CatalogPilot extends PilotDiscipline, BarrageState, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
 	frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined;
@@ -79,8 +79,8 @@ type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
 type EnemyTarget = 'player' | 'relay' | { squadmateId: string } | { haulerId: number };
-export interface Shot extends Point { called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
-export interface Effect extends Point { life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
+export interface Shot extends Point { called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'pulse-laser' | 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
+export interface Effect extends Point { modelId?: WeaponModelId; life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
 export type Warning = MissionSpawn & { life: number; rosterIndex?: number } & (
 	{ drop: DropPassenger; perimeter?: never } | { drop?: never; perimeter?: PerimeterEntry }
 );
@@ -439,7 +439,7 @@ export const createState = function (options: { difficulty?: Difficulty; frame?:
 		coolantCharges: 2, coolantHeld: false, warnings: [], wrecks: [], events: [],
 	};
 };
-const burst = function (state: CombatStateView, at: Point & { elevation?: number }, size: number, color: string, detail: Pick<Effect, 'source' | 'slot' | 'squadmateId' | 'feedback'> = {}): Effect {
+const burst = function (state: CombatStateView, at: Point & { elevation?: number }, size: number, color: string, detail: Pick<Effect, 'modelId' | 'source' | 'slot' | 'squadmateId' | 'feedback'> = {}): Effect {
 	const elevation = at.elevation ?? groundHeight(state.mission?.map.terrain, at) + 36;
 	const effect: Effect = { x: at.x, y: at.y, elevation, size, color, life: detail.feedback ? 0.75 : 0.5, ...detail };
 	state.effects.push(effect); return effect;
@@ -455,7 +455,7 @@ const dashTracerRound = function (kind: WeaponDefinition['kind'], rounds: number
 };
 const muzzleFlash = function (state: CombatStateView, origin: SpatialPoint, direction: SpatialPoint, weapon: WeaponDefinition, slot: number, source: Pick<Shot, 'owner' | 'squadmateId'>, family = feedbackFamily(weapon.kind)) {
 	const feedback: WeaponCue | undefined = family ? { type: 'fire', family, heavy: family === 'artillery' || weapon.splash > 0, shooter: source.owner ?? source.squadmateId ?? 0, time: state.time, direction, slot } : undefined;
-	burst(state, origin, 20, weapon.color, { source: 'muzzle', slot, ...(source.squadmateId === undefined ? {} : { squadmateId: source.squadmateId }), ...(feedback ? { feedback } : {}) });
+	burst(state, origin, 20, weapon.color, { source: 'muzzle', modelId: weapon.modelId, slot, ...(source.squadmateId === undefined ? {} : { squadmateId: source.squadmateId }), ...(feedback ? { feedback } : {}) });
 };
 export const createEnemyLoadout = function (kind: PresetEnemyKind, commander = false, tier: WeaponTier = 0): WeaponMount[] {
 	return getEnemyHardpoints(kind, commander).flatMap(function (hardpoint, slot) {
@@ -498,18 +498,40 @@ export const reticleContact = function (state: CombatStateView, ray: { start: Sp
 	}
 	return picked;
 };
-// Only the mounts converge. Steering always uses the unmodified stick direction.
-const controllerAssistAngle = function (p: RigBody, point: Point) {
-	const delta = Math.abs(angleDelta(p.turret, Math.atan2(point.y - p.y, point.x - p.x)));
-	return delta <= Math.PI / 60 && inFiringArc(p, p.angle, point) ? delta : Infinity;
+export const CONE_HALF_ANGLE = 7.5 * Math.PI / 180;
+export const CONE_NEAR_RANGE = 850;
+export const coneRange = function (state: CombatStateView) {
+	return Math.max(CONE_NEAR_RANGE, missileLockRange(state.frame, state.loadout), mortarProfile(state.frame) ? HARROW_MAX_RANGE : 0);
 };
-export const controllerTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean): number | undefined {
+// Direct mouse hits preserve the exact point on the contact. Only near misses
+// and controller aim converge the mounts independently of manual steering.
+const usesCone = function (aim: AimPoint) {
+	return 'controller' in aim || 'mouseGround' in aim && !('elevation' in aim);
+};
+export const coneBearing = function (p: RigBody, aim: AimPoint): number | undefined {
+	if ('controller' in aim) return p.turret;
+	if (!('mouseGround' in aim)) return undefined;
+	const { x, y } = aim.mouseGround;
+	return x === p.x && y === p.y ? undefined : Math.atan2(y - p.y, x - p.x);
+};
+const assistAngle = function (p: RigBody, point: Point, bearing: number) {
+	const delta = Math.abs(angleDelta(bearing, Math.atan2(point.y - p.y, point.x - p.x)));
+	return delta <= CONE_HALF_ANGLE && inFiringArc(p, p.angle, point) ? delta : Infinity;
+};
+// The cursor can move ahead of the torso. A linked shot must wait until
+// the same contact is inside both the requested cone and mount traverse.
+const coneAligned = function (p: RigBody, aim: AimPoint, point: Point) {
+	const bearing = coneBearing(p, aim);
+	return bearing !== undefined && Number.isFinite(assistAngle(p, point, bearing))
+		&& (bearing === p.turret || Number.isFinite(assistAngle(p, point, p.turret)));
+};
+export const coneTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean, bearing = state.player.turret): number | undefined {
 	const p = state.player;
 	let best: number | undefined;
 	let angle = Infinity;
 	let range = Infinity;
 	for (const { id, body } of playerCombatTargets(state)) {
-		const delta = controllerAssistAngle(p, body);
+		const delta = assistAngle(p, body, bearing);
 		if (!Number.isFinite(delta) || delta > angle) continue;
 		const separation = distance(p, body);
 		if (!separation || delta === angle && separation >= range || !inRange(body, separation)) continue;
@@ -518,6 +540,13 @@ export const controllerTarget = function (state: CombatStateView, inRange: (poin
 		range = separation;
 	}
 	return best;
+};
+export const mouseAim = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }, inRange: (point: Point, range: number) => boolean) {
+	const mouseGround = { x: ray.end.x, y: ray.end.y };
+	const direct = reticleContact(state, ray);
+	const aim = { ...(direct?.aim ?? mouseGround), mouseGround };
+	const bearing = coneBearing(state.player, aim);
+	return { aim, id: direct?.id ?? (bearing === undefined ? undefined : coneTarget(state, inRange, bearing)) };
 };
 const contactObstructs = function (origin: SpatialPoint, at: SpatialPoint, id: number, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined) {
 	return contacts.some(function (other) {
@@ -574,7 +603,7 @@ const rigAimPoint = function (state: CombatStateView, rig: RigBody, assisted = f
 };
 export const playerAimPoint = function (state: CombatStateView, aim?: AimPoint): SpatialPoint | undefined {
 	if (aim && 'elevation' in aim) return projectAim(state.player, state.player.turret, aim);
-	return rigAimPoint(state, state.player, aim && 'controller' in aim);
+	return rigAimPoint(state, state.player, aim && usesCone(aim));
 };
 export const squadmateAimPoint = function (state: CombatStateView, mate: Squadmate): SpatialPoint | undefined {
 	return rigAimPoint(state, mate);
@@ -725,7 +754,7 @@ const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: 
 		kind: weapon.kind, weapon: weapon.id, slot, target: weapon.kind === 'missile' ? selected?.id : undefined, damage: weapon.damage * gunner.damage, ...source,
 		...(weapon.splash > 0 ? { splash: weapon.splash } : {}), ...(weapon.piercing ? { hitIds: [] } : {}),
 		...(dashTracerRound(weapon.kind, mount.rounds, slot) ? { dashTracer: true } : {}) });
-	muzzleFlash(state, origin, heading, weapon, slot, source);
+	if (weapon.modelId !== 'scattergun' || !volleyRound) muzzleFlash(state, origin, heading, weapon, slot, source);
 };
 export const getEnemyDefense = function (state: CombatStateView, enemy: Unit): { frontalMultiplier: number; exposed: boolean; enraged: boolean } {
 	if (enemy.brood) return { frontalMultiplier: 1, exposed: false, enraged: enemy.brood === 'matriarch' && enemy.hp < enemy.maxHp * .5 };
@@ -1154,6 +1183,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 			const separation = distance(p, at);
 			if (!inFiringArc(p, p.angle, at)) return 'ARC';
 			if (!withinWeaponRange(separation, range)) return 'FAR';
+			if (aim && usesCone(aim) && !coneAligned(p, aim, target.body)) return 'TRACK';
 			if (mortar) {
 				if (!groundArtilleryTarget(target)) return 'GROUND';
 				if (separation < HARROW_MIN_RANGE) return 'MIN';
@@ -1164,7 +1194,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 				if (missileTracking(state, target.id) === 'BLOCKED') return 'COVER';
 				if (p.missileLock?.targetId !== target.id || p.missileLock.progress < 1 - 1e-9) return 'LOCK';
 			} else {
-				if (!(aim && 'controller' in aim) && Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
+				if (!(aim && usesCone(aim)) && Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
 				const muzzle = getPlayerMuzzle(state.frame, slot, base, p.turret, undefined, at, state.authoredPose);
 				if (terrain && muzzleBlocked(terrain, p, muzzle, at)
 					|| !weapon.piercing && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
@@ -1322,7 +1352,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	p.targetId = selected?.id;
 	const manual = !automated && 'elevation' in input.aim ? input.aim : undefined;
 	const at = manual ?? selected?.volume;
-	const convergence = 'controller' in input.aim ? at : at && projectAim(p, p.turret, at);
+	const convergence = usesCone(input.aim) ? at : at && projectAim(p, p.turret, at);
 	if (frame && mortarProfile(frame)) p.brace = braceMoving(p) ? 0 : Math.min(HARROW_BRACE_SECONDS, (p.brace ?? 0) + dt);
 	const fireDt = targetingDt(state, p, dt, gunner.source.owner !== undefined);
 	const terrain = state.mission?.map.terrain;
@@ -1437,7 +1467,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 				: weapon.modelId === 'scattergun' ? scatterPosition(projectile)
 				: weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
 			const spread = dispersion * weapon.spread;
-			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, shotAim, undefined, pending?.direction);
+			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, shotAim, projectile, pending?.direction);
 		}
 		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) {
 			// A partly loaded missile pod starts at the same edge of the fan and stops when empty.
@@ -1445,6 +1475,8 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			mount.rocketVolley = { remaining, nextIn: volleySpacing(weapon) };
 		}
 		mount.cooldown = Math.max(0, (frame ? mountInterval(frame, slot, weapon) : weapon.interval) - prepared);
+		// Avoid a 25th tick from floating-point residue on a 24-tick cycle.
+		if (weapon.kind === 'pulse-laser') mount.cooldown -= 1e-9;
 		if (frame && weapon.kind === 'bullet') {
 			mount.beltSpent = (mount.beltSpent ?? 0) + 1;
 			if (mount.beltSpent === BELT_SIZE && mount.rounds > 0) mount.cooldown = BELT_RELOAD;
@@ -1453,7 +1485,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		if (!automated) {
 			if (weapon.kind === 'cannon' || weapon.kind === 'ppc') state.cannonIn = 0.65;
 			if (weapon.kind === 'ppc' && weapon.size === 'medium') state.shake = 4;
-			state.events.push(weapon.kind === 'bullet' ? 'machine-gun' : weapon.kind);
+			state.events.push(weapon.modelId === 'scattergun' || weapon.modelId === 'plasma-cannon' ? weapon.modelId : weapon.kind === 'bullet' ? 'machine-gun' : weapon.kind);
 		}
 	});
 	if (duelist) showCharge(duelist, p.overheated ? [] : charges);
@@ -1479,10 +1511,10 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 export const weaponsStep = function (state: CombatStateView, controls: Controls, dt: number) {
 	// Movement can carry the torso past a contact between sampling and firing.
 	const { targetId, ...unguided } = controls;
-	const input: Controls = targetId !== undefined && 'controller' in controls.aim && !playerCombatTargets(state).some(function (target) {
-		return target.id === targetId && Number.isFinite(controllerAssistAngle(state.player, target.body));
+	const input: Controls = targetId !== undefined && usesCone(controls.aim) && !playerCombatTargets(state).some(function (target) {
+		return target.id === targetId && coneAligned(state.player, controls.aim, target.body);
 	}) ? unguided : controls;
-	if ('controller' in input.aim) state.player.targetId = input.targetId;
+	if (usesCone(input.aim)) state.player.targetId = input.targetId;
 	state.player.armTrack = trackArm(state, input, dt);
 	previousBeams.set(state, laserAimSources(state));
 	state.beams = [];
@@ -2520,7 +2552,8 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 		direction: unitDirection(shot.vx, shot.vy, shot.vElevation ?? 0), surface, normal,
 		...(target === undefined ? {} : { target }), ...(affected?.length ? { affected } : {}), ...(scuff ? { scuff: true } : {}),
 	} : undefined;
-	burst(state, point, size, color, feedback ? { feedback } : {}); state.events.push('impact');
+	const weapon = shot.weapon && getWeapon(shot.weapon);
+	burst(state, point, size, weapon?.modelId === 'plasma-cannon' || weapon?.kind === 'pulse-laser' ? weapon.color : color, { ...(weapon ? { modelId: weapon.modelId } : {}), ...(feedback ? { feedback } : {}) }); state.events.push('impact');
 };
 export const projectilesStep = function (state: CombatStateView, dt: number) {
 	const terrain = state.mission?.map.terrain;

@@ -44,7 +44,7 @@ import { boosting, chargeProgress, duelBoost } from './duel-maneuver';
 import { HEAT_LOCK, frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
-import { artilleryAimStatus, controllerTarget, playerCombatTargets, playerFiringSolution, reticleContact, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, missileLockRange, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, coneTarget, playerCombatTargets, playerFiringSolution, mouseAim, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, coneRange, CONE_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -3059,11 +3059,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			else if (inputMode === 'touch') sprint.sample('toggle', false, touchSprintPressed, sprintBlocked);
 			else sprint.sample(profile.settings.keyboardSprintMode, keyboardSprintHeld, keyboardSprintPressed, sprintBlocked);
 			if (sprint.requested !== wasRequested) lastHud = 0;
-			const mortar = mortarProfile(state.frame);
 			const stickAim = rotateAim ? undefined : pad.pointDirection;
-			const assistRange = pad.connected ? Math.max(missileLockRange(state.frame, state.loadout), mortar ? HARROW_MAX_RANGE : 0) : 0;
-			const inStickRange = function (point: Point, assistDistance: number) {
-				if (assistDistance < 850) return true;
+			const assistRange = coneRange(state);
+			const inAssistRange = function (point: Point, assistDistance: number) {
+				if (assistDistance < CONE_NEAR_RANGE) return true;
 				if (!withinWeaponRange(assistDistance, assistRange)) return false;
 				return isContactVisible(presentation.toScreen(point, targetElevation(point)), width, height, hudObstructions);
 			};
@@ -3078,16 +3077,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				let centerTorso = false;
 				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
 				if (aimMode === 'pointer') {
-					// Keep the ray fixed through catch-up steps. A moving contact
-					// must still be under the reticle to acquire or fire.
-					const contact = ray && canPick ? reticleContact(state, ray) : undefined;
+					// Re-evaluate moving contacts every step, even with a stationary mouse.
+					const contact = ray && canPick ? mouseAim(state, ray, inAssistRange) : undefined;
 					acquiredTargetId = contact?.id;
 					aim = contact?.aim ?? pointerGround ?? { x: aim.x, y: aim.y };
 				} else if (aimMode === 'gamepad') {
 					const p = state.player;
 					const direction = pointed ?? touchAimPoint(p, p.turret);
 					aim = { x: direction.x, y: direction.y, controller: true };
-					acquiredTargetId = controllerTarget(state, inStickRange);
+					acquiredTargetId = coneTarget(state, inAssistRange);
 				} else {
 					const locked = touchTargeting.resolveCombat(state);
 					acquiredTargetId = locked?.id;
@@ -3266,7 +3264,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (navigation.screen === 'launch') return;
 			const contacts = touchContacts();
 			const touchTracking = aimMode === 'touch' && acquiredTargetId !== undefined;
-			const locked = touchTracking ? contacts.find(function (contact) { return contact.id === acquiredTargetId; }) : undefined;
+			const markedId = aimMode === 'touch' ? acquiredTargetId : state.player.targetId;
+			const locked = contacts.find(function (contact) { return contact.id === markedId; });
 			const groundAnchor = aimMode === 'touch' ? touchFacing.anchor() : undefined;
 			const lockScreen = locked?.screen ?? (groundAnchor ? presentation.toScreen(groundAnchor) : undefined);
 			const rect = canvas.getBoundingClientRect();

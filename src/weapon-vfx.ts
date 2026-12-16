@@ -1,4 +1,5 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry, UniformsLib, UniformsUtils, Vector3, Object3D } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, Color, ConeGeometry, CylinderGeometry, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RingGeometry, ShaderMaterial, SphereGeometry, TorusGeometry, UniformsLib, UniformsUtils, Vector3, Object3D } from 'three';
+import { getWeapon } from './arsenal';
 import type { CombatStateView, Effect, Shot } from './simulation';
 import { createWeaponContactVfx } from './weapon-contact-vfx';
 import { groundHeight } from './terrain-elevation';
@@ -117,6 +118,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 	const styles: Readonly<Record<Shot['kind'], { surface: MeshBasicMaterial; trail: Material; duration: number; width: number; length: number; radius: number }>> = {
 		bullet: { surface: hot, trail: tracer('#ffbd57', 0.6), duration: 0.022, width: 0.48, length: 4.5, radius: 0.65 },
 		cannon: { surface: hot, trail: softBeam('#ffa735', 0.65), duration: 0.05, width: 2, length: 7, radius: 1.7 },
+		'pulse-laser': { surface: white, trail: softBeam('#248aff', 1.15), duration: .054, width: 7, length: 3, radius: 2.1 },
 		ppc: { surface: white, trail: particleWake, duration: 0.28, width: 8, length: 11, radius: 3.2 },
 		missile: { surface: hot, trail: amber, duration: 0, width: 1, length: 4, radius: 1.7 },
 		rocket: { surface: amber, trail: amber, duration: 0, width: 1, length: 4, radius: 2.1 },
@@ -127,12 +129,21 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		enemy: { ...styles.enemy, trail: tracer('#ff9d67', 0.86), duration: 0.024, width: 1.25 },
 	};
 	const acid = { surface: emissive('#d6ff70'), trail: softBeam('#9dea40', .76), duration: .1, width: 4, length: 9, radius: 5 };
+	const scatter = { surface: emissive('#ffb059'), trail: tracer('#ff4515', .94), duration: .033, width: .92, length: 6, radius: 1.35 };
+	const plasma = { surface: emissive('#ff9ace'), trail: softBeam('#ff1682', .89, true), duration: .087, width: 10, length: 9, radius: 9 };
+	const plasmaFlare = ownMaterial(flare('#ff1384').surface);
+	const orbit = ownGeometry(new TorusGeometry(1, .058, 5, 32));
+	const orbitLight = emissive('#ff3c98');
 	const shotStyle = function (shot: Shot) {
 		if (shot.acid) return acid;
+		if (shot.kind === 'cannon' && shot.weapon && getWeapon(shot.weapon).modelId === 'scattergun') return scatter;
+		if (shot.kind === 'ppc' && shot.weapon && getWeapon(shot.weapon).modelId === 'plasma-cannon') return plasma;
 		return shot.dashTracer && (shot.kind === 'bullet' || shot.kind === 'enemy') ? dashStyles[shot.kind] : styles[shot.kind];
 	};
 	const trailTime = function (shot: Shot) {
-		const duration = shotStyle(shot).duration;
+		const duration = shot.kind === 'pulse-laser'
+			? 65 / Math.max(1, Math.hypot(shot.vx, shot.vy, shot.vElevation ?? 0))
+			: shotStyle(shot).duration;
 		return Math.min(duration, Math.max(0, shot.age ?? duration));
 	};
 	const trailInSight = function (shot: Shot) {
@@ -140,7 +151,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		const history = trailTime(shot);
 		if (history === 0) return false;
 		const speed = Math.hypot(shot.vx, shot.vy);
-		const coronaLength = shot.kind === 'ppc' ? Math.min(288, (shot.age ?? 1) * speed) : 0;
+		const coronaLength = shotStyle(shot) === styles.ppc ? Math.min(288, (shot.age ?? 1) * speed) : 0;
 		return sight.contains(shot.x, shot.y, Math.max(history * speed, coronaLength));
 	};
 	const scratch = new Object3D(); const direction = new Vector3(); const up = new Vector3(0, 1, 0); const forward = new Vector3(1, 0, 0);
@@ -158,7 +169,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		if (!fieldSight) sight.update(state);
 		if (previousState !== state || state.time < previousTime) clearAfterglows();
 		previousState = state; previousTime = state.time;
-		const live = new Set(state.shots.filter(function (shot) { return shot.kind === 'ppc'; }));
+		const live = new Set(state.shots.filter(function (shot) { return shotStyle(shot) === styles.ppc; }));
 		for (const shot of particleTracks) {
 			if (live.has(shot)) continue;
 			// The fixed-step collision leaves the bolt at its final world-space contact.
@@ -187,6 +198,8 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		const root = new Group(); root.name = 'projectile';
 		const trail = new Mesh<BufferGeometry, Material>(cylinder, amber); const head = new Mesh<BufferGeometry, Material>(sphere, hot);
 		const halo = new Mesh(plane, violetFlare); root.add(trail, head, halo);
+		const inner = new Mesh(orbit, orbitLight); const outer = new Mesh(orbit, orbitLight);
+		inner.scale.setScalar(14); outer.scale.setScalar(18); root.add(inner, outer);
 		const hardware = new Group(); root.add(hardware);
 		const body = new Mesh(cylinder, metal); body.rotation.z = -Math.PI / 2; body.scale.set(1.7, 11, 1.7); body.position.x = -7;
 		const finA = new Mesh(cube, finsMaterial); finA.position.x = -10; finA.scale.set(5, 0.5, 7);
@@ -194,7 +207,7 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		const exhaust = new Mesh(plume, amber); const exhaustCore = new Mesh(plume, hot);
 		hardware.add(body, finA, finB, exhaust, exhaustCore);
 		const corona = new InstancedMesh(cylinder, violet, 9); corona.frustumCulled = false; root.add(corona);
-		return { root, trail, head, halo, hardware, body, exhaust, exhaustCore, corona, dispose: function () { corona.dispose(); } };
+		return { root, trail, head, halo, inner, outer, hardware, body, exhaust, exhaustCore, corona, dispose: function () { corona.dispose(); } };
 	};
 	const updateShot = function (value: ReturnType<typeof createShot>, shot: Shot, time: number, elevation = shot.elevation ?? 42) {
 		const style = shotStyle(shot);
@@ -204,11 +217,23 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 		direction.set(shot.vx, shot.vElevation ?? 0, shot.vy);
 		if (direction.lengthSq() > 0) value.head.quaternion.setFromUnitVectors(forward, direction.normalize());
 		value.head.scale.set(style.length, style.radius, style.radius);
+		if (shot.kind === 'pulse-laser') {
+			// Center the white core inside the blue sheath, behind the collision point.
+			const halfLength = .5 * trailTime(shot) * Math.hypot(shot.vx, shot.vy, shot.vElevation ?? 0);
+			value.head.position.addScaledVector(direction, -halfLength);
+			value.head.scale.x = Math.max(.1, halfLength);
+		}
 		value.head.visible = sight.visible(shot);
-		value.corona.visible = shot.kind === 'ppc';
-		value.halo.visible = value.head.visible && value.corona.visible;
+		value.corona.visible = style === styles.ppc;
+		value.halo.visible = value.head.visible && (value.corona.visible || style === plasma);
+		value.halo.material = style === plasma ? plasmaFlare : violetFlare;
+		value.inner.visible = value.outer.visible = value.head.visible && style === plasma;
+		if (value.inner.visible) {
+			value.inner.position.copy(value.head.position); value.outer.position.copy(value.head.position);
+			value.inner.rotation.set(.8, time * 12, 0); value.outer.rotation.set(time * -9, .95, 0);
+		}
 		value.hardware.visible = value.head.visible && (shot.kind === 'missile' || shot.kind === 'rocket');
-		value.halo.position.copy(value.head.position); value.halo.scale.setScalar(shot.kind === 'ppc' ? 42 : 16);
+		value.halo.position.copy(value.head.position); value.halo.scale.setScalar(style === plasma ? 84 : 42);
 		if (value.hardware.visible) {
 			value.hardware.position.copy(value.head.position); value.hardware.quaternion.copy(value.head.quaternion);
 			value.body.material = shot.kind === 'missile' ? metal : rocketMetal;
@@ -240,14 +265,17 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 	};
 	const updateLegacyEffect = function (value: ReturnType<typeof createLegacyEffect>, effect: Effect) {
 		const age = Math.max(0, 0.5 - effect.life); const progress = Math.min(1, age * 2); const muzzle = effect.source === 'muzzle';
-		const energy = effect.color === '#b1a0ff';
+		const nova = effect.modelId === 'plasma-cannon';
+		const pulse = effect.modelId === 'pulse-laser';
+		const energy = nova || pulse || effect.color === '#b1a0ff';
 		const fade = Math.max(0, 1 - age / (muzzle ? energy ? 0.14 : 0.085 : 0.22));
 		value.light.tint.set(effect.color); value.light.opacity.value = fade;
 		value.flash.scale.setScalar(effect.size * (muzzle ? 2.2 : 1.5) * (0.7 + progress));
 		value.halo.visible = !muzzle && effect.size >= 65;
-		value.halo.scale.setScalar(effect.size * progress * 0.65);
-		value.halo.position.y = 0.3 - value.root.position.y;
-		value.sparkSurface.color.set(energy ? '#c7afff' : '#ffdca0');
+		// Expand from the actual burst, including hits on elevated targets.
+		value.halo.scale.setScalar(effect.size * (nova ? 1 - (1 - progress) ** 3 : progress * 0.65));
+		value.halo.position.y = nova ? 1 : 0.3 - value.root.position.y;
+		value.sparkSurface.color.set(nova ? '#ff228e' : pulse ? '#84cdff' : energy ? '#c7afff' : '#ffdca0');
 		value.sparkSurface.opacity = Math.max(0, 1 - age / (muzzle ? 0.16 : 0.5));
 		const radius = effect.size * progress * (muzzle ? 0.4 : 0.85);
 		for (let i = 0; i < value.sparks.count; i++) {

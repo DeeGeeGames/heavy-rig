@@ -716,16 +716,17 @@ and Maul an upright stance with short armored forearms. Authored hip
 heights, knee directions, and planted-foot animation distinguish their motion.
 These presentation differences do not change collision shapes.
 
-With a mouse, aim directly at the rig, aircraft or structure. Keep the reticle
-on the contact to see its readout, focus squad support and acquire a guided
-missile lock. Moving off the contact clears selection and acquisition. Missiles
-already in flight keep their guidance. Lead moving targets yourself for direct
-fire. The turret still takes time to turn.
+Mouse and controller share a 15° aim-assist cone. The cone starts at the
+firing arc on the ground, but assistance also works closer in. Cyan brackets
+mark the selected contact. Keep it in the cone to build missile lock.
 
-On controller, aim the torso with the right stick. Weapons assist the contact
-closest to the firing direction within 3° on either side. Keep it in the cone
-to build missile lock. The torso holds its heading when you release the stick,
-within its mechanical limits.
+With a mouse, the cone points toward the cursor. Aim directly at a rig,
+aircraft or structure to keep your exact aim point. Otherwise, the contact
+closest to the cone’s centerline gets assistance once the torso turns into
+position. Lead moving targets yourself for direct fire.
+
+On controller, the cone follows the torso. Aim with the right stick and
+release it to hold the heading within the torso’s mechanical limits.
 
 Touch uses **NEAREST** and **NEXT**.
 While tracking, the camera widens to frame the fight and closes back in as
@@ -839,9 +840,9 @@ within the displayed mount limit; energy and empty slots carry zero reserves.
 
 Each mount has its own cooldown. All installed weapons track the same turret
 and share reactor heat. Guided missiles need a target at least 1,000 m away.
-Lock takes 1.5s (0.8s on the Pursuer). Moving the mouse reticle off the
-target resets it immediately. If the target stays selected, a tracking
-interruption such as cover starts draining the lock after 0.3s.
+Lock takes 1.5s (0.8s on the Pursuer). Losing selection resets the lock
+immediately. Missiles already in flight keep their guidance. If the target stays
+selected, a tracking interruption such as cover starts draining the lock after 0.3s.
 A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.

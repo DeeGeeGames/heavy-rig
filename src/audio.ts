@@ -165,9 +165,11 @@ export const createAudio = function () {
 	const hatch: Recording = { file: 'mech-hatch-close.wav' };
 	const jumpSound: Recording = { file: 'jump-field-lock.flac' };
 	const launchMusic: Recording = { file: 'chain-drive.mp3' };
+	const strobe: Recording = { file: 'strobe-warm.wav' };
+	let strobeTake = 0;
 	const footsteps: Recording = { file: 'ground-pound.flac' };
 	let stepTake = 0;
-	const recordings = [jog, hatch, jumpSound, launchMusic, footsteps];
+	const recordings = [jog, hatch, jumpSound, launchMusic, footsteps, strobe];
 	const soundtrack = createSoundtrack();
 	let launchEffectsScheduled = false;
 	let jogVoice: Voice | undefined;
@@ -726,7 +728,7 @@ export const createAudio = function () {
 		if (!synth || disposed || muted || !active || mix.master === 0 || synth.context.state !== 'running') return;
 		if (events.length === 0 && cues.length === 0) return;
 		if (phase === 'combat' && events.some(function (event) {
-			return event === 'player-hit' || event === 'relay-hit' || event === 'ppc' || FIRE_FAMILIES[event] !== undefined;
+			return event === 'player-hit' || event === 'relay-hit' || event === 'ppc' || event === 'pulse-laser' || event === 'plasma-cannon' || event === 'scattergun' || FIRE_FAMILIES[event] !== undefined;
 		})) soundtrack.contact();
 		if (mix.effects === 0) return;
 		const now = synth.context.currentTime;
@@ -776,6 +778,27 @@ export const createAudio = function () {
 					noise({ at: at + 0.024, frequency: 640, duration: 0.042, volume: 0.25, attack: 0.002, offset: offset + 0.29, pan: -0.2 });
 					break;
 				}
+				case 'pulse-laser': {
+					if (!strobe.buffer) break;
+					const source = synth.context.createBufferSource();
+					source.buffer = strobe.buffer;
+					source.connect(synth.effectsInput);
+					// Six Warm takes, each padded to 200 ms.
+					register({ source, nodes: [], bus: 'effects' }, at, .15, strobeTake * .2);
+					strobeTake = (strobeTake + 1) % 6;
+					break;
+				}
+				case 'plasma-cannon':
+					tone({ at, frequency: 166, endFrequency: 37, duration: .56, volume: .5, type: 'triangle' });
+					tone({ at, frequency: 320, endFrequency: 68, duration: .4, volume: .24, type: 'sawtooth', cutoff: 870, endCutoff: 180 });
+					noise({ at, frequency: 690, duration: .38, volume: .34, type: 'bandpass' });
+					break;
+				case 'scattergun':
+					noise({ at, frequency: 3800, duration: .11, volume: 1.35, attack: .001, hold: .01 });
+					tone({ at, frequency: 122, endFrequency: 45, duration: .23, volume: .62, type: 'triangle' });
+					noise({ at: at + .18, frequency: 1850, duration: .08, volume: .36, type: 'bandpass' });
+					noise({ at: at + .255, frequency: 3200, duration: .05, volume: .31, type: 'bandpass' });
+					break;
 				case 'ppc':
 					tone({ at, frequency: 720, endFrequency: 110, duration: 0.36, volume: 0.21, type: 'sawtooth', cutoff: 2600, endCutoff: 500 });
 					tone({ at, frequency: 147, endFrequency: 42, duration: 0.5, volume: 0.3, type: 'triangle' });

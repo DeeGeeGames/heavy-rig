@@ -16,7 +16,7 @@ import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, reticleRay, toGround, toScreen, viewScale } from './projection-3d';
 import { engagementView, cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
+import { ARENA, coneBearing, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -31,7 +31,7 @@ import { createPlayerCoverContour } from './player-cover-contour';
 import { battlefieldInkCells } from './solid-ink-grid';
 import type { AuthoredGait } from './authored-run';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { createFiringArc } from './firing-arc-3d';
+import { createAssistCone, createFiringArc } from './firing-arc-3d';
 import { createDriveVectors } from './drive-vectors-3d';
 import { createAfterburn } from './afterburn';
 import type { PlanetDefinition } from './universe';
@@ -148,6 +148,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		sun.shadow.normalBias = 1.5; sun.shadow.radius = 2.65; sun.shadow.intensity = .92; scene.add(sun, sun.target);
 		const fitShadows = createBattlefieldShadowFit(sun);
 		const fill = new DirectionalLight('#bedbfb', daylight.fill); scene.add(fill, fill.target);
+		const assistCone = createAssistCone(); allocated.push(assistCone.dispose); scene.add(assistCone.mesh);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
 		const driveVectors = createDriveVectors(scene); allocated.push(driveVectors.dispose);
 		const reticleGeometry = new RingGeometry(17, 18.5, 48).rotateX(-Math.PI / 2); allocated.push(function () { reticleGeometry.dispose(); });
@@ -580,6 +581,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
+				assistCone.update(state, firingArc.mesh.visible ? coneBearing(state.player, aim) : undefined);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
 				barrel.visible = state.player.hp > 0 && !attract && !landing;
 				reticle.visible = barrel.visible && !('elevation' in aim);

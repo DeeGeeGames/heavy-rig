@@ -21,8 +21,8 @@ export const createControllerFeedback = function () {
 	};
 	const play = function (events: readonly CombatEvent[], now: number) {
 		if (!actuator || now - lastPulse < 75) return;
-		const damage = events.includes('player-hit'); const heavy = events.includes('cannon') || events.includes('ppc');
-		const salvo = events.includes('missile') || events.includes('rocket'); const light = events.includes('machine-gun');
+		const damage = events.includes('player-hit'); const heavy = events.includes('scattergun') || events.includes('plasma-cannon') || events.includes('cannon') || events.includes('ppc');
+		const salvo = events.includes('missile') || events.includes('rocket'); const light = events.includes('machine-gun') || events.includes('pulse-laser');
 		if (!damage && !heavy && !salvo && !light) return;
 		lastPulse = now;
 		try {

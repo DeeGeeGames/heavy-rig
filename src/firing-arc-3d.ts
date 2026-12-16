@@ -1,8 +1,8 @@
-import { CircleGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type BufferGeometry } from 'three';
+import { CircleGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, BufferGeometry, Line, LineBasicMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ARENA, type CombatStateView } from './simulation';
+import { ARENA, angleDelta, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simulation';
 import { TORSO_LIMIT } from './torso-arc';
-import { drapeGroundGeometry } from './terrain-decals';
+import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
 import { fieldClippingPlanes } from './field-clipping';
 
@@ -80,5 +80,68 @@ export const createFiringArc = function () {
 			material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
 		},
 		dispose: function () { mesh.removeFromParent(); geometry.dispose(); material.dispose(); },
+	};
+};
+
+// Share the draped vertices with the outline so both follow the same slopes.
+export const createAssistCone = function () {
+	const arc = 12, rings = 96;
+	const geometry = new RingGeometry(0, 1, arc, rings).rotateX(-Math.PI / 2);
+	let previousRange = 0, previousHalf = 0;
+	const vertices = geometry.getAttribute('position');
+	const perimeter = new BufferGeometry().setAttribute('position', vertices);
+	const indices: number[] = [];
+	for (let i = 0; i < rings; i++) indices.push(i * (arc + 1));
+	for (let i = 0; i <= arc; i++) indices.push(rings * (arc + 1) + i);
+	for (let i = rings - 1; i >= 0; i--) indices.push(i * (arc + 1) + arc);
+	perimeter.setIndex(indices);
+	const style = { transparent: true, depthWrite: false, toneMapped: false, clippingPlanes: fieldClippingPlanes(ARENA) };
+	const mesh = new Mesh(geometry, new MeshBasicMaterial({ ...style, color: '#64eddb', opacity: .14 }));
+	const edge = new Line(perimeter, new LineBasicMaterial({ ...style, color: '#8af8e4', opacity: .8 }));
+	mesh.add(edge);
+	mesh.visible = false;
+	mesh.renderOrder = 8;
+	edge.renderOrder = 9;
+	edge.frustumCulled = false;
+
+	return {
+		mesh,
+		update: function (state: CombatStateView, direction: number | undefined) {
+			mesh.visible = false;
+			if (direction === undefined) return;
+			const { player, mission } = state;
+			const terrain = mission?.map.terrain;
+			const bearing = angleDelta(player.angle, direction);
+			const start = Math.max(-TORSO_LIMIT, bearing - CONE_HALF_ANGLE);
+			const end = Math.min(TORSO_LIMIT, bearing + CONE_HALF_ANGLE);
+			if (start >= end) return;
+			mesh.visible = true;
+			const heading = player.angle + (start + end) / 2;
+			const range = coneRange(state);
+			// Keep both boundaries circular as range changes or the torso reaches a stop.
+			const half = (end - start) / 2;
+			if (range !== previousRange || Math.abs(half - previousHalf) > 1e-9) {
+				previousRange = range;
+				previousHalf = half;
+				for (let i = 0; i <= arc; i++) {
+					const angle = half * (1 - 2 * i / arc);
+					const dx = Math.cos(angle), dz = Math.sin(angle);
+					for (let j = 0; j <= rings; j++) {
+						const distance = radius + (range - radius) * j / rings;
+						vertices.setXYZ(j * (arc + 1) + i, distance * dx, 0, distance * dz);
+					}
+				}
+				vertices.needsUpdate = true;
+				geometry.computeBoundingSphere();
+				invalidateGroundGeometry(geometry);
+			}
+			mesh.rotation.y = -heading;
+			mesh.position.set(player.x, groundHeight(terrain, player) + 1.5, player.y);
+			drapeGroundGeometry(geometry, terrain, player, heading);
+			mesh.material.clippingPlanes = edge.material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
+		},
+		dispose: function () {
+			mesh.removeFromParent(); geometry.dispose(); perimeter.dispose(); mesh.material.dispose(); edge.material.dispose();
+		},
 	};
 };

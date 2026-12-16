@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { createMount } from '../src/arsenal';
 import { targetSolution } from '../src/overlay';
 import { GUIDED_TEST_RANGE } from './missile-fixture';
-import { createState, controllerTarget, movementStep, coolingStep, weaponsStep, projectilesStep, missileTracking, missileLockLabel, MISSILE_MIN_RANGE, type Controls, type Unit } from '../src/simulation';
+import { createState, coneTarget, movementStep, coolingStep, weaponsStep, projectilesStep, missileTracking, missileLockLabel, MISSILE_MIN_RANGE, type Controls, type Unit } from '../src/simulation';
 
 const dt = 1 / 60;
 const target = function (id: number, x: number, y: number): Unit { return { id, x, y, kind: 'striker', hp: 1000, maxHp: 1000, angle: 0, cooldown: 999, heavy: false }; };
@@ -17,20 +17,20 @@ const track = function (state: ReturnType<typeof createState>, controls: Control
 
 test('controller missiles lock off center without steering, then drop acquisition when the torso turns away', function () {
 	const { state, first, controls } = setup();
-	first.y += GUIDED_TEST_RANGE * .04;
+	first.y += GUIDED_TEST_RANGE * Math.tan(6 * Math.PI / 180);
 	const visible = function () { return true; };
-	expect(controllerTarget(state, visible)).toBe(first.id);
+	expect(coneTarget(state, visible)).toBe(first.id);
 	const held: Controls = { ...controls, aim: { x: first.x, y: state.player.y, controller: true } };
 	for (let tick = 0; tick < 90; tick++) {
 		movementStep(state, held, dt);
 		weaponsStep(state, held, dt);
 	}
 	expect(state.player.turret).toBeCloseTo(0);
-	expect(missileLockLabel(state, first.id)).toContain('LOCKED');
+	expect(missileLockLabel(state, first.id)).toBe('LOCKED 100%');
 	weaponsStep(state, { ...held, fire: [true, false, false, false] }, dt);
 	expect(state.shots.length).toBeGreaterThan(0);
-	state.player.turret = -.1;
-	expect(controllerTarget(state, visible)).toBeUndefined();
+	state.player.turret = -2 * Math.PI / 180;
+	expect(coneTarget(state, visible)).toBeUndefined();
 	weaponsStep(state, held, dt);
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.player.missileLock).toBeUndefined();

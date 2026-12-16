@@ -6,6 +6,11 @@ import type { Point } from './simulation';
 interface DecalPose extends Point { heading: number; scaleX: number; scaleZ: number; terrain: FieldTerrain }
 const poses = new WeakMap<BufferGeometry, DecalPose>();
 
+// A reshaped decal needs fresh heights even when its world pose is unchanged.
+export const invalidateGroundGeometry = function (geometry: BufferGeometry) {
+	poses.delete(geometry);
+};
+
 // Ground markings use their own flat XZ geometry. Adjust each vertex relative
 // to the mesh origin, keeping the marking's existing clearance above the soil.
 export const drapeGroundGeometry = function (geometry: BufferGeometry, terrain: FieldTerrain | undefined, origin: Point, heading = 0, scaleX = 1, scaleZ = scaleX) {

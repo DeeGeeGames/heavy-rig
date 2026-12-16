@@ -4,7 +4,7 @@ import type { WeaponRig } from './weapon-rig';
 export const SILO_HEAD_HEIGHT = 48;
 const pivot = { x: 0, y: 0, elevation: 38 };
 const lengths: Readonly<Record<WeaponDefinition['kind'], number>> = {
-	bullet: 34, cannon: 44, laser: 31, ppc: 39, missile: 24, rocket: 29,
+	bullet: 34, cannon: 44, laser: 31, 'pulse-laser': 31, ppc: 39, missile: 24, rocket: 29,
 };
 const rigs = new Map<WeaponModelId, WeaponRig>();
 
