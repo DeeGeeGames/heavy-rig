@@ -83,7 +83,7 @@ test('Longbow auxiliary structure costs mass and mobility even with the secondar
 });
 
 test('separately purchased variants preserve independent equipment, reserves, damage and workshop orders', function () {
-	const purchased = buyFrame(buyFrame({ ...createCampaign(145), credits: 50000 }, 'kestrel-b'), 'kestrel-c');
+	const purchased = buyFrame(buyFrame({ ...createCampaign(8), credits: 50000 }, 'kestrel-b'), 'kestrel-c');
 	const company = buyWeapon({ ...buyWeapon(purchased, 'stream-rockets'), companyReputation: 1_000 }, 'laser:t1');
 	expect(company.fleet.map(function (mech) { return mech.frameId; })).toEqual(['kestrel', 'kestrel-b', 'kestrel-c']);
 	expect(company.inventory['machine-gun']).toBe(4);

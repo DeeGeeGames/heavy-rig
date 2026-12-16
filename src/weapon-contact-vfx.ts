@@ -7,6 +7,7 @@ import type { FieldTerrain } from './field-terrain';
 
 const up = new Vector3(0, 1, 0), localZ = new Vector3(0, 0, 1);
 const tint = {
+	scatter: new Color('#ff4816'),
 	flame: new Color('#ff9c42'), ember: new Color('#fff3cc'), exhaust: new Color('#ffb16a'),
 	brass: new Color('#cb9c53'), oldBrass: new Color('#957443'), metal: new Color('#65717a'),
 	hotMetal: new Color('#fff1a9'), coldMetal: new Color('#616976'), stone: new Color('#8f8879'),
@@ -101,6 +102,18 @@ export const createWeaponContactVfx = function () {
 	};
 	const flame = function (born: number, origin: Vector3, axis: Vector3, length: number, radius: number, life: number, color: Color) {
 		flames.add({ born, origin, axis, length, radius, life, color });
+	};
+	const scatterFlash = function (time: number, origin: Vector3, direction: Vector3, side: Vector3) {
+		cloud('glow', time, origin, new Vector3(), .11, 42, 9, tint.scatter, 1.1);
+		for (let i = -2; i <= 2; i++) {
+			const axis = direction.clone().addScaledVector(side, i * .26).normalize();
+			flame(time, origin, axis, 36 - Math.abs(i) * 6, 4.2, .09, tint.scatter);
+			flame(time, origin, axis, 18 - Math.abs(i) * 3, 2.7, .055, tint.ember);
+			const drift = axis.clone().multiplyScalar(170 + random() * 170);
+			drift.y += 80 * (random() - .5);
+			flames.add({ born: time, origin, axis, drift, length: 10, radius: .86, life: .19, color: tint.flame });
+			cloud('smoke', time, origin, axis.clone().multiplyScalar(104).addScaledVector(up, 22), .36, 9, 20, tint.muzzleSmoke, .38);
+		}
 	};
 	const muzzle = function (cue: WeaponCue, origin: Vector3, direction: Vector3, side: Vector3) {
 		const time = cue.time; const scale = cue.heavy ? 1.25 : 1; const light = cue.family === 'bullet';
@@ -207,7 +220,8 @@ export const createWeaponContactVfx = function () {
 		const direction = new Vector3(cue.direction.x, cue.direction.elevation, cue.direction.y).normalize();
 		const side = new Vector3(-direction.z, 0, direction.x);
 		if (side.lengthSq() < 0.0001) side.set(1, 0, 0); else side.normalize();
-		if (cue.type === 'fire') muzzle(cue, origin, direction, side);
+		if (cue.type === 'fire' && effect.modelId === 'scattergun') scatterFlash(cue.time, origin, direction, side);
+		else if (cue.type === 'fire') muzzle(cue, origin, direction, side);
 		else impact(cue, origin, direction, side, effect.size);
 	};
 	return {
