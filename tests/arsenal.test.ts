@@ -1,6 +1,6 @@
 import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { describe, expect, test } from 'bun:test';
-import { WEAPONS, createMount, getWeapon } from '../src/arsenal';
+import { WEAPONS, createMount, getWeapon, getWeaponTier } from '../src/arsenal';
 import { createMissionState, createState, step, type Controls, type State } from '../src/simulation';
 import type { Contract } from '../src/campaign-types';
 
@@ -92,25 +92,33 @@ describe('Heavy Rig arsenal', function () {
 		advance(state, 0.1); expect(missile.vx).toBe(headingX); expect(missile.vy).toBe(headingY);
 	});
 
-	test('Strobe bolts travel before impact and repeat every 24 ticks at tier zero', function () {
-		const state = createState({ starter: 'pulse-laser', frame: 'longbow' });
-		const contact = target(state, 900, 480);
-		const trigger: Controls = { ...idle, aim: contact, targetId: contact.id, fire: [true, false, false, false] };
-		const pulse = getWeapon('pulse-laser');
-		step(state, trigger, 1 / 60);
-		expect(contact.hp).toBe(1000);
-		expect(state.player.heat).toBeCloseTo(pulse.heat);
-		expect(state.shots).toHaveLength(1);
-		expect(state.shots[0]?.weapon).toBe('pulse-laser');
-		advance(state, .25, trigger);
-		expect(state.beams).toHaveLength(0);
-		expect(state.stats).toMatchObject({ shotsFired: 1, shotsHit: 1 });
-		expect(contact.hp).toBe(1000 - pulse.damage);
-		advance(state, 9 / 60, trigger);
-		expect(state.stats.shotsFired).toBe(2);
-		expect(contact.hp).toBe(1000 - pulse.damage);
-		advance(state, .25);
-		expect(contact.hp).toBe(1000 - pulse.damage * 2);
+	test('Strobe taps finish three travelling bolts and held bursts preserve each tier’s sustained damage and heat', function () {
+		for (const pulse of WEAPONS.filter(function (weapon) { return weapon.kind === 'pulse-laser'; })) {
+			const state = createState({ starter: pulse.id, frame: 'longbow' });
+			const contact = target(state, 900, 480);
+			const aim = { ...idle, aim: contact, targetId: contact.id };
+			const trigger: Controls = { ...aim, fire: [true, false, false, false] };
+			const quality = getWeaponTier(pulse.tier);
+			const cycle = 3 * Math.ceil(24 * quality.interval);
+			const fired: number[] = [];
+			for (let tick = 0; tick <= cycle; tick++) {
+				const previous = state.stats.shotsFired;
+				step(state, tick === 0 || tick > 12 ? trigger : aim, 1 / 60);
+				if (state.stats.shotsFired > previous) {
+					fired.push(tick);
+					expect(state.events).toContain('pulse-laser');
+				}
+				if (tick === 0) {
+					expect(contact.hp).toBe(1000);
+					expect(state.player.heat).toBeCloseTo(9 * quality.heat);
+					expect(state.shots[0]?.weapon).toBe(pulse.id);
+				}
+			}
+			expect(fired).toEqual([0, 6, 12, cycle]);
+			expect(state.stats).toMatchObject({ shotsFired: 4, shotsHit: 3 });
+			expect(contact.hp).toBeCloseTo(1000 - 3 * 16 * quality.damage);
+			expect(pulse.heat / pulse.interval).toBeCloseTo(9 * quality.heat / (.4 * quality.interval));
+		}
 	});
 
 	test('pulse and plasma stop at first contact and only plasma damages adjacent rigs', function () {
@@ -118,8 +126,8 @@ describe('Heavy Rig arsenal', function () {
 			const state = createState({ starter, frame: 'longbow' }); state.spawnIn = 3600;
 			const first = target(state, 900, 480), nearby = target(state, 960, 480), behind = target(state, 900, 300);
 			step(state, { ...idle, targetId: behind.id, aim: behind, fire: [true, false, false, false] }, 1 / 60);
-			advance(state, 1);
-			const damage = getWeapon(starter).damage;
+			advance(state, 1, { ...idle, targetId: behind.id, aim: behind });
+			const damage = getWeapon(starter).damage * getWeapon(starter).projectiles;
 			expect(first.hp).toBe(1000 - damage);
 			expect(nearby.hp).toBeCloseTo(starter === 'plasma-cannon' ? 1000 - damage * .6 : 1000);
 			expect(behind.hp).toBe(1000);

@@ -644,7 +644,7 @@ export const enemyAimPoint = function (state: CombatStateView, enemy: Unit): Spa
 export const isEnemyMech = function (enemy: Pick<Unit, 'kind'>): boolean { return enemy.kind === 'scout' || enemy.kind === 'striker' || enemy.kind === 'siege'; };
 const enemyRigSpeedMultiplier = function (enemy: Unit) { return rigSpeedMultiplier(isEnemyMech(enemy) && enemy.reactor?.overheated === true); };
 const enemyCanFire = function (enemy: Unit, target: Point): boolean { return !isEnemyMech(enemy) || inFiringArc(enemy, enemy.hullAngle ?? enemy.angle, target); };
-const volleySpacing = function (weapon: WeaponDefinition): number { return 0.1 * getWeaponTier(weapon.tier).interval; };
+const volleySpacing = function (weapon: WeaponDefinition): number { return weapon.kind === 'pulse-laser' ? .1 : .1 * getWeaponTier(weapon.tier).interval; };
 // Keep the first round on aim even when ammunition or heat cuts a burst short.
 const scatterPosition = function (index: number) { return index % 2 === 0 ? index / 2 : -(index + 1) / 2; };
 const fanPosition = function (projectile: number, count: number): number { return projectile - (count - 1) / 2; };
@@ -1403,7 +1403,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			if (muzzleBlocked(terrain, p, muzzle, selected.volume)) { delete mount.rocketVolley; return; }
 		}
 		const volley = mount.rocketVolley;
-		if (volley && (weapon.kind === 'rocket' || weapon.stream)) {
+		if (volley && (weapon.kind === 'rocket' || weapon.kind === 'missile' || weapon.kind === 'pulse-laser')) {
 			volley.nextIn -= fireDt;
 			while (volley.remaining > 0 && volley.nextIn <= 1e-9) {
 				if (!consumeFire(mount, p)) { volley.remaining = 0; break; }
@@ -1411,7 +1411,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 				const spread = weapon.kind === 'missile' ? fanPosition(round, weapon.projectiles) * weapon.spread * gunner.spread : 0;
 				launchWeapon(state, gunner, base, mount, p.turret + spread, slot, selected, convergence, round);
 				volley.remaining--; volley.nextIn += volleySpacing(weapon); mount.firing = true;
-				if (!automated) state.events.push(weapon.kind === 'missile' ? 'missile' : 'rocket');
+				if (!automated) state.events.push(weapon.kind);
 			}
 			if (volley.remaining === 0 || !usableMount(mount)) delete mount.rocketVolley;
 			return;
@@ -1471,12 +1471,15 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		}
 		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) {
 			// A partly loaded missile pod starts at the same edge of the fan and stops when empty.
-			const remaining = weapon.kind === 'missile' ? weapon.projectiles - 1 : Math.min(weapon.projectiles - 1, mount.rounds);
+			const remaining = weapon.kind === 'rocket' ? Math.min(weapon.projectiles - 1, mount.rounds) : weapon.projectiles - 1;
 			mount.rocketVolley = { remaining, nextIn: volleySpacing(weapon) };
 		}
 		mount.cooldown = Math.max(0, (frame ? mountInterval(frame, slot, weapon) : weapon.interval) - prepared);
-		// Avoid a 25th tick from floating-point residue on a 24-tick cycle.
-		if (weapon.kind === 'pulse-laser') mount.cooldown -= 1e-9;
+		// Preserve the old per-bolt tick rounding at every tier when grouping three cycles.
+		if (weapon.kind === 'pulse-laser' && fireDt > 0) {
+			const ticksPerBolt = Math.ceil(mount.cooldown / weapon.projectiles / fireDt - 1e-9);
+			mount.cooldown = ticksPerBolt * weapon.projectiles * fireDt - 1e-9;
+		}
 		if (frame && weapon.kind === 'bullet') {
 			mount.beltSpent = (mount.beltSpent ?? 0) + 1;
 			if (mount.beltSpent === BELT_SIZE && mount.rounds > 0) mount.cooldown = BELT_RELOAD;
