@@ -114,7 +114,7 @@ describe('Company ownership and workshop transactions', function () {
 		expect(selectFrame(fresh, 'warden')).toBe(fresh);
 		expect(buyFrame(fresh, 'warden')).toBe(fresh);
 		expect(buyWeapon(fresh, 'laser')).toBe(fresh);
-		const company = { ...createCampaign(5), credits: 30000 }; const before = JSON.stringify(company);
+		const company = { ...createCampaign(9), credits: 30000 }; const before = JSON.stringify(company);
 		const purchased = buyWeapon(buyFrame(company, 'warden'), 'laser');
 		expect(purchased.credits).toBe(company.credits - getFrameOffer(company, 'warden').price - WEAPON_PRICES.laser);
 		expect(getOwnedMech(purchased, 'warden')?.loadout).toEqual(getFrameOffer(company, 'warden').loadout);
@@ -126,7 +126,7 @@ describe('Company ownership and workshop transactions', function () {
 
 	test('buying for a mount pays for an extra copy only when the draft needs it and does not queue a refit', function () {
 		const weapon = 'cluster-missiles:t1';
-		const initial = withRigs({ ...createCampaign(7, 'career'), companyReputation: 1000, credits: 3200 }, 'warden');
+		const initial = withRigs({ ...createCampaign(1, 'career'), companyReputation: 1000, credits: 3200 }, 'warden');
 		const company = withWeapons(initial, weapon);
 		const rig = getOwnedMech(company, 'warden');
 		if (!rig) throw new Error('Missing fixture rig');
@@ -147,7 +147,7 @@ describe('Company ownership and workshop transactions', function () {
 	});
 
 	test('a contextual purchase cannot charge for an unlisted, unaffordable, or unfittable selection', function () {
-		const company = withRigs({ ...createCampaign(22, 'career'), companyReputation: 1000, credits: 3200 }, 'warden', 'harrow');
+		const company = withRigs({ ...createCampaign(1, 'career'), companyReputation: 1000, credits: 3200 }, 'warden', 'harrow');
 		const warden = getOwnedMech(company, 'warden');
 		const harrow = getOwnedMech(company, 'harrow');
 		if (!warden || !harrow) throw new Error('Missing fixture rigs');

@@ -12,7 +12,7 @@ import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { advanceBarrageTracking, type BarrageState, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
-import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
+import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponModelId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
@@ -55,7 +55,7 @@ export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: n
 export type MechEnemyKind = 'scout' | 'striker' | 'siege';
 export type PresetEnemyKind = MechEnemyKind | 'helicopter' | 'vtol' | 'tank' | 'artillery';
 export type EnemyKind = PresetEnemyKind | 'silo-turret';
-export type CombatEvent = 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
+export type CombatEvent = 'scattergun' | 'plasma-cannon' | 'pulse-laser' | 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
 interface CatalogPilot extends PilotDiscipline, BarrageState, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
 	frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined;
@@ -78,8 +78,8 @@ type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
 type EnemyTarget = 'player' | 'relay' | { squadmateId: string } | { haulerId: number };
-export interface Shot extends Point { called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
-export interface Effect extends Point { life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
+export interface Shot extends Point { called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'pulse-laser' | 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
+export interface Effect extends Point { modelId?: WeaponModelId; life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
 export type Warning = MissionSpawn & { life: number; rosterIndex?: number } & (
 	{ drop: DropPassenger; perimeter?: never } | { drop?: never; perimeter?: PerimeterEntry }
 );
@@ -438,7 +438,7 @@ export const createState = function (options: { difficulty?: Difficulty; frame?:
 		coolantCharges: 2, coolantHeld: false, warnings: [], wrecks: [], events: [],
 	};
 };
-const burst = function (state: CombatStateView, at: Point & { elevation?: number }, size: number, color: string, detail: Pick<Effect, 'source' | 'slot' | 'squadmateId' | 'feedback'> = {}): Effect {
+const burst = function (state: CombatStateView, at: Point & { elevation?: number }, size: number, color: string, detail: Pick<Effect, 'modelId' | 'source' | 'slot' | 'squadmateId' | 'feedback'> = {}): Effect {
 	const elevation = at.elevation ?? groundHeight(state.mission?.map.terrain, at) + 36;
 	const effect: Effect = { x: at.x, y: at.y, elevation, size, color, life: detail.feedback ? 0.75 : 0.5, ...detail };
 	state.effects.push(effect); return effect;
@@ -454,7 +454,7 @@ const dashTracerRound = function (kind: WeaponDefinition['kind'], rounds: number
 };
 const muzzleFlash = function (state: CombatStateView, origin: SpatialPoint, direction: SpatialPoint, weapon: WeaponDefinition, slot: number, source: Pick<Shot, 'owner' | 'squadmateId'>, family = feedbackFamily(weapon.kind)) {
 	const feedback: WeaponCue | undefined = family ? { type: 'fire', family, heavy: family === 'artillery' || weapon.splash > 0, shooter: source.owner ?? source.squadmateId ?? 0, time: state.time, direction, slot } : undefined;
-	burst(state, origin, 20, weapon.color, { source: 'muzzle', slot, ...(source.squadmateId === undefined ? {} : { squadmateId: source.squadmateId }), ...(feedback ? { feedback } : {}) });
+	burst(state, origin, 20, weapon.color, { source: 'muzzle', modelId: weapon.modelId, slot, ...(source.squadmateId === undefined ? {} : { squadmateId: source.squadmateId }), ...(feedback ? { feedback } : {}) });
 };
 export const createEnemyLoadout = function (kind: PresetEnemyKind, commander = false, tier: WeaponTier = 0): WeaponMount[] {
 	return getEnemyHardpoints(kind, commander).flatMap(function (hardpoint, slot) {
@@ -752,7 +752,7 @@ const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: 
 		kind: weapon.kind, weapon: weapon.id, slot, target: weapon.kind === 'missile' ? selected?.id : undefined, damage: weapon.damage * gunner.damage, ...source,
 		...(weapon.splash > 0 ? { splash: weapon.splash } : {}), ...(weapon.piercing ? { hitIds: [] } : {}),
 		...(dashTracerRound(weapon.kind, mount.rounds, slot) ? { dashTracer: true } : {}) });
-	muzzleFlash(state, origin, heading, weapon, slot, source);
+	if (weapon.modelId !== 'scattergun' || !volleyRound) muzzleFlash(state, origin, heading, weapon, slot, source);
 };
 export const getEnemyDefense = function (state: CombatStateView, enemy: Unit): { frontalMultiplier: number; exposed: boolean; enraged: boolean } {
 	if (enemy.brood) return { frontalMultiplier: 1, exposed: false, enraged: enemy.brood === 'matriarch' && enemy.hp < enemy.maxHp * .5 };
@@ -1429,7 +1429,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 				: weapon.modelId === 'scattergun' ? scatterPosition(projectile)
 				: weapon.projectiles === 1 ? Math.sin(sequence * 2.4) : fanPosition(projectile, weapon.projectiles);
 			const spread = dispersion * weapon.spread;
-			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, convergence);
+			launchWeapon(state, gunner, base, mount, p.turret + spread * gunner.spread, slot, selected, convergence, projectile);
 		}
 		if ((weapon.kind === 'rocket' || weapon.stream) && weapon.projectiles > 1 && usableMount(mount) && !p.overheated) {
 			// A partly loaded missile pod starts at the same edge of the fan and stops when empty.
@@ -1437,6 +1437,8 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			mount.rocketVolley = { remaining, nextIn: volleySpacing(weapon) };
 		}
 		mount.cooldown = frame ? mountInterval(frame, slot, weapon) : weapon.interval;
+		// Avoid a 25th tick from floating-point residue on a 24-tick cycle.
+		if (weapon.kind === 'pulse-laser') mount.cooldown -= 1e-9;
 		if (frame && weapon.kind === 'bullet') {
 			mount.beltSpent = (mount.beltSpent ?? 0) + 1;
 			if (mount.beltSpent === BELT_SIZE && mount.rounds > 0) mount.cooldown = BELT_RELOAD;
@@ -1445,7 +1447,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		if (!automated) {
 			if (weapon.kind === 'cannon' || weapon.kind === 'ppc') state.cannonIn = 0.65;
 			if (weapon.kind === 'ppc' && weapon.size === 'medium') state.shake = 4;
-			state.events.push(weapon.kind === 'bullet' ? 'machine-gun' : weapon.kind);
+			state.events.push(weapon.modelId === 'scattergun' || weapon.modelId === 'plasma-cannon' ? weapon.modelId : weapon.kind === 'bullet' ? 'machine-gun' : weapon.kind);
 		}
 	});
 	if (!automated && !wasOverheated && p.overheated) { state.stats.overheats++; state.events.push('overheat'); }
@@ -2496,7 +2498,8 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 		direction: unitDirection(shot.vx, shot.vy, shot.vElevation ?? 0), surface, normal,
 		...(target === undefined ? {} : { target }), ...(affected?.length ? { affected } : {}), ...(scuff ? { scuff: true } : {}),
 	} : undefined;
-	burst(state, point, size, color, feedback ? { feedback } : {}); state.events.push('impact');
+	const weapon = shot.weapon && getWeapon(shot.weapon);
+	burst(state, point, size, weapon?.modelId === 'plasma-cannon' || weapon?.kind === 'pulse-laser' ? weapon.color : color, { ...(weapon ? { modelId: weapon.modelId } : {}), ...(feedback ? { feedback } : {}) }); state.events.push('impact');
 };
 export const projectilesStep = function (state: CombatStateView, dt: number) {
 	const terrain = state.mission?.map.terrain;
