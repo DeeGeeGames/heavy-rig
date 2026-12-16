@@ -17,7 +17,8 @@ interface RigTestPresentation {
 export const mountRigTest = function (container: HTMLElement, settings: Settings, start: (state: State, arcadeMouse?: 'soft' | 'stock') => void, current: () => CombatStateView, presentation: RigTestPresentation): () => void {
 	const abort = new AbortController();
 	const panel = document.createElement('details');
-	const drill = new URLSearchParams(location.search).get('rig-test');
+	const params = new URLSearchParams(location.search);
+	const drill = params.get('rig-test');
 	const backup = drill === 'backup';
 	const mouseCentering = drill === 'mouse-centering';
 	const guidedMissiles = drill === 'guided-missiles';
@@ -80,7 +81,8 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 		pointerFinish = false;
 	}, { signal: abort.signal });
 	const telemetry = document.createElement('output'); telemetry.id = 'rig-test-telemetry';
-	const guide = document.createElement('p'); guide.textContent = 'Compare: accelerate → release throttle → brake → reverse → turn a circle → aim while turning → fire. Use the normal keyboard, controller or touch controls. Pause → Controls for bindings. No enemy waves; reset restores ammo and heat. Preferences and campaign are not saved.';
+	const guide = document.createElement('p'); guide.textContent = 'On touch, point the Arcade stick to travel. In Tank, push up or down to adjust throttle and steer left or right. Release to cruise. STOP sets neutral. Tap the ground to aim. Reset restores ammo and heat. Nothing is saved.';
+	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Warden, Kestrel or Blackstep. Nothing is saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Aim with the right stick on a controller, or tap the scout on touch. Drive down and fire while backing away. Aim away or tap the scout again to disengage. RESET RUN restores the target and ammo. Nothing is saved.';
 	if (mouseCentering) guide.textContent = 'Aim at the scout with the mouse. Try turning in place, circling or retreating with WASD, and sweeping the cursor across your rig. Switch to Stock to compare. Switching resets the run. Nothing is saved.';
 	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Weapon 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';
@@ -119,7 +121,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	if (mouseCentering) {
 		mouseLegs.addEventListener('change', restart, { signal: abort.signal });
 	}
-	if (mouseCentering || blackstepPreview || guidedMissiles) {
+	if (mouseCentering || blackstepPreview || guidedMissiles || params.has('dash')) {
 		panel.addEventListener('toggle', function () {
 			if (!panel.open && panel.contains(document.activeElement)) container.querySelector<HTMLCanvasElement>('#battlefield')?.focus({ preventScroll: true });
 		}, { signal: abort.signal });

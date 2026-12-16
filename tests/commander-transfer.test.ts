@@ -88,7 +88,7 @@ test('a command vehicle that rejoins its garrison must acquire a returning rig a
 	enemiesStep(state, dt);
 	expect(tank.engaged).toBe(true);
 	expect(state.shots).toHaveLength(0);
-	for (let tick = 0; tick < 20; tick++) enemiesStep(state, dt);
+	for (let tick = 0; tick < 30; tick++) enemiesStep(state, dt);
 	expect(state.shots[0]?.owner).toBe(tank.id);
 });
 

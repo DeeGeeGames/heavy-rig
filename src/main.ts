@@ -403,7 +403,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let confirmedAction: (() => void) | undefined;
 	let inputMode: 'keyboard' | 'gamepad' | 'touch' = primaryPointer.matches ? 'touch' : 'keyboard'; let controllerLost = false; let screenRevision = 0;
 	const defaultAimMode = function () { return inputMode === 'keyboard' ? 'pointer' : inputMode; };
-	let stockArcadeYard: CombatStateView | undefined;
+	let softCenteringYard: CombatStateView | undefined;
 	let capture: Action | undefined;
 	let currentPad: PadInput | undefined;
 	let controllerFamily: ControllerFamily = 'generic';
@@ -459,7 +459,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		clearTouchFacing();
 	}, listenerOptions);
 	const touchZoom = mountTouchZoom(element('zoom-hold'), element('zoom-panel'), element('zoom-value'), element('zoom-track'), portrait, abort.signal, playing, presentation);
-	const touchDrive = mountTouchDrive(element('touch-drive'), element('touch-drive-knob'), abort.signal, playing, element('touch-decay'));
+	const touchTank = function () {
+		return !bayLesson && (!training || training.stage === 'range') && profile.settings.legControls === 'tank';
+	};
+	const touchDecay = element('touch-decay');
+	const touchDrive = mountTouchDrive(touchDriveButton, element('touch-drive-knob'), abort.signal, playing, touchDecay, touchTank);
 	const touchSprint = element('touch-sprint');
 	touchSprint.addEventListener('click', function () {
 		if (playing()) pending.add('touch-sprint');
@@ -2688,6 +2692,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const updateHud = function () {
 		const p = state.player;
 		const touchLayout = container.classList.contains('touch-enabled');
+		touchDecay.hidden = touchTank();
 		touchHeadlights.hidden = !touchLayout || state.mission?.map.timeOfDay !== 'night' || !playing() || p.hp <= 0;
 		touchHeadlights.setAttribute('aria-pressed', String(p.headlightsOn));
 		touchHeadlightsState.textContent = p.headlightsOn ? 'ON' : 'OFF';
@@ -2756,7 +2761,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (boost) {
 			const recovery = (p.boostReadyAt ?? 0) - state.time;
 			const lock = p.heat + boost.heat >= HEAT_LOCK;
-			const status = p.overheated ? 'LOCK' : boosting(p, state.time) ? 'ACTIVE' : recovery > 0 ? recovery.toFixed(1) + 's' : Math.abs(p.speed) < .5 ? 'MOVE' : lock ? 'WILL LOCK' : 'READY';
+			const status = p.overheated ? 'LOCK' : boosting(p, state.time) ? 'ACTIVE' : recovery > 0 ? recovery.toFixed(1) + 's' : lock ? 'WILL LOCK' : Math.abs(p.speed) < .5 ? 'STEER' : 'READY';
 			const glyphs = gameplayGlyphs();
 			const dashIndex = combatBindings().dash;
 			const key = inputMode !== 'gamepad' ? 'SPACE' : glyphs ? glyphs[dashIndex]?.label ?? 'UNBOUND'
@@ -3041,7 +3046,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			? touchTargeting.resolveCombat(state)?.point : undefined;
 		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt, framing);
 		if (combatInput) {
-			const arcade = (bayLesson?.legs(profile.settings.legControls) ?? profile.settings.legControls) === 'arcade' || inputMode === 'touch';
+			const arcade = inputMode === 'touch' ? !touchTank()
+				: (bayLesson?.legs(profile.settings.legControls) ?? profile.settings.legControls) === 'arcade';
 			const gamepadArcade = inputMode === 'gamepad' && arcade;
 			if (!gamepadArcade) arcadeThrottle.reset();
 			const stop = active('stop') || pad.stop;
@@ -3071,6 +3077,12 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const pointerGround = ray && { x: ray.end.x, y: ray.end.y };
 			const canPick = pointer && isContactVisible(pointer, width, height, pointerObstructions);
 			syncFireGroups();
+			const movementHeading = function (x: number, y: number, length: number) {
+				if (!length) return;
+				const origin = presentation.toScreen(state.player);
+				const point = presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 });
+				return point && Math.atan2(point.y - state.player.y, point.x - state.player.x);
+			};
 			makeInput = function (): Controls {
 				let centerTorso = false;
 				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
@@ -3103,15 +3115,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const y = Math.max(-1, Math.min(1, Number(active('back')) - Number(active('forward')) - padDrive.drive - touch.drive));
 				const length = Math.hypot(x, y);
 				const boost = pending.has('dash') && duelBoost(state) !== undefined;
-				const origin = presentation.toScreen(state.player);
-				const destination = arcade && length > 0 ? presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 }) : undefined;
+				const heading = arcade ? movementHeading(x, y, length) : undefined;
+				// Cruise can keep commanding a heading after the pilot releases the stick.
+				let boostHeading: number | null = null;
+				if (boost) {
+					const held = touchDrive.readHeld();
+					const dx = Number(active('right')) - Number(active('left')) + pad.turn + held.turn;
+					const dy = Number(active('back')) - Number(active('forward')) - pad.drive - held.drive;
+					boostHeading = movementHeading(dx, dy, Math.hypot(dx, dy)) ?? null;
+				}
 				return {
-					...(arcade ? { throttleTarget: Math.min(1, length), ...(destination ? { heading: Math.atan2(destination.y - state.player.y, destination.x - state.player.x) } : {}) } : {}),
-					...(arcade && state !== stockArcadeYard && inputMode === 'keyboard' && aimMode === 'pointer' && pointerGround ? { arcadeMouseAim: pointerGround } : {}),
+					...(arcade ? { throttleTarget: Math.min(1, length), ...(heading === undefined ? {} : { heading }) } : {}),
+					...(arcade && state === softCenteringYard && inputMode === 'keyboard' && aimMode === 'pointer' && pointerGround ? { arcadeMouseAim: pointerGround } : {}),
 					...(faceAim ? { faceAim } : {}),
 					...(aimMode === 'gamepad' && !pointed ? { turretTurn: rotateAim ? pad.aimX : 0 } : {}),
 					...(centerTorso ? { centerTorso } : {}),
-					boost,
+					boost, boostHeading,
 					sprint: sprint.requested, drive: -y, stop: active('stop') || pad.stop, turn: x, aim, ...(acquiredTargetId !== undefined ? { targetId: acquiredTargetId } : {}),
 					fire: hardpointFire(state.frame, function (weapon, slot) {
 						return active(MOUNTS[weapon].action) || pad.fire[weapon] || touchFire && armedTouchTriggers.has(slot);
@@ -3368,7 +3387,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const rigTest = mountRigTest(container, profile.settings, function (initial, arcadeMouse) {
 			training = undefined; escape = false;
 			state = combatRuntime.attach(initial); gaits = createGaits(state);
-			stockArcadeYard = arcadeMouse === 'stock' ? state : undefined;
+			if (trialParams.has('dash')) state.player.dashTrial = true;
+			softCenteringYard = arcadeMouse === 'soft' ? state : undefined;
 			presentation.resetZoom(); pointer = undefined; aim = { x: 900, y: 450 };
 			if (rigTrialFrame === 'guided-missiles') {
 				aim = { x: state.player.x + Math.cos(state.player.turret) * 500, y: state.player.y + Math.sin(state.player.turret) * 500 };

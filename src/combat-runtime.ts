@@ -19,7 +19,7 @@ export interface CombatComponents {
 	heading: { angle: number };
 	headlights: { on: boolean };
 	drive: Pick<Player, 'throttle' | 'speed' | 'motorSpeed' | 'travelAngle' | 'arcadeBacking' | 'sprinting' | 'driveVectors'>;
-	aim: { beltSlowdown: Player['beltSlowdown']; armTrack: Player['armTrack']; brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
+	aim: { armTrack: Player['armTrack']; brace: Player['brace']; designation: Player['designation']; missileLock: Player['missileLock']; turret: number; targetId: number | undefined };
 	health: { hp: number; maxHp: number; armor?: Player['armor'] };
 	reactor: Reactor;
 	weaponBank: { mounts: WeaponMount[] };
@@ -207,12 +207,13 @@ export const createCombatRuntime = function () {
 				bindMission(snapshot.mission);
 				const position = { x: snapshot.player.x, y: snapshot.player.y }; const heading = { angle: snapshot.player.angle };
 				const { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting } = snapshot.player;
-				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { beltSlowdown: snapshot.player.beltSlowdown, armTrack: snapshot.player.armTrack, brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
+				const drive = { throttle, speed, motorSpeed, travelAngle, arcadeBacking, sprinting }; const aim = { armTrack: snapshot.player.armTrack, brace: snapshot.player.brace, designation: snapshot.player.designation, missileLock: snapshot.player.missileLock, turret: snapshot.player.turret, targetId: snapshot.player.targetId };
 				const health = { hp: snapshot.player.hp, maxHp: 100, armor: snapshot.player.armor }; const reactor = { heat: snapshot.player.heat, overheated: snapshot.player.overheated, coolantCharges: snapshot.coolantCharges, coolantHeld: snapshot.coolantHeld };
 				const weaponBank = { mounts: snapshot.loadout };
 				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank, headlights: { on: snapshot.player.headlightsOn } });
 				for (const squadmate of squadmates) world.spawn({ combatOwned: true, combatOrder: nextOrder(), squadmate });
 				const player: Player = {
+					fullTraverse: true,
 					get headlightsOn() { return component(playerEntity.id, 'headlights').on; }, set headlightsOn(value) { writeField(playerEntity.id, 'headlights', 'on', value); },
 					get x() { return component(playerEntity.id, 'position').x; }, set x(value) { writeField(playerEntity.id, 'position', 'x', value); },
 					get y() { return component(playerEntity.id, 'position').y; }, set y(value) { writeField(playerEntity.id, 'position', 'y', value); },
@@ -225,7 +226,6 @@ export const createCombatRuntime = function () {
 					get sprinting() { return component(playerEntity.id, 'drive').sprinting; }, set sprinting(value) { writeField(playerEntity.id, 'drive', 'sprinting', value); },
 					get arcadeBacking() { return component(playerEntity.id, 'drive').arcadeBacking; }, set arcadeBacking(value) { writeField(playerEntity.id, 'drive', 'arcadeBacking', value); },
 					get turret() { return component(playerEntity.id, 'aim').turret; }, set turret(value) { writeField(playerEntity.id, 'aim', 'turret', value); },
-					get beltSlowdown() { return component(playerEntity.id, 'aim').beltSlowdown; }, set beltSlowdown(value) { writeField(playerEntity.id, 'aim', 'beltSlowdown', value); },
 					get armTrack() { return component(playerEntity.id, 'aim').armTrack; }, set armTrack(value) { writeField(playerEntity.id, 'aim', 'armTrack', value); },
 					get armor() { return component(playerEntity.id, 'health').armor; }, set armor(value) { writeField(playerEntity.id, 'health', 'armor', value); },
 					get brace() { return component(playerEntity.id, 'aim').brace; }, set brace(value) { writeField(playerEntity.id, 'aim', 'brace', value); },

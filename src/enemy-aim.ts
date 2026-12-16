@@ -5,12 +5,26 @@ import type { SpatialPoint } from './weapon-rig';
 
 // Reaction gates the trigger. Lag is the time a pilot trails steady movement,
 // and recovery governs how quickly the initial angular error settles.
-const skills = {
-	recruit: { reaction: .5, lag: .26, recovery: 1.5, error: .106 },
-	regular: { reaction: .33, lag: .115, recovery: 1, error: .078 },
-	veteran: { reaction: .2, lag: .045, recovery: .65, error: .052 },
-};
-export type EnemyRank = keyof typeof skills;
+// Times are seconds, angles are radians. Impact sensitivity is per point
+// of lost integrity. A shorter flank sweep leaves a more direct approach.
+export const crewSkills = {
+	recruit: {
+		reaction: 1, lag: .32, recovery: 1.5, error: .15, impactSensitivity: .08,
+		reconsider: 1, flankSweep: .7, fireTolerance: .26, armSeconds: 5, resumeFire: .75,
+		dodgeChance: .25, dodgeLead: .05, burstReaction: .85,
+	},
+	regular: {
+		reaction: .5, lag: .115, recovery: 1, error: .078, impactSensitivity: .035,
+		reconsider: .5, flankSweep: .9, fireTolerance: .21, armSeconds: 4, resumeFire: .35,
+		dodgeChance: .55, dodgeLead: .144, burstReaction: .65,
+	},
+	veteran: {
+		reaction: .2, lag: .045, recovery: .65, error: .052, impactSensitivity: .01,
+		reconsider: .35, flankSweep: 1, fireTolerance: .18, armSeconds: 3, resumeFire: .1,
+		dodgeChance: .8, dodgeLead: .164, burstReaction: .55,
+	},
+} as const;
+export type EnemyRank = keyof typeof crewSkills;
 export interface EnemyCrew {
 	readonly rank: EnemyRank;
 	readonly seed: number;
@@ -37,7 +51,7 @@ export const assignCrew = function (state: Pick<CombatStateView, 'seed' | 'wave'
 	return { rank: crewRank(pressure, Boolean(contract?.duel), commander, seed), seed };
 };
 
-export const reactionTime = function (crew: EnemyCrew) { return skills[crew.rank].reaction; };
+export const reactionTime = function (crew: EnemyCrew) { return crewSkills[crew.rank].reaction; };
 
 export interface EnemyTrack {
 	readonly targetId: number;
@@ -74,7 +88,7 @@ export const observeTarget = function (crew: EnemyCrew, previous: EnemyTrack | u
 	// Reacquiring a contact never interprets its movement behind cover as a
 	// one-tick dash. Work in world space so the shooter's own turns don't count.
 	const prior = same?.lostFor === 0 ? same : undefined;
-	const skill = skills[crew.rank];
+	const skill = crewSkills[crew.rank];
 	const visibleFor = (prior?.visibleFor ?? 0) + dt;
 	const vx = prior ? (sight.x - prior.observed.x) / dt : 0;
 	const vy = prior ? (sight.y - prior.observed.y) / dt : 0;

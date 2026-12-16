@@ -3,8 +3,8 @@ export const TORSO_LIMIT = 115 * Math.PI / 180;
 const delta = function (from: number, to: number) { return Math.atan2(Math.sin(to - from), Math.cos(to - from)); };
 const clamp = function (value: number, limit: number) { return Math.max(-limit, Math.min(limit, value)); };
 
-export const inFiringArc = function (body: { x: number; y: number }, legs: number, target: { x: number; y: number }): boolean {
-	if (target.x === body.x && target.y === body.y) return true;
+export const inFiringArc = function (body: { x: number; y: number; fullTraverse?: boolean }, legs: number, target: { x: number; y: number }): boolean {
+	if (body.fullTraverse || (target.x === body.x && target.y === body.y)) return true;
 	return Math.abs(delta(legs, Math.atan2(target.y - body.y, target.x - body.x))) <= TORSO_LIMIT + 1e-9;
 };
 

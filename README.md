@@ -716,7 +716,7 @@ and Maul an upright stance with short armored forearms. Authored hip
 heights, knee directions, and planted-foot animation distinguish their motion.
 These presentation differences do not change collision shapes.
 
-Mouse and controller share a 15° aim-assist cone. The cone starts at the
+Mouse and controller share a 33.75° aim-assist cone. The cone starts at the
 firing arc on the ground, but assistance also works closer in. Cyan brackets
 mark the selected contact. Keep it in the cone to build missile lock.
 
@@ -726,7 +726,7 @@ closest to the cone’s centerline gets assistance once the torso turns into
 position. Lead moving targets yourself for direct fire.
 
 On controller, the cone follows the torso. Aim with the right stick and
-release it to hold the heading within the torso’s mechanical limits.
+release it to hold the heading. Your torso can rotate through 360°.
 
 Touch uses **NEAREST** and **NEXT**.
 While tracking, the camera widens to frame the fight and closes back in as
@@ -753,21 +753,26 @@ When a rival faces you inside 900 m, hold **Stop** (**X** by default) with
 a clear line of fire. Once **Aimed** appears, keep holding Stop and fire a
 gun, ARC or Tempest. These hits wear down the indicated arm at the cost of
 35% less hull damage. To knock out a second weapon during the outage, flank
-the rival. If **Arm targeted** appears, move or break sight. Rival pilots
-need three uninterrupted seconds to aim at a stationary rig.
+the rival. If **Arm targeted** appears, move or break sight. Rivals need a clear view of a nearly stationary rig to target an arm.
 
-The target readout shows the pilot or vehicle crew's rank. **Recruits**
-take half a second to acquire a target, **Regulars** about a third and
-**Veterans** a fifth. A steady course lets them settle their aim. Change
-direction to throw them off, or break sight and reappear somewhere else.
-They remember the last visible position briefly and need time to reacquire
-you. Indirect fire can still reach over cover.
+The target readout shows the pilot or vehicle crew's rank. A crew must
+acquire you again after losing sight. Indirect fire can still reach over cover.
 
-On a Kestrel, sustained Rattler fire slows torso rotation from about 178°/s
-to 25°/s over a quarter second. Both arms share the slowdown. If a crossing
-target pulls ahead, release both triggers to catch up. Full tracking returns
-within 0.15 seconds after the last firing cycle ends. Rival Kestrels follow
-the same rule.
+| Enemy rank | Acquire target | Resume fire after a dash or full belt reload | Aim at an arm |
+|---|---:|---:|---:|
+| Recruit | 1 s | 0.75 s | 5 s |
+| Regular | 0.5 s | 0.35 s | 4 s |
+| Veteran | 0.2 s | 0.1 s | 3 s |
+
+The last two timings apply to rival rigs. A rig that still has another
+usable weapon can fire it while a belt reloads. Recruits take more direct
+approaches and may fire before their aim settles. Hits disrupt their tracking
+more than a veteran's. Experienced pilots reassess targets more often, flank
+wider and react earlier to incoming fire in duels.
+
+Rattlers keep full torso tracking while firing. Each gun reloads its
+12-round belt independently. Stagger the two guns to cover the 1.5-second
+reload.
 
 Watch the rival's heat and movement. Skirmishers strafe, missile pilots
 try to hold range, and hot pilots can back off and keep firing lighter
@@ -927,11 +932,12 @@ arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 | Move sideways in Arcade or turn in Tank | A/D or left/right | Left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse. Hold the reticle on a contact for guided fire | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
-| Fire Weapon 1 | Left mouse / hold 1 or Space | RT / R2 | Arm Weapon 1; hold FIRE |
+| Dash in supported Instant Action duels | Space | East face button | DASH |
+| Fire Weapon 1 | Left mouse / hold 1 or Space when dash is unavailable | RT / R2 | Arm Weapon 1; hold FIRE |
 | Fire Weapon 2 | Right mouse / hold 2 or E | LT / L2 | Arm Weapon 2; hold FIRE |
 | Fire Weapon 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm Weapon 3; hold FIRE |
 | Fire Weapon 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm Weapon 4; hold FIRE |
-| Coolant purge | V | B / circle | Vent coolant |
+| Coolant purge | V | North face button | Vent coolant |
 | Pause / resume | Escape | Menu | Pause |
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
@@ -992,10 +998,15 @@ A fresh stick push can change direction without lowering the speed command.
 Press Stop (A / Cross / Switch B by default) to clear the speed, then center the
 stick before setting a new speed. Stop leaves the decay setting unchanged.
 
-With free mouse aim in Arcade, the legs turn toward the cursor, even while stopped.
-Movement keys still control travel direction, so you can strafe or retreat while
-keeping a target in view. Retreating uses the usual reverse speed limit. Moving the
-cursor over the rig holds its leg facing until the cursor leaves that small dead zone.
+In Arcade, your legs turn toward your travel direction. Aim independently
+with the mouse, controller or touch, even directly behind the rig.
+
+In Instant Action duels, Kestrel, Warden and Blackstep can dash in the
+direction held on the movement stick or keys. With no direction held, dash
+follows your current travel and does nothing at rest. The rig resumes its
+previous speed and throttle along the new heading. In Tank the legs turn
+during the dash, preserving reverse travel. Stop clears cruise.
+
 Sprint raises commanded speed by 50% and adds reactor heat while driving.
 Weapons are disabled during the boost. At 100% heat, reactor lockout halves
 normal drive speed for player, allied, and enemy rigs. Weapons and Sprint stay
@@ -1004,14 +1015,10 @@ Stop or pause cancels Sprint. Set Hold or Toggle independently for keyboard and 
 **Settings → Controls**. Sprint does not change the underlying movement mode.
 **Controller Torso Aim** selects **Rotate** or **Point** (default). In Rotate,
 push the right stick left or right to turn the torso. Release it to hold the
-current heading within the firing arc. In Point, hold the stick in the screen
-direction you want to aim and release it to hold your heading. With Arcade
-legs and Point aim, the legs turn to keep that aim in the firing arc and the rig
-backs up at reverse speed when you drive away from where you are aiming.
-Each chassis keeps its leg and torso rotation speeds. Mouse aiming works
-in either mode, including while moving or firing with a controller. The touch
-stick always uses Arcade movement, with its own aiming controls.
-Turning off DECAY holds the touch stick’s last direction and speed setting on release.
+current heading. In Point, hold the stick in the screen direction you want
+to aim and release it to hold your heading. Each chassis keeps its leg and
+torso rotation speeds. Mouse aiming works in either mode, including while
+moving or firing with a controller.
 
 Pause preserves Tank throttle and clears held inputs. Deployment starts in neutral.
 Focus loss, hidden pages, controller disconnection, and WebGL context loss pause
@@ -1030,9 +1037,10 @@ or mouse use restores the direct-fire layout; touch reveals the mobile controls.
 The Show touch controls preference can keep the touch dock visible for mouse use,
 and controller use hides it. Narrow windows alone do not enable touch controls.
 
-Touch combat uses two thumbs: the left stick sets heading and speed;
-the right FIRE trigger fires the armed mount chips. Releasing the drive stick
-slows the rig to zero. With DECAY off, the touch stick retains its last position
+On touch, use the left stick to drive and hold FIRE to fire the armed mount
+chips. In Tank, push up or down to adjust throttle and steer left or right.
+Release to cruise. In Arcade, point the stick to set heading and speed.
+Release to slow down. With DECAY off, the touch stick retains its last position
 after release. Adjust the stick to change course or speed. Turning DECAY on
 restores release-to-slow. STOP centers the stick without changing DECAY.
 Pause, focus loss, resize, and input-mode changes restore DECAY to on.
@@ -1040,9 +1048,9 @@ Releasing FIRE ceases new shots.
 Tap a visible hostile (including aircraft or a facility) to track its position with the existing turret turn rate.
 NEAREST selects the contact closest to your rig in squad sight. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.
-Tracking can continue offscreen and outside the firing arc while a friendly
-rig has sight. Losing squad sight drops the live target. The rig turns its legs
-or backs up as needed to keep aiming. Tap the same hostile again to unlock it,
+Tracking can continue offscreen while a friendly rig has sight. Losing squad
+sight drops the live target. Tracking leaves your legs free to steer.
+Tap the same hostile again to unlock it,
 or tap empty ground to lock a heading instead. Tap its FACING marker again to
 clear it. A destroyed target drops the lock. There is no automatic retargeting,
 shot leading, or automatic firing.

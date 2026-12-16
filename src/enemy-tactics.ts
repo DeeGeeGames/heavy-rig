@@ -21,6 +21,7 @@ export interface TacticalCandidate extends Point {
 	readonly target: 'player' | 'relay';
 	readonly at: Point;
 	readonly flank?: boolean;
+	readonly flankSweep?: number;
 	readonly squad?: SquadOrder;
 	readonly tactics?: EnemyTactics;
 }
@@ -44,7 +45,7 @@ const firingPosition = function (enemy: TacticalCandidate, bounds: { width: numb
 		// Commit to one chord of a flanking pass. Re-evaluate after the pass
 		// instead of chasing a moving point or reversing on every target turn.
 		const side = enemy.squad?.slot === 'left' ? -1 : enemy.squad?.slot === 'right' ? 1 : enemy.id % 2 ? 1 : -1;
-		const sweep = distance(enemy, enemy.at) > enemy.range * 1.5 ? .66 : 1.1;
+		const sweep = (distance(enemy, enemy.at) > enemy.range * 1.5 ? .66 : 1.1) * (enemy.flankSweep ?? 1);
 		const pass = function (sign: number) {
 			const heading = bearing + sign * sweep;
 			return clampPoint({ x: enemy.at.x + Math.cos(heading) * enemy.range * .9, y: enemy.at.y + Math.sin(heading) * enemy.range * .9 }, bounds);

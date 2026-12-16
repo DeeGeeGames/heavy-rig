@@ -215,7 +215,7 @@ test('hostile guns and launchers fire only compatible fitted slots without multi
 	for (const kind of ['scout', 'striker'] as const) {
 		const state = createState(); state.spawnIn = 3600;
 		state.warnings.push({ kind, x: state.player.x - ENEMY_STATS[kind].range * 0.85, y: state.player.y, life: 0.001 });
-		run(state, .5); // Acquire before overriding the deployment cooldown.
+		run(state, 1.05); // Acquire before overriding the deployment cooldown.
 		const enemy = state.enemies[0]; if (!enemy?.loadout) throw new Error('Missing equipped enemy');
 		// Isolate weapon sequencing from the now rate-limited torso traverse.
 		enemy.angle = enemy.hullAngle = Math.atan2(state.player.y - enemy.y, state.player.x - enemy.x);
