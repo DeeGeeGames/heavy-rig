@@ -22,6 +22,7 @@ export const steamActions: Readonly<Record<SteamInputContext, readonly SteamActi
 		stick('menu_navigate', 'Navigate / Move map cursor', 16), stick('menu_scroll', 'Scroll / Turn preview / Zoom map', 17),
 	],
 	gameplay: [
+		button('game_dash', 'Duel dash', bindings.dash),
 		button('game_stop', 'Stop / Continue drill', bindings.stop), button('game_coolant', 'Vent coolant', bindings.coolant),
 		button('game_zoom', 'Cycle zoom', bindings.zoom), button('game_sprint', 'Sprint', bindings.sprint),
 		button('game_fire_one', 'Fire weapon 1', bindings['mount-0']), button('game_fire_two', 'Fire weapon 2', bindings['mount-1']),

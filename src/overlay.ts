@@ -441,23 +441,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const center = wing ? { x: (warning.x + wing.x) / 2, y: (warning.y + wing.y) / 2 } : warning;
 		text(warning.commander ? 'COMMAND SIGNAL' : `${flight ? 'DROPSHIP' : 'INBOUND'} ${roster}`, center, 10, '#f3bd80', 10, -20);
 	}
-	const drawManeuver = function (rig: Point & DuelPilot, id: number, anchor: Point) {
-		const { boostMotion, boostUntil, windup } = rig;
-		if (boostMotion && boostUntil !== undefined && boostUntil > state.time) {
-			// Fade two exhaust streaks along the original impulse even if the pilot turns.
-			const thrust = Math.sin(Math.PI * (boostUntil - state.time) / boostMotion.duration);
-			ctx.save();
-			ctx.globalAlpha = thrust;
-			for (const height of [16, 26]) {
-				const start = at(rig, height);
-				const end = at({ x: rig.x - boostMotion.x, y: rig.y - boostMotion.y }, height);
-				const jet = ctx.createLinearGradient(start.x, start.y, end.x, end.y);
-				jet.addColorStop(0, '#fffdde'); jet.addColorStop(.5, '#73ecff'); jet.addColorStop(1, '#50b4ff00');
-				ctx.strokeStyle = jet; ctx.lineWidth = Math.max(2, 4 * scale);
-				ctx.beginPath(); ctx.moveTo(start.x, start.y); ctx.lineTo(end.x, end.y); ctx.stroke();
-			}
-			ctx.restore();
-		}
+	const drawCharge = function (rig: Point & DuelPilot, id: number, anchor: Point) {
+		const { windup } = rig;
 		if (!windup) return;
 		// Follow the posed barrels while showing only the next release on the strip.
 		const floor = groundHeight(mission?.map.terrain, rig);
@@ -482,8 +467,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const position = edge ? { x: edge.point.x - Math.cos(edge.angle) * 52, y: edge.point.y - Math.sin(edge.angle) * 32 } : anchor;
 		drawChargeStrip(ctx, position, minimumText, hostile, windup.kind, chargeProgress(windup, state.time));
 	};
-	if (state.player.windup || state.player.boostMotion) {
-		drawManeuver(state.player, 0, { x: ground.x, y: ground.y + Math.max(28, 38 * scale) });
+	if (state.player.windup) {
+		drawCharge(state.player, 0, { x: ground.x, y: ground.y + Math.max(28, 38 * scale) });
 	}
 	const strikes = state.strikes.filter(function (strike) { return strike.friendly || pointInSquadSight(state, strike); });
 	for (const enemy of enemies) {
@@ -496,9 +481,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(enemy, labelHeight);
 		const marked = showInfo && targetMarked(state, enemy.id);
 		const jammed = showInfo && isJammed(state, enemy, true);
-		if (enemy.windup || enemy.boostMotion) {
+		if (enemy.windup) {
 			const rows = showInfo ? 2.5 + (marked || jammed ? 1 : 0) : 1;
-			drawManeuver(enemy, enemy.id, { x: anchor.x, y: anchor.y - rows * (minimumText + 6) });
+			drawCharge(enemy, enemy.id, { x: anchor.x, y: anchor.y - rows * (minimumText + 6) });
 		}
 		if (marked || jammed) {
 			const rows = 1 + (isPriorityTarget(state, enemy) ? 1 : 0) + (enemy.attack ? 1 : 0);

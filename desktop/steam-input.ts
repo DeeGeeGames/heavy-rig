@@ -65,7 +65,11 @@ export const createSteamInputSampler = function (input: Input) {
 			const id = validHandle(action.kind === 'stick' ? input.getAnalogActionHandle(action.name) : input.getDigitalActionHandle(action.name));
 			return id === undefined ? [] : [{ ...action, handle: id }];
 		});
-		if (handle === undefined || actions.length !== steamActions[context].length) {
+		// Existing Steam layouts predate the optional Duel action.
+		const missingRequired = steamActions[context].some(function (action) {
+			return action.name !== 'game_dash' && !actions.some(function (entry) { return entry.name === action.name; });
+		});
+		if (handle === undefined || missingRequired) {
 			retryAt.set(context, now + 100);
 			return undefined;
 		}

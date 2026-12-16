@@ -1,3 +1,4 @@
+import { dashProgress } from './duel-maneuver';
 import { getFrame } from './frames';
 import { isFixedEmplacement } from './combat-spatial';
 import { FRAME_RIGS, STANDARD_LEG_RIG, type LegRig } from './frame-rig';
@@ -70,6 +71,26 @@ const restFoot = function (body: Body, index: FootIndex, size: number, rig: LegR
 };
 export const createGait = function (body: Body, size = 1, rig: LegRig = STANDARD_LEG_RIG): WalkerGait {
 	return { body: { ...body }, motion: { lift: 0, roll: 0, pitch: 0, impact: 0 }, feet: [restFoot(body, 0, size, rig), restFoot(body, 1, size, rig)], swing: undefined, nextFoot: 0, ...(rig.kneeDirection === 1 ? { travelSpeed: 0 } : {}) };
+};
+
+// Bring each foot out of its current stride, carry it with the hips, then
+// land in a neutral stance. Travel distance never stretches a planted leg.
+export const dashGait = function (previous: WalkerGait | undefined, body: Body, progress: number, size: number, rig: LegRig): WalkerGait {
+	const pose = createGait({ x: body.x, y: body.y, angle: body.angle }, size, rig);
+	const gather = smooth(progress * 3);
+	const lift = smooth(Math.min(progress, 1 - progress) * 3);
+	for (const [index, foot] of pose.feet.entries()) {
+		const prior = previous?.feet[index];
+		if (prior && previous && gather < 1) {
+			foot.x = mix(prior.x + body.x - previous.body.x, foot.x, gather);
+			foot.y = mix(prior.y + body.y - previous.body.y, foot.y, gather);
+			foot.angle = prior.angle + angleDelta(prior.angle, foot.angle) * gather;
+		}
+		foot.lift = Math.max((prior?.lift ?? 0) * (1 - gather), 10 * size * lift);
+	}
+	pose.motion.lift = 3 * size * lift;
+	pose.nextFoot = previous?.nextFoot ?? 0;
+	return pose;
 };
 
 const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined, forwardSpeed: number, dt: number, effort = 1): BodyMotion {
@@ -261,8 +282,9 @@ export const advanceGaits = function (gaits: Gaits, state: CombatStateView): Gai
 	const dt = state.time - gaits.time;
 	if (dt < 0) return createGaits(state);
 	if (dt === 0) return gaits;
+	const dash = dashProgress(state.player, state.time);
 	return {
-		player: advanceGait(gaits.player, state.player, dt, getFrame(state.frame).size, getFrame(state.frame).stride, FRAME_RIGS[state.frame]), time: state.time,
+		player: dash !== undefined ? dashGait(gaits.player, state.player, dash, getFrame(state.frame).size, FRAME_RIGS[state.frame]) : advanceGait(gaits.player, state.player, dt, getFrame(state.frame).size, getFrame(state.frame).stride, FRAME_RIGS[state.frame]), time: state.time,
 		squadmates: new Map(state.squadmates.map(function (mate) {
 			const frame = getFrame(mate.frameId); const rig = FRAME_RIGS[mate.frameId];
 			const prior = gaits.squadmates.get(mate.pilotId);
@@ -274,6 +296,8 @@ export const advanceGaits = function (gaits: Gaits, state: CombatStateView): Gai
 			const previous = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);
 			if (enemy.catalog) {
 				const frame = getFrame(enemy.catalog.frameId);
+				const progress = dashProgress(enemy, state.time);
+				if (progress !== undefined) return [enemy.id, dashGait(previous, body, progress, frame.size, FRAME_RIGS[frame.id])];
 				return [enemy.id, advanceGait(previous, body, dt, frame.size, frame.stride, FRAME_RIGS[frame.id])];
 			}
 			if (enemy.kind === 'helicopter' || enemy.kind === 'vtol' || enemy.kind === 'tank' || isFixedEmplacement(enemy.kind)) {

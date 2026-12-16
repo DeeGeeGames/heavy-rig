@@ -29,6 +29,7 @@ export interface PadInput {
 	stop: boolean;
 	sprintHeld: boolean;
 	sprintPressed: boolean;
+	dashPressed: boolean;
 	zoom: boolean;
 	indicatorInfo: boolean;
 	tacticalMap: boolean;
@@ -204,6 +205,7 @@ export const createGamepadInput = function () {
 			coolant: ready && pressed(activeBindings.coolant), stop: ready && pressed(activeBindings.stop),
 			sprintHeld: ready && pressed(activeBindings.sprint),
 			sprintPressed: combatEdge(activeBindings.sprint),
+			dashPressed: combatEdge(activeBindings.dash),
 			zoom: combatEdge(activeBindings.zoom),
 			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
 			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),
@@ -224,31 +226,4 @@ export const createGamepadInput = function () {
 		return result;
 	};
 	return { read, reset, requireNeutral, suspend };
-};
-
-// Use an existing Steam Input axis. Require two distinct, predominantly
-// lateral strokes through center so ordinary sustained steering never repeats.
-export const createBoostGesture = function () {
-	let first: { side: -1 | 1; at: number } | undefined;
-	let centered = false;
-	return {
-		reset: function () { first = undefined; centered = false; },
-		sample: function (pad: Pick<PadInput, 'turn' | 'drive'>, now: number) {
-			const magnitude = Math.hypot(pad.turn, pad.drive);
-			if (magnitude < .2) centered = true;
-			if (!centered || magnitude < .75) return;
-			centered = false;
-			if (Math.abs(pad.turn) < .7 || Math.abs(pad.drive) > .45) {
-				first = undefined;
-				return;
-			}
-			const side = pad.turn < 0 ? -1 : 1;
-			if (first?.side === side && now - first.at < 350) {
-				first = undefined;
-				return side;
-			}
-			first = { side, at: now };
-			return;
-		},
-	};
 };

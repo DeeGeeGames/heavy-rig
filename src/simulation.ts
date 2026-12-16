@@ -24,7 +24,7 @@ import { acquisitionSeconds } from './mission-layout-policy';
 import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { clearFieldDispatch, DEFENSE_SECTION_INTERVAL } from './defense-layout';
-import { boosting, boostProfile, boostStep, duelBoost, preparation, rivalResponse, showCharge, type Charge, type DuelPilot } from './duel-maneuver';
+import { boosting, boostProfile, boostStep, dashProgress, duelBoost, preparation, rivalResponse, showCharge, type Charge, type DuelPilot } from './duel-maneuver';
 import { duelIntegrity } from './duel';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type BroodKind, type HitVolume } from './combat-spatial';
@@ -94,7 +94,7 @@ export interface Wreck extends Point {
 	vehicle?: VehicleDefeat;
 	brood?: { kind: BroodKind; defeatedAt: number };
 }
-export interface Controls { boost?: -1 | 1; sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: AimPoint; targetId?: number; fire: FireInputs; coolant: boolean }
+export interface Controls { boost?: boolean; sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: AimPoint; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
 	push(...items: T[]): number;
 }
@@ -1067,7 +1067,8 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	const profile = duelBoost(state);
 	if (profile && (input.boost || p.boostMotion)) {
 		const locked = p.overheated;
-		const delta = boostStep(p, p, profile, input.boost, weight.modifier, state.time, dt);
+		const moving = Math.abs(p.speed) >= .5 || Math.abs(targetSpeed) > .5;
+		const delta = boostStep(p, p, profile, input.boost && moving ? { x, y } : undefined, weight.modifier, state.time, dt);
 		if (delta) {
 			moveBody(p, delta.x, delta.y, bounds, terrain, RIG_RADIUS);
 			p.brace = 0;
@@ -1096,7 +1097,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 	const turretRate = input.centerTorso ? frame.turretRate * 0.5 : frame.turretRate;
 	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate * advanceBarrageTracking(p, frame, state.loadout, dt), input.turretTurn);
-	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain);
+	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain, dashProgress(p, state.time));
 
 };
 
@@ -2032,10 +2033,10 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 		const incoming = selected?.side === 'player' && sight && !enemy.stationary && !body.overheated
 			&& Math.abs(angleDelta(state.player.turret, Math.atan2(body.y - state.player.y, body.x - state.player.x))) < .35
 			&& body.heat + profile.heat < HEAT_LOCK && state.time >= (enemy.boostReadyAt ?? 0);
-		const direction = incoming && enemy.crew ? rivalResponse(enemy, enemy.crew, state.player,
-			state.loadout.some(function (mount) { return mount.firing && (mount.beltSpent ?? 0) >= 4 && getWeapon(mount.weapon).kind === 'bullet'; }), state.time) : undefined;
-		if (direction || enemy.boostMotion) {
-			const delta = boostStep(enemy, body, profile, direction, frameWeight(frame.id, loadout).modifier, state.time, dt);
+		const dash = incoming && Math.abs(body.speed) >= .5 && enemy.crew && rivalResponse(enemy, enemy.crew, state.player,
+			state.loadout.some(function (mount) { return mount.firing && (mount.beltSpent ?? 0) >= 4 && getWeapon(mount.weapon).kind === 'bullet'; }), state.time);
+		if (dash || enemy.boostMotion) {
+			const delta = boostStep(enemy, body, profile, dash ? enemy : undefined, frameWeight(frame.id, loadout).modifier, state.time, dt);
 			if (delta) moveBody(body, delta.x, delta.y, bounds, navigation, RIG_RADIUS);
 		}
 	}
@@ -2044,7 +2045,7 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	const mortarOnly = selected !== undefined && lob && !aim.acquired;
 	const heading = mortarOnly ? bearing : aim.heading;
 	body.turret = turnTorso(body.angle, body.turret, selected ? heading : body.angle, cycleDt * frame.turretRate * advanceBarrageTracking(pilot, frame, loadout, dt));
-	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain);
+	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain, dashProgress(enemy, state.time));
 	enemy.cooldown -= cycleDt;
 	const ready = enemy.cooldown <= 1e-9 && (aim.acquired || mortarOnly) && Math.abs(angleDelta(body.turret, bearing)) < .18;
 	fireHostileWeapons(state, enemy, body, frame.id, pilot, contacts, selected, ready, dt, mortarOnly);

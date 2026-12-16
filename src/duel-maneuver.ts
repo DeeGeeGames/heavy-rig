@@ -6,9 +6,9 @@ import { mixSeed, randomSource } from './universe';
 import type { SpatialPoint } from './weapon-rig';
 
 const profiles = {
-	kestrel: { distance: 55, duration: .25, heat: 30 },
-	warden: { distance: 40, duration: .30, heat: 35 },
-	blackstep: { distance: 34, duration: .35, heat: 50 },
+	kestrel: { distance: 110, duration: .25, heat: 30 },
+	warden: { distance: 80, duration: .30, heat: 35 },
+	blackstep: { distance: 68, duration: .35, heat: 50 },
 } as const;
 type Profile = typeof profiles[keyof typeof profiles];
 export const boostProfile = function (state: CombatStateView, frame: FrameId) {
@@ -48,14 +48,23 @@ export const showCharge = function (pilot: DuelPilot, charges: Charge[]) {
 	pilot.windup = charges.reduce(function (a, b) { return a.release <= b.release ? a : b; });
 };
 
+export const dashProgress = function (pilot: DuelPilot, time: number) {
+	if (!pilot.boostMotion || pilot.boostUntil === undefined) return;
+	if (time + 1e-9 >= pilot.boostUntil) return 1;
+	return 1 - (pilot.boostUntil - time) / pilot.boostMotion.duration;
+};
+
 export const boosting = function (pilot: DuelPilot, time: number) { return (pilot.boostUntil ?? 0) > time + 1e-9; };
 
 // Integrate a half-sine velocity curve so fractional last ticks travel the
-// same distance. Capture the lateral axis once, independent of steering.
-export const boostStep = function (pilot: DuelPilot, body: ReactorState & { turret: number }, profile: Profile, direction: -1 | 1 | undefined, weight: number, time: number, dt: number) {
-	if (direction && !body.overheated && time + 1e-9 >= (pilot.boostReadyAt ?? 0)) {
-		const travel = profile.distance * direction * weight;
-		pilot.boostMotion = { x: -Math.sin(body.turret) * travel, y: Math.cos(body.turret) * travel, duration: profile.duration };
+// same distance. Capture actual travel once, after terrain collision and before dash movement.
+export const boostStep = function (pilot: DuelPilot, body: ReactorState & Point, profile: Profile, origin: Point | undefined, weight: number, time: number, dt: number) {
+	if (origin && !body.overheated && time + 1e-9 >= (pilot.boostReadyAt ?? 0)) {
+		const dx = body.x - origin.x, dy = body.y - origin.y;
+		const movement = Math.hypot(dx, dy);
+		if (movement <= 1e-9) return;
+		const scale = profile.distance * weight / movement;
+		pilot.boostMotion = { x: dx * scale, y: dy * scale, duration: profile.duration };
 		pilot.boostUntil = time - dt + profile.duration;
 		pilot.boostReadyAt = pilot.boostUntil + 1;
 		body.heat = Math.min(HEAT_LOCK, body.heat + profile.heat);
@@ -63,10 +72,13 @@ export const boostStep = function (pilot: DuelPilot, body: ReactorState & { turr
 	}
 	const motion = pilot.boostMotion;
 	if (!motion || pilot.boostUntil === undefined) return;
+	if (time - dt >= pilot.boostUntil - 1e-9) {
+		delete pilot.boostMotion;
+		return;
+	}
 	const remaining = Math.max(0, pilot.boostUntil - time);
 	const scale = Math.PI / motion.duration;
 	const fraction = (Math.cos(remaining * scale) - Math.cos(Math.min(motion.duration, remaining + dt) * scale)) / 2;
-	if (remaining < 1e-9) delete pilot.boostMotion;
 	return { x: motion.x * fraction, y: motion.y * fraction };
 };
 
@@ -79,8 +91,7 @@ export const rivalResponse = function (pilot: DuelPilot, crew: EnemyCrew, player
 	if (pilot.reactionAt === started || time < started + (cue ? preparation[cue.kind] - .1 - skill * .08 : .55)) return;
 	pilot.reactionAt = started;
 	const random = randomSource(mixSeed(crew.seed, Math.round(started * 60)));
-	if (random() > skill) return;
-	return random() < .5 ? -1 : 1;
+	return random() <= skill;
 };
 
 export const chargeProgress = function (charge: Charge, time: number) {

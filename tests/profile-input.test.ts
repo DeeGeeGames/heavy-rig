@@ -125,7 +125,7 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(x.confirm).toBe(false); expect(x.discard).toBe(true); expect(x.zoom).toBe(true); expect(x.stop).toBe(false);
 		expect(x.direction).toBeUndefined(); expect(x.drive).toBe(0);
 		expect(input.read([raw([2])], 56).zoom).toBe(false);
-		const active = input.read([raw([0, 1, 4, 5, 6, 7, 9, 12, 15], [0, 0, 1, -1])], 64);
+		const active = input.read([raw([0, 1, 3, 4, 5, 6, 7, 9, 12, 15], [0, 0, 1, -1])], 64);
 		expect(active.confirm).toBe(true); expect(active.back).toBe(true); expect(active.pause).toBe(true); expect(active.direction).toBe('up');
 		expect(active.stop).toBe(true); expect(active.zoom).toBe(false);
 		expect(active.fire).toEqual([true, true, true, true]); expect(active.coolant).toBe(true);
@@ -178,7 +178,7 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		expect(reclaim.claimed).toBe(true); expect(reclaim.pause).toBe(false);
 		input.read([pad()], 96); expect(input.read([pad([9])], 112).pause).toBe(true);
 	});
-	test('all four shoulder inputs fire independently and coolant is isolated on B', function () {
+	test('all four shoulder inputs fire independently and Y vents separately from a single B dash', function () {
 		const input = claimedInput();
 		for (const [slot, button] of [7, 6, 5, 4].entries()) {
 			const result = input.read([pad([button])], 16 + slot * 16);
@@ -187,13 +187,16 @@ describe('Heavy Rig player preferences and input boundaries', function () {
 		}
 		const volley = input.read([pad([4, 5, 6, 7])], 100);
 		expect(volley.fire).toEqual([true, true, true, true]); expect(volley.coolant).toBe(false);
-		const purge = input.read([pad([1, 4, 5, 6, 7])], 116);
+		expect(input.read([pad([1])], 105)).toMatchObject({ dashPressed: true, coolant: false });
+		expect(input.read([pad([1])], 110).dashPressed).toBe(false);
+		const purge = input.read([pad([3, 4, 5, 6, 7])], 116);
+		expect(purge.dashPressed).toBe(false);
 		expect(purge.fire).toEqual([true, true, true, true]); expect(purge.coolant).toBe(true);
 		input.requireNeutral();
-		const heldBack = input.read([pad([1])], 132);
+		const heldBack = input.read([pad([3])], 132);
 		expect(heldBack.ready).toBe(false); expect(heldBack.coolant).toBe(false);
 		input.read([pad()], 148);
-		expect(input.read([pad([1])], 164).coolant).toBe(true);
+		expect(input.read([pad([3])], 164).coolant).toBe(true);
 		input.requireNeutral();
 		expect(input.read([pad([4, 5, 6, 7])], 180).fire).toEqual([false, false, false, false]);
 		input.read([pad()], 196);

@@ -1,24 +1,24 @@
-export const ACTIONS = ['forward', 'back', 'left', 'right', 'stop', 'mount-0', 'mount-1', 'mount-2', 'mount-3', 'coolant', 'indicator-info', 'sprint', 'headlights', 'boost-left', 'boost-right'] as const;
+export const ACTIONS = ['forward', 'back', 'left', 'right', 'stop', 'mount-0', 'mount-1', 'mount-2', 'mount-3', 'coolant', 'indicator-info', 'sprint', 'headlights'] as const;
 export type Action = typeof ACTIONS[number];
 export type KeyboardBindings = Record<Action, string[]>;
-export const CONTROLLER_ACTIONS = ['stop', 'sprint', 'zoom', 'coolant', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
+export const CONTROLLER_ACTIONS = ['stop', 'sprint', 'zoom', 'coolant', 'dash', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
 export const CONTROLLER_BUTTONS = Array.from({ length: 18 }, function (_, index) { return index; }).filter(function (index) { return index !== 9; });
 export type ControllerBindings = Record<typeof CONTROLLER_ACTIONS[number], number>;
-export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Weapon 1', 'mount-1': 'Weapon 2', 'mount-2': 'Weapon 3', 'mount-3': 'Weapon 4', coolant: 'Vent coolant', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights', 'boost-left': 'Duel boost left', 'boost-right': 'Duel boost right' };
-export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], 'indicator-info': ['KeyI'], sprint: ['ShiftLeft'], headlights: ['KeyL'], 'boost-left': ['KeyZ'], 'boost-right': ['KeyC'] }; };
+export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Weapon 1', 'mount-1': 'Weapon 2', 'mount-2': 'Weapon 3', 'mount-3': 'Weapon 4', coolant: 'Vent coolant', dash: 'Duel dash', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights' };
+export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], 'indicator-info': ['KeyI'], sprint: ['ShiftLeft'], headlights: ['KeyL'] }; };
 export const VIEW_BUTTON = 8;
 export const DPAD_UP = 12;
 export const DPAD_DOWN = 13;
 export const DPAD_LEFT = 14;
 export const DPAD_RIGHT = 15;
-export const defaultController = function (): ControllerBindings { return { stop: 0, sprint: 10, zoom: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1 }; };
+export const defaultController = function (): ControllerBindings { return { stop: 0, sprint: 10, zoom: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 3, dash: 1 }; };
 export const validKey = function (value: unknown): value is string { return typeof value === 'string' && /^(Key[A-Z]|Digit[0-9]|Arrow(Up|Down|Left|Right)|Space|Shift(Left|Right)|Control(Left|Right)|Alt(Left|Right)|F[1-9]|F1[0-2]|Numpad[0-9]|Mouse[0-4]|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Backquote)$/.test(value) && !['Escape', 'Enter'].includes(value); };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 export const parseKeyboard = function (value: unknown): KeyboardBindings {
 	const result = defaultKeyboard();
 	if (object(value)) for (const action of ACTIONS) { const keys = value[action]; if (Array.isArray(keys) && keys.length <= 8 && keys.every(validKey)) result[action] = keys; }
 	// Resolve newer shortcuts first so an older profile keeps its existing assignments.
-	for (const shortcut of ['boost-left', 'boost-right', 'headlights', 'sprint', 'indicator-info'] as const) {
+	for (const shortcut of ['headlights', 'sprint', 'indicator-info'] as const) {
 		result[shortcut] = result[shortcut].filter(function (key) {
 			return !ACTIONS.some(function (action) { return action !== shortcut && result[action].includes(key); });
 		});
@@ -38,14 +38,21 @@ export const parseController = function (value: unknown): ControllerBindings {
 		if (legacy && (button === 0 || action === 'stop' && button === 2)) continue;
 		if (isButton(button)) result[action] = button;
 	}
+	// Update the previous stock layout without changing customized layouts.
+	if (!isButton(value['dash']) && result.coolant === defaults.dash && CONTROLLER_ACTIONS.every(function (action) {
+		return action === 'coolant' || result[action] === defaults[action];
+	})) result.coolant = defaults.coolant;
 	if (!isButton(value['zoom'])) {
-		const occupied = CONTROLLER_ACTIONS.filter(function (action) { return action !== 'zoom' && (action !== 'sprint' || isButton(savedSprint)); }).map(function (action) { return result[action]; });
+		const occupied = CONTROLLER_ACTIONS.filter(function (action) { return action !== 'dash' && action !== 'zoom' && (action !== 'sprint' || isButton(savedSprint)); }).map(function (action) { return result[action]; });
 		// Keep a saved custom west-button assignment. Prefer its original zoom button if free.
 		if (occupied.includes(result.zoom)) result.zoom = CONTROLLER_BUTTONS.find(function (button) { return !occupied.includes(button); }) ?? result.zoom;
 	}
-	const occupied = CONTROLLER_ACTIONS.filter(function (action) { return action !== 'sprint'; }).map(function (action) { return result[action]; });
+	const occupied = CONTROLLER_ACTIONS.filter(function (action) { return action !== 'sprint' && action !== 'dash'; }).map(function (action) { return result[action]; });
 	// Keep existing L3 assignments. Another shipped combat button will be free.
 	if (occupied.includes(result.sprint)) result.sprint = Object.values(defaults).find(function (button) { return !occupied.includes(button); }) ?? result.sprint;
+	// A custom layout can already use B. Give Dash a free button without moving existing actions.
+	occupied.push(result.sprint);
+	if (occupied.includes(result.dash)) result.dash = Object.values(defaults).find(function (button) { return !occupied.includes(button); }) ?? result.dash;
 	return result;
 };
 export const keyLabel = function (code: string) { return code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Mouse/, 'Mouse '); };

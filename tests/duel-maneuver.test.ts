@@ -18,7 +18,7 @@ const duel = function (frame: 'kestrel' | 'warden' | 'blackstep') {
 	return { state, enemy, input };
 };
 
-test('a timed sidestep clears the committed cannon shot that hits a stationary rig', function () {
+test('a timed dash clears the committed cannon shot that hits a stationary rig', function () {
 	for (const frame of ['kestrel', 'warden', 'blackstep'] as const) {
 		for (const dodge of [false, true]) {
 			const { state, enemy, input } = duel(frame);
@@ -26,7 +26,7 @@ test('a timed sidestep clears the committed cannon shot that hits a stationary r
 			for (let tick = 0; tick < 180; tick++) {
 				const cue = enemy.windup;
 				const boost = dodge && cue?.kind === 'cannon' && cue.release - state.time < .19 && !state.player.boostUntil;
-				step(state, boost ? { ...input, boost: 1 } : input, 1 / 60);
+				step(state, boost ? { ...input, stop: false, heading: Math.PI / 2, throttleTarget: 1, boost: true } : input, 1 / 60);
 				const shell = state.shots.some(function (shot) { return shot.kind === 'cannon'; });
 				if (released && (!shell || state.player.hp < 100)) break;
 				released = shell;
@@ -41,13 +41,13 @@ test('a hot boost finishes through reactor lockout without losing the latched th
 	const { state, input } = duel('warden');
 	state.player.heat = 80;
 	state.player.throttle = .5;
-	const start = state.player.y;
-	for (let tick = 0; tick < 20; tick++) step(state, { ...input, stop: false, boost: -1 }, 1 / 60);
+	const start = state.player.x;
+	for (let tick = 0; tick < 20; tick++) step(state, { ...input, stop: false, boost: true }, 1 / 60);
 	expect(state.stats.overheats).toBe(1);
 	expect(state.player.overheated).toBe(true);
 	expect(state.player.throttle).toBe(.5);
-	expect(state.player.y - start).toBeGreaterThan(35);
-	expect(state.player.y - start).toBeLessThan(46);
+	expect(start - state.player.x).toBeGreaterThan(70);
+	expect(start - state.player.x).toBeLessThan(95);
 });
 
 test('chained Blackstep particle cannons keep half-cycle spacing through preparation', function () {
