@@ -77,7 +77,9 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 		if (!groups.size) return input;
 		// An unbraced mortar or a shot interrupted during the movement phase
 		// should yield to the next weapon without consuming a chain interval.
+		const charging = function (slot: number | undefined) { return state.player.charges?.some(function (entry) { return entry.slot === slot; }); };
 		for (const cycle of cycles.values()) if (cycle.pending) {
+			if (charging(cycle.pending.slot)) continue;
 			if (!cycle.pending.firing) cycle.next = 0;
 			delete cycle.pending;
 		}
@@ -87,7 +89,7 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 		let heat = state.player.heat;
 		for (const { slot, mount, weapon, heat: shotHeat } of rows) {
 			if (mount.rocketVolley) heat += mount.rocketVolley.remaining * weapon.heat / weapon.projectiles;
-			if (fire[slot] && usableMount(mount) && mount.cooldown === 0) heat += weapon.kind === 'laser' ? weapon.heat / 60 : shotHeat;
+			if ((fire[slot] || charging(slot)) && usableMount(mount) && mount.cooldown === 0) heat += weapon.kind === 'laser' ? weapon.heat / 60 : shotHeat;
 		}
 		for (const [slot, assignment] of groups) {
 			if (!input.fire[slot] || state.player.overheated || state.player.sprinting) continue;
@@ -100,7 +102,7 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 				const index = (cursor + i) % count;
 				const member = assignment.members[index];
 				const row = rows.find(function (item) { return item.slot === member; });
-				if (!row || fire[row.slot] || !usableMount(row.mount) || row.mount.rocketVolley || chain && row.mount.cooldown > 0) continue;
+				if (!row || fire[row.slot] || charging(row.slot) || !usableMount(row.mount) || row.mount.rocketVolley || chain && row.mount.cooldown > 0) continue;
 				const { mount, weapon } = row;
 				if (input.targetId !== undefined) {
 					options ??= solution(state, input.targetId, input.aim);

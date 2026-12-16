@@ -1,5 +1,8 @@
 import { BoxGeometry, CircleGeometry, Color, ConeGeometry, Group, PlaneGeometry, RingGeometry, Vector3, type Object3D } from 'three';
-import type { CombatStateView, Effect } from './simulation';
+import { dashProgress, type DuelPilot } from './duel-maneuver';
+import { enemySpotted } from './battlefield-intel';
+import type { WalkerGait } from './gait';
+import type { CombatStateView, Effect, Point } from './simulation';
 import type { WeaponCue } from './weapon-feedback';
 import { createWeaponParticleBatch } from './weapon-particle-batch';
 import { groundHeight, groundNormal } from './terrain-elevation';
@@ -7,6 +10,7 @@ import type { FieldTerrain } from './field-terrain';
 
 const up = new Vector3(0, 1, 0), localZ = new Vector3(0, 0, 1);
 const tint = {
+	jet: new Color('#ff7620'),
 	scatter: new Color('#ff4816'),
 	flame: new Color('#ff9c42'), ember: new Color('#fff3cc'), exhaust: new Color('#ffb16a'),
 	brass: new Color('#cb9c53'), oldBrass: new Color('#957443'), metal: new Color('#65717a'),
@@ -102,6 +106,34 @@ export const createWeaponContactVfx = function () {
 	};
 	const flame = function (born: number, origin: Vector3, axis: Vector3, length: number, radius: number, life: number, color: Color) {
 		flames.add({ born, origin, axis, length, radius, life, color });
+	};
+	// Each lifted foot vents downward. The hot core follows the sole while the
+	// dust expands from the contact point and stays behind as the rig moves.
+	const dashExhaust = function (time: number, rig: DuelPilot & Point, gait: WalkerGait | undefined) {
+		const progress = dashProgress(rig, time);
+		const motion = rig.boostMotion;
+		if (!motion || progress === undefined || progress >= 1) return;
+		const power = Math.sin(progress * Math.PI) ** .55;
+		const back = new Vector3(-motion.x, 0, -motion.y).normalize();
+		const tick = Math.floor(time * 60);
+		for (const foot of gait?.feet ?? [{ x: rig.x, y: rig.y, lift: 10 }]) {
+			const floor = groundHeight(terrain, foot);
+			const port = new Vector3(foot.x, floor + foot.lift + 2, foot.y);
+			const blast = port.clone().addScaledVector(back, 18 * power);
+			blast.y = floor + 2;
+			const axis = blast.clone().sub(port);
+			const length = axis.length();
+			flame(time, port, axis.normalize(), length, 5 * power, .022, tint.ember);
+			cloud('glow', time, port, back, .025, 25 * power, 4, tint.exhaust, .7 * power);
+			cloud('glow', time, blast, back, .04, 52 * power, 10, tint.jet, .6 * power);
+			for (let i = 0; i < 6; i++) {
+				const angle = tick * 2.4 + i * Math.PI / 3;
+				const radial = new Vector3(Math.cos(angle), .08, Math.sin(angle));
+				const edge = blast.clone().addScaledVector(radial, (6 + random() * 9) * power);
+				cloud('glow', time, edge, radial, .045, 22 * power, 6, tint.jet, .45 * power);
+				if (i < 2) cloud('smoke', time, edge, radial.clone().multiplyScalar(105).addScaledVector(back, 42), .38, 24, 52, tint.pressureDust, .8 * power);
+			}
+		}
 	};
 	const scatterFlash = function (time: number, origin: Vector3, direction: Vector3, side: Vector3) {
 		cloud('glow', time, origin, new Vector3(), .11, 42, 9, tint.scatter, 1.1);
@@ -237,6 +269,12 @@ export const createWeaponContactVfx = function () {
 				const cue = effect.feedback;
 				if (!cue || seen.has(cue)) continue;
 				seen.add(cue); emit(effect, cue); changed = true;
+			}
+			if (state.mission?.contract.duel && (changed || state.time !== previousTime)) {
+				if (state.player.hp > 0 && state.player.boostMotion) dashExhaust(state.time, state.player, state.authoredPose?.gait);
+				for (const enemy of state.enemies) {
+					if (enemy.hp > 0 && enemy.boostMotion && enemySpotted(state, enemy)) dashExhaust(state.time, enemy, enemy.catalog?.authoredPose?.gait);
+				}
 			}
 			if (changed || state.time !== previousTime) for (const batch of batches) batch.update(state.time, inSight);
 			previous = state; previousTime = state.time;

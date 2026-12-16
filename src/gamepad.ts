@@ -29,6 +29,7 @@ export interface PadInput {
 	stop: boolean;
 	sprintHeld: boolean;
 	sprintPressed: boolean;
+	dashPressed: boolean;
 	zoom: boolean;
 	indicatorInfo: boolean;
 	tacticalMap: boolean;
@@ -204,6 +205,7 @@ export const createGamepadInput = function () {
 			coolant: ready && pressed(activeBindings.coolant), stop: ready && pressed(activeBindings.stop),
 			sprintHeld: ready && pressed(activeBindings.sprint),
 			sprintPressed: combatEdge(activeBindings.sprint),
+			dashPressed: combatEdge(activeBindings.dash),
 			zoom: combatEdge(activeBindings.zoom),
 			indicatorInfo: auxiliaryEdge(DPAD_DOWN),
 			tacticalMap: auxiliaryEdge(DPAD_UP), squadOrders: auxiliaryEdge(VIEW_BUTTON),

@@ -24,7 +24,7 @@ export interface MechAssetModel {
 export interface MechAssetBinding {
 	readonly create: (skin?: MechFinish) => MechAssetModel;
 	readonly weaponRigs: readonly WeaponRig[];
-	readonly advancePose?: (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: FieldTerrain) => AuthoredPoseContext;
+	readonly advancePose?: (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: FieldTerrain, dash?: number) => AuthoredPoseContext;
 	readonly muzzle?: (body: WeaponBody, heading: number, slot: number, tubeIndex: number | undefined, context: AuthoredPoseContext | undefined) => SpatialPoint;
 	readonly laserMount?: (body: WeaponBody, heading: number, slot: number, context: AuthoredPoseContext | undefined) => { pivot: SpatialPoint; offset: SpatialPoint; traverse: WeaponTraverse } | undefined;
 }

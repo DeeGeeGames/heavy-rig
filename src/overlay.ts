@@ -1,10 +1,11 @@
+import { chargeProgress, type DuelPilot, type Charge } from './duel-maneuver';
 import { usableMount } from './combat-resources';
 import { sectionArcs, type RigArmor } from './rig-armor';
 import { BASTION_PLATE_HALF_ARC, SPECTER_MARK_SECONDS, hasBastionPlate, mortarInRange, mortarProfile } from './frame-tactics';
 import { ARTILLERY_TARGETING_SECONDS } from './artillery';
 import { pendingSearchWaypoints, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
 import { pointInSquadSight } from './battlefield-fog';
-import type { OrthographicCamera } from 'three';
+import type { OrthographicCamera, Vector3 } from 'three';
 import { inFiringArc } from './torso-arc';
 import { getWeapon, withinWeaponRange } from './arsenal';
 import { mechScale, type Gaits } from './gait';
@@ -32,6 +33,7 @@ const indicatorElevation = function (enemy: Unit) {
 	return enemy.catalog || enemy.silo || enemy.brood ? targetElevation(enemy) : ENEMY_STATS[enemy.kind].elevation;
 };
 export interface OverlayOptions {
+	chargingMuzzles?: ReadonlyMap<number, readonly Vector3[]> | undefined;
 	enemyLabelHeights?: ReadonlyMap<number, number>;
 	squadmateLabelHeights?: ReadonlyMap<string, number>;
 	obstructions?: readonly ScreenRect[];
@@ -284,6 +286,21 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 	ctx.restore();
 };
 
+const drawChargeStrip = function (ctx: CanvasRenderingContext2D, position: Point, font: number, hostile: boolean, kind: Charge['kind'], progress: number) {
+	ctx.save();
+	ctx.translate(position.x, position.y);
+	const label = (hostile ? '! ' : '') + (kind === 'rocket' ? 'SALVO' : kind.toUpperCase());
+	ctx.font = `bold ${font}px monospace`;
+	const half = Math.ceil(ctx.measureText(label).width / 2) + 7;
+	ctx.fillStyle = hostile ? '#451d19' : '#102a30';
+	ctx.fillRect(-half, -font / 2 - 4, 2 * half, font + 11);
+	ctx.fillStyle = hostile ? '#ffbe96' : '#97f4ef';
+	ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, 0, 0);
+	ctx.fillStyle = hostile ? '#ff704b' : '#65ede1';
+	ctx.fillRect(-half, font / 2 + 4, 2 * half * progress, 3);
+	ctx.restore();
+};
+
 // World labels use the same projection as ground picking and the 3D scene.
 // Tactical diagrams remain screen-space, so they stay legible while moving.
 export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: number, height: number, state: CombatStateView, aim: AimPoint, options: OverlayOptions) {
@@ -424,6 +441,35 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const center = wing ? { x: (warning.x + wing.x) / 2, y: (warning.y + wing.y) / 2 } : warning;
 		text(warning.commander ? 'COMMAND SIGNAL' : `${flight ? 'DROPSHIP' : 'INBOUND'} ${roster}`, center, 10, '#f3bd80', 10, -20);
 	}
+	const drawCharge = function (rig: Point & DuelPilot, id: number, anchor: Point) {
+		const { windup } = rig;
+		if (!windup) return;
+		// Follow the posed barrels while showing only the next release on the strip.
+		const floor = groundHeight(mission?.map.terrain, rig);
+		ctx.save();
+		for (const charge of rig.charges ?? []) {
+			const muzzle = options.chargingMuzzles?.get(id)?.[charge.slot];
+			if (!muzzle) continue;
+			const { x, y } = toScreen({ x: rig.x + muzzle.x, y: rig.y + muzzle.z }, options.camera, width, height, floor + muzzle.y);
+			const progress = chargeProgress(charge, state.time);
+			const color = charge.kind === 'ppc' ? '#a88cff' : charge.kind === 'rocket' ? '#ff613f' : '#ffc158';
+			const radius = minimumText * (.8 + progress);
+			const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+			glow.addColorStop(0, '#fffbea'); glow.addColorStop(.24, color); glow.addColorStop(1, color + '00');
+			ctx.fillStyle = glow; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+			ctx.beginPath(); ctx.arc(x, y, radius * (1 - .8 * progress), 0, Math.PI * 2);
+			ctx.strokeStyle = '#fffbe4'; ctx.lineWidth = 1.5; ctx.stroke();
+		}
+		ctx.restore();
+		const hostile = id !== 0;
+		const edge = edgeMarker(anchor, width, height, options.obstructions);
+		// Leave room for the bearing arrow on the edge of the display.
+		const position = edge ? { x: edge.point.x - Math.cos(edge.angle) * 52, y: edge.point.y - Math.sin(edge.angle) * 32 } : anchor;
+		drawChargeStrip(ctx, position, minimumText, hostile, windup.kind, chargeProgress(windup, state.time));
+	};
+	if (state.player.windup) {
+		drawCharge(state.player, 0, { x: ground.x, y: ground.y + Math.max(28, 38 * scale) });
+	}
 	const strikes = state.strikes.filter(function (strike) { return strike.friendly || pointInSquadSight(state, strike); });
 	for (const enemy of enemies) {
 		const defense = getEnemyDefense(state, enemy);
@@ -435,6 +481,10 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(enemy, labelHeight);
 		const marked = showInfo && targetMarked(state, enemy.id);
 		const jammed = showInfo && isJammed(state, enemy, true);
+		if (enemy.windup) {
+			const rows = showInfo ? 2.5 + (marked || jammed ? 1 : 0) : 1;
+			drawCharge(enemy, enemy.id, { x: anchor.x, y: anchor.y - rows * (minimumText + 6) });
+		}
 		if (marked || jammed) {
 			const rows = 1 + (isPriorityTarget(state, enemy) ? 1 : 0) + (enemy.attack ? 1 : 0);
 			text(marked && jammed ? 'MARKED +20% / JAMMED' : marked ? 'MARKED +20%' : 'JAMMED', enemy, labelHeight, '#91eadd', 10, -rows * (minimumText + 6) / scale);

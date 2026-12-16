@@ -38,6 +38,18 @@ test('legacy profiles pick up the default A/X swap without overwriting a custom 
 	expect(legacy(restored)).toEqual(restored);
 });
 
+test('stock controllers move vent to Y while custom controls keep their assignments across reloads', function () {
+	const previous = { stop: 0, sprint: 10, zoom: 2, 'mount-0': 7, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1 };
+	const restore = function (controller: Record<string, number>) {
+		return parseProfile(JSON.stringify({ settings: { controller } })).settings.controller;
+	};
+	expect(restore(previous)).toMatchObject({ dash: 1, coolant: 3 });
+	const custom = restore({ ...previous, sprint: 3 });
+	expect(custom).toMatchObject({ sprint: 3, coolant: 1, dash: 10 });
+	expect(Object.values(custom)).toHaveLength(new Set(Object.values(custom)).size);
+	expect(restore({ ...previous, dash: 3 })).toMatchObject({ dash: 3, coolant: 1 });
+});
+
 test('Sprint migration preserves custom controls and independent activation modes', function () {
 	const old = { stop: 0, zoom: 2, 'mount-0': 10, 'mount-1': 6, 'mount-2': 5, 'mount-3': 4, coolant: 1 };
 	const restored = parseProfile(JSON.stringify({ settings: { controller: old } })).settings.controller;

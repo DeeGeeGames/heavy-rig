@@ -18,7 +18,7 @@
 .touch-left { left: 8px; top: calc(50% - 12px); }.touch-right { right: 8px; top: calc(50% - 12px); }
 #touch-drive-knob { position: absolute; left: calc(50% - 23px); top: calc(50% - 23px); width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(#62665b, #343a35); border: 1px solid #b8bbac; box-shadow: inset 0 0 0 4px #14171560; pointer-events: none; }
 #touch-drive-knob::after { content: ''; position: absolute; inset: 18px; background: var(--rig-amber); border-radius: 1px; }
-.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) { position: absolute; width: 54px; height: 54px; min-height: 54px; border-radius: 50%; padding: 0; display: grid; align-content: center; gap: 3px; font: 15px/1 var(--display); background: var(--rig-panel); border-color: var(--rig-edge); }
+.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest, #touch-dash) { position: absolute; width: 54px; height: 54px; min-height: 54px; border-radius: 50%; padding: 0; display: grid; align-content: center; gap: 3px; font: 15px/1 var(--display); background: var(--rig-panel); border-color: var(--rig-edge); }
 .touch-enabled #touch-decay { right: 5px; top: 24px; border-color: #b28853; }
 .touch-enabled #touch-sprint { right: 5px; top: 83px; border-color: var(--rig-amber); }
 :is(#touch-decay[aria-pressed="false"], #touch-sprint[aria-pressed="true"]) { background: var(--rig-amber); color: var(--rig-ink); box-shadow: inset 0 0 0 3px #774d29aa; }
@@ -38,6 +38,12 @@
 #touch-nearest { left: 0; top: 4px; }
 #touch-next { left: -8px; top: 64px; }
 .touch-enabled #touch-coolant { left: 0; bottom: 8px; border-color: var(--cyan); color: var(--cyan); }
+.touch-enabled #touch-dash {
+	color: #a4d5ff; border-color: currentColor; background: #172c3a; box-shadow: inset 0 0 0 3px #73baff29;
+}
+.touch-enabled #touch-dash:disabled { opacity: .85; box-shadow: none; }
+.touch-enabled #touch-dash[data-hot] { color: var(--danger); }
+#touch #touch-dash small { color: inherit; }
 .touch-enabled #touch-info {
 	position: absolute; left: 46px; top: 65px; width: 44px; height: 44px; min-height: 44px;
 	display: grid; place-items: center; padding: 0; border-radius: 50%;
@@ -123,7 +129,9 @@
 	.touch-enabled #touch-drive, .touch-enabled #touch-fire { width: 94px; height: 94px; top: 0; }
 	.touch-enabled #touch-stop { right: 0; bottom: 0; width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-coolant { left: auto; right: 0; bottom: 0; width: 48px; height: 48px; min-height: 48px; }
+	.touch-enabled #touch-dash { left: 38px; bottom: 0; width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-info { left: 34px; top: auto; bottom: 2px; }
+	.touch-enabled :where(.touch-fire-cluster:has(#touch-dash:not([hidden]))) #touch-info { left: -14px; }
 	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint) { top: auto; bottom: 0; width: 44px; height: 44px; min-height: 44px; font-size: 13px; }
 	.touch-enabled #touch-decay { left: 0; right: auto; }
 	.touch-enabled #touch-sprint { left: 47px; right: auto; }
@@ -139,10 +147,12 @@
 	.touch-enabled #touch-decay { top: 2px; }
 	.touch-enabled #touch-sprint { top: 51px; }
 	.touch-enabled #touch-drive, .touch-enabled #touch-fire { width: 112px; height: 112px; top: 16px; }
-	.touch-enabled :is(#touch-nearest, #touch-next, #touch-coolant) { width: 48px; height: 48px; min-height: 48px; }
+	.touch-enabled :is(#touch-nearest, #touch-next, #touch-coolant, #touch-dash) { width: 48px; height: 48px; min-height: 48px; }
 	.touch-enabled #touch-nearest { top: 0; }
 	.touch-enabled #touch-next { top: 50px; }
 	.touch-enabled #touch-info { top: 51px; }
+	.touch-enabled #touch-dash { left: 45px; bottom: 0; }
+	.touch-enabled :where(.touch-fire-cluster:has(#touch-dash:not([hidden]))) #touch-coolant { left: -8px; }
 	.touch-enabled #touch-stop { bottom: 0; }
 	.touch-enabled #touch-coolant { bottom: 0; }
 	.touch-enabled { --touch-bank-offset: calc(max(10px, env(safe-area-inset-bottom)) + 152px); }
@@ -208,7 +218,7 @@
 	.touch-enabled #touch-drive span { font-size: 16px; }
 	.touch-enabled #touch-drive-knob { width: 36px; height: 36px; left: calc(50% - 18px); top: calc(50% - 18px); }
 	.touch-enabled #touch-drive-knob::after { inset: 13px; }
-	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest) {
+	.touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest, #touch-dash) {
 		position: relative; inset: auto; width: 100%; height: 44px; min-height: 44px;
 		border-radius: 5px; font-size: 13px;
 	}
@@ -218,6 +228,8 @@
 	.touch-enabled #touch-next { grid-area: 1 / 5; }
 	.touch-enabled #touch-stop { grid-area: 2 / 2; }
 	.touch-enabled #touch-coolant { grid-area: 2 / 5; }
+	.touch-enabled :where(.touch-fire-cluster:has(#touch-dash:not([hidden]))) #touch-coolant { grid-column: 4; }
+	.touch-enabled #touch-dash { grid-area: 2 / 5; }
 	.touch-enabled #touch-info { position: relative; inset: auto; grid-area: 2 / 3; width: 100%; border-radius: 5px; }
 	.touch-enabled .weapon-console {
 		left: var(--short-touch-left); right: var(--short-touch-right);
@@ -247,7 +259,7 @@
 	.touch-enabled #touch-fire { grid-column: 7; font-size: 24px; }
 	.touch-enabled #touch-drive-knob { width: 32px; height: 32px; left: calc(50% - 16px); top: calc(50% - 16px); }
 	.touch-enabled #touch-drive-knob::after { inset: 12px; }
-	.touch-enabled :is(#touch-decay, #touch-sprint, #touch-stop, #touch-nearest, #touch-next, #touch-coolant) {
+	.touch-enabled :is(#touch-decay, #touch-sprint, #touch-stop, #touch-nearest, #touch-next, #touch-coolant, #touch-dash) {
 		position: relative; inset: auto; grid-row: 1; width: 100%; height: 44px; min-height: 44px; border-radius: 4px; font-size: 12px;
 	}
 	.touch-enabled #touch-decay { grid-column: 2; }
@@ -256,6 +268,7 @@
 	.touch-enabled #touch-nearest { grid-column: 4; }
 	.touch-enabled #touch-next { grid-column: 5; }
 	.touch-enabled #touch-coolant { grid-column: 6; }
+	.touch-enabled #touch-dash { grid-area: 2 / 6; }
 	.touch-enabled #touch-info { position: relative; inset: auto; grid-area: 2 / 5; width: 100%; border-radius: 4px; }
 	.touch-enabled .weapon-console { left: 50%; right: auto; transform: translateX(-50%); width: max-content; }
 	.touch-enabled .weapon { width: 46px; }

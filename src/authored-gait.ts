@@ -1,6 +1,6 @@
 import { MathUtils, Matrix4, Mesh, Plane, Quaternion, Vector3, type Object3D } from 'three';
 import { ConvexHull } from 'three/addons/math/ConvexHull.js';
-import { advanceGait, createGait, type LegRig, type WalkerGait } from './gait';
+import { advanceGait, createGait, dashGait, type LegRig, type WalkerGait } from './gait';
 import type { WeaponBody } from './weapon-rig';
 import { advanceAuthoredRun, authoredRunFootPitch, WARDEN_RUN_PROFILE, type AuthoredGait, type AuthoredRunProfile } from './authored-run';
 import { angleDelta } from './simulation';
@@ -208,8 +208,9 @@ export const prepareAuthoredLocomotion = function (pelvis: Object3D, nodes: read
 		}
 		return { leg, position, rotation, floor, rearStretch };
 	};
-	const advance = function (previous: AuthoredGait | undefined, body: WeaponBody, dt: number, terrain?: FieldTerrain): AuthoredGait {
+	const advance = function (previous: AuthoredGait | undefined, body: WeaponBody, dt: number, terrain?: FieldTerrain, dash?: number): AuthoredGait {
 		const actual = { x: body.x, y: body.y, angle: body.angle ?? 0 };
+		if (dash !== undefined) return dashGait(previous, actual, dash, 1, rig);
 		if (!previous || Math.hypot(actual.x - previous.body.x, actual.y - previous.body.y) > 80 || dt <= 0 && (actual.x !== previous.body.x || actual.y !== previous.body.y || actual.angle !== previous.body.angle)) return createGait(actual, 1, rig);
 		if (dt <= 0) return previous;
 		const dx = actual.x - previous.body.x, dy = actual.y - previous.body.y;
