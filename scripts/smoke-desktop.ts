@@ -46,13 +46,13 @@ try {
 		if (demo) {
 			const title = page.locator('#title');
 			await title.waitFor({ state: 'visible' });
-			for (const [id, label] of [['title-direct-career', 'Career'], ['title-campaign', 'Campaign']]) {
+			for (const [id, label] of [['title-career', 'Career'], ['title-campaign', 'Campaign']]) {
 				const mode = title.locator('#' + id);
 				if (!await mode.isVisible() || !await mode.isDisabled() || await mode.textContent() !== label + 'Full version') {
 					throw new Error('The demo did not lock a full-game mode.');
 				}
 			}
-			if (await title.locator('#title-company').isVisible()) throw new Error('The demo exposed saved companies.');
+			if (await title.locator('#title-mode').isVisible()) throw new Error('The demo exposed company actions.');
 			await page.locator('#title-situation').click();
 			await page.locator('#instant-action-train:focus').waitFor();
 			await page.locator('#instant-action-continue').click();
