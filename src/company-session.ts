@@ -19,11 +19,13 @@ export const createCompanySession = function (isolated: boolean, bridge?: SteamC
 	let acquiring = false;
 
 	const close = function () { release?.(); release = undefined; };
+	const isSaved = function (key: CompanySlot) { return Boolean(saves[key].company) && !sessionOnly.has(key) && !isolated; };
 	const changed = function (save: SlotSave) { return !isolated && (steam?.changed ?? slotChanged)(save); };
 	return {
 		get current() { return saves[slot]; },
 		get openForPlay() { return release !== undefined; },
-		get saved() { return Boolean(saves[slot].company) && !sessionOnly.has(slot) && !isolated; },
+		get saved() { return isSaved(slot); },
+		isSaved,
 		get: function (key: CompanySlot) { return saves[key]; },
 		changed,
 		refresh: function (key: CompanySlot) { saves[key] = read(key); sessionOnly.delete(key); },

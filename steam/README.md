@@ -43,7 +43,7 @@ local assets and Quit against its unpacked package using a temporary profile.
 Desktop saves and settings persist in the Heavy Rig application profile
 (`%APPDATA%\heavy-rig` on Windows, `${XDG_CONFIG_HOME:-$HOME/.config}/heavy-rig`
 on Linux). Browser and standalone desktop builds still use their own local
-storage. Use Saved companies → Back up / Restore to move a company between
+storage. Use Back up and Restore in the matching Career or Campaign menu to move a company between
 builds. When launched through Steam, Campaign and Career use the account-scoped
 files below. Actual transfer requires the Steamworks configuration and client
 acceptance described here.

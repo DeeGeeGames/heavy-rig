@@ -103,7 +103,7 @@
 .title-start-choice { padding: 8px 14px; font: 700 24px/1.05 var(--display); }
 .title-start-choice small { color: var(--hangar-ui-muted); }
 .title-start-choice:is(:hover, :focus) small { color: inherit; }
-.title-deck:not(:focus-within) .title-primary,
+.title-deck:not(:focus-within, :has(button:hover)) .title-primary:not(#title-campaign),
 .title-screen :is(.title-primary, .title-start-choice:not(.title-upcoming, :disabled), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
 	color: var(--hangar-ui-ink);
 	background: var(--hangar-ui-amber);
@@ -160,7 +160,7 @@
 	white-space: nowrap;
 }
 .title-demo-stamp svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-.title-deck:not(:focus-within) .title-primary, .title-primary:is(:hover, :focus) {
+.title-deck:not(:focus-within, :has(button:hover)) .title-primary:not(#title-campaign), .title-primary:is(:hover, :focus) {
 	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
 }
 .title-links, .title-tools { display: flex; align-items: stretch; gap: 5px; }
@@ -218,8 +218,12 @@
 .title-options b { display: block; font: 700 24px/1.05 var(--display); }
 .title-options small { display: block; margin-top: 3px; color: var(--hangar-ui-muted); font: 13px/1.3 Arial, sans-serif; }
 .title-options button:is(:hover, :focus) small { color: inherit; }
-.title-backups { display: flex; flex-wrap: wrap; gap: 4px; }
-.title-backups button { flex: 1 1 auto; width: auto; padding: 6px 8px; font: 600 13px var(--display); }
+#title-mode header { display: flex; justify-content: space-between; align-items: center; }
+#title-mode-heading { margin: 0; font-size: 16px; }
+#title-mode-back { min-height: 44px; padding: 0 12px; border: 0; background: #171918cc; color: var(--hangar-ui-amber); font: 700 13px var(--mono); text-transform: uppercase; }
+#title-mode-back:is(:hover, :focus) { color: var(--hangar-ui-ink); background: var(--hangar-ui-amber); }
+.title-backups button { justify-content: center; }
+#title-file-status { margin: 5px 0; line-height: 1.5; }
 
 @media (orientation: portrait) {
 	.title-screen {

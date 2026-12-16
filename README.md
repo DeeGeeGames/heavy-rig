@@ -17,8 +17,8 @@ without snapping to fixed angles.
 
 A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
 with a Rattler machine gun fitted to each of its two mounts.
-**New Career** starts on the Wayfarer. The separate **New Campaign** start
-is marked coming soon. Existing Campaign saves can still be continued.
+**New Career** starts on the Wayfarer. **Campaign** is marked
+coming soon. Existing Campaign saves can be continued after unlocking Campaign.
 
 On the command deck, **Company log** shows your next opportunity, the ship's
 next bill, progress toward a second carrier and dated company firsts. The
@@ -52,9 +52,9 @@ contracts, and return to the signal later. A failed or aborted story sortie
 leaves the same job available to retry. New Career opens on the ship bridge.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
-and explosions animate over the original Meridian Dusk painting. Choose **New Career** to start aboard the Wayfarer. With
-a saved company, the main action continues your last company. **Saved companies**
-lets you manage and back up the two independent saves. **Instant Action** is a separate title-screen option
+and explosions animate over the original Meridian Dusk painting. Choose **Career** to start a new company aboard the Wayfarer or continue an existing one.
+Once unlocked, **Campaign** opens its own menu. Each mode has its own save and backup actions.
+**Instant Action** is a separate title-screen option
 for a one-off sortie. **Training** contains **Training Mission** and **Test a
 loadout**. Guided drills are available from the firing range setup. The arrow
 keys or Tab move between actions and Enter selects.
@@ -79,7 +79,7 @@ straight to full screen, select **Full** on the title screen or use
 
 Once ready, you can cold-launch, load a company, or play Instant Action and
 Training without a connection. The first visit downloads about 41 MB. Saves
-remain local to your browser or app profile. Use **Saved companies** to export
+remain local to your browser or app profile. Choose your mode and select **Back up** to export
 a backup before clearing site data or moving to another profile.
 
 When **Update ready** appears on the title screen, select **Restart game**.
@@ -1260,9 +1260,9 @@ ignored. Earlier v1–v7 namespaces are purged on save.
 Preferences remain under `heavy-rig:profile:v1`; historical classic records in
 that profile are retained but the classic operation is no longer a playable mode.
 
-**Companies → Back up Campaign** or **Back up Career** downloads a portable
-copy, including any committed mission to restart. **Restore backup** previews the mode and
-day before replacing that slot. Different tabs can play different companies.
+**Back up** in the Career or Campaign menu downloads a portable
+copy, including any committed mission to restart. **Restore** checks that the backup
+matches the selected mode and previews the day before replacing that slot. Different tabs can play different companies.
 If a tab loses ownership of its save, it must reload before writing again.
 If device storage is unavailable, play continues in memory and backups can
 still be downloaded. Local saves belong to the browser and origin that created

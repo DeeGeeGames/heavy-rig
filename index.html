@@ -164,12 +164,11 @@
 			<span class="title-location">Meridian <i>/</i> Badlands</span>
 		</header>
 		<nav id="title-deck" class="title-deck" aria-label="Main menu">
-			<p id="title-save-status" class="title-save"></p>
-			<button id="title-direct-career" class="title-primary" data-menu-row><span class="title-choice-copy"><span id="title-career-label">New career</span><small id="title-direct-career-detail">Start aboard the Wayfarer.</small></span></button>
-			<button id="title-campaign" class="title-start-choice title-upcoming" data-menu-row><span>New campaign</span><span class="title-upcoming-stamp">Coming soon</span></button>
-			<button id="title-situation" class="title-start-choice" data-menu-row aria-label="Instant Action" aria-describedby="title-situation-detail"><span class="title-choice-copy"><span>Instant Action</span><small id="title-situation-detail">Set the mission and assemble a squad for a one-off sortie.</small></span></button>
+			<p id="title-save-status" class="title-save" hidden>Steam demo</p>
+			<button id="title-career" class="title-primary" data-menu-row>Career</button>
+			<button id="title-campaign" class="title-start-choice title-upcoming" data-menu-row><span>Campaign</span><span class="title-upcoming-stamp">Coming soon</span></button>
+			<button id="title-situation" class="title-start-choice" data-menu-row aria-label="Instant Action" aria-describedby="title-situation-detail"><span class="title-choice-copy"><span>Instant Action</span><small id="title-situation-detail" hidden>Set the mission and assemble a squad for a one-off sortie.</small></span></button>
 			<div id="title-links" class="title-links" data-menu-row>
-				<button id="title-company" aria-haspopup="dialog" aria-controls="title-picker">Saved companies<span class="title-plus" aria-hidden="true"></span></button>
 				<button id="title-simulator" aria-haspopup="dialog" aria-controls="title-picker"><span class="title-choice-copy"><span>Training</span><small id="title-simulator-detail" hidden>Play the training mission or test a loadout.</small></span><span class="title-plus" aria-hidden="true"></span></button>
 			</div>
 			<div class="title-tools" data-menu-row>
@@ -183,19 +182,18 @@
 				<span id="pwa-status"></span>
 			</div>
 		</nav>
+		<nav id="title-mode" class="title-deck" aria-labelledby="title-mode-heading" hidden>
+			<header><h2 id="title-mode-heading" class="title-save"></h2><button id="title-mode-back">← Back</button></header>
+			<button id="title-continue" class="title-primary" data-menu-row><span class="title-choice-copy">Continue<small id="title-summary"></small></span></button>
+			<button id="title-new" class="title-start-choice" data-menu-row><span class="title-choice-copy"><span id="title-new-label"></span><small id="title-new-detail"></small></span></button>
+			<div class="title-links title-backups" data-menu-row><button id="title-export">Back up</button><button id="title-import">Restore…</button></div>
+			<input id="title-import-file" type="file" accept=".json,application/json" hidden>
+			<p id="title-file-status" class="title-save" hidden></p>
+		</nav>
 		<div id="title-picker" class="title-picker" role="dialog" aria-labelledby="title-picker-heading" hidden>
 			<div class="title-picker-card">
-				<header><h2 id="title-picker-heading">Saved companies</h2><button id="title-picker-back">Back</button></header>
-				<div id="title-company-options" class="title-options" hidden>
-					<button id="title-open-campaign" hidden><b>Continue Campaign</b><small id="title-campaign-summary"></small></button>
-					<button id="title-new-campaign" aria-label="New campaign" aria-describedby="title-campaign-detail" hidden><b>New campaign</b><small id="title-campaign-detail">Begin with the escape, then follow campaign contracts.</small></button>
-					<button id="title-open-career" hidden><b>Continue Career</b><small id="title-career-summary"></small></button>
-					<button id="title-new-career" aria-label="New career" aria-describedby="title-career-detail"><b>New career</b><small id="title-career-detail">Start directly aboard the Wayfarer.</small></button>
-					<div class="title-backups"><button id="title-export-campaign" hidden>Back up Campaign</button><button id="title-export-career" hidden>Back up Career</button><button id="title-import">Restore backup…</button></div>
-					<input id="title-import-file" type="file" accept=".json,application/json" hidden>
-					<p id="title-file-status" class="title-save" hidden></p>
-				</div>
-				<div id="title-simulator-options" class="title-options" hidden>
+				<header><h2 id="title-picker-heading">Training</h2><button id="title-picker-back">Back</button></header>
+				<div class="title-options">
 					<button id="title-intro" aria-label="Training Mission" aria-describedby="title-escape-detail"><b>Training Mission</b><small id="title-escape-detail">Play the Rig Bay tutorial and escape without changing your company progress.</small></button>
 					<button id="title-training" aria-label="Test a loadout" aria-describedby="title-training-detail"><b>Test a loadout</b><small id="title-training-detail">Choose a rig and equipment to practice in the firing range.</small></button>
 				</div>
@@ -260,7 +258,7 @@
 			<button id="game-menu-training" class="secondary" hidden>TRAINING</button>
 			<button id="game-menu-settings" class="secondary">SETTINGS</button>
 			<button id="game-menu-handbook" class="secondary">PILOT HANDBOOK</button>
-			<p id="game-menu-storage" class="muted" hidden>Storage unavailable. Progress lasts for this session only. Use Saved companies on the title screen to download a backup.</p>
+			<p id="game-menu-storage" class="muted" hidden>Storage unavailable. Progress lasts for this session only. On the title screen, choose your mode and select Back up.</p>
 			<button id="game-menu-title-exit" class="text-button menu-exit">RETURN TO TITLE…</button>
 		</div></div>
 	</section>
