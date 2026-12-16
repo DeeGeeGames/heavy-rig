@@ -11,7 +11,7 @@ import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
-import { advanceBarrageTracking, type BarrageState, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
+import { barrageTracking, reloadingBelt, consumeFire, coolReactor, HEAT_LOCK, HEAT_RECOVERY, frameWeight, hasAmmunition, loadedMounts, rigSpeedMultiplier, usableMount, weightMetrics, type ReactorState } from './combat-resources';
 import { BELT_RELOAD, BELT_SIZE, createMount, getWeapon, getWeaponTier, LASER_CHARGE_SECONDS, LASER_IGNITION_SECONDS, weaponIdForTier, withinWeaponRange, type WeaponTier, type FireInputs, type WeaponDefinition, type WeaponId, type WeaponModelId, type WeaponMount } from './arsenal';
 import { FRAMES, getFrame, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
@@ -33,7 +33,7 @@ import { groundAimSlope, groundContact, groundHeight, groundNormal } from './ter
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
 import { inFiringArc, TORSO_LIMIT, turnTorso } from './torso-arc';
 import { planSquads, type SquadOrder as EnemySquadOrder } from './enemy-squads';
-import { assignCrew, observeTarget, reactionTime, type EnemyCrew, type EnemyTrack } from './enemy-aim';
+import { assignCrew, crewSkills, observeTarget, reactionTime, type EnemyCrew, type EnemyTrack } from './enemy-aim';
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
 import { pilotApproach, pilotFire, type PilotDiscipline, type PilotIntent } from './pilot-tactics';
 import { dropRigPose, planRigDrop, rigReleaseTime, type DropPassenger } from './enemy-deployment';
@@ -58,9 +58,10 @@ export type PresetEnemyKind = MechEnemyKind | 'helicopter' | 'vtol' | 'tank' | '
 export type EnemyKind = PresetEnemyKind | 'silo-turret';
 export type CombatEvent = 'scattergun' | 'plasma-cannon' | 'pulse-laser' | 'artillery' | 'machine-gun' | 'ppc' | 'rocket' | 'cannon' | 'missile' | 'impact' | 'player-hit' | 'relay-hit' | 'explosion' | 'rig-defeat' | 'wave' | 'objective-complete' | 'coolant' | 'overheat' | 'defeat' | 'victory';
 export interface AttackCycle { phase: 'committed' | 'recovery'; remaining: number; cycle: number }
-interface CatalogPilot extends PilotDiscipline, BarrageState, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
+interface CatalogPilot extends PilotDiscipline, Pick<RigBody, 'armTrack' | 'throttle' | 'speed' | 'motorSpeed' | 'missileLock' | 'targetId' | 'brace' | 'designation'> {
 	frameId: FrameId; shotsFired: number; authoredPose?: AuthoredPoseContext | undefined;
 	intent?: PilotIntent;
+	resumeFireAt?: number;
 	reconsiderIn?: number;
 	burstRemaining?: number;
 	withdrawal?: Point;
@@ -94,7 +95,7 @@ export interface Wreck extends Point {
 	vehicle?: VehicleDefeat;
 	brood?: { kind: BroodKind; defeatedAt: number };
 }
-export interface Controls { boost?: boolean; sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: AimPoint; targetId?: number; fire: FireInputs; coolant: boolean }
+export interface Controls { boost?: boolean; boostHeading?: number | null; sprint?: boolean; heading?: number; throttleTarget?: number; faceAim?: boolean; arcadeMouseAim?: Point; turretTurn?: number; centerTorso?: boolean; drive: number; stop: boolean; turn: number; aim: AimPoint; targetId?: number; fire: FireInputs; coolant: boolean }
 export interface CombatCollection<T> extends ReadonlyArray<T> {
 	push(...items: T[]): number;
 }
@@ -111,7 +112,8 @@ export type SquadOrder =
 	| { kind: 'hold'; point: Point }
 	| { kind: 'move'; point: Point; progress?: SquadMoveProgress }
 	| { kind: 'attack'; targetId: number };
-interface RigBody extends Point, DuelPilot, ReactorState, BarrageState {
+interface RigBody extends Point, DuelPilot, ReactorState {
+	readonly fullTraverse?: boolean;
 	armor?: RigArmor | undefined;
 	armTrack?: ArmTrack | undefined;
 	brace?: number | undefined;
@@ -149,7 +151,7 @@ export interface CombatStateView {
 	authoredPose?: AuthoredPoseContext | undefined;
 	mission?: MissionRuntime;
 	frame: FrameId; difficulty: Difficulty; phase: 'combat'; loadout: WeaponMount[]; seed: number; stats: CombatStats; strikes: CombatCollection<ArtilleryStrike>;
-	player: RigBody & { headlightsOn: boolean; travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
+	player: RigBody & { readonly fullTraverse: true; dashTrial?: boolean; headlightsOn: boolean; travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
 	squadmates: readonly Squadmate[];
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
@@ -429,7 +431,7 @@ export const createState = function (options: { difficulty?: Difficulty; frame?:
 	return {
 		frame: frame.id, difficulty: options.difficulty ?? 'standard', phase: 'combat', loadout: [{ ...createMount(starter), slot }], seed: options.seed ?? 1, strikes: [],
 		stats: { damageDealt: 0, damageTaken: 0, relayDamage: 0, shotsFired: 0, shotsHit: 0, overheats: 0, killScore: 0, commanderDestroyed: false },
-		player: { x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2, throttle: 0, speed: 0, hp: 100, heat: 0, overheated: false, headlightsOn: false }, squadmates: [],
+		player: { fullTraverse: true, x: 900, y: 780, angle: -Math.PI / 2, turret: -Math.PI / 2, throttle: 0, speed: 0, hp: 100, heat: 0, overheated: false, headlightsOn: false }, squadmates: [],
 		relay: 100, enemies: [], shots: [], effects: [], wave: 1, spawned: 0, spawnIn: 4, intermission: 0,
 		cannonIn: 0, time: 0, kills: 0, shake: 0, beams: [], laserIgnitions: [],
 		// The legacy single-beam view is derived from the authoritative slot list.
@@ -498,7 +500,7 @@ export const reticleContact = function (state: CombatStateView, ray: { start: Sp
 	}
 	return picked;
 };
-export const CONE_HALF_ANGLE = 7.5 * Math.PI / 180;
+export const CONE_HALF_ANGLE = 16.875 * Math.PI / 180;
 export const CONE_NEAR_RANGE = 850;
 export const coneRange = function (state: CombatStateView) {
 	return Math.max(CONE_NEAR_RANGE, missileLockRange(state.frame, state.loadout), mortarProfile(state.frame) ? HARROW_MAX_RANGE : 0);
@@ -776,6 +778,11 @@ const hurtEnemy = function (state: CombatStateView, enemy: Unit, damage: number,
 		: hit * (defense.exposed ? 1.35 : frontal ? defense.frontalMultiplier : 1);
 	if (playerFire) state.stats.damageDealt += Math.min(Math.max(0, enemy.hp), applied);
 	enemy.hp -= applied;
+	if (enemy.catalog && enemy.crew && enemy.track && applied > 0) {
+		// Disturb a settled sight without losing the contact or resetting acquisition.
+		const shock = applied * crewSkills[enemy.crew.rank].impactSensitivity;
+		enemy.track = { ...enemy.track, uncertainty: Math.min(1, enemy.track.uncertainty + shock) };
+	}
 	if (state.mission && !enemy.unmanned) enemy.engaged = true;
 };
 const hurtTarget = function (state: CombatStateView, target: CombatTarget, damage: number, from: Point, playerFire = true, incoming?: SpatialPoint, called?: ArmTrack) {
@@ -996,11 +1003,9 @@ const serviceRig = function (body: RigBody, mounts: readonly WeaponMount[], cool
 	coolReactor(body, cooling * coolingFactor(owner, body.overheated), dt);
 	for (const mount of mounts) {
 		mount.firing = false;
-		// Sample before decrement so the tick that unlocks the next shot still counts.
-		if (mount.beltSpent) mount.beltCycling = usableMount(mount) && mount.cooldown > 0 && mount.beltSpent < BELT_SIZE;
 		// Disruptors slow targeting, but a severed bank reconnects on ship time.
 		mount.cooldown = Math.max(0, mount.cooldown - (mount.offline ? dt : cycleDt));
-		if (mount.beltSpent === BELT_SIZE && mount.cooldown < 1e-9) { delete mount.beltSpent; delete mount.beltCycling; mount.cooldown = 0; }
+		if (mount.beltSpent === BELT_SIZE && mount.cooldown < 1e-9) { delete mount.beltSpent; mount.cooldown = 0; }
 		if (mount.offline && mount.cooldown < 1e-9) { delete mount.offline; mount.cooldown = 0; }
 	}
 };
@@ -1022,6 +1027,17 @@ export const coolingStep = function (state: CombatStateView, input: Controls, dt
 
 };
 
+const dashDirection = function (p: CombatStateView['player'], input: Controls): Point | undefined {
+	// An explicitly centered stick takes precedence over a latched Arcade heading.
+	const heading = input.boostHeading === undefined ? input.heading : input.boostHeading;
+	if (heading != null) return { x: Math.cos(heading), y: Math.sin(heading) };
+	if (Math.abs(p.speed) < .5) return;
+	const actual = p.driveVectors?.actual;
+	if (actual && Math.hypot(actual.x, actual.y) > 1e-9) return actual;
+	const travel = p.travelAngle ?? (p.angle + (p.speed < 0 ? Math.PI : 0));
+	return { x: Math.cos(travel), y: Math.sin(travel) };
+};
+
 export const movementStep = function (state: CombatStateView, input: Controls, dt: number) {
 	const p = state.player;
 	const { x, y } = p;
@@ -1033,14 +1049,46 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	const throttleChange = dt * 0.75;
 	const weight = frameWeight(state.frame, state.loadout);
 	const terrain = groundNavigation(state);
+	const sprinting = function (demand: number) {
+		return Boolean(input.sprint && !input.stop && !p.overheated && Math.abs(demand) > .001);
+	};
 	const speedMultiplier = function (demand: number, strafeAngle = 0) {
-		p.sprinting = Boolean(input.sprint && !input.stop && !p.overheated && Math.abs(demand) > .001);
+		p.sprinting = sprinting(demand);
 		return rigDriveFactor(p) * rigSpeedMultiplier(p.overheated, p.sprinting, strafeAngle);
 	};
 	let targetHeading: number;
 	let targetSpeed: number;
 	let speedLimit: number | undefined;
-	if (input.throttleTarget === undefined) {
+	const profile = duelBoost(state);
+	const locked = p.overheated;
+	const dash = profile && (input.boost || p.boostMotion)
+		? boostStep(p, p, profile, input.boost ? dashDirection(p, input) : undefined, weight.modifier, state.time, dt)
+		: undefined;
+	if (dash && p.boostMotion && p.boostUntil !== undefined) {
+		// Suspend drive integration so thrust neither inherits drift nor changes cruise speed.
+		targetHeading = Math.atan2(p.boostMotion.y, p.boostMotion.x);
+		targetSpeed = Math.abs(p.speed);
+		if (input.stop) p.throttle = 0;
+		if (input.throttleTarget === undefined) {
+			p.motorSpeed = p.speed;
+			p.travelAngle = undefined;
+			p.arcadeBacking = undefined;
+			const reverse = p.speed < 0 || (p.speed === 0 && p.throttle < 0);
+			const facing = targetHeading + (reverse ? Math.PI : 0);
+			const remaining = Math.max(dt, p.boostUntil - state.time + dt);
+			p.angle += angleDelta(p.angle, facing) * dt / remaining;
+		} else {
+			p.travelAngle = targetHeading;
+			p.angle += clamp(angleDelta(p.angle, targetHeading), -dt * frame.turnRate, dt * frame.turnRate);
+		}
+		moveBody(p, dash.x, dash.y, bounds, terrain, RIG_RADIUS);
+		p.brace = 0;
+		p.sprinting = sprinting(input.throttleTarget ?? p.throttle);
+		if (!locked && p.overheated) {
+			state.stats.overheats++;
+			state.events.push('overheat');
+		}
+	} else if (input.throttleTarget === undefined) {
 		p.arcadeBacking = undefined;
 		if (p.travelAngle !== undefined) {
 			// Returning to Simulation keeps the signed component of momentum along the hull.
@@ -1059,12 +1107,12 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const throttle = demand > 0 ? Math.abs(p.throttle) : p.throttle;
 		p.throttle = input.stop ? 0 : throttle + clamp(demand - throttle, -throttleChange, throttleChange);
 		const heading = demand > 0 && !input.stop ? input.heading ?? p.angle + turn : undefined;
+		// Only the soft-centering comparison in the handling yard drives the legs from the cursor.
 		const mouse = input.arcadeMouseAim;
 		// The dead zone follows the cursor on the ground as well as elevated sights.
 		const mouseBearing = mouse && distance(mouse, p) > RIG_RADIUS && distance(input.aim, p) > RIG_RADIUS
 			? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
-		const aimBearing = input.faceAim && (input.aim.x !== p.x || input.aim.y !== p.y) ? Math.atan2(input.aim.y - p.y, input.aim.x - p.x) : undefined;
-		const backingBearing = mouse ? mouseBearing ?? p.angle : aimBearing;
+		const backingBearing = mouse ? mouseBearing ?? p.angle : undefined;
 		// A little hysteresis keeps the feet from flipping at the edge of traverse.
 		const recoverArc = TORSO_LIMIT - Math.PI / 18;
 		if (backingBearing === undefined) p.arcadeBacking = undefined;
@@ -1082,31 +1130,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		p.motorSpeed = undefined;
 		if (mouse) {
 			if (mouseBearing !== undefined) p.angle += clamp(angleDelta(p.angle, mouseBearing), -dt * frame.turnRate, dt * frame.turnRate);
-		} else if (aimBearing === undefined) p.angle += turn;
-		else {
-			const current = angleDelta(aimBearing, p.angle);
-			const destination = heading === undefined ? clamp(current, -recoverArc, recoverArc)
-				: angleDelta(aimBearing, heading + (p.arcadeBacking ? Math.PI : 0));
-			// Enter on the near side of the blind sector. Once inside, never
-			// take a shortcut through the rear to reach the other side.
-			const legDelta = Math.abs(current) > TORSO_LIMIT ? clamp(current, -recoverArc, recoverArc) - current : destination - current;
-			p.angle += clamp(legDelta, -dt * frame.turnRate, dt * frame.turnRate);
-		}
-	}
-	const profile = duelBoost(state);
-	if (profile && (input.boost || p.boostMotion)) {
-		const locked = p.overheated;
-		const moving = Math.abs(p.speed) >= .5 || Math.abs(targetSpeed) > .5;
-		const delta = boostStep(p, p, profile, input.boost && moving ? { x, y } : undefined, weight.modifier, state.time, dt);
-		if (delta) {
-			moveBody(p, delta.x, delta.y, bounds, terrain, RIG_RADIUS);
-			p.brace = 0;
-			if (!locked && p.overheated) {
-				p.sprinting = false;
-				state.stats.overheats++;
-				state.events.push('overheat');
-			}
-		}
+		} else p.angle += turn;
 	}
 	// Measure ground travel after collision resolution, separately from the
 	// target set by the drive. Hull and torso facing need not match either.
@@ -1125,7 +1149,8 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	}
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 	const turretRate = input.centerTorso ? frame.turretRate * 0.5 : frame.turretRate;
-	p.turret = turnTorso(p.angle, p.turret, aimAngle, targetingDt(state, p, dt) * turretRate * advanceBarrageTracking(p, frame, state.loadout, dt), input.turretTurn);
+	const travel = targetingDt(state, p, dt) * turretRate * barrageTracking(frame, state.loadout);
+	p.turret += input.turretTurn === undefined ? clamp(angleDelta(p.turret, aimAngle), -travel, travel) : clamp(input.turretTurn, -1, 1) * travel;
 	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain, dashProgress(p, state.time));
 
 };
@@ -1236,13 +1261,12 @@ export const armOpportunity = function (state: CombatStateView, enemy: Unit, sol
 	return exposedBank(state.player, enemy, enemy.angle, enemy.catalog.frameId, enemy.loadout);
 };
 
-const aimAtBank = function (state: CombatStateView, from: RigBody, frame: FrameId, target: HitVolume, targetId: number, arm: Arm, previous: ArmTrack | undefined, dt: number, hostile: boolean): ArmTrack | undefined {
+const aimAtBank = function (state: CombatStateView, from: RigBody, frame: FrameId, target: HitVolume, targetId: number, arm: Arm, previous: ArmTrack | undefined, dt: number, hostileSeconds?: number): ArmTrack | undefined {
 	if (!inFiringArc(from, from.angle, target) || Math.abs(angleDelta(from.turret, Math.atan2(target.y - from.y, target.x - from.x))) > .065) return undefined;
 	const terrain = state.mission?.map.terrain;
 	if (terrain && terrainShotFraction(terrain, playerVolume(from, frame, terrain), target) !== undefined) return undefined;
 	const elapsed = previous?.targetId === targetId && previous.arm === arm ? previous.progress : 0;
-	const seconds = hostile ? 3 : 1;
-	const progress = elapsed + targetingDt(state, from, dt, hostile) / seconds;
+	const progress = elapsed + targetingDt(state, from, dt, hostileSeconds !== undefined) / (hostileSeconds ?? 1);
 	return { targetId, arm, progress: progress >= 1 - 1e-9 ? 1 : progress };
 };
 
@@ -1254,18 +1278,17 @@ const trackArm = function (state: CombatStateView, input: Controls, dt: number):
 	const enemy = target.body;
 	const candidate = armOpportunity(state, enemy);
 	if (!candidate) return undefined;
-	return aimAtBank(state, p, state.frame, enemyVolume(enemy, state.mission?.map.terrain), enemy.id, candidate.arm, p.armTrack, dt, false);
+	return aimAtBank(state, p, state.frame, enemyVolume(enemy, state.mission?.map.terrain), enemy.id, candidate.arm, p.armTrack, dt);
 };
 
-// Staying exposed has a cost. The rival needs three uninterrupted seconds on
-// a stationary target. Moving, turning away or taking cover breaks its solution.
-const hostileAim = function (state: CombatStateView, body: RigBody, pilot: CatalogPilot, mounts: readonly WeaponMount[], target: FriendlyContact | undefined, dt: number) {
+// Moving, turning away or taking cover breaks the rival’s arm targeting.
+const hostileAim = function (state: CombatStateView, body: RigBody, pilot: CatalogPilot, mounts: readonly WeaponMount[], target: FriendlyContact | undefined, dt: number, seconds: number) {
 	if (!target || body.overheated || (target.side !== 'player' && target.side !== 'squadmate')) return undefined;
 	const mate = target.side === 'squadmate' ? target.mate : undefined;
 	const victim = mate ?? state.player;
 	if (boosting(victim, state.time) || Math.abs(victim.speed) > 8 || !directBank(pilot.frameId, mounts)) return undefined;
 	const candidate = exposedBank(body, victim, victim.turret, mate?.frameId ?? state.frame, mate?.loadout ?? state.loadout);
-	return candidate && aimAtBank(state, body, pilot.frameId, target.volume, target.id, candidate.arm, pilot.armTrack, dt, true);
+	return candidate && aimAtBank(state, body, pilot.frameId, target.volume, target.id, candidate.arm, pilot.armTrack, dt, seconds);
 };
 
 const fireMortar = function (state: CombatStateView, gunner: RigGunner, frame: FrameId, mount: WeaponMount, at: Point) {
@@ -1758,7 +1781,7 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 		}
 		const aim = target?.body ?? { x: mate.x + Math.cos(mate.angle), y: mate.y + Math.sin(mate.angle) };
 		const aimAngle = Math.atan2(aim.y - mate.y, aim.x - mate.x);
-		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * advanceBarrageTracking(mate, frame, mate.loadout, dt) * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
+		mate.turret = turnTorso(mate.angle, mate.turret, aimAngle, cycleDt * frame.turretRate * barrageTracking(frame, mate.loadout) * pilotCombatMultiplier(mate.experienceBonus, mate.coordination));
 		if (advancePose) mate.authoredPose = advancePose(previousPose, mate, state.time, terrain);
 		const ready = target !== undefined && Math.abs(angleDelta(mate.turret, aimAngle)) <= (mate.specialty === 'marksman' ? 0.035 : 0.075);
 		const fire = pilotFire(mate, mate.loadout, mate, distance(mate, aim), MISSILE_MIN_RANGE, ready, dt);
@@ -1890,15 +1913,25 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 
 };
 
+const reloadingAllBelts = function (loadout: readonly WeaponMount[]) {
+	return loadout.some(reloadingBelt) && !loadout.some(function (mount) { return usableMount(mount) && !reloadingBelt(mount); });
+};
+
 const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: RigBody, platform: WeaponPlatform, operator: SiloTurret | CatalogPilot, contacts: readonly FriendlyContact[], selected: FriendlyContact | undefined, ready: boolean, dt: number, mortarOnly = false) {
 	const loadout = enemyMounts(enemy);
 	let fire: FireInputs = [ready, ready, ready, ready];
 	if ('frameId' in operator) {
-		operator.armTrack = ready && !boosting(enemy, state.time) && !mortarOnly ? hostileAim(state, body, operator, loadout, selected, dt) : undefined;
+		const skill = enemy.crew && crewSkills[enemy.crew.rank];
+		operator.armTrack = ready && !boosting(enemy, state.time) && !mortarOnly ? hostileAim(state, body, operator, loadout, selected, dt, skill?.armSeconds ?? 3) : undefined;
 		body.armTrack = operator.armTrack;
+		// Pilots keep tracking while they hesitate before resuming fire.
+		if (skill && (boosting(enemy, state.time) || reloadingAllBelts(loadout))) {
+			operator.resumeFireAt = state.time + dt + skill.resumeFire;
+		}
 		// In the last fifth of their hull, hostile pilots risk a heat lock
 		// for one more full burst. Breaking sight can leave them exposed.
-		if (enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
+		if (state.time + 1e-9 < (operator.resumeFireAt ?? 0)) fire = [false, false, false, false];
+		else if (enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
 		else fire = pilotFire(operator, loadout, body, selected ? distance(body, selected.body) : Infinity, MISSILE_MIN_RANGE, ready, dt);
 		if (mortarOnly) fire = [fire[0], false, false, false];
 	}
@@ -2068,10 +2101,11 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 		const incoming = selected?.side === 'player' && sight && !enemy.stationary && !body.overheated
 			&& Math.abs(angleDelta(state.player.turret, Math.atan2(body.y - state.player.y, body.x - state.player.x))) < .35
 			&& body.heat + profile.heat < HEAT_LOCK && state.time >= (enemy.boostReadyAt ?? 0);
+		const round = incoming && state.loadout.find(function (mount) { return mount.firing && getWeapon(mount.weapon).kind === 'bullet'; });
 		const dash = incoming && Math.abs(body.speed) >= .5 && enemy.crew && rivalResponse(enemy, enemy.crew, state.player,
-			state.loadout.some(function (mount) { return mount.firing && (mount.beltSpent ?? 0) >= 4 && getWeapon(mount.weapon).kind === 'bullet'; }), state.time);
+			round ? getWeapon(round.weapon).interval : undefined, state.time);
 		if (dash || enemy.boostMotion) {
-			const delta = boostStep(enemy, body, profile, dash ? enemy : undefined, frameWeight(frame.id, loadout).modifier, state.time, dt);
+			const delta = boostStep(enemy, body, profile, dash ? { x: body.x - enemy.x, y: body.y - enemy.y } : undefined, frameWeight(frame.id, loadout).modifier, state.time, dt);
 			if (delta) moveBody(body, delta.x, delta.y, bounds, navigation, RIG_RADIUS);
 		}
 	}
@@ -2079,16 +2113,18 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	const bearing = Math.atan2(target.y - body.y, target.x - body.x);
 	const mortarOnly = selected !== undefined && lob && !aim.acquired;
 	const heading = mortarOnly ? bearing : aim.heading;
-	body.turret = turnTorso(body.angle, body.turret, selected ? heading : body.angle, cycleDt * frame.turretRate * advanceBarrageTracking(pilot, frame, loadout, dt));
+	body.turret = turnTorso(body.angle, body.turret, selected ? heading : body.angle, cycleDt * frame.turretRate * barrageTracking(frame, loadout));
 	if (advancePose) pilot.authoredPose = advancePose(before, body, state.time, terrain, dashProgress(enemy, state.time));
 	enemy.cooldown -= cycleDt;
-	const ready = enemy.cooldown <= 1e-9 && (aim.acquired || mortarOnly) && Math.abs(angleDelta(body.turret, bearing)) < .18;
+	// Less disciplined pilots start firing before their torso has settled.
+	const tolerance = enemy.crew ? crewSkills[enemy.crew.rank].fireTolerance : .18;
+	const ready = enemy.cooldown <= 1e-9 && (aim.acquired || mortarOnly) && Math.abs(angleDelta(body.turret, bearing)) < tolerance;
 	fireHostileWeapons(state, enemy, body, frame.id, pilot, contacts, selected, ready, dt, mortarOnly);
 	const heavyBurst = loadout.some(function (mount) { return mount.firing && getWeapon(mount.weapon).kind !== 'bullet'; });
 	pilot.burstRemaining = heavyBurst ? .55 : Math.max(0, (pilot.burstRemaining ?? 0) - dt);
 	if (!selected) delete pilot.intent;
 	else if (body.overheated) pilot.intent = 'EXPOSED';
-	else if (loadout.some(reloadingBelt) && !loadout.some(function (mount) { return usableMount(mount) && !reloadingBelt(mount); })) pilot.intent = 'RELOADING';
+	else if (reloadingAllBelts(loadout)) pilot.intent = 'RELOADING';
 	else if (pilot.burstRemaining > 0) pilot.intent = 'FIRING';
 	else if (pilot.cooling) pilot.intent = 'COOLING';
 	else if (body.missileLock && body.missileLock.progress < 1 && body.missileLock.interrupted === 0 && !insideMissileMinimumRange(distance(body, target))) pilot.intent = 'LOCKING';
@@ -2201,7 +2237,7 @@ const catalogFocus = function (enemy: Unit, contacts: readonly FriendlyContact[]
 		const current = contacts.find(function (candidate) { return candidate.id === pilot.targetId && candidate.side !== 'relay' && contactAlive(candidate); });
 		if (current) return current;
 	}
-	pilot.reconsiderIn = .35;
+	pilot.reconsiderIn = enemy.crew ? crewSkills[enemy.crew.rank].reconsider : .35;
 	const mounts = enemyMounts(enemy);
 	const guidedOnly = onlyGuidedWeapons(mounts);
 	const range = rigWeaponRange(pilot.frameId, mounts);
@@ -2278,7 +2314,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const target = order?.target ?? (!relay || distance(enemy, rig) < stats.aggro ? 'player' : 'relay');
 		const approach = enemy.catalog ? pilotApproach(enemy.catalog.frameId, enemyMounts(enemy)) : { range: stats.range };
 		return { id: enemy.id, x: enemy.x, y: enemy.y, hp: enemy.hp, maxHp: enemy.maxHp, angle: enemy.hullAngle ?? enemy.angle,
-			...approach, speed: (enemy.catalog ? getFrame(enemy.catalog.frameId).speed * rigDriveFactor(enemy) : stats.speed) * enemyWeight(enemy).modifier * enemyRigSpeedMultiplier(enemy), overheated: enemyReactor(enemy).overheated,
+			...approach, flankSweep: enemy.crew ? crewSkills[enemy.crew.rank].flankSweep : 1, speed: (enemy.catalog ? getFrame(enemy.catalog.frameId).speed * rigDriveFactor(enemy) : stats.speed) * enemyWeight(enemy).modifier * enemyRigSpeedMultiplier(enemy), overheated: enemyReactor(enemy).overheated,
 			target, at: target === 'relay' && relay ? relay : rig, ...(order ? { squad: order } : {}), ...(enemy.tactics ? { tactics: enemy.tactics } : {}) };
 	}), ground, bounds, dt);
 	for (const enemy of enemies) {

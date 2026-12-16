@@ -100,7 +100,7 @@ describe('control modes', function () {
 		expect(p.y).toBeCloseTo(y, 8);
 		expect(Math.abs(p.angle)).toBeLessThan(Math.PI / 2);
 	});
-	test('aim behind the feet recovers firing while keeping Arcade retreat on the commanded ground line', function () {
+	test('aiming behind the feet preserves forward Arcade travel and speed', function () {
 		const state = createState();
 		const p = state.player;
 		p.y = 420; p.angle = Math.PI / 2; p.turret = p.angle;
@@ -109,26 +109,28 @@ describe('control modes', function () {
 		step(state, input, 1 / 60);
 		expect(p.y).toBeGreaterThan(420);
 		expect(Math.abs(p.angle - Math.PI / 2)).toBeLessThanOrEqual(getFrame(state.frame).turnRate / 60 + 1e-9);
-		expect(state.stats.shotsFired).toBe(0);
-		for (let tick = 0; tick < 235; tick++) step(state, input, 1 / 60);
+		expect(p.angle).toBe(Math.PI / 2);
+		for (let tick = 0; tick < 300; tick++) step(state, input, 1 / 60);
 		expect(p.y).toBeGreaterThan(520);
 		expect(p.x).toBeCloseTo(x);
-		expect(p.arcadeBacking).toBe(true);
-		expect(p.speed).toBeCloseTo(getFrame(state.frame).reverseSpeed * frameWeight(state.frame, state.loadout).modifier, 0);
+		expect(p.angle).toBeCloseTo(Math.PI / 2);
+		expect(p.speed).toBeCloseTo(frameWeight(state.frame, state.loadout).speed, 0);
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
 		expect(state.stats.shotsFired).toBeGreaterThan(0);
 		movementStep(state, { ...input, heading: -Math.PI / 2 }, 1 / 60);
-		expect(p.arcadeBacking).toBe(false);
+		expect(p.angle).toBeLessThan(Math.PI / 2);
 		expect(p.speed).toBeGreaterThan(0);
 	});
-	test('a stationary Arcade aim can bring the feet around without commanding movement', function () {
+	test('stationary Arcade aim reaches the rear without moving the feet', function () {
 		const state = createState();
 		const p = state.player;
 		const start = { x: p.x, y: p.y };
 		const input = { ...idle, faceAim: true, throttleTarget: 0, aim: { x: p.x, y: p.y + 100 } };
-		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
+		const heading = p.angle;
 		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
+		expect(p.angle).toBe(heading);
+		expect(Math.cos(p.turret - heading)).toBeCloseTo(-1);
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
 	});

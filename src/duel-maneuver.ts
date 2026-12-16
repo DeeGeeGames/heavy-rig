@@ -1,5 +1,5 @@
 import { HEAT_LOCK, type ReactorState } from './combat-resources';
-import type { EnemyCrew } from './enemy-aim';
+import { crewSkills, type EnemyCrew } from './enemy-aim';
 import { getFrame, type FrameId } from './frames';
 import type { CombatStateView, Point } from './simulation';
 import { mixSeed, randomSource } from './universe';
@@ -11,14 +11,18 @@ const profiles = {
 	blackstep: { distance: 68, duration: .35, heat: 50 },
 } as const;
 type Profile = typeof profiles[keyof typeof profiles];
-export const boostProfile = function (state: CombatStateView, frame: FrameId) {
-	const contract = state.mission?.contract;
-	if (!contract?.duel || contract.id !== 'situation-sim') return;
+const frameBoost = function (frame: FrameId) {
 	const chassis = getFrame(frame).chassisId;
 	if (chassis === 'kestrel' || chassis === 'warden' || chassis === 'blackstep') return profiles[chassis];
 	return undefined;
 };
-export const duelBoost = function (state: CombatStateView) { return boostProfile(state, state.frame); };
+export const boostProfile = function (state: CombatStateView, frame: FrameId) {
+	const contract = state.mission?.contract;
+	return contract?.duel && contract.id === 'situation-sim' ? frameBoost(frame) : undefined;
+};
+export const duelBoost = function (state: CombatStateView) {
+	return state.player.dashTrial ? frameBoost(state.frame) : boostProfile(state, state.frame);
+};
 
 export const preparation = { cannon: .4, ppc: .6, rocket: .48 } as const;
 export interface Charge {
@@ -36,6 +40,8 @@ export interface DuelPilot {
 	charges?: Charge[];
 	windup?: Charge;
 	reactionAt?: number;
+	burstStarted?: number;
+	lastRoundAt?: number;
 }
 
 export const showCharge = function (pilot: DuelPilot, charges: Charge[]) {
@@ -57,10 +63,10 @@ export const dashProgress = function (pilot: DuelPilot, time: number) {
 export const boosting = function (pilot: DuelPilot, time: number) { return (pilot.boostUntil ?? 0) > time + 1e-9; };
 
 // Integrate a half-sine velocity curve so fractional last ticks travel the
-// same distance. Capture actual travel once, after terrain collision and before dash movement.
-export const boostStep = function (pilot: DuelPilot, body: ReactorState & Point, profile: Profile, origin: Point | undefined, weight: number, time: number, dt: number) {
-	if (origin && !body.overheated && time + 1e-9 >= (pilot.boostReadyAt ?? 0)) {
-		const dx = body.x - origin.x, dy = body.y - origin.y;
+// same distance. The launch vector stays fixed throughout the burst.
+export const boostStep = function (pilot: DuelPilot, body: ReactorState, profile: Profile, direction: Point | undefined, weight: number, time: number, dt: number) {
+	if (direction && !body.overheated && time + 1e-9 >= (pilot.boostReadyAt ?? 0)) {
+		const { x: dx, y: dy } = direction;
 		const movement = Math.hypot(dx, dy);
 		if (movement <= 1e-9) return;
 		const scale = profile.distance * weight / movement;
@@ -83,15 +89,20 @@ export const boostStep = function (pilot: DuelPilot, body: ReactorState & Point,
 };
 
 // Roll once per visible preparation or sustained burst, never per frame.
-export const rivalResponse = function (pilot: DuelPilot, crew: EnemyCrew, player: DuelPilot, sustained: boolean, time: number) {
+export const rivalResponse = function (pilot: DuelPilot, crew: EnemyCrew, player: DuelPilot, roundInterval: number | undefined, time: number) {
 	const cue = player.windup;
-	if (!cue && !sustained) return;
-	const skill = crew.rank === 'veteran' ? .8 : crew.rank === 'regular' ? .55 : .35;
-	const started = cue?.started ?? Math.floor(time / 3) * 3;
-	if (pilot.reactionAt === started || time < started + (cue ? preparation[cue.kind] - .1 - skill * .08 : .55)) return;
+	// Firing is a one-tick pulse. Allow for the fixed-step rounding between rounds.
+	if (roundInterval !== undefined) {
+		if (pilot.lastRoundAt === undefined || time - pilot.lastRoundAt > roundInterval * 1.5) pilot.burstStarted = time;
+		pilot.lastRoundAt = time;
+	}
+	const skill = crewSkills[crew.rank];
+	const started = cue?.started ?? (roundInterval !== undefined ? pilot.burstStarted : undefined);
+	if (started === undefined) return;
+	if (pilot.reactionAt === started || time < started + (cue ? preparation[cue.kind] - skill.dodgeLead : skill.burstReaction)) return;
 	pilot.reactionAt = started;
 	const random = randomSource(mixSeed(crew.seed, Math.round(started * 60)));
-	return random() <= skill;
+	return random() <= skill.dodgeChance;
 };
 
 export const chargeProgress = function (charge: Charge, time: number) {

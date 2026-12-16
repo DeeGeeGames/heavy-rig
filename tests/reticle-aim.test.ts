@@ -105,23 +105,24 @@ test('a stationary cursor assists a near miss, loses a contact outside the cone 
 		}, dt);
 	};
 	for (let i = 0; i < 88; i++) tick();
-	scout.y += 60;
+	scout.y = state.player.y + 280;
 	expect(reticleContact(state, ray)).toBeUndefined();
 	tick();
 	expect(state.player.missileLock?.progress).toBeCloseTo(89 / 90);
 	// Still inside the torso cone, just outside the ground cursor's cone.
-	scout.y += 70;
+	const outsideCursor = state.player.y + 345;
+	scout.y = outsideCursor;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.player.missileLock).toBeUndefined();
 	expect(state.shots).toHaveLength(0);
 	expect(state.player.heat).toBe(0);
-	scout.y -= 130;
+	scout.y = state.player.y;
 	for (let i = 0; i < 89; i++) tick();
 	expect(state.shots).toHaveLength(0);
 	tick();
 	expect(state.shots[0]?.target).toBe(scout.id);
-	scout.y += 130;
+	scout.y = outsideCursor;
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.shots[0]?.target).toBe(scout.id);

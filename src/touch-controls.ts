@@ -97,6 +97,10 @@ export const createTouchFacing = function () {
 	};
 };
 
+const tankAxis = function (value: number) {
+	return Math.sign(value) * Math.min(1, Math.max(0, (Math.abs(value) - .18) / .82));
+};
+
 export const createTouchDrive = function () {
 	let owner: number | undefined;
 	let drive = 0; let turn = 0; let decay = true;
@@ -108,8 +112,13 @@ export const createTouchDrive = function () {
 		get decay() { return decay; },
 		toggleDecay: function () { decay = !decay; if (decay && owner === undefined) stop(); },
 		start: function (id: number) { if (owner !== undefined) return false; owner = id; return true; },
-		move: function (id: number, x: number, y: number) {
+		move: function (id: number, x: number, y: number, tank = false) {
 			if (id !== owner) return;
+			if (tank) {
+				turn = tankAxis(x);
+				drive = -tankAxis(y);
+				return;
+			}
 			const length = Math.hypot(x, y);
 			const demand = Math.min(1, Math.max(0, (length - .18) / .82));
 			turn = length > 0 ? x / length * demand : 0;
@@ -121,7 +130,7 @@ export const createTouchDrive = function () {
 	};
 };
 
-export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, decayButton: HTMLElement) {
+export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement, signal: AbortSignal, enabled: () => boolean, decayButton: HTMLElement, tank: () => boolean) {
 	const input = createTouchDrive();
 	const refresh = function () {
 		const value = input.read();
@@ -132,11 +141,11 @@ export const mountTouchDrive = function (button: HTMLElement, knob: HTMLElement,
 	};
 	const reset = function () { input.reset(); refresh(); };
 	const stop = function () { input.stop(); refresh(); };
-	decayButton.addEventListener('click', function () { if (!enabled()) return; input.toggleDecay(); refresh(); }, { signal });
+	decayButton.addEventListener('click', function () { if (!enabled() || tank()) return; input.toggleDecay(); refresh(); }, { signal });
 	const move = function (event: PointerEvent) {
 		const rect = button.getBoundingClientRect(); const radius = rect.width / 2;
 		const x = (event.clientX - rect.left - radius) / radius; const y = (event.clientY - rect.top - rect.height / 2) / radius;
-		input.move(event.pointerId, x, y);
+		input.move(event.pointerId, x, y, tank());
 		refresh();
 	};
 	button.addEventListener('pointerdown', function (event) {

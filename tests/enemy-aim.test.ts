@@ -4,6 +4,7 @@ import type { Contract, MissionMap } from '../src/campaign-types';
 import { loadedMounts } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { observeTarget, type EnemyRank, type EnemyTrack } from '../src/enemy-aim';
+import { getFrame } from '../src/frames';
 import type { Difficulty } from '../src/operation';
 import { ARENA, createMissionState, createState, enemiesStep, enemyAimPoint, projectilesStep, spawningStep, weaponsStep } from '../src/simulation';
 
@@ -23,7 +24,7 @@ const duel = function (tier: Contract['tier'], seed = contract.seed, difficulty:
 };
 
 test('duel ranks change the first shot on top of deployment, independently of global difficulty', function () {
-	for (const [tier, rank, ticks] of [[1, 'recruit', 102], [5, 'regular', 92], [8, 'veteran', 84]] as const) {
+	for (const [tier, rank, ticks] of [[1, 'recruit', 132], [5, 'regular', 102], [8, 'veteran', 84]] as const) {
 		for (const difficulty of ['story', 'veteran'] as const) {
 			const { state, enemy, crew } = duel(tier, 27, difficulty);
 			expect(crew.rank).toBe(rank);
@@ -36,15 +37,15 @@ test('duel ranks change the first shot on top of deployment, independently of gl
 	}
 });
 
-test('a dueling Kestrel turns at the sustained Rattler rate when its target crosses', function () {
+test('a dueling Kestrel keeps full torso speed under sustained Rattler fire when its target crosses', function () {
 	const { state, enemy } = duel(1);
-	for (let tick = 0; tick < 120 && !state.shots.length; tick++) enemiesStep(state, dt);
+	for (let tick = 0; tick < 150 && !state.shots.length; tick++) enemiesStep(state, dt);
 	expect(state.shots).toHaveLength(2);
 	for (let tick = 0; tick < 15; tick++) enemiesStep(state, dt);
 	const before = enemy.angle;
 	state.player.y += 500;
 	enemiesStep(state, dt);
-	expect(enemy.angle - before).toBeCloseTo(25 * Math.PI / 180 * dt, 8);
+	expect(enemy.angle - before).toBeCloseTo(getFrame('kestrel').turretRate * dt, 8);
 });
 
 test('firing before a reinforcement wave cannot reroll its crews', function () {
@@ -89,7 +90,7 @@ test('a pilot remembers the last visible point, forgets it, and must reacquire a
 		state.player.y = 1770;
 		ticks(10);
 		combat.setEnabled(false); ticks(90);
-		combat.setEnabled(true); ticks(9);
+		combat.setEnabled(true); ticks(19);
 		expect(state.shots).toHaveLength(0);
 		ticks(1);
 		expect(state.shots[0]?.owner).toBe(enemy.id);
@@ -105,10 +106,10 @@ test('a tank switching from a rig to the relay must acquire again even on the sa
 	if (!tank?.crew) throw new Error('Missing vehicle crew');
 	tank.stationary = true;
 	expect(tank.crew.rank).toBe('recruit');
-	for (let i = 0; i < 45; i++) enemiesStep(state, dt);
+	for (let i = 0; i < 75; i++) enemiesStep(state, dt);
 	state.player.x += 500;
 	tank.cooldown = 0;
-	for (let i = 0; i < 29; i++) enemiesStep(state, dt);
+	for (let i = 0; i < 59; i++) enemiesStep(state, dt);
 	expect(state.shots).toHaveLength(0);
 	enemiesStep(state, dt);
 	expect(state.shots[0]?.owner).toBe(tank.id);

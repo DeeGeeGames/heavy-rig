@@ -250,6 +250,8 @@ test('Designator requires continuous selected observation and boosts allied shot
 	weapons(state, observe, 35); expect(targetMarked(state, threat.id)).toBeFalse();
 	weapons(state, observe, 1); expect(targetMarked(state, threat.id)).toBeTrue();
 	state.player.angle = Math.PI;
+	expect(targetMarked(state, threat.id)).toBeTrue();
+	weapons(state, input(at, false), 1);
 	expect(targetMarked(state, threat.id)).toBeFalse();
 	fire(); expect(threat.hp).toBe(478);
 });

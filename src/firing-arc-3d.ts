@@ -1,17 +1,11 @@
-import { CircleGeometry, Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, BufferGeometry, Line, LineBasicMaterial } from 'three';
+import { Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, BufferGeometry, Line, LineBasicMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ARENA, angleDelta, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simulation';
-import { TORSO_LIMIT } from './torso-arc';
+import { ARENA, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simulation';
 import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
 import { fieldClippingPlanes } from './field-clipping';
 
 const radius = 192;
-const stopStart = radius * 0.65;
-const stopEnd = radius + 9;
-const dotCount = 8;
-const dotSpacing = 9.5;
-
 export const createFiringArc = function () {
 	const parts: BufferGeometry[] = [];
 	const teal = new Color('#85efd4');
@@ -23,33 +17,18 @@ export const createFiringArc = function () {
 		parts.push(part);
 	};
 	const band = function (width: number, color: Color, opacity: number) {
-		const ring = new RingGeometry(radius - width / 2, radius + width / 2, 100, 1, -TORSO_LIMIT, TORSO_LIMIT * 2);
+		const ring = new RingGeometry(radius - width / 2, radius + width / 2, 100);
 		add(ring.rotateX(-Math.PI / 2), color, opacity);
 	};
 	const mark = function (angle: number, start: number, end: number, width: number, color: Color, opacity: number) {
 		const plane = new PlaneGeometry(end - start, width);
 		add(plane.rotateX(-Math.PI / 2).translate((start + end) / 2, 0, 0).rotateY(-angle), color, opacity);
 	};
-	const dot = function (angle: number, distance: number, size: number, color: Color, opacity: number) {
-		const circle = new CircleGeometry(size, 12);
-		add(circle.rotateX(-Math.PI / 2).translate(distance * Math.cos(angle), 0, distance * Math.sin(angle)), color, opacity);
-	};
-
 	// The dark backing stabilizes contrast over terrain. Batch it and the
 	// colored markings in draw order so the whole indicator uses one mesh.
 	band(4, backing, 0.67);
 	band(1.8, teal, 0.72);
 	mark(0, radius - 8, radius + 8, 2.7, teal, 0.95);
-	for (const angle of [-TORSO_LIMIT, TORSO_LIMIT]) {
-		mark(angle, stopStart, stopEnd, 7, backing, 0.72);
-		mark(angle, stopStart, stopEnd, 3.3, teal, 0.95);
-		for (let i = 0; i < dotCount; i++) {
-			const distance = stopEnd + (i + 1) * dotSpacing;
-			const opacity = 0.95 - 0.30 * i / (dotCount - 1);
-			dot(angle, distance, 2.6, backing, opacity * 0.8);
-			dot(angle, distance, 1.9, teal, opacity);
-		}
-	}
 	const geometry = mergeGeometries(parts);
 	for (const part of parts) part.dispose();
 	if (!geometry) throw new Error('Cannot batch firing arc geometry');
@@ -87,7 +66,7 @@ export const createFiringArc = function () {
 export const createAssistCone = function () {
 	const arc = 12, rings = 96;
 	const geometry = new RingGeometry(0, 1, arc, rings).rotateX(-Math.PI / 2);
-	let previousRange = 0, previousHalf = 0;
+	let previousRange = 0;
 	const vertices = geometry.getAttribute('position');
 	const perimeter = new BufferGeometry().setAttribute('position', vertices);
 	const indices: number[] = [];
@@ -111,20 +90,13 @@ export const createAssistCone = function () {
 			if (direction === undefined) return;
 			const { player, mission } = state;
 			const terrain = mission?.map.terrain;
-			const bearing = angleDelta(player.angle, direction);
-			const start = Math.max(-TORSO_LIMIT, bearing - CONE_HALF_ANGLE);
-			const end = Math.min(TORSO_LIMIT, bearing + CONE_HALF_ANGLE);
-			if (start >= end) return;
 			mesh.visible = true;
-			const heading = player.angle + (start + end) / 2;
+			const heading = direction;
 			const range = coneRange(state);
-			// Keep both boundaries circular as range changes or the torso reaches a stop.
-			const half = (end - start) / 2;
-			if (range !== previousRange || Math.abs(half - previousHalf) > 1e-9) {
+			if (range !== previousRange) {
 				previousRange = range;
-				previousHalf = half;
 				for (let i = 0; i <= arc; i++) {
-					const angle = half * (1 - 2 * i / arc);
+					const angle = CONE_HALF_ANGLE * (1 - 2 * i / arc);
 					const dx = Math.cos(angle), dz = Math.sin(angle);
 					for (let j = 0; j <= rings; j++) {
 						const distance = radius + (range - radius) * j / rings;
