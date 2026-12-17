@@ -58,9 +58,10 @@ existing installation imports each valid legacy company only into a missing
 slot. The original desktop data is left intact. A downloaded Steam file takes
 precedence and a later account never inherits the same local data.
 
-Unsupported, malformed and oversized Steam files are left as-is. Those slots
-cannot be opened, started over or restored over in this build. No automated
-recovery or version conversion is provided. If Steam identity is unavailable,
+Unsupported, malformed and oversized Steam files stay untouched until the
+player confirms New Career or New Campaign for that slot. If the file changes
+before replacement, the player must review the slot again. These files cannot
+be continued or restored over. No version conversion is provided. If Steam identity is unavailable,
 the Steam build does not fall back to another account's or the standalone save.
 
 Configure [Steam Auto-Cloud](https://partner.steamgames.com/doc/features/cloud)

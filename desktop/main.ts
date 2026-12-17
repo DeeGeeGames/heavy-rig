@@ -163,12 +163,12 @@ if (!app.requestSingleInstanceLock()) {
 		});
 		if (steamCloud) {
 			// Synchronous transactions preserve the game's checkpoint and quit semantics.
-			ipcMain.on('heavy-rig:steam-company', function (event, operation: unknown, slot: unknown, expected: unknown, next: unknown) {
+			ipcMain.on('heavy-rig:steam-company', function (event, operation: unknown, slot: unknown, expected: unknown, next: unknown, replaceRejected: unknown) {
 				try {
 					if (fromGame(event) && steamSaves) {
 						if (operation === 'read' && isCompanySlot(slot)) { event.returnValue = steamSaves.read(slot); return; }
-						if (operation === 'write' && isCompanySlot(slot) && (expected === null || typeof expected === 'string') && typeof next === 'string') {
-							event.returnValue = steamSaves.write(slot, expected, next); return;
+						if (operation === 'write' && isCompanySlot(slot) && (expected === null || typeof expected === 'string') && typeof next === 'string' && (replaceRejected === undefined || typeof replaceRejected === 'string')) {
+							event.returnValue = steamSaves.write(slot, expected, next, replaceRejected); return;
 						}
 						if (operation === 'needs-migration') { event.returnValue = steamSaves.needsMigration(); return; }
 						if (operation === 'migrate' && isLegacyCompanies(slot)) steamSaves.migrate(slot);

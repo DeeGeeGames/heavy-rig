@@ -16,6 +16,7 @@ export interface SlotSave {
 	readonly backupToken?: string | null;
 	readonly legacyToken?: string;
 	readonly recovered: boolean;
+	readonly rejectedRevision?: string;
 	readonly steamStorage?: 'rejected' | 'unavailable';
 }
 type SlotWrite = { status: 'saved'; save: SlotSave } | { status: 'conflict' | 'unavailable' };
@@ -88,6 +89,7 @@ export const readLegacyCompanies = function (): LegacyCompanies {
 export const steamCompanyStore = function (bridge: SteamCompanySaves) {
 	const read = function (slot: CompanySlot): SlotSave {
 		const current = bridge.read(slot);
+		if (current.status === 'rejected') return { ...emptyCompanySlot(slot), steamStorage: current.status, rejectedRevision: current.revision };
 		if (current.status !== 'ready') return { ...emptyCompanySlot(slot), steamStorage: current.status };
 		if (current.token === null) return { ...emptyCompanySlot(slot), token: null };
 		const saved = decode(current.token);
@@ -98,14 +100,14 @@ export const steamCompanyStore = function (bridge: SteamCompanySaves) {
 		changed: function (previous: SlotSave) {
 			const current = bridge.read(previous.slot);
 			if (current.status === 'unavailable') return false;
-			if (current.status === 'rejected') return previous.steamStorage !== 'rejected';
+			if (current.status === 'rejected') return previous.rejectedRevision !== current.revision;
 			return previous.steamStorage !== undefined || current.token !== (previous.token ?? null);
 		},
 		write: function (previous: SlotSave, company: Campaign): SlotWrite {
-			if (previous.steamStorage || slotOf(company) !== previous.slot) return { status: 'unavailable' };
+			if ((previous.steamStorage && !previous.rejectedRevision) || slotOf(company) !== previous.slot) return { status: 'unavailable' };
 			const slot = previous.slot;
 			const token = encode({ slot, company });
-			const status = bridge.write(slot, previous.token ?? null, token);
+			const status = bridge.write(slot, previous.token ?? null, token, previous.rejectedRevision);
 			return status === 'saved' ? { status, save: { slot, company, token, recovered: false } } : { status };
 		},
 	};
