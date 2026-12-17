@@ -9,15 +9,15 @@ const steamCompanySaves: SteamCompanySaves = {
 	read: function (slot) {
 		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'read', slot);
 		if (result && typeof result === 'object' && 'status' in result) {
-			if (result.status === 'rejected') return { status: 'rejected' };
+			if (result.status === 'rejected' && 'revision' in result && typeof result.revision === 'string') return { status: 'rejected', revision: result.revision };
 			if (result.status === 'ready' && 'token' in result && (result.token === null || typeof result.token === 'string')) {
 				return { status: 'ready', token: result.token };
 			}
 		}
 		return { status: 'unavailable' };
 	},
-	write: function (slot, expected, next) {
-		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'write', slot, expected, next);
+	write: function (slot, expected, next, replaceRejected) {
+		const result: unknown = ipcRenderer.sendSync('heavy-rig:steam-company', 'write', slot, expected, next, replaceRejected);
 		return result === 'saved' || result === 'conflict' ? result : 'unavailable';
 	},
 	needsMigration: function () { return ipcRenderer.sendSync('heavy-rig:steam-company', 'needs-migration') === true; },

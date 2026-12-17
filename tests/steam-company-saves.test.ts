@@ -95,3 +95,24 @@ test('rejects stale checkpoints if the Steam file was replaced or removed after 
 		expect(a.read('career')).toEqual({ status: 'ready', token: null });
 	});
 });
+
+test('a fresh start can only replace the rejected Steam file reviewed for that slot', function () {
+	withProfile(function (profile) {
+		const storage = store(profile, first);
+		for (const slot of ['campaign', 'career'] as const) {
+			const file = path(profile, first, slot);
+			const fresh = token(slot, 10);
+			supply(file, '{"version":99}');
+			const original = storage.read(slot);
+			if (original.status !== 'rejected') throw new Error('Expected an unsupported company.');
+			supply(file, '{"version":98}');
+			expect(storage.write(slot, null, fresh, original.revision)).toBe('conflict');
+			expect(readFileSync(file, 'utf8')).toBe('{"version":98}');
+			const reviewed = storage.read(slot);
+			if (reviewed.status !== 'rejected') throw new Error('Expected an unsupported company.');
+			expect(storage.write(slot, null, fresh, reviewed.revision)).toBe('saved');
+			expect(storage.read(slot)).toEqual({ status: 'ready', token: fresh });
+			expect(storage.write(slot, null, token(slot, 11), reviewed.revision)).toBe('conflict');
+		}
+	});
+});

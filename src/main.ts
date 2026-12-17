@@ -556,7 +556,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		status.textContent = message;
 		status.hidden = !message;
 	};
-	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken); };
+	const unreadableSlot = function (save: SlotSave) { return !save.company && Boolean(save.token || save.backupToken || save.rejectedRevision); };
 	const steamSaveIssue = function (save: SlotSave) {
 		if (save.steamStorage === 'rejected') return 'This Steam save is unsupported or unreadable. It was left untouched.';
 		return save.steamStorage === 'unavailable' ? 'Steam company storage is unavailable. Relaunch from Steam to try again.' : undefined;
@@ -578,7 +578,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		start.classList.toggle('title-primary', !company);
 		start.classList.toggle('title-start-choice', Boolean(company));
 		element('title-new-label').textContent = `New ${mode}`;
-		element('title-new-detail').textContent = steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : titleGroup === 'career' ? 'Start aboard the Wayfarer.' : 'Begin with the escape.');
+		element('title-new-detail').textContent = save.rejectedRevision ? 'Steam save unsupported or unreadable. Start again to replace it.' : steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : titleGroup === 'career' ? 'Start aboard the Wayfarer.' : 'Begin with the escape.');
 	};
 	const setTitleGroup = function (group: TitleGroup | undefined) {
 		if (demo && group && group !== 'simulator') return;
@@ -1832,9 +1832,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		titleFileStatus(`${slotName(save.slot)} · ${issue}`);
 		return true;
 	};
-	const selectCompany = async function (expected: SlotSave, enter: () => void) {
+	const selectCompany = async function (expected: SlotSave, enter: () => void, freshStart = false) {
 		if (demo || openingCompany || contextLost || navigation.screen !== 'title') return;
-		if (showSteamSaveIssue(expected)) return;
+		if (!((freshStart || expected.company) && expected.rejectedRevision) && showSteamSaveIssue(expected)) return;
 		openingCompany = true;
 		const revision = screenRevision;
 		try {
@@ -1870,7 +1870,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const startCompany = function (slot: CompanySlot) {
 		const save = companies.get(slot);
-		if (showSteamSaveIssue(save)) return;
+		if (!save.rejectedRevision && showSteamSaveIssue(save)) return;
 		const start = function () {
 			void selectCompany(save, function () {
 				if (!replaceCampaign(createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
@@ -1878,11 +1878,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				lastBridgeStation = 'starmap';
 				resetEditor();
 				if (slot === 'career') toShip(); else startIntro();
-			});
+			}, true);
 		};
 		if (!save.company && !unreadableSlot(save)) { start(); return; }
 		const mode = slotName(slot);
-		const copy = save.company ? `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
+		const copy = save.rejectedRevision && !save.company
+			? `This Steam ${mode} save is unsupported or unreadable. Permanently replace it with a fresh company? Steam Cloud can sync this replacement to other devices.`
+			: save.company ? `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
 		confirm(start, `START NEW ${mode.toUpperCase()}`, copy, `REPLACE ${mode.toUpperCase()} COMPANY?`);
 	};
 	const campaignGate = element('title-campaign');
