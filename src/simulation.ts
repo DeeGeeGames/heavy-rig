@@ -34,7 +34,7 @@ import { groundAimSlope, groundContact, groundHeight, groundNormal } from './ter
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
 import { inFiringArc, TORSO_LIMIT, turnTorso } from './torso-arc';
 import { planSquads, type SquadOrder as EnemySquadOrder } from './enemy-squads';
-import { assignCrew, crewSkills, observeTarget, reactionTime, type EnemyCrew, type EnemyTrack } from './enemy-aim';
+import { aimSkill, assignCrew, crewSkills, observeTarget, type EnemyCrew, type EnemyTrack } from './enemy-aim';
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
 import { pilotApproach, pilotFire, type PilotDiscipline, type PilotIntent } from './pilot-tactics';
 import { dropRigPose, planRigDrop, rigReleaseTime, type DropPassenger } from './enemy-deployment';
@@ -297,7 +297,7 @@ const createEnemy = function (state: CombatStateView, spawn: MissionSpawn, roste
 	const id = state.nextId++;
 	const crew = isFixedEmplacement(spawn.kind) ? undefined : assignCrew(state, rosterIndex, spawn.commander);
 	// Preserve deployment time even for a crew that can see a target immediately.
-	const cooldown = 1.2 + (crew ? reactionTime(crew) : 0);
+	const cooldown = 1.2 + (crew ? aimSkill(crew, isEnemyMech(spawn)).reaction : 0);
 	return { id, x: spawn.x, y: spawn.y, hp, maxHp: hp, angle, cooldown, heavy: spawn.kind === 'siege' || spawn.kind === 'tank' || isFixedEmplacement(spawn.kind), reactor: { heat: 0, overheated: false }, loadout,
 		...(crew ? { crew } : {}),
 		...(spawn.kind === 'silo-turret' ? { kind: spawn.kind, silo: { deployment: 0, shotsFired: 0 } } : { kind: spawn.kind }),
@@ -2109,13 +2109,14 @@ const crewAim = function (enemy: Unit, from: Point, contact: FriendlyContact | u
 		return { heading: enemy.angle, acquired: false };
 	}
 	if (!crew) return { heading: Math.atan2(contact.body.y - from.y, contact.body.x - from.x), acquired: true };
-	const track = observeTarget(crew, enemy.track, contact.id, clear ? contact.volume : undefined, dt);
+	const skill = aimSkill(crew, isEnemyMech(enemy));
+	const track = observeTarget(crew, enemy.track, contact.id, clear ? contact.volume : undefined, dt, skill);
 	enemy.track = track;
 	if (!track) return { heading: enemy.angle, acquired: false };
 	const point = track.lostFor ? track.observed : track.estimate;
 	return {
 		heading: Math.atan2(point.y - from.y, point.x - from.x) + (track.lostFor ? 0 : track.offset),
-		acquired: track.visibleFor >= reactionTime(crew) - 1e-9,
+		acquired: track.visibleFor >= skill.reaction - 1e-9,
 	};
 };
 

@@ -20,6 +20,8 @@ const duel = function (frame: FrameId, separation: number) {
 		const state = createMissionState({ ...contract, seed, tier: 5 }, { frame, map });
 		const enemy = state.enemies.find(function (candidate) { return candidate.catalog?.frameId === frame; });
 		if (!enemy || !enemy.loadout) continue;
+		// Keep acquisition inside the missile lock window for weapon parity checks.
+		enemy.crew = { rank: 'veteran', seed };
 		enemy.x = state.player.x - separation; enemy.y = state.player.y;
 		enemy.angle = 0; enemy.hullAngle = 0; enemy.cooldown = 0; enemy.stationary = true; enemy.engaged = true;
 		state.enemies = [enemy];
