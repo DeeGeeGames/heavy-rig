@@ -24,7 +24,7 @@ const duel = function (tier: Contract['tier'], seed = contract.seed, difficulty:
 };
 
 test('duel ranks change the first shot on top of deployment, independently of global difficulty', function () {
-	for (const [tier, rank, ticks] of [[1, 'recruit', 132], [5, 'regular', 102], [8, 'veteran', 84]] as const) {
+	for (const [tier, rank, ticks] of [[1, 'recruit', 192], [5, 'regular', 132], [8, 'veteran', 96]] as const) {
 		for (const difficulty of ['story', 'veteran'] as const) {
 			const { state, enemy, crew } = duel(tier, 27, difficulty);
 			expect(crew.rank).toBe(rank);
@@ -39,7 +39,7 @@ test('duel ranks change the first shot on top of deployment, independently of gl
 
 test('a dueling Kestrel keeps full torso speed under sustained Rattler fire when its target crosses', function () {
 	const { state, enemy } = duel(1);
-	for (let tick = 0; tick < 150 && !state.shots.length; tick++) enemiesStep(state, dt);
+	for (let tick = 0; tick < 210 && !state.shots.length; tick++) enemiesStep(state, dt);
 	expect(state.shots).toHaveLength(2);
 	for (let tick = 0; tick < 15; tick++) enemiesStep(state, dt);
 	const before = enemy.angle;
@@ -90,7 +90,7 @@ test('a pilot remembers the last visible point, forgets it, and must reacquire a
 		state.player.y = 1770;
 		ticks(10);
 		combat.setEnabled(false); ticks(90);
-		combat.setEnabled(true); ticks(19);
+		combat.setEnabled(true); ticks(49);
 		expect(state.shots).toHaveLength(0);
 		ticks(1);
 		expect(state.shots[0]?.owner).toBe(enemy.id);
@@ -123,7 +123,7 @@ test('a Harrow can lob over cover without pre-acquiring the target for its direc
 	expect(state.strikes.length).toBeGreaterThan(0);
 	expect(state.shots).toHaveLength(0);
 	state.player.y = 1700;
-	for (let i = 0; i < 11; i++) enemiesStep(state, dt);
+	for (let i = 0; i < 23; i++) enemiesStep(state, dt);
 	expect(state.shots).toHaveLength(0);
 	enemiesStep(state, dt);
 	expect(state.shots[0]?.owner).toBe(enemy.id);
@@ -137,14 +137,14 @@ test('a reversal disrupts settled aim and successive rounds share a correction',
 		if (!track) throw new Error('Lost an exposed target');
 		return track;
 	};
-	for (let tick = 0; tick < 360; tick++) follow(tick);
-	const steady = follow(360);
-	const reversed = follow(359);
+	for (let tick = 0; tick < 960; tick++) follow(tick);
+	const steady = follow(960);
+	const reversed = follow(959);
 	expect(Math.abs(steady.offset)).toBeLessThan(.003);
 	expect(Math.abs(reversed.offset)).toBeGreaterThan(.01);
-	expect(follow(358).offset).toBeCloseTo(reversed.offset, 2);
-	for (let tick = 0; tick < 480; tick++) follow(358);
-	expect(Math.abs(follow(358).offset)).toBeLessThan(.001);
+	expect(follow(958).offset).toBeCloseTo(reversed.offset, 2);
+	for (let tick = 0; tick < 1080; tick++) follow(958);
+	expect(Math.abs(follow(958).offset)).toBeLessThan(.001);
 });
 
 // Give every rank the same gun and the same paths. Measure actual impacts,
