@@ -92,7 +92,7 @@ test('a command vehicle that rejoins its garrison must acquire a returning rig a
 	expect(state.shots[0]?.owner).toBe(tank.id);
 });
 
-test('an overheated command rig drives its route at half speed and delays the crossing objective', function () {
+test('shutdown pauses a command rig and delays its crossing by the full outage', function () {
 	const dt = 1 / 60;
 	const state = createSituationMission({ ...setup, tier: 7 }, 317, 'standard');
 	const mission = state.mission, route = mission?.map.commanderRoute;
@@ -107,10 +107,10 @@ test('an overheated command rig drives its route at half speed and delays the cr
 		state.time += dt;
 		enemiesStep(state, dt);
 	}
-	expect(before - distance(commander, route.crossing)).toBeCloseTo(route.speed / 2);
+	expect(distance(commander, route.crossing)).toBeCloseTo(before);
 	expect(missionObjective(state)).toContain('Crossing in');
 	commander.reactor.heat = 35;
-	for (let tick = 0; tick < 33; tick++) {
+	for (let tick = 0; tick < 63; tick++) {
 		state.time += dt;
 		enemiesStep(state, dt);
 	}

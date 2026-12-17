@@ -16,7 +16,7 @@ import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, reticleRay, toGround, toScreen, viewScale } from './projection-3d';
 import { engagementView, cameraLookAhead, constrainCameraOffset, smoothCameraOffset, weaponCameraKick } from './camera-follow';
-import { ARENA, coneBearing, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
+import { ARENA, isEnemyMech, coneBearing, laserAimSources, playerAimPoint, enemyAimPoint, squadmateAimPoint, type AimPoint, type EnemyKind, type Point, type CombatStateView, type Unit, type Wreck } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import type { MountDirections, SpatialPoint } from './weapon-rig';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -465,7 +465,8 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				if (comparison && comparison.state !== state) comparison = undefined;
 				const playerId = combat.entityForPlayer();
 				const player = playerId === undefined ? undefined : views.ensure(playerId, undefined, false, state.frame, comparison?.enabled ? 'accord' : playerSkin);
-				const lightsOn = state.player.headlightsOn && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup;
+				const offline = state.player.overheated;
+				const lightsOn = state.player.headlightsOn && !offline && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup;
 				if (player) {
 					player.headlights ??= createRigHeadlights(player.model.root, state.frame);
 					player.headlights.setEnabled(lightsOn);
@@ -519,15 +520,16 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				}
 				if (player && playerId !== undefined) {
 					const arrival = landing?.poses[0];
+					const aiming = !attract && !hangar && !landing && !offline;
 					const heading = arrival?.gait.body.angle ?? (attract ? Math.PI / 4 - 0.22 : state.player.turret);
 					const gait = arrival?.gait ?? (attract ? createGait({ ...state.player, angle: Math.PI / 4 + 0.15 }, getFrame(state.frame).size, FRAME_RIGS[state.frame]) : gaits.player);
 					views.pose(playerId, player, gait, heading, state.player.hp, state.time, {
 						loadout: state.loadout, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
 						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
 						legGait: arrival?.gait,
-						target: attract || hangar || landing ? undefined : playerAimPoint(state, aim),
-						mountDirections: attract || hangar || landing ? undefined : laserMounts.get(undefined),
-						manualAim: attract || hangar || landing ? undefined : aim,
+						target: aiming ? playerAimPoint(state, aim) : undefined,
+						mountDirections: aiming ? laserMounts.get(undefined) : undefined,
+						manualAim: aiming ? aim : undefined,
 					});
 					views.scale(playerId, hangar ? Math.min(width > 700 ? 1.55 : 0.9, height / (width > 700 ? 520 : 900)) : attract && width > 700 ? 1.55 : 1);
 				}
@@ -543,7 +545,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						defeatedAt: mate.defeatedAt ?? state.time - RIG_DEFEAT_SECONDS,
 						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: !arrival || (landing?.visible ?? true),
 						legGait: arrival?.gait,
-						target: !landing && mate.hp > 0 ? squadmateAimPoint(state, mate) : undefined,
+						target: !landing && !mate.overheated && mate.hp > 0 ? squadmateAimPoint(state, mate) : undefined,
 						mountDirections: landing ? undefined : laserMounts.get(mate.pilotId),
 					});
 					squadmateLabelHeights.set(mate.pilotId, (view.fall?.pose.labelHeight ?? view.model.labelHeight) + 12);
@@ -561,7 +563,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					views.pose(id, view, gait, enemy.angle, enemy.hp, state.time, {
 						terrain, loadout: enemy.loadout ?? [], heat: enemy.reactor?.heat ?? 0, response: responses.get(enemy.id), authoredPose: enemy.catalog?.authoredPose,
 						...(enemy.silo ? { siloDeployment: enemy.silo.deployment } : {}),
-						target: enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id),
+						target: enemy.reactor?.overheated && isEnemyMech(enemy) ? undefined : enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id),
 					});
 					if (enemy.catalog || isFixedEmplacement(enemy.kind) || isVehicleKind(enemy.kind)) enemyLabelHeights.set(enemy.id, view.model.labelHeight + 16);
 					if (enemy.windup) chargingMuzzles?.set(enemy.id, view.model.muzzles);
@@ -581,9 +583,9 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
-				assistCone.update(state, firingArc.mesh.visible ? coneBearing(state.player, aim) : undefined);
+				assistCone.update(state, firingArc.mesh.visible && !offline ? coneBearing(state.player, aim) : undefined);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
-				barrel.visible = state.player.hp > 0 && !attract && !landing;
+				barrel.visible = !offline && state.player.hp > 0 && !attract && !landing;
 				reticle.visible = barrel.visible && !('elevation' in aim);
 				reticle.position.set(aim.x, groundHeight(terrain, aim) + .25, aim.y);
 				barrel.position.set(state.player.x, playerGround + .25, state.player.y);

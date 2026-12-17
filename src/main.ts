@@ -41,7 +41,7 @@ import { canEquipWeapon, getHardpoints, weaponNumber, weaponSlots } from './hard
 import { getFrame, type FrameId } from './frames';
 import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
 import { boosting, chargeProgress, duelBoost } from './duel-maneuver';
-import { HEAT_LOCK, frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
+import { HEAT_LOCK, HEAT_RECOVERY, frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
 import { artilleryAimStatus, coneTarget, playerCombatTargets, playerFiringSolution, mouseAim, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, coneRange, CONE_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
@@ -746,8 +746,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			updateHud();
 			const contract = state.mission?.contract;
 			const operation = bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}` : 'Relay 09';
-			const detail = training && training.stage !== 'range' && inputMode === 'touch'
-				? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
+			const detail = state.player.overheated ? `Shutdown / Restart at ${HEAT_RECOVERY}% heat`
+				: training && training.stage !== 'range' && inputMode === 'touch'
+					? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
 			const squad = state.squadmates.map(function (mate) { return `${mate.callsign} ${mate.hp > 0 ? Math.ceil(mate.hp) + '%' : 'DOWN'}`; });
 			const p = state.player;
 			const frame = getFrame(state.frame);
@@ -1138,7 +1139,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const advanceBayBriefing = function () {
 		if (!bayBriefing || navigation.auxiliary !== 'rig-bay-briefing' || campaignConflict || contextLost) return;
-		if (bayBriefing === 'overheat') bayLesson?.resumeAfterOverheat(state);
+		if (bayBriefing === 'overheat') bayLesson?.resumeAfterOverheat();
 		bayBriefing = undefined;
 		closeAuxiliary();
 	};
@@ -2694,8 +2695,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const touchLayout = container.classList.contains('touch-enabled');
 		touchDecay.hidden = touchTank();
 		touchHeadlights.hidden = !touchLayout || state.mission?.map.timeOfDay !== 'night' || !playing() || p.hp <= 0;
-		touchHeadlights.setAttribute('aria-pressed', String(p.headlightsOn));
-		touchHeadlightsState.textContent = p.headlightsOn ? 'ON' : 'OFF';
+		touchHeadlights.toggleAttribute('disabled', p.overheated);
+		touchHeadlights.setAttribute('aria-pressed', String(p.headlightsOn && !p.overheated));
+		touchHeadlightsState.textContent = p.headlightsOn && !p.overheated ? 'ON' : 'OFF';
 		syncFireGroups();
 		const showRelay = !training && (!state.mission || state.mission.contract.kind === 'defend');
 		const pickup = sortieEnding?.owner === state && sortieEnding.kind === 'pickup' ? sortieEnding : undefined;
@@ -2716,7 +2718,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const armedMounts = fireGroups.rows.filter(function (row) { return armedSlots.has(row.slot) && usableMount(row.mount); });
 		const touchMountReady = touchLayout && armedMounts.some(function (row) { return !closeMissileTarget || row.weapon.kind !== 'missile'; });
 		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
-			overheated: p.overheated, coolantCharges: state.coolantCharges, sprinting, sprintArmed: sprint.requested,
+			overheated: p.overheated, sprinting, sprintArmed: sprint.requested,
 			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state), touchMountReady,
 		}) : combatTask(state, {
 			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
@@ -2748,11 +2750,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		render(armorGauge(p.armor, state.time), ui.armor);
 		ui.stripHull.textContent = `${Math.max(0, Math.ceil(p.hp))}%`;
 		ui.stripHullFill.style.width = `${Math.max(0, p.hp)}%`;
-		ui.stripHeat.textContent = p.overheated ? `LOCK ${Math.ceil(p.heat)}` : `${Math.ceil(p.heat)}%`;
+		ui.stripHeat.textContent = `${Math.ceil(p.heat)}%`;
 		ui.stripHeatFill.style.width = `${p.heat}%`;
 		ui.stripHeatFill.style.background = p.heat > 80 ? 'var(--danger)' : 'var(--amber)';
 		const backing = p.arcadeBacking || p.throttle < 0;
-		ui.stripDrive.textContent = `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
+		ui.stripDrive.textContent = p.overheated ? 'OFFLINE' : `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
 		ui.stripRelay.hidden = !showRelay;
 		if (showRelay) ui.stripRelay.textContent = `Relay ${Math.max(0, Math.ceil(state.relay))}%`;
 		const boost = pickup ? undefined : duelBoost(state);
@@ -2761,7 +2763,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (boost) {
 			const recovery = (p.boostReadyAt ?? 0) - state.time;
 			const lock = p.heat + boost.heat >= HEAT_LOCK;
-			const status = p.overheated ? 'LOCK' : boosting(p, state.time) ? 'ACTIVE' : recovery > 0 ? recovery.toFixed(1) + 's' : lock ? 'WILL LOCK' : Math.abs(p.speed) < .5 ? 'STEER' : 'READY';
+			const status = p.overheated ? 'OFFLINE' : boosting(p, state.time) ? 'ACTIVE' : recovery > 0 ? recovery.toFixed(1) + 's' : lock ? 'WILL SHUT DOWN' : Math.abs(p.speed) < .5 ? 'STEER' : 'READY';
 			const glyphs = gameplayGlyphs();
 			const dashIndex = combatBindings().dash;
 			const key = inputMode !== 'gamepad' ? 'SPACE' : glyphs ? glyphs[dashIndex]?.label ?? 'UNBOUND'
@@ -2770,7 +2772,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			boostPanel.toggleAttribute('data-hot', p.overheated || lock);
 			touchDash.toggleAttribute('disabled', p.overheated || recovery > 0);
 			touchDash.toggleAttribute('data-hot', p.overheated || lock);
-			dashStatus.textContent = status === 'READY' ? `+${boost.heat}%` : status === 'WILL LOCK' ? 'HOT!' : status;
+			dashStatus.textContent = status === 'READY' ? `+${boost.heat}%` : status === 'WILL SHUT DOWN' ? 'HOT!' : status;
 		}
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
 		const sprintArmed = !touchLayout && sprintStatus === 'ARMED';
@@ -2821,7 +2823,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const firing = Boolean(mount && !charging && !reloading && !mount.offline && !warning && !dry && !tooClose && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && (trigger || (firePulses.get(mount) ?? 0) > state.time)));
 			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting || Boolean(mount?.offline));
 			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].filter(function (code) { return keyboardAction(code) === binding.action; }).map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
-			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} weapon ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Heat locked.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Weapon ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
+			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} weapon ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Reactor offline.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Weapon ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
 			button.title = `Weapon ${index + 1} · ${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.kind === 'missile' ? `${weapon.type} · ${MISSILE_MIN_RANGE}–${weapon.range} M` : weapon.type}` : ' · Empty'}`;
 			const title = button.querySelector('b');
 			if (title) title.textContent = weaponName ?? 'EMPTY';
@@ -2829,14 +2831,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (prompt) render(touchLayout || button.disabled ? '' : combatPrompt(binding.action), prompt);
 			const ammunitionLabel = !mount || !weapon ? '' : weapon.ammunition ? `${mount.rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY';
 			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) ammunition.textContent = ammunitionLabel && touchLayout && weapon ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel;
-			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : mount.offline ? `OFF ${Math.ceil(mount.cooldown)}s` : dry ? 'NO AMMO' : reloading ? `RELOAD ${mount.cooldown.toFixed(1)}s` : p.overheated ? 'HEAT LOCK' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : warning ? warning : charging ? 'CHARGING' : mortarStatus ?? (belt !== undefined ? `BELT ${belt}` : mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
+			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : mount.offline ? `OFF ${Math.ceil(mount.cooldown)}s` : dry ? 'NO AMMO' : reloading ? `RELOAD ${mount.cooldown.toFixed(1)}s` : p.overheated ? 'SHUTDOWN' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : warning ? warning : charging ? 'CHARGING' : mortarStatus ?? (belt !== undefined ? `BELT ${belt}` : mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
 			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting || mount?.offline ? 'heat' : warning || tooClose ? 'range' : mount && mount.cooldown > 0 ? 'cooldown' : 'ready';
 			const label = button.querySelector('em'); if (label) label.textContent = status;
 			const progress = mount?.offline ? 0 : reloading ? 1 - mount.cooldown / BELT_RELOAD : belt !== undefined ? belt / BELT_SIZE : charge ? chargeProgress(charge, state.time) : charging ? laserElapsed / LASER_CHARGE_SECONDS : mount && weapon ? Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, slot, weapon))) : 0;
 			const fill = button.querySelector('i'); if (fill) fill.style.width = `${progress * 100}%`;
 			button.style.setProperty('--weapon-color', weapon?.color ?? 'var(--muted)');
 		}
-		const coolantLocked = state.coolantCharges <= 0 || Boolean(drill && drill !== 'coolant');
+		const coolantLocked = p.overheated || state.coolantCharges <= 0 || Boolean(drill && drill !== 'coolant');
 		element('coolant').toggleAttribute('disabled', coolantLocked);
 		element('touch-coolant').toggleAttribute('disabled', coolantLocked);
 		element('touch-coolant-value').textContent = `${state.coolantCharges} LEFT`;
@@ -2854,7 +2856,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button, gameplayGlyphs()) : nothing, node);
 		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
-			: p.overheated && !bayHeatDrill ? 'REACTOR LOCK / HALF SPEED UNTIL 35%' : breachWarning(state) || (showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
+			: p.overheated && !bayHeatDrill ? `SHUTDOWN / RESTART AT ${HEAT_RECOVERY}%` : breachWarning(state) || (showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
 				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '');
 		const coolantPrompt = element('coolant').querySelector<HTMLElement>('.combat-prompt');
 		if (coolantPrompt) render(touchLayout ? nothing : combatPrompt('coolant'), coolantPrompt);
@@ -3037,7 +3039,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (combatInput && pad.tacticalMap) toggleRadar();
 		if (combatInput && pad.zoom) presentation.cycleZoom();
 		if (combatInput && pad.indicatorInfo) toggleIndicatorInfo();
-		if (combatInput && (pending.delete('headlights') || pad.headlightsPressed) && state.player.hp > 0) {
+		if (combatInput && (pending.delete('headlights') || pad.headlightsPressed) && state.player.hp > 0 && !state.player.overheated) {
 			state.player.headlightsOn = !state.player.headlightsOn;
 			lastHud = 0;
 		}
@@ -3163,7 +3165,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: inputMode === 'gamepad' ? aimMode === 'gamepad' && Boolean(input.faceAim || input.turretTurn)
 				: aimMode === 'pointer' && pointer !== undefined;
 		bayStep = {
-			time: state.time, turret, fire: input.fire,
+			time: state.time, turret, fire: input.fire, sprint: Boolean(input.sprint),
 			drive: inputMode === 'touch' ? { ...touchDrive.readHeld(), stop: input.stop } : input,
 			aimX: inputMode === 'gamepad' && manualAim ? currentPad?.aimX ?? 0 : 0, manualAim, device: inputMode,
 		};
@@ -3295,7 +3297,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				marker.style.left = `${rect.left - field.left + lockScreen.x}px`;
 				marker.style.top = `${rect.top - field.top + lockScreen.y}px`;
 			}
-			touchTargetStatus.textContent = locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
+			touchTargetStatus.textContent = state.player.overheated ? 'WEAPONS OFFLINE'
+				: locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
 				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE';
 			const noContacts = !contacts.length && Boolean(training || bayLesson || !playerCombatTargets(state).length);
 			for (const action of ['touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', noContacts);

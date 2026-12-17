@@ -108,6 +108,13 @@ export const FRAMES: readonly FrameDefinition[] = CHASSIS_IDS.flatMap(function (
 	});
 });
 
+// Extra turning authority falls away as the rig reaches cruising speed.
+export const pivotRate = function (frame: FrameDefinition, speed: number) {
+	const slow = 1 - Math.min(1, Math.abs(speed) / frame.speed);
+	return frame.turnRate * (1 + 2.6 * slow * slow);
+};
+export const MAX_PIVOT_RATE = Math.max(...FRAMES.map(function (frame) { return pivotRate(frame, 0); }));
+
 // These retired B/C contracts are retained for historical designs and tools.
 const retired = new Set<FrameId>(['morrow-b', 'morrow-c', 'rook-b', 'rook-c']);
 export const PLAYABLE_FRAMES: readonly FrameDefinition[] = FRAMES.filter(function (frame) {

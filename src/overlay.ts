@@ -1,6 +1,6 @@
-import { chargeProgress, type DuelPilot, type Charge } from './duel-maneuver';
-import { usableMount } from './combat-resources';
-import { sectionArcs, type RigArmor } from './rig-armor';
+import { chargeProgress, type DuelPilot } from './duel-maneuver';
+import { HEAT_LOCK, HEAT_RECOVERY, usableMount, type ReactorState } from './combat-resources';
+import { restartSeconds, sectionArcs, type RigArmor } from './rig-armor';
 import { BASTION_PLATE_HALF_ARC, SPECTER_MARK_SECONDS, hasBastionPlate, mortarInRange, mortarProfile } from './frame-tactics';
 import { ARTILLERY_TARGETING_SECONDS } from './artillery';
 import { pendingSearchWaypoints, SEARCH_COLOR, type SearchWaypoint } from './battlefield-intel';
@@ -11,7 +11,7 @@ import { getWeapon, withinWeaponRange } from './arsenal';
 import { mechScale, type Gaits } from './gait';
 import { toScreen } from './projection-3d';
 import { groundHeight } from './terrain-elevation';
-import { ARENA, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type AimPoint, type Point, type CombatStateView, type Unit } from './simulation';
+import { ARENA, isEnemyMech, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type AimPoint, type Point, type CombatStateView, type Unit } from './simulation';
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
@@ -286,17 +286,16 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 	ctx.restore();
 };
 
-const drawChargeStrip = function (ctx: CanvasRenderingContext2D, position: Point, font: number, hostile: boolean, kind: Charge['kind'], progress: number) {
+const drawStatusStrip = function (ctx: CanvasRenderingContext2D, position: Point, font: number, warning: boolean, label: string, progress: number) {
 	ctx.save();
 	ctx.translate(position.x, position.y);
-	const label = (hostile ? '! ' : '') + (kind === 'rocket' ? 'SALVO' : kind.toUpperCase());
 	ctx.font = `bold ${font}px monospace`;
 	const half = Math.ceil(ctx.measureText(label).width / 2) + 7;
-	ctx.fillStyle = hostile ? '#451d19' : '#102a30';
+	ctx.fillStyle = warning ? '#451d19' : '#102a30';
 	ctx.fillRect(-half, -font / 2 - 4, 2 * half, font + 11);
-	ctx.fillStyle = hostile ? '#ffbe96' : '#97f4ef';
+	ctx.fillStyle = warning ? '#ffbe96' : '#97f4ef';
 	ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, 0, 0);
-	ctx.fillStyle = hostile ? '#ff704b' : '#65ede1';
+	ctx.fillStyle = warning ? '#ff704b' : '#65ede1';
 	ctx.fillRect(-half, font / 2 + 4, 2 * half * progress, 3);
 	ctx.restore();
 };
@@ -441,6 +440,16 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const center = wing ? { x: (warning.x + wing.x) / 2, y: (warning.y + wing.y) / 2 } : warning;
 		text(warning.commander ? 'COMMAND SIGNAL' : `${flight ? 'DROPSHIP' : 'INBOUND'} ${roster}`, center, 10, '#f3bd80', 10, -20);
 	}
+	const stripPosition = function (anchor: Point) {
+		const edge = edgeMarker(anchor, width, height, options.obstructions);
+		// Leave room for the bearing arrow on the edge of the display.
+		return edge ? { x: edge.point.x - Math.cos(edge.angle) * 52, y: edge.point.y - Math.sin(edge.angle) * 32 } : anchor;
+	};
+	const drawShutdown = function (rig: { armor?: RigArmor | undefined }, reactor: ReactorState, cooling: number, anchor: Point, hostile: boolean) {
+		const seconds = restartSeconds(rig, reactor.heat, cooling);
+		const label = `${hostile ? 'OFFLINE' : 'SHUTDOWN'} ${(Math.ceil(seconds * 10) / 10).toFixed(1)}s`;
+		drawStatusStrip(ctx, stripPosition(anchor), minimumText, !hostile, label, (reactor.heat - HEAT_RECOVERY) / (HEAT_LOCK - HEAT_RECOVERY));
+	};
 	const drawCharge = function (rig: Point & DuelPilot, id: number, anchor: Point) {
 		const { windup } = rig;
 		if (!windup) return;
@@ -462,13 +471,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		}
 		ctx.restore();
 		const hostile = id !== 0;
-		const edge = edgeMarker(anchor, width, height, options.obstructions);
-		// Leave room for the bearing arrow on the edge of the display.
-		const position = edge ? { x: edge.point.x - Math.cos(edge.angle) * 52, y: edge.point.y - Math.sin(edge.angle) * 32 } : anchor;
-		drawChargeStrip(ctx, position, minimumText, hostile, windup.kind, chargeProgress(windup, state.time));
+		const label = (hostile ? '! ' : '') + (windup.kind === 'rocket' ? 'SALVO' : windup.kind.toUpperCase());
+		drawStatusStrip(ctx, stripPosition(anchor), minimumText, hostile, label, chargeProgress(windup, state.time));
 	};
-	if (state.player.windup) {
-		drawCharge(state.player, 0, { x: ground.x, y: ground.y + Math.max(28, 38 * scale) });
+	if (state.player.hp > 0 && (state.player.windup || state.player.overheated)) {
+		const anchor = { x: ground.x, y: ground.y + Math.max(28, 38 * scale) };
+		if (state.player.overheated) drawShutdown(state.player, state.player, getFrame(state.frame).cooling, anchor, false);
+		else drawCharge(state.player, 0, anchor);
 	}
 	const strikes = state.strikes.filter(function (strike) { return strike.friendly || pointInSquadSight(state, strike); });
 	for (const enemy of enemies) {
@@ -481,9 +490,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(enemy, labelHeight);
 		const marked = showInfo && targetMarked(state, enemy.id);
 		const jammed = showInfo && isJammed(state, enemy, true);
-		if (enemy.windup) {
+		if (enemy.windup || enemy.reactor?.overheated && isEnemyMech(enemy)) {
 			const rows = showInfo ? 2.5 + (marked || jammed ? 1 : 0) : 1;
-			drawCharge(enemy, enemy.id, { x: anchor.x, y: anchor.y - rows * (minimumText + 6) });
+			const position = { x: anchor.x, y: anchor.y - rows * (minimumText + 6) };
+			if (enemy.reactor?.overheated) {
+				const cooling = enemy.catalog ? getFrame(enemy.catalog.frameId).cooling : ENEMY_STATS[enemy.kind].cooling;
+				drawShutdown(enemy, enemy.reactor, cooling, position, true);
+			} else drawCharge(enemy, enemy.id, position);
 		}
 		if (marked || jammed) {
 			const rows = 1 + (isPriorityTarget(state, enemy) ? 1 : 0) + (enemy.attack ? 1 : 0);
@@ -527,6 +540,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		if (anchor.x < 0 || anchor.x > width || anchor.y < 0 || anchor.y > height) continue;
 		if (options.obstructions?.some(function (rect) { return anchor.x >= rect.left && anchor.x <= rect.right && anchor.y >= rect.top && anchor.y <= rect.bottom; })) continue;
 		const active = mate.hp > 0;
+		if (active && mate.overheated) drawShutdown(mate, mate, getFrame(mate.frameId).cooling, { x: anchor.x, y: anchor.y - minimumText - 12 }, false);
 		const jammed = active && isJammed(state, mate);
 		const marked = active && targetMarked(state, state.squadmates.indexOf(mate) + 1, true);
 		text(`${mate.callsign.toUpperCase()}${active ? [jammed ? 'JAMMED' : '', marked ? 'MARKED' : ''].filter(Boolean).map(function (status) { return ` / ${status}`; }).join('') : ' / OFFLINE'}`, mate, heightAboveRig, active ? '#84e3eb' : '#a8bcc0', 9);

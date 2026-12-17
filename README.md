@@ -511,7 +511,7 @@ each owned rig's fitted weapons in place.
 | Convoy escort | Reach dispatch to release three freight haulers. Get at least two to the landing yard, then extract. |
 
 On a **Priority target · commander transfer** posting, the field survey marks the
-motor pool, crossing and receiving garrison. Reactor lockout can delay a command
+motor pool, crossing and receiving garrison. Reactor shutdown can delay a command
 rig beyond the briefed schedule. Intercept it on the route or fight it at the
 garrison after it arrives.
 
@@ -852,9 +852,12 @@ A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.
 
-At 100 heat, weapons lock until heat falls to 35. Rig cooling increases by
-50% during lockout. One coolant charge purges 55 heat. Holding the control spends
-only one charge, and a cold reactor consumes none. There is no combat resupply.
+At 100 heat, player, allied and enemy rigs shut down. Drive, steering, torso
+aim, weapons and coolant stay offline until automatic restart at 35 heat.
+Cooling speeds up by 50% during shutdown. A breached rear plate still slows
+cooling. Vent before reaching the limit. One charge purges 55 heat. Holding
+the control spends only one charge, and a cold reactor consumes none.
+There is no combat resupply.
 
 Enemy equipment follows the same weapon-family rules: scouts carry light ballistic
 guns, strikers add shoulder launchers, and siege / command frames retain their
@@ -998,8 +1001,15 @@ A fresh stick push can change direction without lowering the speed command.
 Press Stop (A / Cross / Switch B by default) to clear the speed, then center the
 stick before setting a new speed. Stop leaves the decay setting unchanged.
 
-In Arcade, your legs turn toward your travel direction. Aim independently
-with the mouse, controller or touch, even directly behind the rig.
+Both drive modes pivot faster at low speed. In Arcade, heavier rigs take
+longer to accelerate and brake. Moving sideways costs speed, and pulling
+back lets you retreat without spinning the legs around. Rigs block each
+other, including during a dash. Glancing contact lets you slide past.
+
+Aim independently with the mouse, controller or touch, even directly behind
+the rig. The four arcs around your rig track torso armor. Teal, yellow,
+orange and red show the progression from intact to breached. The white tick
+points along the legs.
 
 In Instant Action duels, Kestrel, Warden and Blackstep can dash in the
 direction held on the movement stick or keys. With no direction held, dash
@@ -1008,9 +1018,9 @@ previous speed and throttle along the new heading. In Tank the legs turn
 during the dash, preserving reverse travel. Stop clears cruise.
 
 Sprint raises commanded speed by 50% and adds reactor heat while driving.
-Weapons are disabled during the boost. At 100% heat, reactor lockout halves
-normal drive speed for player, allied, and enemy rigs. Weapons and Sprint stay
-offline until heat drops to 35% or below. Sprint then requires a fresh input.
+Weapons are disabled during Sprint. Shutdown ends a sprint or dash immediately.
+Tank remembers the throttle setting through restart unless you press Stop.
+Sprint requires a fresh input after restart.
 Stop or pause cancels Sprint. Set Hold or Toggle independently for keyboard and controller in
 **Settings → Controls**. Sprint does not change the underlying movement mode.
 **Controller Torso Aim** selects **Rotate** or **Point** (default). In Rotate,

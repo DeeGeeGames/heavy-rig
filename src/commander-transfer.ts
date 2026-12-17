@@ -4,9 +4,9 @@ import { terrainPathClear, type TerrainObstacle } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import type { Point, Unit } from './simulation';
 import { VEHICLE_ALTITUDE } from './vehicle-dimensions';
-import { HEAT_RECOVERY, rigSpeedMultiplier } from './combat-resources';
+import { isEnemyMech, slideAlongRigs } from './rig-contact';
 import { getFrame } from './frames';
-import { coolingFactor, rigDriveFactor } from './rig-armor';
+import { restartSeconds, rigDriveFactor } from './rig-armor';
 
 export const TRANSFER_TITLE = 'Intercept the commander in transit';
 const DEPARTURE_SECONDS = 10;
@@ -68,27 +68,28 @@ export const transferAirspaceClear = function (route: CommanderRoute, obstacle: 
 	});
 };
 
-export const moveTransferringCommander = function (enemy: Unit, route: CommanderRoute, time: number, speedMultiplier: number) {
+export const moveTransferringCommander = function (enemy: Unit, route: CommanderRoute, time: number, speedMultiplier: number, dt: number, blockers: readonly Point[]) {
 	const at = transferPosition(route, time);
+	const previous = transferPosition(route, time - dt * speedMultiplier);
+	if (isEnemyMech(enemy) && slideAlongRigs(previous, at, blockers, enemy) !== at) {
+		if (enemy.catalog) enemy.catalog.speed = enemy.catalog.motorSpeed = enemy.catalog.throttle = 0;
+		return false;
+	}
 	enemy.x = at.x; enemy.y = at.y; enemy.hullAngle = at.heading;
 	if (!enemy.engaged) enemy.angle = at.heading;
 	if (enemy.catalog) {
 		enemy.catalog.speed = at.speed * speedMultiplier; enemy.catalog.motorSpeed = enemy.catalog.speed;
 		enemy.catalog.throttle = at.speed > 0 ? 1 : 0;
 	}
+	return true;
 };
 
 const arrivalSeconds = function (remaining: number, commander?: Unit) {
 	if (!commander?.catalog) return Math.ceil(remaining);
-	// Drive damage persists. Lockout slows only the part of the route that
-	// remains before the reactor cools, and can end before the next landmark.
 	const driving = remaining / rigDriveFactor(commander);
 	const reactor = commander.reactor;
 	if (!reactor?.overheated) return Math.ceil(driving);
-	const cooling = getFrame(commander.catalog.frameId).cooling * coolingFactor(commander, true);
-	const locked = Math.max(0, reactor.heat - HEAT_RECOVERY) / cooling;
-	const speed = rigSpeedMultiplier(true);
-	return Math.ceil(driving + Math.min(locked, driving / speed) * (1 - speed));
+	return Math.ceil(driving + restartSeconds(commander, reactor.heat, getFrame(commander.catalog.frameId).cooling));
 };
 
 export const transferObjective = function (route: CommanderRoute, time: number, commander?: Unit) {

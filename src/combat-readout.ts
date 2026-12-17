@@ -3,7 +3,7 @@ import { getWeapon, type WeaponMount } from './arsenal';
 import { getFrame } from './frames';
 import { hasBastionPlate } from './frame-tactics';
 import { missionFacilityName } from './mission-site-labels';
-import { presentedSection, type RigArmor, type Section } from './rig-armor';
+import { armorColor, presentedSection, type RigArmor, type Section } from './rig-armor';
 import { armOpportunity, distance, isEnemyMech, type CombatStateView, type CombatTarget, type MountSolution, type Unit } from './simulation';
 
 const plates = [
@@ -19,7 +19,7 @@ export const armorGauge = function (armor: RigArmor | undefined, time: number, f
 		${plates.map(function ([name, path]) {
 			const amount = armor?.[name] ?? 1;
 			const hit = name === armor?.lastHit && time - armor.hitAt < .24;
-			const color = amount <= 0 ? '#f06146' : amount < .3 ? '#ff9859' : amount < .7 ? '#f5ce72' : '#8cd7c8';
+			const color = armorColor(amount);
 			return svg`<path d=${path} fill=${color} stroke=${hit || name === facing ? '#fff3df' : 'none'} stroke-width=${hit ? 3 : 1.6} />`;
 		})}
 	</svg>`;
@@ -69,7 +69,7 @@ const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateR
 		: enemy.armor?.front === 0 ? 'Drive impaired' : enemy.armor?.rear === 0 ? 'Cooling impaired' : nothing;
 	return html`<div class="scope-detail">
 		${armorGauge(enemy.armor, state.time, progress >= 1 ? p.armTrack?.arm : side)}
-		<div>${rank}<span class="scope-data">${facing} <strong>${enemy.reactor?.overheated ? 'LOCKOUT' : pilot.intent ?? 'Watching'}</strong></span>
+		<div>${rank}<span class="scope-data">${facing} <strong>${enemy.reactor?.overheated ? 'SHUTDOWN' : pilot.intent ?? 'Watching'}</strong></span>
 		<span class="scope-data">Heat <i><b style=${'width:' + (enemy.reactor?.heat ?? 0) + '%'}></b></i> ${Math.round(enemy.reactor?.heat ?? 0)}%</span></div>
 	</div>${hint === nothing ? nothing : html`<div class="scope-cue" data-active=${progress >= 1 || Boolean(offline)}>${hint}</div>`}`;
 };

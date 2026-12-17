@@ -8,7 +8,7 @@ export const NIGHT_AWARENESS_RANGE = 326.25;
 
 export const nightHeadlightSight = function (state: CombatStateView) {
 	const { mission, player, frame } = state;
-	if (mission?.map.timeOfDay !== 'night' || player.hp <= 0 || !player.headlightsOn) return undefined;
+	if (mission?.map.timeOfDay !== 'night' || player.hp <= 0 || player.overheated || !player.headlightsOn) return undefined;
 	const terrain = mission.map.terrain;
 	const { x, y, elevation, halfHeight } = playerVolume(player, frame, terrain);
 	const ground = elevation - halfHeight;

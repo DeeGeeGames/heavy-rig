@@ -93,7 +93,8 @@ const advance = function (training: Training, stage: TrainingStage) {
 		// Start the committed-strike exercise with clear runway in every direction.
 		state.player.x = 900; state.player.y = 780;
 		state.player.angle = -Math.PI / 2; state.player.turret = -Math.PI / 2;
-		state.player.throttle = 0; state.player.speed = 0;
+		state.player.throttle = 0; state.player.speed = 0; state.player.motorSpeed = 0;
+		state.player.travelAngle = undefined; state.player.arcadeBacking = undefined;
 		state.shots = [];
 		const x = 620, y = 630;
 		state.enemies = [{
@@ -129,7 +130,7 @@ export const prepareTraining = function (training: Training, controls: Controls)
 	state.spawnIn = 3600;
 	if (training.stage === 'range') return controls;
 	retryDryDrill(training);
-	if (training.stage === 'coolant') state.player.heat = Math.max(45, state.player.heat);
+	if (training.stage === 'coolant' && !state.player.overheated) state.player.heat = Math.max(45, state.player.heat);
 	const slot = trainingFireSlot(training.stage);
 	return { ...controls, fire: training.stage === 'combined' ? controls.fire : [slot === 0 && controls.fire[0], false, slot === 2 && controls.fire[2], false], coolant: training.stage === 'coolant' && controls.coolant };
 };
@@ -214,7 +215,7 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 			: `Keep the mouse reticle on a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree} while still aiming at it.`],
 		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two mount chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped weapon inputs or on-screen mounts together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
 		heat: ['FEEL THE REACTOR', `Switched to Warden B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
-		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. At 100% heat, weapons lock until heat falls to 35%.`],
+		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. Vent before 100% heat. A shutdown leaves you offline until heat falls to 35%.`],
 		evade: ['CLEAR THE IMPACT ZONE', `${controls.drive} when the orange circle appears. Travel at least ${RIG_RADIUS} m and finish outside the circle. To destroy the gun emplacement, aim at it and use ${controls.mountThree}.`],
 		complete: ['FRAME QUALIFICATION COMPLETE', 'You are ready for the operation. Flank armored siege frames and strike while they recover from a barrage.'],
 	};

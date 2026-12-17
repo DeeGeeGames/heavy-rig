@@ -418,7 +418,7 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 		const player = state.player;
 		Object.assign(player, { x: 650, y: 100, angle: 0, turret: 0 });
 		let maxLateralReach = 0;
-		for (let tick = 1; tick <= 240; tick++) {
+		for (let tick = 1; tick <= 480; tick++) {
 			const aim = { x: player.x + 160, y: player.y };
 			state.time = tick / 60;
 			movementStep(state, { drive: 1, turn: 0, stop: false, aim, arcadeMouseAim: aim, heading: 89 * Math.PI / 180, throttleTarget: 1, fire: [false, false, false, false], coolant: false }, 1 / 60);

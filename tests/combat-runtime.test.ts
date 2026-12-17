@@ -556,7 +556,7 @@ test('rocket volleys stagger by 0.1 seconds, finish on release, and freeze durin
 	} finally { await world.dispose(); }
 });
 
-test('Sprint cancels a volley and boosts speed until reactor lockout halves it', async function () {
+test('Sprint cancels a volley and stops immediately on shutdown', async function () {
 	const initial = createState({ frame: 'maul' }); initial.spawnIn = 3600;
 	initial.loadout = [{ ...createMount('cluster-rockets'), slot: 0 }];
 	initial.player.throttle = 1;
@@ -594,7 +594,7 @@ test('Sprint cancels a volley and boosts speed until reactor lockout halves it',
 		expect(state.player.overheated).toBe(true);
 		expect(state.stats.shotsFired).toBe(shots);
 		const normalSpeed = frameWeight(state.frame, state.loadout).speed;
-		expect(state.player.speed).toBeCloseTo(normalSpeed / 2, 0);
+		expect(state.player.speed).toBe(0);
 		controls = { ...controls, sprint: false, fire: idle.fire };
 		advance(360);
 		expect(state.player.overheated).toBe(false);

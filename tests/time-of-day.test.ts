@@ -87,4 +87,8 @@ test('Night search and hull lights reveal separate lanes, share contacts with th
 	expect(fieldContacts(state)).toHaveLength(0);
 	facility.hp = 0;
 	expect(fieldContacts(state)).toEqual([beyondFacility]);
+	state.player.overheated = true;
+	expect(fieldContacts(state)).toHaveLength(0);
+	state.player.overheated = false;
+	expect(fieldContacts(state)).toEqual([beyondFacility]);
 });

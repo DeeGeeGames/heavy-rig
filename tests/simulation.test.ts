@@ -100,8 +100,8 @@ describe('Heavy Rig combat', function () {
 		expect(ENEMY_STATS.siege.range).toBeGreaterThan(ENEMY_STATS.striker.range);
 		expect(ENEMY_STATS.striker.range).toBeGreaterThan(ENEMY_STATS.scout.range);
 	});
-	test('coolant is edge-triggered, bounded and clears a cooled lockout', function () {
-		const state = createCombatState(); state.player.heat = 90; state.player.overheated = true;
+	test('preventive coolant is edge-triggered and bounded', function () {
+		const state = createCombatState(); state.player.heat = 90;
 		step(state, { ...idle, coolant: true }, 1 / 60);
 		expect(state.player.heat).toBeLessThan(35); expect(state.player.overheated).toBe(false);
 		expect(state.coolantCharges).toBe(1); expect(state.events).toContain('coolant');

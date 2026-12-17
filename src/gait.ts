@@ -1,5 +1,5 @@
 import { dashProgress } from './duel-maneuver';
-import { getFrame } from './frames';
+import { getFrame, MAX_PIVOT_RATE } from './frames';
 import { isFixedEmplacement } from './combat-spatial';
 import { FRAME_RIGS, STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 import { angleDelta, distance, type EnemyKind, type Point, type Unit, type CombatStateView } from './simulation';
@@ -28,6 +28,7 @@ export interface WalkerGait {
 	feet: readonly [Foot, Foot];
 	swing: Swing | undefined;
 	nextFoot: FootIndex;
+	dashing?: boolean;
 	travelSpeed?: number;
 	doubleSupport?: number;
 }
@@ -36,7 +37,7 @@ interface Joint extends Point { z: number }
 
 const clamp = function (value: number, min: number, max: number) { return Math.max(min, Math.min(max, value)); };
 export const advanceGaitHeading = function (from: number, to: number, dt: number) {
-	return from + clamp(angleDelta(from, to), -dt * 2.5, dt * 2.5);
+	return from + clamp(angleDelta(from, to), -dt * MAX_PIVOT_RATE, dt * MAX_PIVOT_RATE);
 };
 const mix = function (from: number, to: number, t: number) { return from + (to - from) * t; };
 const smooth = function (value: number) { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
@@ -88,6 +89,7 @@ export const dashGait = function (previous: WalkerGait | undefined, body: Body, 
 		}
 		foot.lift = Math.max((prior?.lift ?? 0) * (1 - gather), 10 * size * lift);
 	}
+	pose.dashing = progress < 1;
 	pose.motion.lift = 3 * size * lift;
 	pose.nextFoot = previous?.nextFoot ?? 0;
 	return pose;
@@ -113,7 +115,9 @@ const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined
 // retain their world position AND heading while the hull passes over them.
 export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: number, size = 1, stride = 1, rig: LegRig = STANDARD_LEG_RIG, step?: WalkStep): WalkerGait {
 	if (dt <= 0) return gait;
-	if (distance(gait.body, actualBody) > 80 * size) return createGait(actualBody, size, rig);
+	// A shutdown can end thrust before the landing tick. Plant both feet
+	// instead of preserving an airborne pose as a stationary stance.
+	if (gait.dashing || distance(gait.body, actualBody) > 80 * size) return createGait(actualBody, size, rig);
 	// AI aim can change instantly on a target switch. Let the visible hull turn
 	// through that change without rotating either planted foot with it.
 	const body: Body = { x: actualBody.x, y: actualBody.y, angle: advanceGaitHeading(gait.body.angle, actualBody.angle, dt) };

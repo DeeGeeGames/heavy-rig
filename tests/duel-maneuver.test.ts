@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { HEAT_RECOVERY } from '../src/combat-resources';
+import { advanceGaits, createGaits } from '../src/gait';
 import { createFireGroups } from '../src/fire-groups';
 import { playerFiringSolution, step, type Controls } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
@@ -37,17 +39,39 @@ test('a timed dash clears the committed cannon shot that hits a stationary rig',
 	}
 });
 
-test('a hot boost finishes through reactor lockout without losing the latched throttle', function () {
+test('a hot dash cuts out immediately without losing the latched Tank throttle', function () {
 	const { state, input } = duel('warden');
 	state.player.heat = 80;
 	state.player.throttle = .5;
 	const start = state.player.x;
-	for (let tick = 0; tick < 20; tick++) step(state, { ...input, stop: false, boost: true }, 1 / 60);
+	for (let tick = 0; tick < 20; tick++) step(state, { ...input, stop: false, boost: true, boostHeading: Math.PI }, 1 / 60);
 	expect(state.stats.overheats).toBe(1);
 	expect(state.player.overheated).toBe(true);
 	expect(state.player.throttle).toBe(.5);
-	expect(start - state.player.x).toBeGreaterThan(70);
-	expect(start - state.player.x).toBeLessThan(95);
+	expect(state.player.speed).toBe(0);
+	expect(state.player.boostMotion).toBeUndefined();
+	expect(state.player.x).toBe(start);
+	step(state, input, 1 / 60);
+	expect(state.player.throttle).toBe(0);
+});
+
+test('a shutdown during a dash grounds the rig and cancels further thrust', function () {
+	const { state, input } = duel('warden');
+	const drive = { ...input, stop: false, heading: Math.PI / 2, throttleTarget: 1 };
+	let gaits = createGaits(state);
+	for (let tick = 0; tick < 9; tick++) {
+		step(state, { ...drive, boost: tick === 0 }, 1 / 60);
+		gaits = advanceGaits(gaits, state);
+	}
+	expect(gaits.player.feet.every(function (foot) { return foot.lift > 0; })).toBe(true);
+	state.player.heat = 99.99;
+	step(state, { ...drive, sprint: true }, 1 / 60);
+	expect(state.player.overheated).toBe(true);
+	const { x, y } = state.player;
+	step(state, drive, 1 / 60);
+	gaits = advanceGaits(gaits, state);
+	expect(state.player).toMatchObject({ x, y, speed: 0 });
+	expect(gaits.player.feet.every(function (foot) { return foot.lift === 0; })).toBe(true);
 });
 
 test('chained Blackstep particle cannons keep half-cycle spacing through preparation', function () {
@@ -132,4 +156,57 @@ test('dashing during a sprint keeps weapons locked until the sprint ends', funct
 	expect(state.stats.shotsFired).toBe(0);
 	step(state, fire, 1 / 60);
 	expect(state.stats.shotsFired).toBeGreaterThan(0);
+});
+
+test('an overheated Warden stops mid-stride, drops its salvo and cannot spend coolant through restart', function () {
+	const { state, input } = duel('warden');
+	const dt = 1 / 60;
+	const p = state.player;
+	const driving = { ...input, stop: false, heading: -Math.PI / 4, throttleTarget: 1 };
+	step(state, { ...driving, fire: [true, false, false, true] }, dt);
+	for (let tick = 0; tick < 14; tick++) step(state, driving, dt);
+	expect(p.windup).toBeDefined();
+	expect(p.speed).toBeGreaterThan(0);
+	p.heat = 99.9;
+	step(state, { ...driving, fire: [false, true, false, false] }, dt);
+	expect(p.overheated).toBe(true);
+	expect(p.speed).toBe(0);
+	expect(p.windup).toBeUndefined();
+	const pose = [p.x, p.y, p.angle, p.turret];
+	const coolant = state.coolantCharges;
+	const shots = state.stats.shotsFired;
+	const held = { ...driving, heading: 0, aim: { x: 2400, y: 1900 }, coolant: true };
+	for (let tick = 0; tick < 150; tick++) step(state, { ...held, fire: [true, true, true, true] }, dt);
+	expect(p.overheated).toBe(true);
+	expect([p.x, p.y, p.angle, p.turret]).toEqual(pose);
+	expect(state.stats.shotsFired).toBe(shots);
+	for (let tick = 0; tick < 180 && p.overheated; tick++) step(state, held, dt);
+	expect(p.overheated).toBe(false);
+	expect(p.heat).toBeLessThanOrEqual(HEAT_RECOVERY);
+	expect(p.speed).toBeGreaterThan(0);
+	expect(state.coolantCharges).toBe(coolant);
+	step(state, input, dt);
+	step(state, { ...input, stop: false, coolant: true }, dt);
+	expect(state.coolantCharges).toBe(coolant - 1);
+});
+
+test('a shutdown freezes the rival and cancels its committed shot while its reactor continues to cool', function () {
+	const { state, input, enemy: rival } = duel('warden');
+	const dt = 1 / 60;
+	if (!rival.catalog || !rival.reactor) throw new Error('Missing rival reactor');
+	for (let tick = 0; tick < 240 && !rival.windup?.aim; tick++) step(state, input, dt);
+	expect(rival.windup?.aim).toBeDefined();
+	rival.reactor = { heat: 100, overheated: true };
+	rival.catalog.speed = rival.catalog.motorSpeed = 40;
+	const pose = [rival.x, rival.y, rival.angle, rival.hullAngle];
+	const shots = rival.catalog.shotsFired;
+	for (let tick = 0; tick < 150; tick++) step(state, { ...input, stop: false, heading: -Math.PI / 4, throttleTarget: 1 }, dt);
+	expect([rival.x, rival.y, rival.angle, rival.hullAngle]).toEqual(pose);
+	expect(rival.catalog.speed).toBe(0);
+	expect(rival.windup).toBeUndefined();
+	expect(rival.catalog.shotsFired).toBe(shots);
+	expect(rival.reactor.overheated).toBe(true);
+	for (let tick = 0; tick < 180 && rival.reactor.overheated; tick++) step(state, input, dt);
+	expect(rival.reactor.overheated).toBe(false);
+	expect(rival.reactor.heat).toBeLessThanOrEqual(HEAT_RECOVERY);
 });
