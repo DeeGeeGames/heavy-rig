@@ -49,7 +49,7 @@ const restockDryWeapons = function (state: CombatStateView) {
 };
 
 type TrialStage = 'arcade' | 'tank' | 'aim' | 'rotate';
-type BayHeatStage = 'overheat' | 'coolant' | 'recover';
+type BayHeatStage = 'overheat' | 'recover';
 type BayDrillStage = TrialStage | 'fire' | 'sprint' | 'legs-choice' | 'torso-choice' | 'nearest' | 'next' | 'destroy' | 'exit';
 export type BayBriefingStage = TrialStage | 'fire' | 'sprint' | 'overheat';
 export type BayStage = BayDrillStage | BayHeatStage;
@@ -60,6 +60,7 @@ export interface BayStep {
 	time: number;
 	turret: number;
 	fire: Controls['fire'];
+	sprint: boolean;
 	drive: Pick<Controls, 'drive' | 'turn' | 'stop'>;
 	aimX: number;
 	manualAim: boolean;
@@ -76,7 +77,7 @@ const isTrial = function (stage: BayStage): stage is TrialStage {
 	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate';
 };
 export const isBayHeatStage = function (stage: BayStage | undefined) {
-	return stage === 'sprint' || stage === 'overheat' || stage === 'coolant' || stage === 'recover';
+	return stage === 'sprint' || stage === 'overheat' || stage === 'recover';
 };
 
 const driveDirections = ['forward', 'back', 'left', 'right'] as const;
@@ -187,8 +188,8 @@ export const createBayLesson = function () {
 			return true;
 		},
 		skip: openExit,
-		resumeAfterOverheat: function (state: CombatStateView) {
-			if (heatStage === 'overheat') heatStage = state.coolantCharges > 0 ? 'coolant' : 'recover';
+		resumeAfterOverheat: function () {
+			if (heatStage === 'overheat') heatStage = 'recover';
 		},
 		target,
 		finishStep: function (state: CombatStateView, step: BayStep): BayStepResult {
@@ -200,14 +201,12 @@ export const createBayLesson = function () {
 				if (!player.overheated) {
 					heatStage = undefined;
 					if (sprintCompleteOnRecovery) openExit(state);
-				} else if (heatStage === 'coolant' && (state.events.includes('coolant') || state.coolantCharges === 0)) {
-					heatStage = 'recover';
 				}
 				return;
 			}
 			if (!overheatSeen && state.events.includes('overheat')) {
 				overheatSeen = true;
-				sprintCompleteOnRecovery = stage === 'sprint' && Boolean(player.sprinting);
+				sprintCompleteOnRecovery = stage === 'sprint' && step.sprint;
 				heatStage = 'overheat';
 				interrupt();
 				return 'overheat';

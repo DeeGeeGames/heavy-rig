@@ -7,7 +7,6 @@ import type { Settings } from './profile';
 type BayPrompts = EscapePrompts & Pick<Settings, 'keyboardSprintMode' | 'controllerSprintMode'>;
 interface BayReadout {
 	overheated: boolean;
-	coolantCharges: number;
 	sprinting: boolean;
 	sprintArmed: boolean;
 	overheatSeen: boolean;
@@ -51,7 +50,7 @@ const driveEffect: Record<'arcade' | 'tank', Record<TrialDirection, string>> = {
 };
 
 export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practice: BayPractice | undefined, readout: BayReadout) {
-	const { touch, gamepad, fire, closest, next, stop, key, sprint, startSprint, useVent } = controlLabels(prompts);
+	const { touch, gamepad, fire, closest, next, stop, key, sprint, startSprint } = controlLabels(prompts);
 	const direction = practice?.direction;
 	const hold = function (stick: 'left' | 'right') {
 		if (!direction) return '';
@@ -69,8 +68,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		: readout.sprinting ? `${sprintGoal} Weapons offline.`
 			: readout.sprintArmed ? `Drive to sprint. ${sprintGoal}`
 				: sprint ? `${startSprint} ${sprintGoal}` : startSprint;
-	const ventCue = `${useVent} to cool faster, or wait for ${HEAT_RECOVERY}% heat.`;
-	const recoverCue = `${readout.coolantCharges === 0 ? 'No coolant left. ' : ''}Cool to ${HEAT_RECOVERY}% heat to restore speed, sprint and weapons.`;
+	const recoverCue = `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
 	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
 		: 'Arm a ready mount, then track a tank and hold FIRE.';
@@ -90,9 +88,8 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
 			: `Use ${next} with two tanks in view to switch to a different one.`],
 		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue}`],
-		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to lockout', sprintCue],
-		overheat: ['Reactor lockout', recoverCue],
-		coolant: ['Vent coolant', ventCue],
+		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
+		overheat: ['Reactor shutdown', recoverCue],
 		recover: ['Reactor cooling', recoverCue],
 		exit: ['Bay door open', 'Walk through the green bay door when you’re ready.'],
 	};
@@ -151,7 +148,7 @@ interface BriefingCopy {
 
 const torsoMovement = function (prompts: EscapePrompts): ControlRow {
 	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
-	const detail = arcade ? 'Your legs follow movement. Aim in any direction, even directly behind you.'
+	const detail = arcade ? 'Move backward to retreat without turning around. Aim in any direction, even directly behind you.'
 		: 'You steer the legs separately from the sights.';
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
@@ -210,11 +207,11 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			note: overheatSeen ? `Try a ${BAY_SPRINT_SECONDS}-second sprint before leaving the bay.` : 'Watch the heat gauge. Sprint until the reactor overheats.',
 		};
 		case 'overheat': return {
-			title: 'Reactor lockout',
+			title: 'Reactor shutdown',
 			controls: [
-				{ action: 'Lockout', input: `${HEAT_LOCK}% heat`, detail: 'Top speed is halved. Sprint and weapons are disabled.' },
-				{ action: 'Vent', input: vent, detail: `${useVent} after resuming to spend one coolant charge and shed heat quickly.` },
-				{ action: 'Recover', input: `${HEAT_RECOVERY}% heat`, detail: 'Full speed, sprint and weapons return. You can also let the reactor cool on its own.' },
+				{ action: 'Shutdown', input: `${HEAT_LOCK}% heat`, detail: 'The rig stops. Steering, aiming, weapons and coolant go offline.' },
+				{ action: 'Vent', input: vent, detail: `${useVent} before shutdown to purge 55 heat with one coolant charge.` },
+				{ action: 'Recover', input: `${HEAT_RECOVERY}% heat`, detail: 'Your rig restarts automatically. Press Stop to clear a saved Tank throttle.' },
 			],
 			note: 'Sprinting and firing build heat in the same reactor.',
 		};

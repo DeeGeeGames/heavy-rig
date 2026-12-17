@@ -147,7 +147,9 @@ describe('Heavy Rig arsenal', function () {
 		for (const weapon of ['cluster-rockets', 'cluster-missiles'] as const) {
 			const state = createState({ starter: weapon }); state.spawnIn = 3600;
 			const y = weapon === 'cluster-missiles' ? state.player.y - GUIDED_TEST_RANGE : 480;
-			const direct = target(state, 900, y); const neighbor = target(state, 930, y); acquireMissileTarget(state, direct.id);
+			const direct = target(state, 900, y); const neighbor = target(state, 955, y);
+			Object.assign(direct, { stationary: true }); Object.assign(neighbor, { stationary: true });
+			acquireMissileTarget(state, direct.id);
 			step(state, { ...idle, targetId: direct.id, aim: direct, fire: [true, false, false, false] }, 1 / 60);
 			expect(state.stats.shotsFired).toBe(weapon === 'cluster-rockets' ? 1 : getWeapon(weapon).projectiles);
 			advance(state, weapon === 'cluster-missiles' ? 2 : .4, { ...idle, targetId: direct.id, aim: direct });

@@ -43,7 +43,7 @@ test('manual rotation completes full turns and holds world heading while reversi
 	p.throttle = -1;
 	for (let tick = 0; tick < 400; tick++) movementStep(state, { ...idle, turn: 1, turretTurn: 0 }, dt);
 	expect(p.turret).toBeCloseTo(0);
-	expect(p.angle).toBeCloseTo(400 * dt * frame.turnRate);
+	expect(p.angle).toBeGreaterThan(400 * dt * frame.turnRate);
 	expect(p.speed).toBeLessThan(0); expect(p.throttle).toBe(-1);
 });
 

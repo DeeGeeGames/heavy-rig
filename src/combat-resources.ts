@@ -6,7 +6,7 @@ export interface ReactorState { heat: number; overheated: boolean }
 export const HEAT_LOCK = 100;
 export const HEAT_RECOVERY = 35;
 export const rigSpeedMultiplier = function (overheated: boolean, sprinting = false, strafeAngle = 0) {
-	return overheated ? 0.5 : sprinting ? 1 + (SPRINT_SPEED_MULTIPLIER - 1) * Math.cos(strafeAngle) ** 2 : 1;
+	return overheated ? 0 : sprinting ? 1 + (SPRINT_SPEED_MULTIPLIER - 1) * Math.cos(strafeAngle) ** 2 : 1;
 };
 export const defaultReserves = function (loadout: readonly (WeaponId | null)[]): number[] {
 	return loadout.map(function (weapon) { return weapon === null ? 0 : getWeapon(weapon).ammunition?.defaultLoad ?? 0; });

@@ -4,34 +4,37 @@ import { ARENA, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simul
 import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
 import { fieldClippingPlanes } from './field-clipping';
+import { armorColor, sectionArcs, type Section } from './rig-armor';
 
 const radius = 192;
 export const createFiringArc = function () {
 	const parts: BufferGeometry[] = [];
-	const teal = new Color('#85efd4');
+	const paint = new Color();
 	const backing = new Color('#142d2c');
-	const add = function (part: BufferGeometry, color: Color, opacity: number) {
+	let offset = 0;
+	const band = function (section: Section, width: number, color: Color, opacity: number) {
+		const [start, end] = sectionArcs[section];
+		// Rotating the XY ring onto the ground negates its angles. Leave
+		// two degrees clear at each end, including the dark backing.
+		const radians = Math.PI / 180;
+		const part = new RingGeometry(radius - width / 2, radius + width / 2, 32, 1,
+			(2 - end) * radians, (end - start - 4) * radians).rotateX(-Math.PI / 2);
 		const colors = new Float32BufferAttribute(part.getAttribute('position').count * 4, 4);
 		for (let i = 0; i < colors.count; i++) colors.setXYZW(i, color.r, color.g, color.b, opacity);
 		part.setAttribute('color', colors);
 		parts.push(part);
+		const first = offset;
+		offset += colors.count;
+		return { section, first, end: offset, color: armorColor(1) };
 	};
-	const band = function (width: number, color: Color, opacity: number) {
-		const ring = new RingGeometry(radius - width / 2, radius + width / 2, 100);
-		add(ring.rotateX(-Math.PI / 2), color, opacity);
-	};
-	const mark = function (angle: number, start: number, end: number, width: number, color: Color, opacity: number) {
-		const plane = new PlaneGeometry(end - start, width);
-		add(plane.rotateX(-Math.PI / 2).translate((start + end) / 2, 0, 0).rotateY(-angle), color, opacity);
-	};
-	// The dark backing stabilizes contrast over terrain. Batch it and the
-	// colored markings in draw order so the whole indicator uses one mesh.
-	band(4, backing, 0.67);
-	band(1.8, teal, 0.72);
-	mark(0, radius - 8, radius + 8, 2.7, teal, 0.95);
+	const sections = (['front', 'left', 'right', 'rear'] as const).map(function (section) {
+		band(section, 6, backing, .8);
+		return band(section, 3.5, paint.set(armorColor(1)), .96);
+	});
 	const geometry = mergeGeometries(parts);
 	for (const part of parts) part.dispose();
 	if (!geometry) throw new Error('Cannot batch firing arc geometry');
+	const colors = geometry.getAttribute('color');
 
 	// Keep the markings on the playable surface when a mech turns at its edge.
 	const material = new MeshBasicMaterial({
@@ -45,6 +48,11 @@ export const createFiringArc = function () {
 	mesh.name = 'player-firing-arc';
 	mesh.visible = false;
 	mesh.renderOrder = 10;
+	// Armor belongs to the torso. Keep the original heading tick on the legs.
+	const tick = new Mesh(new PlaneGeometry(19, 3.5).rotateX(-Math.PI / 2).translate(radius, 0, 0),
+		new MeshBasicMaterial({ color: '#e2fff7', transparent: true, depthWrite: false, toneMapped: false }));
+	tick.renderOrder = 11;
+	mesh.add(tick);
 
 	return {
 		mesh,
@@ -54,11 +62,21 @@ export const createFiringArc = function () {
 			const { player, mission } = state;
 			const terrain = mission?.map.terrain;
 			mesh.position.set(player.x, groundHeight(terrain, player) + 1.5, player.y);
-			mesh.rotation.y = -player.angle;
-			drapeGroundGeometry(geometry, terrain, player, player.angle);
-			material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
+			mesh.rotation.y = -player.turret;
+			tick.rotation.y = player.turret - player.angle;
+			drapeGroundGeometry(geometry, terrain, player, player.turret);
+			drapeGroundGeometry(tick.geometry, terrain, player, player.angle);
+			material.clippingPlanes = tick.material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
+			for (const band of sections) {
+				const color = armorColor(player.armor?.[band.section] ?? 1);
+				if (color === band.color) continue;
+				band.color = color;
+				paint.set(color);
+				for (let i = band.first; i < band.end; i++) colors.setXYZ(i, paint.r, paint.g, paint.b);
+				colors.needsUpdate = true;
+			}
 		},
-		dispose: function () { mesh.removeFromParent(); geometry.dispose(); material.dispose(); },
+		dispose: function () { mesh.removeFromParent(); geometry.dispose(); material.dispose(); tick.geometry.dispose(); tick.material.dispose(); },
 	};
 };
 

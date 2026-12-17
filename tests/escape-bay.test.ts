@@ -28,7 +28,7 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 		let mouse = false;
 		let before: BayStep | undefined;
 		combat.setControls(function () {
-			before = { time: state.time, turret: state.player.turret, fire: raw.fire, drive: raw, aimX: stickAim, manualAim: mouse || stickAim !== 0, device: mouse ? 'keyboard' : 'gamepad' };
+			before = { time: state.time, turret: state.player.turret, fire: raw.fire, sprint: Boolean(raw.sprint), drive: raw, aimX: stickAim, manualAim: mouse || stickAim !== 0, device: mouse ? 'keyboard' : 'gamepad' };
 			return lesson.prepare(raw);
 		});
 		combat.setHooks({ afterStep: function () {
@@ -198,13 +198,13 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 			expect(state.time).toBe(frozenTime);
 			expect(state.stats.damageDealt).toBe(frozenDamage);
 			expect(state.player.heat).toBe(HEAT_LOCK);
-			lesson.resumeAfterOverheat(state);
-			expect(lesson.stage).toBe(hasCoolant ? 'coolant' : 'recover');
+			lesson.resumeAfterOverheat();
+			expect(lesson.stage).toBe('recover');
 			combat.setEnabled(true);
 			if (hasCoolant) {
 				step({ stop: true, coolant: true });
-				expect(state.coolantCharges).toBe(1);
-				expect(state.player.heat).toBeLessThan(HEAT_LOCK / 2);
+				expect(state.coolantCharges).toBe(2);
+				expect(state.player.heat).toBeGreaterThan(HEAT_LOCK / 2);
 				expect(lesson.stage).toBe('recover');
 			}
 			expect(state.player.overheated).toBe(true);
@@ -271,7 +271,8 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 		expect(state.stats.damageTaken).toBe(0);
 		expect(state.shots.some(function (shot) { return shot.owner !== undefined; })).toBe(false);
 		expect(crossed).toBe(false);
-		for (let tick = 0; tick < 500 && !crossed; tick++) step(walk(exit));
+		// The exit can be behind the legs, requiring a slower reverse walk.
+		for (let tick = 0; tick < 900 && !crossed; tick++) step(walk(exit));
 		expect(crossed).toBe(true);
 		expect(state.outcome).toBe('playing');
 		const outdoor = combat.attach(createEscape(frame));

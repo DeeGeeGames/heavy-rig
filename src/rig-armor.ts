@@ -1,5 +1,5 @@
 import { getWeapon, type WeaponMount } from './arsenal';
-import { usableMount } from './combat-resources';
+import { HEAT_RECOVERY, usableMount } from './combat-resources';
 import type { FrameId } from './frames';
 import { getHardpoints } from './hardpoints';
 import type { SpatialPoint } from './weapon-rig';
@@ -18,6 +18,9 @@ export interface RigArmor {
 export interface ArmTrack { readonly targetId: number; readonly arm: Arm; readonly progress: number }
 export const ARM_TRACK_RANGE = 900;
 export const sectionArcs = { front: [-55, 55], left: [-140, -55], right: [55, 140], rear: [140, 220] } as const;
+export const armorColor = function (integrity: number) {
+	return integrity <= 0 ? '#f06146' : integrity < .3 ? '#ff9859' : integrity < .7 ? '#f5ce72' : '#8cd7c8';
+};
 const BANK_OUTAGE = 12;
 const capacity = { front: 50, left: 23, right: 23, rear: 16 };
 const penetration = { front: 1.2, left: 1.4, right: 1.4, rear: 1.8 };
@@ -26,6 +29,10 @@ interface Armored { armor?: RigArmor | undefined }
 export const rigDriveFactor = function (body: Armored) { return body.armor?.front === 0 ? .7 : 1; };
 export const coolingFactor = function (body: Armored, locked: boolean) {
 	return (body.armor?.rear === 0 ? .65 : 1) * (locked ? 1.5 : 1);
+};
+
+export const restartSeconds = function (body: Armored, heat: number, cooling: number) {
+	return Math.max(0, heat - HEAT_RECOVERY) / (cooling * coolingFactor(body, true));
 };
 
 // In the field's downward-positive Y axis the rig's left lies counterclockwise.

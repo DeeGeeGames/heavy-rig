@@ -110,7 +110,7 @@ test('friendly Harrow allies stop to lob at range, and catalog Harrows commit ho
 	expect(state.player.hp).toBeCloseTo(100 - rigIntegrityDamage(state.frame, strike.damage) * getFrame(state.frame).incomingDamage);
 });
 
-test('heat lock halves the distance allied and hostile rigs drive under matching orders', function () {
+test('shutdown stops allied and hostile rigs while vehicles keep driving', function () {
 	const run = function (overheated: boolean) {
 		const state = createMissionState({ ...contract, kind: 'clearance' }, { map, squadmates: [kit('warden')] });
 		const wing = state.squadmates[0];
@@ -141,7 +141,7 @@ test('heat lock halves the distance allied and hostile rigs drive under matching
 	const cold = run(false), hot = run(true);
 	for (const rig of ['wing', 'catalog', 'preset'] as const) {
 		expect(cold[rig]).toBeGreaterThan(20);
-		expect(hot[rig]).toBeCloseTo(cold[rig] / 2, 5);
+		expect(hot[rig]).toBe(0);
 	}
 	expect(cold.tank).toBeGreaterThan(30);
 	expect(hot.tank).toBeCloseTo(cold.tank, 5);
