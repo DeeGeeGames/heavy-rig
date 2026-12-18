@@ -1,7 +1,8 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
+import { BoxGeometry, Color, CylinderGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
 import { createShipParts } from './launch-ship-parts';
 import { createLiftExhaust, type LiftPort } from './lander-engines';
 import { createDropPod } from './drop-pod';
+import { stackPaint } from './stack-paint';
 import { finishMiniature } from './painted-miniature';
 import type { TransportKind } from './transports';
 import { DROPSHIP_DECK, oxEngineX, shuttleBeamScale } from './launch-berths';
@@ -187,10 +188,33 @@ const roofNumber = function (parts: Parts, root: Group, shuttle: boolean) {
 	}
 };
 
-const createFerry = function (shuttle: boolean, livery?: { steel: string; accent: string }) {
-	const parts = createShipParts(livery?.steel ?? '#758a99', livery?.accent ?? (shuttle ? '#ffb536' : '#e76522'));
+type ShipColors = { steel: string; accent: string };
+
+// Reinforcements share the company dropship's slices. Select the opposing
+// paint per material so the first faction to land cannot recolor later waves.
+const paintDropship = function (parts: Parts, livery: ShipColors) {
+	stackPaint.set(parts.solid, {
+		uniforms: {
+			hullBase: { value: parts.steel.color }, trimBase: { value: parts.trim.color }, bandBase: { value: parts.accent.color },
+			hullColor: { value: new Color(livery.steel).convertLinearToSRGB() },
+			bandColor: { value: new Color(livery.accent).convertLinearToSRGB() },
+		},
+		shader: `
+			uniform vec3 hullBase, trimBase, bandBase, hullColor, bandColor;
+			vec3 stackCoat(vec3 paint, vec3 local) {
+				if (distance(sourceColor, bandBase) < .004) return bandColor;
+				if (min(distance(sourceColor, hullBase), distance(sourceColor, trimBase)) < .004) return hullColor;
+				return paint;
+			}`,
+	});
+};
+
+const createFerry = function (shuttle: boolean, livery?: ShipColors, stacked = false) {
+	const baked = stacked ? undefined : livery;
+	const parts = createShipParts(baked?.steel ?? '#758a99', baked?.accent ?? (shuttle ? '#ffb536' : '#e76522'));
 	const { box, beam, cylinder, dark, trim, recess, piston } = parts;
-	trim.color.set(livery ? livery.steel : '#eedfc4');
+	trim.color.set(baked?.steel ?? '#eedfc4');
+	if (stacked && livery) paintDropship(parts, livery);
 	const root = new Group();
 	root.name = livery ? 'hostile-dropship-vehicle' : shuttle ? 'company-shuttle-vehicle' : 'company-dropship-vehicle';
 	const half = halfWidth * (shuttle ? shuttleBeamScale : 1);
@@ -214,7 +238,7 @@ const createFerry = function (shuttle: boolean, livery?: { steel: string; accent
 		box(root, 'landing-shoe', dark, foot, 4, axle + 5, 35, 8, 44);
 		box(root, 'heel', trim, foot, 10, axle + 16, 28, 6, 18);
 	}
-	parts.batch(root, livery ? undefined : shuttle ? 'shuttle' : 'dropship');
+	parts.batch(root, baked ? undefined : shuttle ? 'shuttle' : 'dropship');
 
 	const lamps = new MeshBasicMaterial({ color: '#e8f3ce' });
 	const lens = parts.own(new BoxGeometry(1, 1, 1));
@@ -236,8 +260,8 @@ const createFerry = function (shuttle: boolean, livery?: { steel: string; accent
 	return { root, setRamp, setThrust: jets.setThrust, dispose: function () { root.clear(); lamps.dispose(); jets.dispose(); parts.dispose(); } };
 };
 
-export const createDropship = function (livery?: { steel: string; accent: string }) {
-	return createFerry(false, livery);
+export const createDropship = function (livery?: ShipColors, stacked = false) {
+	return createFerry(false, livery, stacked);
 };
 
 export const createCompanyTransport = function (kind: TransportKind | undefined) {

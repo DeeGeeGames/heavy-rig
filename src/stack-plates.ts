@@ -1,4 +1,4 @@
-import { shipPlates, type ShipPlate } from './launch-ship-parts';
+import { plateTemplates, type PlateTemplate } from './low-poly-parts';
 import type { FrameId } from './frames';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { BufferAttribute, BufferGeometry, Color, type Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
@@ -178,7 +178,7 @@ const parts = function (root: Group) {
 		// Auxiliary cartridges are authored in the socket's own uniform
 		// scale. Match the hull's pitch without changing the firing transform.
 		// Vehicles and procedural rigs use 100 world units per model unit.
-		const unit = torso ? 1 / (source.parent?.scale.x ?? 1) : shipPlates.get(geometry)?.unit ?? 100;
+		const unit = torso ? 1 / (source.parent?.scale.x ?? 1) : plateTemplates.get(geometry)?.unit ?? 100;
 		const warden = inverse && new Matrix4().multiplyMatrices(inverse, source.matrixWorld);
 		plates.push({ source, geometry, finish, unit, warden });
 	});
@@ -187,15 +187,15 @@ const parts = function (root: Group) {
 
 // The turntables and battlefield can share immutable samples, while each
 // WebGL context owns (and disposes) its own geometry and GPU bindings.
-type PlateKey = BufferGeometry | ShipPlate;
+type PlateKey = BufferGeometry | PlateTemplate;
 export type PlateSamples = WeakMap<PlateKey, NonNullable<ReturnType<typeof slicePlate>>>;
 export const createPlateCache = function (samples: PlateSamples = new WeakMap()) {
 	const cache = new Map<PlateKey, { plate: BufferGeometry; release: () => void }>();
 	const get = function (input: StackPlate) {
 		const { geometry } = input;
-		// Fleet templates live for the renderer's lifetime. Disposable model
+		// Shared templates live for the renderer's lifetime. Disposable model
 		// geometry still releases its GPU buffer when the asset is retired.
-		const key = shipPlates.get(geometry) ?? geometry;
+		const key = plateTemplates.get(geometry) ?? geometry;
 		const cached = cache.get(key);
 		if (cached) return cached.plate;
 		const sample = samples.get(key) ?? slicePlate(input);

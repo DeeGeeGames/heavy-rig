@@ -9,7 +9,6 @@ import { groundNormal } from './terrain-elevation';
 import type { FieldTerrain } from './field-terrain';
 import { VEHICLE_FIRE_SECONDS, type VehicleDefeat, type VehicleWreckPose } from './vehicle-destruction';
 import { VEHICLE_ALTITUDE, VEHICLE_SCALE, type VehicleKind } from './vehicle-dimensions';
-import { finishMiniature } from './painted-miniature';
 
 export { isVehicleKind, type VehicleKind } from './vehicle-dimensions';
 
@@ -134,8 +133,8 @@ export const createEnemyVehicle = function (kind: VehicleKind, { entryPlanes, wr
 	// weapons mounted to the physical hull so they tumble with it.
 	const poseWeapons = wreck ? undefined : articulateWeapons(root, assemblies, getEnemyWeaponRig(kind));
 	const responseRig = createMechResponseRig(root, kind === 'tank' ? turret : anatomy, assemblies.map(function (assembly) { return assembly.part; }), true);
-	parts.batch(root);
-	finishMiniature(root, 'armor');
+	// Wheels, weapon slides and rotors can have the same name at different scales.
+	parts.batch(root, function (_, slot) { return { key: root.name + '/' + slot, unit: 100 }; });
 	const bounds: { part: Mesh; corners: Vector3[] }[] = [];
 	root.traverse(function (object) {
 		if (!(object instanceof Mesh)) return;

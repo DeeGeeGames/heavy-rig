@@ -495,6 +495,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				}
 				if (state !== previousState || state.time < previousStateTime) {
 					stacks.reset();
+					if (!state.mission || state.mission.warzone || state.mission.contract.kind === 'defend') stacks.prepareDropship();
 					if (player) player.damage = {};
 					relayHp = undefined; relayHitAt = -10;
 				}

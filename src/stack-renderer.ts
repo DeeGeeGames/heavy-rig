@@ -1,4 +1,5 @@
 import { createStackGround } from './stack-field';
+import { createDropship } from './launch-ships';
 import type { TerrainBakeSource } from './terrain-bake';
 import { createStackBuildings, stackShadowLayer } from './stack-buildings';
 import type { BuildingCover } from './player-cover-contour';
@@ -188,6 +189,7 @@ export const createActorStacks = function (scene: Scene, camera: OrthographicCam
 	};
 	return {
 		add: function (root: Group) { if (!rigs.has(root)) rigs.set(root, bind(root)); },
+		prime: function (root: Group) { for (const part of cache.parts(root)) cache.get(part); },
 		remove, draw, clear, preload: cache.preload,
 		dispose: function () { clear(); line?.material.dispose(); },
 	};
@@ -196,8 +198,17 @@ export const createActorStacks = function (scene: Scene, camera: OrthographicCam
 export const createStackRenderer = function (renderer: WebGLRenderer, scene: Scene, camera: OrthographicCamera, sun: DirectionalLight) {
 	const actors = createActorStacks(scene, camera, sun);
 	const ground = createStackGround(), buildings = createStackBuildings(scene, sun);
+	let dropshipReady = false;
 	return {
 		add: actors.add, remove: actors.remove, preload: actors.preload,
+		// A company with only pods has never sampled a dropship. Prepare
+		// its hull at the scene change, before the first hostile wave.
+		prepareDropship: function () {
+			if (dropshipReady) return;
+			const ship = createDropship();
+			try { actors.prime(ship.root); dropshipReady = true; }
+			finally { ship.dispose(); }
+		},
 		draw: function (cover: readonly BuildingCover[] | undefined, terrain: TerrainBakeSource | undefined) {
 			try {
 				ground.show(terrain, sun.intensity);

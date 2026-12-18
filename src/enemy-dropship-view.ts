@@ -23,8 +23,9 @@ const shipColors = function (finish: MechFinish) {
 	return { steel: palette.primary[1], accent: palette.secondary[1] };
 };
 
-const createFlightView = function (parent: Group, flight: DropFlight, finish: MechFinish, boundary: Plane[], viewWidth: number) {
-	const ship = createDropship(shipColors(finish));
+const createFlightView = function (parent: Group, flight: DropFlight, finish: MechFinish, boundary: Plane[], viewWidth: number, stacks?: StackViews) {
+	const ship = createDropship(shipColors(finish), Boolean(stacks));
+	stacks?.add(ship.root);
 	const shadow = createDropshipShadow(Math.PI / 2 - flight.heading);
 	shadow.root.material.clippingPlanes = boundary;
 	parent.add(ship.root, shadow.root);
@@ -41,7 +42,7 @@ const createFlightView = function (parent: Group, flight: DropFlight, finish: Me
 			if (!ship.root.visible) shadow.root.visible = false;
 			return true;
 		},
-		dispose: function () { ship.root.removeFromParent(); ship.dispose(); shadow.dispose(); },
+		dispose: function () { stacks?.remove(ship.root); ship.root.removeFromParent(); ship.dispose(); shadow.dispose(); },
 	};
 };
 
@@ -105,7 +106,7 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 				const drop = warning.drop;
 				if (!drop) continue;
 				const finish = missionMechFinish(state.mission?.contract);
-				if (!flights.has(drop.flight)) flights.set(drop.flight, createFlightView(parent, drop.flight, finish, boundary, wideViewWidth()));
+				if (!flights.has(drop.flight)) flights.set(drop.flight, createFlightView(parent, drop.flight, finish, boundary, wideViewWidth(), stacks));
 				const pose = dropRigPose(drop, state.time);
 				if (!pose.visible) continue;
 				let view = passengers.get(warning);
