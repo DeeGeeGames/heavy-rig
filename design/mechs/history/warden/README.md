@@ -1,6 +1,10 @@
 # Warden historical checkpoints
 
-Current continuation: [selected P2 game-ready package](../../assets/warden/game-ready/README.md), [modularity proof](../../assets/warden/game-ready/modularity-proof.md), and [optimization procedure](../../game-optimization.md).
+For today's Warden start with the [playable selection](../../assets/warden/pixel/manifest.json)
+and [rebuild commands](../../assets/README.md#warden-kestrel-and-maul). The
+[P2 package](../../assets/warden/game-ready/README.md) supplies the underlying
+rig. Its [modularity proof](../../assets/warden/game-ready/modularity-proof.md)
+and [optimization procedure](../../game-optimization.md) cover that source.
 
 These narratives describe superseded dense-master stages; their approvals apply only to the recorded artifacts:
 

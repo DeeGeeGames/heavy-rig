@@ -1,58 +1,88 @@
-# Shared-world visual consistency
+# Reviewing a new rig design
 
-For a new chassis, attach the [playable Warden, Kestrel and Maul lineup](assets/playable-a-lineup.png) as the finish reference. Use its Mech Bay row to judge armor planes and color placement. Compare the candidate at the size of the Practice range row to judge silhouette, stance and weapon readability. Give the new chassis its own proportions and palette.
+## Use references for specific decisions
 
-The three approved concept PNGs in [visual-references.json](visual-references.json) supply construction cues such as how a weapon housing meets its pivot. The playable lineup sets the level of surface detail.
+The [playable Warden, Kestrel and Maul lineup](assets/playable-a-lineup.png)
+sets the finish. Use the close Rig Bay row to judge broad armor planes, edge
+treatment and blocks of paint. Use the Practice row to judge what survives at
+combat size. The [three approved concepts](visual-references.json) show how
+mechanisms connect. Their fine surface detail, proportions and weapon counts
+belong to those designs.
 
-## Prepare references
+Give each chassis its own silhouette, palette and stance. Forward or rearward
+knees, a low carrier without arms, an offset cockpit and asymmetric weapons all
+have precedents here. A shared finish leaves room for a different construction.
+Use a clean, full-resolution concept with readable joints and a small visor
+accent. Check the game camera separately. Avoid painting a pixel grid into
+the source.
 
-Run `bun run mech:prompt request.json new-output-directory`. Existing request
-JSON remains valid. For a baseline, the CLI verifies the lineup image hash and each concept reference's active
-baseline ID, chassis, recorded owner approval, image path and actual SHA-256.
-An outdated or modified reference stops composition; review and explicitly
-update the reference set instead of silently changing the hashes.
+For a registered baseline, [run the composer](README.md#compose-a-request).
+It verifies the lineup hash and the active reference IDs, chassis, approvals,
+paths and PNG hashes. Investigate missing LFS files or changed approvals before
+changing a reference. Attach the actual PNGs in `attachments.json` to the image
+generator. A path in a prompt cannot attach a file. For an unregistered study
+use the same reference set manually.
 
-Attach each actual PNG listed in the emitted `attachments.json` to the image
-generator as a style reference. The prompt identifies their role and forbids
-copying another chassis's equipment or producing a reference collage. A path in
-the prompt does not attach an image. Keep the exact prompt, request, attachment
-manifest and resulting PNG together during iteration.
+Record the purpose of any owner-supplied reference, such as knee direction or
+footprint. Preserve the actual submitted prompt, image inputs and hashes,
+including edits or combined reference sheets. Respect the scope of permission
+for private inputs. [Blackstep](chassis/blackstep/concept/a/attachments.json)
+records the roles and hashes of private references without redistributing them.
+For a sibling image edit, the approved same-chassis PNG is the edit target.
 
-For variants, the attachment manifest contains the same-chassis approved
-baseline as the edit target. Existing variant geometry-preservation rules take
-precedence; a variant is not an opportunity to redesign the body to resemble a
-different reference chassis.
+## Review the image
 
-The offline builder verifies the set when built and emits the same baseline
-reference instructions. Rebuild it after approvals or references change. Export
-its request and run the CLI to obtain the attachment manifest and pending family
-review record before promotion.
+Inspect the actual result beside the references at matched framing. Keep
+two reviews distinct.
 
-## Family review before turnaround generation
+1. **Family resemblance.** Compare paint against dark mechanisms, facets and
+   bevels, joint construction, and the silhouette at range. Check the requested
+   identity, including the direction of both thigh and shin links. In the
+   baseline's `family-review.json`, fill in the candidate path and SHA-256 and
+   give each criterion a `pass`, `fail` or `uncertain` with specific evidence.
+2. **Mounts.** Check every location against the request and current contract
+   or the clearly labeled proposal. Use the rig's own left and right. Count a
+   pod, barrel array or emitter bank as one assembly. Record asymmetry, empty
+   interfaces, supports, added or missing weapons and any occlusion. Separate
+   visible holes, simulated firing exits, shots per cycle and carried rounds.
+   Check the cockpit, armor, legs and fixed attachments for drift on variants.
 
-The CLI creates `family-review.json` with every criterion and owner approval
-pending. Compare the generated candidate beside the actual reference images
-using matched framing and presentation size. Record its repository-relative image
-path and SHA-256; evaluate the emitted criteria with `pass`, `fail` or `uncertain`
-and concrete visual evidence:
+Correct visible defects and use another angle to resolve uncertainty where
+needed. Mark hidden surfaces as unseen. Show the owner the image, comparison
+and mount findings. Record the decision against the exact image. One explicit
+decision can cover both the baseline and its presented comparison. A changed
+image needs fresh review. Keep older approvals within their recorded scope.
 
-- Material finish and armor/mechanism contrast.
-- Armor plate, bevel and subassembly construction.
-- Silhouette and weapon readability at Practice range size.
-- Joint and interface construction language.
-- The new chassis's distinct identity and legal mounts.
+## When four views are needed
 
-Keep the mount checklist separate. Plausible mount counts do not prove family
-consistency, and shared styling does not prove correct mounts or unseen surfaces.
-Resolve failures and uncertain visible evidence before presenting the baseline
-for approval. Present the candidate and reference comparison to the owner; record
-the explicit decision and exact candidate hash in the review. A single explicit
-decision may approve both the baseline and its presented family comparison.
+For **multi-view image-to-3D generation**, finish the family review and obtain
+approval of the baseline first. Use that actual image to derive four separate
+PNGs with matched neutral pose, scale, camera height, materials and lighting.
+Use orthographic or near-orthographic framing. Front and back establish width
+and connections. Own-left faces image-left and own-right faces image-right.
+Label files outside the images. A contact sheet is useful for comparison.
+Supply individual files to the generator.
 
-Retain the completed family review and attachment manifest alongside the approved
-concept. Only proceed to turnaround generation once the review passes and the
-owner has approved the exact baseline. This remains a manual visual/owner gate:
-the prompt composer cannot evaluate images or grant approval. Re-review after a
-candidate image change; changes to the reference set require checking affected
-pending work. Do not retroactively mark existing concepts as family-reviewed or
-invalidate their recorded approvals merely because this gate was introduced.
+Compare profiles for the same knee direction, joint centers and equipment.
+Check arm and pod supports, waist, hips, ankles, soles and the proposed rear
+and underside where visible. A far-side weapon may disappear in profile.
+Correct contradictions without adding hardware to expose concealed parts.
+
+Keep exact prompts, input and output hashes, the parent baseline, applicable
+request or brief, and review together in the draft. Get explicit approval
+of the **complete view set** before upload. Retain the selected views and
+manifest under `chassis/<id>/turnaround/<variant>/`. Directional prompts are
+manual.
+
+The owner permits public model generation and uploads for approved rig work.
+Honor narrower instructions for the specific run and any private inputs.
+[Blackstep](chassis/blackstep/turnaround/a/manifest.json) allowed one private
+run with those exact views. Check the authorized provider, visibility, number
+of runs and cost before sending anything. View approval alone does not
+authorize spending credits or sharing unrelated material.
+
+For **directly authored or already assembled geometry**, render the views from
+the fitted body. Include oblique, underside and game-angle views where useful.
+[Rook's assembled turnaround](chassis/rook/assembled-turnaround/review.md)
+shows how the view set can follow modeling. There is no need to generate
+four new concept images or upload a body to swap cartridges.

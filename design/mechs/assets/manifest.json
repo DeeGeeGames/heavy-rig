@@ -97,8 +97,8 @@
     },
     {
       "path": "design/mechs/assets/kestrel/game-ready/README.md",
-      "bytes": 4757,
-      "sha256": "2569781bed7cf6414a201ccb90cd346c28308a07a4baaa2b236ccae59d4009ee"
+      "bytes": 4774,
+      "sha256": "78b0f13456713c6920110e50a05b34be40573fe2bdc47895d18779730e3e66fc"
     },
     {
       "path": "design/mechs/assets/kestrel/game-ready/approval.json",
@@ -237,8 +237,8 @@
     },
     {
       "path": "design/mechs/assets/warden/game-ready/README.md",
-      "bytes": 12470,
-      "sha256": "121a8da358a96a965c289918374f2c1bec44a6f934ea730e944cc5230aae81b1"
+      "bytes": 11818,
+      "sha256": "77df1895e9689b18f270bc75e385fecc5bbc23e5c3e4d2e351762b3ba26cb08d"
     },
     {
       "path": "design/mechs/assets/warden/game-ready/approval.json",
@@ -272,8 +272,8 @@
     },
     {
       "path": "design/mechs/assets/warden/game-ready/modularity-proof.md",
-      "bytes": 9791,
-      "sha256": "57c3ec1e20e7fb3a85e73af20ba348b0769a9b0afc4548b3c191d57d56d4015a"
+      "bytes": 9595,
+      "sha256": "02b3151e796e5609999d6aa3de8060360e6992a12a8205a673bc806dab692e15"
     },
     {
       "path": "design/mechs/assets/warden/game-ready/modularity/alternate.glb",
@@ -857,8 +857,8 @@
     },
     {
       "path": "design/mechs/assets/maul/game-ready/README.md",
-      "bytes": 5978,
-      "sha256": "c33c802b38cea218e51365e784d2b578acfa58b6084dc8e3f36cca0f505078f9"
+      "bytes": 6231,
+      "sha256": "2b45082b40b7b67e43ccca1bf5f950d9460cd30933451d400d3b2b732f1f2232"
     },
     {
       "path": "design/mechs/assets/maul/game-ready/approval.json",
@@ -2322,8 +2322,8 @@
     },
     {
       "path": "design/mechs/assets/blackstep/README.md",
-      "bytes": 3232,
-      "sha256": "7327f2f1181eb5957eff8e6f09caa7d69ab384e41d84229a048b9a1f00c5fa9c"
+      "bytes": 3686,
+      "sha256": "2f2834f964b8ffa5cc576fa1dc08667d680019f580b4889caafe7adaadf91a21"
     },
     {
       "path": "design/mechs/assets/blackstep/articulation/approval.json",

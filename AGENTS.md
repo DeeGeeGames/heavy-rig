@@ -13,6 +13,6 @@
 - Deliver through PRs against protected `master`; never bypass protection or merge without every required check succeeding for the current head.
 - Release task-created processes and browser tabs; preserve shared/user resources.
 
-## Mech image design
+## Mech design and production
 
-For mech appearance, baseline images, or visual variants, read `.agents/skills/mech-design/SKILL.md` and use `design/mechs/README.md`. The design records, approved images and current gameplay hardpoints are the source of truth across chats. Keep candidates as drafts until explicit owner approval; review mount accuracy at every step. Do not replace game assets as part of concept-image approval.
+For chassis concepts, visual variants or model production, read `.agents/skills/mech-design/SKILL.md` and start at `design/mechs/README.md`. Review mounts at every step. Use the proposed brief for an unregistered design and current gameplay hardpoints for a registered frame. Approved images and design records establish appearance and approval scope. Keep candidates as drafts until explicit owner approval. Do not replace game assets as part of concept-image approval.

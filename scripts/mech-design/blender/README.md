@@ -1,19 +1,23 @@
-# Mech authoring commands
+# Blender authoring and source studies
 
-Start with [the selected Warden package](../../../design/mechs/assets/warden/game-ready/README.md)
-and [the optimization procedure](../../../design/mechs/game-optimization.md).
-Normal startup installs approved Kestrel A and Maul A; Warden remains opt-in.
-Derive candidates into a new ignored
-`design/mechs/generated/` directory; promote only after the required review.
+Start with [asset production](../../../design/mechs/asset-production.md) for
+a new family or [the playable rebuilds](../../../design/mechs/assets/README.md)
+to reproduce a shipped kit. The playable rebuilds work from retained inputs
+without Blender. Use this page for [imported geometry](#inventory-and-package-a-new-source)
+and high-detail studies. [Blackstep](../../../design/mechs/assets/blackstep/README.md#authoring)
+has its own articulation, fitting and receiver repair commands.
 
-## Restore and rebuild the selected derivative
+## Restore and rebuild the high-detail Warden source
+
+This [P2 package](../../../design/mechs/assets/warden/game-ready/README.md)
+feeds the Warden shell builder. Use a fresh ignored output directory.
 
 ```sh
 git lfs install --local
 git lfs pull
 bun install --frozen-lockfile
-python scripts/mech-design/verify-assets.py
-python scripts/mech-design/build-warden-game-ready.py --repo . \
+python3 scripts/mech-design/verify-assets.py
+python3 scripts/mech-design/build-warden-game-ready.py --repo . \
   --output design/mechs/generated/warden-rebuild \
   --blender-command 'flatpak run org.blender.Blender'
 ```
@@ -120,7 +124,14 @@ blender --background --factory-startup --python-exit-code 1 \
 
 ## Generate a standalone study and opt-in game preview
 
+The preview builder targets an A source on Warden, Kestrel or Maul. It cannot
+validate a new family or a pair of cartridge files. Use a compatible source.
+The retained two-mount Maul predates the four base sockets expected today.
+Use the [production checks](../../../design/mechs/asset-production.md#verify-and-retain)
+for current fits and runtime additions.
+
 ```sh
+mkdir -p design/mechs/generated
 bun scripts/mech-design/build-authored-preview.ts \
   public/assets/mechs/warden/game-ready.glb \
   design/mechs/generated/warden-preview
@@ -153,7 +164,7 @@ To derive a new candidate, use `build_warden_pod.py` or
 folder. Then package and verify the actual export:
 
 ```sh
-python scripts/mech-design/package-optimized-glb.py \
+python3 scripts/mech-design/package-optimized-glb.py \
   --repo "$PWD" --input design/mechs/generated/right-pod-rebuild/pod-raw.glb \
   --output design/mechs/generated/right-pod-rebuild/pod.glb
 ```
@@ -229,8 +240,8 @@ Fetch `git fetch origin refs/pull/69/head` if the archived commit is absent
 from a fresh clone after merge. To rerun historical component packaging/inventory
 commands, use a separate
 checkout at that record's Git revision, restore LFS, and follow the README and
-manifest from that revision. Current production continuation is the selected
-P2 recipe above. Retained historical helpers preserve editable authoring work; five superseded
+manifest from that revision. The P2 recipe above superseded this dense source.
+Retained historical helpers preserve editable authoring work. Five superseded
 audit/trial/render tools are archived at their per-file revisions in that index.
 The [history index](../../../design/mechs/history/warden/README.md) separates the
 old narrative reviews from current continuation. These are not extra steps for

@@ -1,17 +1,17 @@
-# Game optimization procedure
+# Optimizing an existing 3D source
 
-Stage 7 builds a game derivative from the selected source. Measure its actual
-geometry, sections, textures and expected scene use before choosing the work.
-Keep acceptable geometry near budget and repair expensive or visibly defective
-features selectively. Rebuild structural meshes and bake detail when that work
-has a demonstrated benefit. Use this procedure with
-the [production stages](asset-production.md) and
-[modular consistency rules](asset-production.md#modular-consistency-rules).
+Use this procedure for a measured problem in a source mesh or export. For a
+new family, start with [asset production](asset-production.md). Direct plate
+construction can go straight to [export checks](#4-verify-the-actual-export).
+Use only the repair and bake steps that fit the source. Keep the
+[shared interfaces](asset-production.md#modular-consistency-rules) intact.
 
-The Warden pod is the first owner-approved component example. Its geometry
-choices and reduction percentage are evidence for that component, not defaults
-for every body part or chassis. Whole-model runtime acceptance remains stage 8;
-exercise the workflow on another chassis before calling it broadly validated.
+Measure geometry, sections, textures and expected scene use before choosing
+the work. Keep acceptable geometry and repair expensive or visibly defective
+features selectively. There is no roster-wide triangle count, reduction ratio,
+material count or texture budget. The Warden pod examples below document
+one high-detail source. [Blackstep](assets/blackstep/README.md) preserves a
+sculpted silhouette with a separate packing and clearance recipe.
 
 ## 1. Freeze the source and record the component contract
 
@@ -95,7 +95,7 @@ Export GLB, apply the documented packaging step, then validate that exact file.
 Record its hash, tool versions and source hashes with the results. Check:
 
 - Evaluated triangle counts, finite positions, valid normals/tangents and valid
-  glTF data, with textures present and usable in the target loader.
+  glTF data, with any required textures, vertex colors and paint masks intact.
 - Expected node identities, parent-local transforms, pivots, sockets and firing
   anchors. Normalize scale/orientation consistently across connected parts; an
   isolated proof that retains source units must say so.
@@ -111,7 +111,8 @@ Record its hash, tool versions and source hashes with the results. Check:
 Measure material sections and textures as well as triangles. Sections are not a
 measurement of runtime draw calls, and lower counts do not prove a frame-time
 gain. Report encoded size and texture-memory assumptions; compare actual runtime
-performance with representative equipment and crowds at stage 8.
+performance with representative equipment and crowds in the game. Include
+runtime additions such as auxiliary weapons and articulated forefeet.
 
 ## 5. Produce the comparison and record acceptance
 
@@ -142,7 +143,7 @@ code for one mechanical shape is not a universal automatic reconstruction tool.
 
 The approved left/right pod packages retain editable bake sources, selected GLBs,
 source comparisons and complete matched review views. They are reusable inputs
-to the current derivative; their isolated reduction percentages and original
+to the high-detail Warden source. Their isolated reduction percentages and original
 texture sizes are not whole-mech targets. See the
 [component approvals](chassis/warden/approved-pod-optimization.json),
 [right-side approval](chassis/warden/approved-right-pod-optimization.json) and
@@ -173,15 +174,15 @@ P2.0 50K source rather than globally reducing the accepted dense master. The
 selected source returned 44,793 triangles. It is frozen under
 `assets/warden/game-ready/source.glb`; the explicit recipe and runtime candidate
 are documented in [the game-ready package](assets/warden/game-ready/README.md).
-The current exact revision has owner visual approval and remains opt-in until
-in-game acceptance. Its budget and feature rules are specific to Warden.
+That approval covers the recorded high-detail revision. The playable family
+uses the [selected shell and cartridges](assets/warden/pixel/manifest.json).
 
 Reuse the approved pod geometry and bakes as modules when fitting permits.
 Small bounded fitting adjustments, a shared atlas and scoped collar reduction
 reach the requested 30K–40K range without a whole-model collapse pass. Retarget
 the existing gait recipe to measured new pivots and actual sole geometry.
 Derive visual and combat firing origins from the same graph; eight visible
-launcher cells still map to six gameplay slots.
+launcher cells on each pod map to six indexed exits on one hardpoint.
 
 Observed integration repairs are part of this recipe:
 
@@ -204,7 +205,7 @@ Observed integration repairs are part of this recipe:
   Reproject exits just outside that face and keep it out of projectile collision.
 - Resolve mount ownership before designing aim math. The Warden ports are rigid
   torso children; derive origins from a shared simulation-owned torso pose.
-  Do not add per-weapon gimbals or stabilization to compensate for moving origins.
+  Keep that source-specific rule separate from the live ARC tracking mechanism.
   Rendering must not become authoritative for projectile spawn positions.
 
 Standard integer attribute quantization and MikkTSpace tangents retain native
@@ -214,19 +215,13 @@ The full recipe has reproduced a selected candidate byte-for-byte; binary
 repeatability on this toolchain does not establish cross-chassis repeatability,
 owner visual acceptance or hardware frame-time performance.
 
-## Continue from the selected result
+## Rebuilding after a source change
 
-1. Restore retained inputs, verify hashes, and use the selected game-ready recipe.
-2. Rebuild in a fresh ignored directory and validate the actual exported asset.
-   Compare its hash and compact validation results with the selected revision.
-3. Generate the standalone study/game preview with the tracked preview builder.
-   Record visual approval against the exact export; source, component and whole-
-   model approvals have separate scopes.
-4. Integrate the selected Warden A for game-camera/lighting, firing, gait and
-   representative crowd measurements. Owner appearance/feel and hardware results
-   remain separate from automation. Review other module configurations when built.
-5. Apply the procedure to a second chassis. Supply its own source-specific recipe
-   and feature decisions, then revise the process using the observed work.
+Check which [playable recipes](assets/README.md) consume the changed source.
+Rebuild those bodies and their paired cartridge bundles in fresh ignored
+directories. Compare the exported geometry and the assembled variants in the
+[production preview](asset-production.md#verify-and-retain). A successful
+high-detail study alone cannot verify the playable silhouettes or fittings.
 
 ## Lessons from superseded routes
 
@@ -237,10 +232,10 @@ GLB alone does not prove lower runtime cost. For this Warden, a near-budget sour
 plus selected module reuse/repair produced the accepted result with less broad
 reconstruction. This remains a chassis-specific observation.
 
-World-space weapon stabilization and flexible connectors were discarded. Resolve
-rigid ownership first: torso carries arms/pods; shin carries ankle guards; foot
-carries toe/sole/bearing. Verify those relationships through motion before adding
-aim corrections. Use shared simulation-owned pose data for firing origins.
+The high-detail Warden trial discarded world-space weapon stabilization and
+flexible connectors. Its torso carries arms and pods, the shin carries ankle
+guards and the foot carries the sole and bearing. Verify ownership on each
+new source and use shared simulation pose data for firing origins.
 
 The old dense-master component sequence is historical. Its derivative exports
 and full traces are recoverable from [the archive index](assets/warden/archived-outputs.json).

@@ -1,14 +1,13 @@
 # Warden optimization direction
 
-The previous component-by-component dense-master sequence is superseded by the
-owner-approved P2.0-based Warden A derivative. Continue from
-[the selected package](../../assets/warden/game-ready/README.md) and
-[the current optimization procedure](../../game-optimization.md).
+For the playable family, start with the [selected shell and cartridges](../../assets/warden/pixel/manifest.json)
+and [rebuild commands](../../assets/README.md#warden-kestrel-and-maul).
+The [high-detail P2.0 package](../../assets/warden/game-ready/README.md)
+supplies the rig beneath that shell. It superseded the dense-master sequence.
 
-Next: integrate the selected asset for real in-game review and representative
-performance measurements. Do not begin another geometry-reduction pass without
-a measured problem. Other equipped variants and a second-chassis trial remain
-future work.
+Measure the assembled family in representative game scenes before deciding on
+further [optimization](../../game-optimization.md). Use the
+[runtime checks](../../asset-production.md#verify-and-retain) for affected fits.
 
 The historical inventory and component priorities are available at Git revision
 `04127e5d3fcce414de4e460d2adef2248482d755`. Removed derivative files and their

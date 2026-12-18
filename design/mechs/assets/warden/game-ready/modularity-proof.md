@@ -4,15 +4,15 @@ The owner replied **"Approved" on 2026-11-15** to retention of the exact
 presented configurations as a whole-weapon assembly proof, accepting rough
 appearance only within the experiment. [modularity/approval.json](modularity/approval.json)
 records the explicit prompt, statement, source/export hashes and remaining gates.
-Parent technical review passed for `a95e8ff`; subsequent cleanup requires
-separate parent review. The selected public GLB and its earlier approval are unchanged.
+Technical review passed for `a95e8ff`. The selected public GLB and its earlier approval are unchanged.
 This approval does not cover production appearance/replacement, runtime loadouts,
-hardware performance, another chassis or PR merge. PR69 must remain draft.
+hardware performance, another chassis or PR merge. For the playable family
+use the [current assembly rules](../../../asset-production.md#modular-consistency-rules).
 
 ## Boundary and legal equipment
 
-The live `src/hardpoints.ts` Warden slot 0 is `left-gun`, permitting `autocannon`
-and `machine-gun`; `src/arsenal.ts` defines the latter as one projectile per shot.
+The proof used `autocannon` and `machine-gun` on Warden slot 0, `left-gun`.
+Check [hardpoints.ts](../../../../../src/hardpoints.ts) for the full current list.
 The proof replaces the complete left weapon assembly, including its outer armor.
 The selected torso-owned structural neck and collars remain byte-identical.
 There is no torso rebuild, new body master, copied gait implementation, material
@@ -43,10 +43,11 @@ under design assets. Existing Git LFS rules cover the two GLBs and review PNGs.
 
 ```sh
 git lfs install --local
-git lfs pull --include='public/assets/mechs/warden/game-ready.glb,design/mechs/assets/warden/game-ready/modularity/**' --exclude=''
+git lfs pull
 bun install --frozen-lockfile
-# Use a new ignored output directory; the builder refuses overwrites.
-python scripts/mech-design/build-warden-modularity.py \
+python3 scripts/mech-design/verify-assets.py
+# The builder requires a fresh output directory.
+python3 scripts/mech-design/build-warden-modularity.py \
   --output design/mechs/generated/warden-modularity-restored
 cmp design/mechs/generated/warden-modularity-restored/alternate.glb \
   design/mechs/assets/warden/game-ready/modularity/alternate.glb
@@ -59,9 +60,6 @@ cp design/mechs/assets/warden/game-ready/modularity/review/*.png \
 bun scripts/mech-design/build-modularity-preview.mjs \
   design/mechs/generated/warden-modularity-restored
 bun run check
-# For the complete checkpoint manifest, restore all LFS assets first:
-git lfs pull
-python scripts/mech-design/verify-assets.py
 ```
 
 To rerender instead of copying the exact matched stills:

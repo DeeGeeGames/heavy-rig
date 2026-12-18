@@ -1,13 +1,17 @@
-# Warden A game derivative
+# Warden A high-detail source
 
-Selected runtime file: `public/assets/mechs/warden/game-ready.glb` (SHA-256
+For the playable family start with the [selected shell](../pixel/manifest.json)
+and [rebuild commands](../../README.md#warden-kestrel-and-maul). The original
+high-detail export and the motion reviewed with it are documented here.
+
+The source file is `public/assets/mechs/warden/game-ready.glb` (SHA-256
 `734620011cfa6f846cc4bf6819a6f140695815a35311581984b148be881c71de`).
 The owner approved this exact visual revision and demonstrated motion; see
 [approval.json](approval.json). The local opt-in procedural locomotion preview
 also has owner acceptance, recorded under validation limits below.
-Normal game startup now loads Warden A alongside Kestrel A and Maul A through
-`src/game-assets.ts`, including the rig handling playground. Loading failures or
-timeouts retain the procedural fallback. Historical approvals retain their own scopes.
+The game and rig handling playground load the playable Warden body and
+cartridges through `src/game-assets.ts`. A loading failure or timeout retains
+the procedural fallback.
 
 The file contains 39,748 triangles, 16 mesh sections, three materials, two shared
 128×128 images, twelve rigid motion groups, twenty firing/logical anchors plus eight attachment anchors and three
@@ -15,15 +19,10 @@ in-place animation clips (`walk`, `run`, `backward`). It is 1,036,424 bytes.
 Quantized vertex attributes use standard `KHR_mesh_quantization`, supported by
 Three.js GLTFLoader without an additional decoder. MikkTSpace tangents are included.
 
-## Use in Heavy Rig
+## High-detail study
 
-`src/authored-game.ts` is an optional startup replacement for `src/main.ts`:
-it preloads the public GLB, installs its model factory and physical weapon rigs
-atomically, then imports the normal game. Existing save/gameplay contracts and
-six logical launcher tubes per bank are preserved. Normal startup uses the shared
-`src/game-assets.ts` loader; this optional entry remains available for isolated previews.
-
-For another entry point:
+For an isolated study, install the model and its weapon origins together
+before creating any presentation instances.
 
 ```ts
 import { loadAuthoredWarden } from './authored-mech';
@@ -65,10 +64,9 @@ is best effort for this owner-directed motion pass: an exhausted clearance searc
 retains the reachable leg pose instead of stopping the game. Some guard contacts
 and intersections are accepted for review. Separate toe articulation is absent.
 
-The Warden chassis's forward gameplay speed is 180 m/s, doubled from 90 at the
-owner's request. Existing carried-weight modifiers still apply; reverse speed,
-steering and collision rules are unchanged. The inspector's Run mode uses the
-same 180 m/s forward speed.
+The 180 m/s samples belong to this study. Use [frames.ts](../../../../../src/frames.ts)
+for current speeds and [the production checks](../../../asset-production.md#verify-and-retain)
+for today's gait, including articulated forefeet.
 
 A shared numeric sampler supplies the same procedural pelvis and torso pose to
 the renderer and physical muzzle calculations. Gameplay does not read back render
@@ -89,24 +87,13 @@ cells are mapped explicitly by `WARDEN_LOGICAL_TUBE_MAPPING`; salvo size does no
 change. Baked launcher faces are visual surfaces, not projectile colliders.
 The existing analytic gameplay collision shapes remain authoritative.
 
-Build standalone production previews with the exact asset embedded:
-
-```sh
-bun scripts/mech-design/build-authored-preview.ts \
-  public/assets/mechs/warden/game-ready.glb \
-  design/mechs/generated/warden-preview
-```
-
-This emits `study.html` and `game.html`, using the real camera/model factory,
-combat rig definitions and existing game startup. The inspector offers motion,
-view, independent aim and physical-exit checks. It does not promote the asset.
-
 ## Validate and preview
 
 After restoring inputs and installing Bun dependencies:
 
 ```sh
 bun scripts/mech-design/verify-game-ready.mjs
+mkdir -p design/mechs/generated
 bun scripts/mech-design/build-authored-preview.ts \
   public/assets/mechs/warden/game-ready.glb \
   design/mechs/generated/warden-preview
@@ -140,7 +127,7 @@ and recessed backs. The old gait recipe is retargeted to the new measured pivots
 Use Python 3.14.7 with Pillow 12.3.0, Blender 5.2 and Bun 1.3.14:
 
 ```sh
-python scripts/mech-design/build-warden-game-ready.py --repo . \
+python3 scripts/mech-design/build-warden-game-ready.py --repo . \
   --output design/mechs/generated/warden-rebuild \
   --blender-command 'flatpak run org.blender.Blender'
 ```
@@ -163,8 +150,9 @@ The retained validation summary identifies its exact asset hash and checks.
 Earlier 1,448/181-pose runtime audits cover the torso-binding revision `a0194813…`;
 the shin-guard revision preserves those animation tracks and changes only guard
 ownership, with a separate export/gait comparison.
-The ownership mapping and repair rules are specific to this Warden source;
-a second chassis is still required before calling the process general.
+The ownership mapping and repair rules are specific to this Warden source.
+[Kestrel](../../kestrel/game-ready/README.md) reused the inventory and neutral
+rig packager with its own repairs.
 
 ## Validation limits
 
@@ -195,8 +183,7 @@ modest improvement over the raw source's 1.15 MiB geometry, not a large RAM clai
 
 With all sections visible, 1/8/24 mechs require 16/128/384 model draws while shared geometry and
 the two asset maps remain constant. Per-instance transforms, joint solving and material
-clones still add CPU cost. The workflow fetches only shipped public mech LFS
-objects in build/Pages jobs; the build rejects unresolved GLB pointer files.
+clones still add CPU cost. These estimates apply only to this source.
 
 Before adopting these choices across the roster, measure actual draw calls,
 CPU/GPU frame times and memory in representative real game crowds, equipment,

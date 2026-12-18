@@ -1,4 +1,10 @@
-# Maul A game asset
+# Maul A high-detail source
+
+This package predates the [four-mount redesign](../pixel/four-mount-review.json).
+It has two forearm slots. The [playable shell](../pixel/manifest.json) also
+has two inboard positions, and Maul B gains two shoulder guns at runtime.
+Use the [playable rebuilds](../../README.md#warden-kestrel-and-maul) for the
+current loader. The measurements and motion below describe the earlier review.
 
 The owner approved the material finish, scale and demonstrated runtime motion
 after the upright-torso and knee-direction repairs. [Approval](approval.json)
@@ -7,7 +13,7 @@ records costs and contracts. The approval covers the presented Maul A visuals.
 Physical keyboard/controller/touch feel, audio and representative hardware or
 crowd performance remain separate from visual approval and software checks.
 
-The retained `maul.glb` and shipped
+The retained `maul.glb` and its public authoring copy
 `public/assets/mechs/maul/game-ready.glb` have the same SHA-256:
 `79809952e7c1e86c05b813722986abdaf6a4a104ff8ce5ed7a72cd410ce653d1`.
 The export contains 50,718 triangles, ten rigid sections, one shared material,
@@ -17,11 +23,9 @@ weapon slots. Its payload is 1,783,372 bytes and needs no geometry decoder.
 Two forearm pod assemblies are interchangeable torso children. Empty slots hide
 their pod geometry while retaining torso-owned connectors. Six gameplay tubes
 per pod map to six real bores in each visual 4×4 cartridge; the sixteen visible
-bores do not change salvo size or ammunition capacity. Maul B/C retain their
-procedural models. Normal startup uses `src/game-assets.ts` to preload Kestrel
-and Maul independently, with five-second deadlines and procedural fallbacks.
-Late loading results are disposed. The per-chassis preview entries remain
-available. Existing simulation collision proxies stay authoritative.
+bores do not change salvo size or ammunition capacity. Normal startup loads
+all three playable variants and keeps procedural models available as fallbacks.
+Existing simulation collision proxies stay authoritative.
 
 The approved runtime height, 153.65404829172167 game units, matches the posed
 procedural Maul. The runtime measures this source's pivots and soles and uses
