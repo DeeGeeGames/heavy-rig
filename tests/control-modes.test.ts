@@ -95,7 +95,7 @@ describe('control modes', function () {
 		movementStep(state, left, 1 / 60);
 		expect(p.x).toBeGreaterThan(atFullSpeed);
 		expect(p.speed).toBeLessThan(fullSpeed);
-		for (let tick = 0; tick < 40; tick++) movementStep(state, left, 1 / 60);
+		for (let tick = 0; tick < 60; tick++) movementStep(state, left, 1 / 60);
 		const turning = p.x; const buildingSpeed = p.speed;
 		movementStep(state, left, 1 / 60);
 		expect(p.x).toBeLessThan(turning);

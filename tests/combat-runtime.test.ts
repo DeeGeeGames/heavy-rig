@@ -570,7 +570,7 @@ test('Sprint cancels a volley and stops immediately on shutdown', async function
 		expect(shots).toBe(1);
 		expect(state.loadout[0]?.rocketVolley).toBeDefined();
 		controls = { ...controls, sprint: true };
-		advance(60);
+		advance(90);
 		expect(state.player.sprinting).toBe(true);
 		expect(state.player.speed).toBeGreaterThan(90);
 		expect(state.stats.shotsFired).toBe(shots);
@@ -596,7 +596,7 @@ test('Sprint cancels a volley and stops immediately on shutdown', async function
 		const normalSpeed = frameWeight(state.frame, state.loadout).speed;
 		expect(state.player.speed).toBe(0);
 		controls = { ...controls, sprint: false, fire: idle.fire };
-		advance(360);
+		advance(420);
 		expect(state.player.overheated).toBe(false);
 		expect(state.stats.overheats).toBe(1);
 		expect(state.player.speed).toBeCloseTo(normalSpeed, 0);

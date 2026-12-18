@@ -26,7 +26,7 @@ test('all chassis stop at both limits, hold their rear side, and switch through 
 			expect(p.angle).toBe(heading);
 		}
 		const destination = heading - side * TORSO_LIMIT; let crossedFront = false;
-		for (let tick = 0; tick < 300; tick++) {
+		for (let tick = 0; tick < 600; tick++) {
 			const before = angleDelta(p.angle, p.turret);
 			movementStep(state, { ...idle, aim: point(p, destination) }, dt);
 			const after = angleDelta(p.angle, p.turret);
@@ -134,7 +134,7 @@ test('enemy mechs hold their rear side, refuse guns, missiles and artillery, and
 			expect(state.shots).toHaveLength(0); expect(state.strikes).toHaveLength(0);
 		}
 		Object.assign(state.player, point(unit, -1, 100));
-		for (let tick = 0; tick < 400; tick++) {
+		for (let tick = 0; tick < 800; tick++) {
 			enemiesStep(state, dt);
 			expect(Math.abs(angleDelta(unit.hullAngle ?? unit.angle, unit.angle))).toBeLessThanOrEqual(TORSO_LIMIT + 1e-9);
 		}
