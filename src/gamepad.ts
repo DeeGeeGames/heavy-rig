@@ -1,5 +1,5 @@
 import { defaultController, DPAD_DOWN, DPAD_LEFT, DPAD_RIGHT, DPAD_UP, VIEW_BUTTON, type ControllerBindings } from './bindings';
-import type { FireInputs } from './arsenal';
+import type { TriggerInputs } from './arsenal';
 import type { SteamPadInfo } from './steam-input';
 
 export type GamepadSnapshot = Pick<Gamepad, 'axes' | 'buttons' | 'connected' | 'index' | 'mapping' | 'id'> & { readonly steamInput?: SteamPadInfo };
@@ -24,7 +24,7 @@ export interface PadInput {
 	aimX: number;
 	aimY: number;
 	pointDirection: { x: number; y: number } | undefined;
-	fire: FireInputs;
+	fire: TriggerInputs;
 	coolant: boolean;
 	stop: boolean;
 	sprintHeld: boolean;

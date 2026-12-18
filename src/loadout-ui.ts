@@ -4,7 +4,7 @@ import type { Loadout } from './company';
 import type { FrameId } from './frames';
 import { getHardpoints, numberedHardpoints } from './hardpoints';
 
-export const MOUNTS = [
+export const FIRE_BINDINGS = [
 	{ action: 'mount-0', mouse: 'LEFT', pad: 'RT / R2', key: '1', button: 0 },
 	{ action: 'mount-1', mouse: 'RIGHT', pad: 'LT / L2', key: '2', button: 2 },
 	{ action: 'mount-2', mouse: 'MIDDLE', pad: 'RB / R1', key: '3', button: 1 },

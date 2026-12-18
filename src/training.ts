@@ -132,7 +132,7 @@ export const prepareTraining = function (training: Training, controls: Controls)
 	retryDryDrill(training);
 	if (training.stage === 'coolant' && !state.player.overheated) state.player.heat = Math.max(45, state.player.heat);
 	const slot = trainingFireSlot(training.stage);
-	return { ...controls, fire: training.stage === 'combined' ? controls.fire : [slot === 0 && controls.fire[0], false, slot === 2 && controls.fire[2], false], coolant: training.stage === 'coolant' && controls.coolant };
+	return { ...controls, fire: training.stage === 'combined' ? controls.fire : [slot === 0 && Boolean(controls.fire[0]), false, slot === 2 && Boolean(controls.fire[2]), false], coolant: training.stage === 'coolant' && controls.coolant };
 };
 export const finishTraining = function (training: Training, controls: Controls, dt: number, before: TrainingBefore) {
 	const state = training.state;
@@ -186,12 +186,12 @@ export const touchDrillCue: Readonly<Record<TrainingStage, string>> = {
 	drive: 'Push the left stick to travel 100 m. Release to slow.',
 	neutral: 'Hold STOP until the frame settles.',
 	steer: 'Drag the left stick to turn the hull 60°.',
-	cannon: 'Tap a target. Arm Weapon 1 and hold FIRE.',
-	missiles: `Track a target at least ${MISSILE_MIN_RANGE} m away for 1.5 s. Arm Weapon 3 and hold FIRE.`,
-	combined: 'Arm two mounts and hold FIRE together.',
-	heat: 'Arm Weapon 3 and hold FIRE to reach 45% heat.',
+	cannon: 'Tap a target. Arm Group 1 and hold FIRE.',
+	missiles: `Track a target at least ${MISSILE_MIN_RANGE} m away for 1.5 s. Arm Group 3 and hold FIRE.`,
+	combined: 'Arm two groups and hold FIRE.',
+	heat: 'Arm Group 3 and hold FIRE to reach 45% heat.',
 	coolant: 'Tap VENT to purge reactor heat.',
-	evade: `Move at least ${RIG_RADIUS} m outside the impact circle, or destroy the gun with Weapon 3.`,
+	evade: `Move at least ${RIG_RADIUS} m outside the impact circle, or destroy the gun with Group 3.`,
 	complete: 'Qualification complete.',
 };
 
@@ -200,7 +200,7 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 	const arcade = mappings.touch || mappings.legControls === 'arcade';
 	const buttonLabel = mappings.buttonLabel ?? padLabel;
 	const controls = mappings.touch
-		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick toward a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with Weapon 1 armed', mountThree: 'FIRE with Weapon 3 armed', coolant: 'VENT' }
+		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick toward a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with Group 1 armed', mountThree: 'FIRE with Group 3 armed', coolant: 'VENT' }
 		: controller
 		? { drive: 'Push the left stick up', stop: `Hold ${buttonLabel(mappings.controller.stop)}`, steer: arcade ? 'Choose a new direction with the left stick' : 'Move the left stick left/right', aim: mappings.torsoAim === 'point' ? 'Point the right stick at the target' : 'Hold the right stick left or right to rotate the torso', cannon: buttonLabel(mappings.controller['mount-0']), mountThree: buttonLabel(mappings.controller['mount-2']), coolant: buttonLabel(mappings.controller.coolant) }
 		: { drive: `Hold ${key('forward')}`, stop: `Hold ${key('stop')}`, steer: arcade ? `Use ${key('forward')} / ${key('back')} / ${key('left')} / ${key('right')} to choose a direction` : `Hold ${key('left')} / ${key('right')}`, aim: 'Point at the target', cannon: key('mount-0'), mountThree: key('mount-2'), coolant: key('coolant') };
@@ -213,7 +213,7 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 			? `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Track it for ${MISSILE_LOCK_SECONDS} seconds, then fire. Trident climbs and dives toward the acquired target.`
 			: controller ? `${controls.aim}. Keep the torso aimed at a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree}.`
 			: `Keep the mouse reticle on a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree} while still aiming at it.`],
-		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two mount chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped weapon inputs or on-screen mounts together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
+		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two group chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped fire buttons or on-screen groups together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
 		heat: ['FEEL THE REACTOR', `Switched to Warden B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
 		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. Vent before 100% heat. A shutdown leaves you offline until heat falls to 35%.`],
 		evade: ['CLEAR THE IMPACT ZONE', `${controls.drive} when the orange circle appears. Travel at least ${RIG_RADIUS} m and finish outside the circle. To destroy the gun emplacement, aim at it and use ${controls.mountThree}.`],

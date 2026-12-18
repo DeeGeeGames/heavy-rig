@@ -85,7 +85,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Warden, Kestrel or Blackstep. Nothing is saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Aim with the right stick on a controller, or tap the scout on touch. Drive down and fire while backing away. Aim away or tap the scout again to disengage. RESET RUN restores the target and ammo. Nothing is saved.';
 	if (mouseCentering) guide.textContent = 'Aim at the scout with the mouse. Try turning in place, circling or retreating with WASD, and sweeping the cursor across your rig. Switch to Stock to compare. Switching resets the run. Nothing is saved.';
-	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Weapon 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';
+	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Group 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {
 		const frame = PLAYABLE_FRAMES.find(function (candidate) { return candidate.id === rig.value; });

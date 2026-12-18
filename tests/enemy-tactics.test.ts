@@ -68,6 +68,23 @@ test('a missile-only hostile backs out of its dead zone and fires once it finds 
 	expect(state.shots[0]).toMatchObject({ kind: 'missile', owner: enemy.id, target: 0 });
 });
 
+test('a Pursuer covers its retreat with the chin gun and returns to guided fire outside minimum range', function () {
+	const state = scenario();
+	if (!state.mission) throw new Error('Missing tactics map');
+	state.mission.map.terrain = { obstacles: [], roads: [] };
+	Object.assign(state.player, { x: 100, y: 700 });
+	const enemy: Unit = { ...unit(1, 'striker', 700, 700), angle: Math.PI, hullAngle: Math.PI, loadout: loadedMounts(createStarterLoadout('morrow-pursuer')),
+		catalog: { frameId: 'morrow-pursuer', shotsFired: 0, speed: 0, throttle: 0 } };
+	state.enemies = [enemy];
+	for (let tick = 0; tick < 1200 && !state.shots.some(function (shot) { return shot.kind === 'missile'; }); tick++) {
+		state.time += 1 / 60;
+		enemiesStep(state, 1 / 60);
+	}
+	expect(state.shots[0]).toMatchObject({ kind: 'bullet', slot: 2, owner: enemy.id });
+	expect(distance(enemy, state.player)).toBeGreaterThan(MISSILE_MIN_RANGE);
+	expect(state.shots.at(-1)).toMatchObject({ kind: 'missile', owner: enemy.id, target: 0 });
+});
+
 test('a missile-only hostile routes around cover without charging into minimum range', function () {
 	const state = scenario();
 	if (!state.mission) throw new Error('Missing tactics map');

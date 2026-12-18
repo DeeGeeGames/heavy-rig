@@ -1,31 +1,44 @@
-import { getWeapon, LASER_CHARGE_SECONDS, type FireInputs, type WeaponMount } from './arsenal';
+import { getWeapon, LASER_CHARGE_SECONDS, type TriggerInputs, type WeaponMount } from './arsenal';
 import { usableMount } from './combat-resources';
 import { mortarProfile, mountInterval } from './frame-tactics';
 import type { FrameId } from './frames';
-import { weaponSlots, type WeaponIndex } from './hardpoints';
+import { MAX_MOUNTS, weaponSlots } from './hardpoints';
 import type { CombatStateView, Controls, MountSolution } from './simulation';
 
+export const GROUPS = [0, 1, 2, 3] as const;
+export type GroupIndex = typeof GROUPS[number];
+export interface GroupControls extends Controls { fire: TriggerInputs }
 type Mode = 'link' | 'chain';
-interface Assignment { mode: Mode; members: readonly WeaponIndex[] }
+interface Assignment { mode: Mode; members: readonly number[] }
 interface Cycle { cursor: number; next: number; pending?: WeaponMount }
 export type FireGroupSettings = Readonly<Record<string, readonly (Assignment | null)[]>>;
 const validGroup = function (value: unknown): value is Assignment | null {
 	return value === null || typeof value === 'object' && 'mode' in value && (value.mode === 'link' || value.mode === 'chain')
-		&& 'members' in value && Array.isArray(value.members) && value.members.length <= 4
-		&& value.members.every(function (id: unknown) { return id === 0 || id === 1 || id === 2 || id === 3; });
+		&& 'members' in value && Array.isArray(value.members) && value.members.length <= MAX_MOUNTS
+		&& value.members.every(function (id: unknown) { return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < MAX_MOUNTS; });
 };
 export const parseFireGroups = function (value: unknown): FireGroupSettings {
 	const result: Record<string, readonly (Assignment | null)[]> = {};
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
 	for (const [key, layout] of Object.entries(value)) {
-		if (/^[a-z0-9,:-]{1,160}$/.test(key) && Array.isArray(layout) && layout.length === 4 && layout.every(validGroup)) result[key] = layout;
+		if (/^[a-z0-9,:-]{1,256}$/.test(key) && Array.isArray(layout) && layout.length === GROUPS.length && layout.every(validGroup)) result[key] = layout;
 	}
 	return result;
 };
 export const CHAIN_LIMIT = 90;
 
-// A trigger keeps its own weapon. Linked members refer directly to physical
-// sockets, so overlapping groups never follow each other recursively.
+// Presets use the weapon numbers shown in the Rig Bay. Bindings and layouts
+// are indexed by group, but saved members always refer to physical sockets.
+const preset = function (frame: FrameId, hasExtras: boolean, index: GroupIndex): readonly number[] {
+	if (frame === 'bastion-c' && index === 2) return [3, 4];
+	// Keep the old solo bindings on owned rigs with the original equipment.
+	if (!hasExtras) return [index + 1];
+	if (frame === 'blackstep' && index === 3) return [4, 5];
+	if (frame === 'blackstep-c') return ([[1], [2, 4, 5], [3], [6, 7]] as const)[index];
+	if (frame === 'maul-b') return ([[1], [2], [3, 4], [5, 6]] as const)[index];
+	return [index + 1];
+};
+
 export const createFireGroups = function (frame: FrameId, loadout: readonly WeaponMount[], settings: FireGroupSettings = {}) {
 	const slots = weaponSlots(frame);
 	const rows = slots.flatMap(function (slot, index) {
@@ -33,48 +46,77 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 		if (!mount) return [];
 		const weapon = getWeapon(mount.weapon);
 		const mortar = mortarProfile(frame, slot);
-		return [{ slot, number: index + 1, mount, weapon, name: mortar?.name ?? weapon.name.split(' · ')[0], heat: weapon.heat * (mortar?.offsets.length ?? 1) }];
+		return [{ slot, number: index + 1, mount, weapon, name: mortar?.name ?? weapon.name.split(' · ')[0] ?? weapon.name, heat: weapon.heat * (mortar?.offsets.length ?? 1) }];
 	});
-	const groups = new Map<WeaponIndex, Assignment>();
-	const cycles = new Map<WeaponIndex, Cycle>();
-	const group = function (slot: WeaponIndex) { return groups.get(slot); };
-	const members = function (slot: WeaponIndex) { return group(slot)?.members ?? [slot]; };
-	const assign = function (slot: WeaponIndex, assigned: readonly WeaponIndex[], mode: Mode) {
-		const others = rows.filter(function (row) { return row.slot !== slot && assigned.includes(row.slot); });
-		if (others.length) groups.set(slot, { mode, members: [slot, ...others.map(function (row) { return row.slot; })] });
-		else groups.delete(slot);
-		cycles.delete(slot);
+	const cycles = new Map<GroupIndex, Cycle>();
+	const assignment = function (members: readonly number[], mode: Mode): Assignment {
+		const fitted = Array.from(new Set(members)).filter(function (slot) { return rows.some(function (row) { return row.slot === slot; }); });
+		return { mode: fitted.length > 1 ? mode : 'link', members: fitted };
 	};
-	const toggle = function (slot: WeaponIndex, member: WeaponIndex) {
-		const current = members(slot);
-		assign(slot, current.includes(member) ? current.filter(function (id) { return id !== member; }) : [...current, member], group(slot)?.mode ?? 'link');
+	const hasExtras = rows.some(function (row) { return row.number > GROUPS.length; });
+	const defaults = function (index: GroupIndex) {
+		const numbers = preset(frame, hasExtras, index);
+		const members = rows.filter(function (row) { return numbers.includes(row.number); }).map(function (row) { return row.slot; });
+		return assignment(members, frame === 'bastion-c' && index === 2 ? 'chain' : 'link');
 	};
-	const switchMode = function (slot: WeaponIndex) {
-		assign(slot, members(slot), group(slot)?.mode === 'link' ? 'chain' : 'link');
-	};
-	const reset = function () { groups.clear(); cycles.clear(); };
 
 	// A refit gets its own layout. Quality upgrades and ammo changes keep the
-	// player's mapping. Tutorial drills always retain the taught controls.
-	const key = frame + ':' + rows.map(function (row) { return row.slot + '-' + row.weapon.modelId; }).join(',');
-	for (const row of rows) {
-		const assignment = settings[key]?.[row.slot];
-		if (assignment) assign(row.slot, assignment.members, assignment.mode);
-	}
+	// player's mapping. Pre-group profiles stored overrides by primary socket.
+	const priorKey = frame + ':' + rows.map(function (row) { return row.slot + '-' + row.weapon.modelId; }).join(',');
+	const key = 'groups:' + priorKey;
+	const saved = settings[key];
+	const initial = function (index: GroupIndex) {
+		const slot = slots[index];
+		const previous = slot !== undefined ? settings[priorKey]?.[slot] : undefined;
+		const entry = saved ? saved[index] : previous;
+		return entry ? assignment(entry.members, entry.mode) : defaults(index);
+	};
+	const layout: [Assignment, Assignment, Assignment, Assignment] = [initial(0), initial(1), initial(2), initial(3)];
+	const group = function (index: GroupIndex) { return layout[index]; };
+	const members = function (index: GroupIndex) { return group(index).members; };
+	const assigned = function (index: GroupIndex) {
+		return members(index).flatMap(function (slot) {
+			const row = rows.find(function (item) { return item.slot === slot; });
+			return row ? [row] : [];
+		});
+	};
+	const toggle = function (index: GroupIndex, member: number) {
+		const current = members(index);
+		const next = current.includes(member) ? current.filter(function (id) { return id !== member; }) : [...current, member];
+		layout[index] = assignment(next, group(index).mode);
+		cycles.delete(index);
+	};
+	const switchMode = function (index: GroupIndex) {
+		if (members(index).length < 2) return;
+		layout[index] = assignment(members(index), group(index).mode === 'link' ? 'chain' : 'link');
+		cycles.delete(index);
+	};
+	const reset = function () {
+		for (const index of GROUPS) layout[index] = defaults(index);
+		cycles.clear();
+	};
 	const preferences = function (): FireGroupSettings {
 		const result = { ...settings };
-		if (groups.size) result[key] = [group(0) ?? null, group(1) ?? null, group(2) ?? null, group(3) ?? null];
-		else delete result[key];
+		delete result[priorKey];
+		result[key] = [...layout];
 		return result;
 	};
-	// A newly edited touch group should fire alone, without a second armed
-	// trigger bypassing its chain. Players can still add triggers on the HUD.
-	const arm = function (preferred?: WeaponIndex) {
-		const first = preferred !== undefined && groups.has(preferred) ? preferred : groups.keys().next().value;
-		return new Set(first === undefined ? rows.map(function (row) { return row.slot; }) : [first]);
+	// An edited group fires alone on touch. Avoid arming overlapping presets
+	// together, since another group could bypass a chain's spacing.
+	const arm = function (preferred?: GroupIndex) {
+		if (preferred !== undefined && members(preferred).length) return new Set([preferred]);
+		const armed = new Set<GroupIndex>();
+		const covered = new Set<number>();
+		const priority = [...GROUPS].sort(function (a, b) { return members(b).length - members(a).length; });
+		for (const index of priority) {
+			const slots = members(index);
+			if (!slots.length || slots.some(function (slot) { return covered.has(slot); })) continue;
+			armed.add(index);
+			for (const slot of slots) covered.add(slot);
+		}
+		return armed;
 	};
-	const resolve = function (state: CombatStateView, input: Controls, solution: (state: CombatStateView, targetId: number, aim: Controls['aim']) => readonly MountSolution[]): Controls {
-		if (!groups.size) return input;
+	const resolve = function (state: CombatStateView, input: GroupControls, solution: (state: CombatStateView, targetId: number, aim: Controls['aim']) => readonly MountSolution[]): Controls {
 		// An unbraced mortar or a shot interrupted during the movement phase
 		// should yield to the next weapon without consuming a chain interval.
 		const charging = function (slot: number | undefined) { return state.player.charges?.some(function (entry) { return entry.slot === slot; }); };
@@ -83,18 +125,25 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 			if (!cycle.pending.firing) cycle.next = 0;
 			delete cycle.pending;
 		}
-		const fire: [...FireInputs] = [...input.fire];
-		for (const slot of groups.keys()) fire[slot] = false;
+		const fire = slots.map(function () { return false; });
+		// Solo groups retain manual fire. Reserve these shots before metering
+		// chains, and only ever send one request per physical weapon.
+		for (const index of GROUPS) {
+			const slots = members(index);
+			const slot = slots[0];
+			if (input.fire[index] && slots.length === 1 && slot !== undefined) fire[slot] = true;
+		}
 		let options: readonly MountSolution[] | undefined;
 		let heat = state.player.heat;
 		for (const { slot, mount, weapon, heat: shotHeat } of rows) {
 			if (mount.rocketVolley) heat += mount.rocketVolley.remaining * weapon.heat / weapon.projectiles;
 			if ((fire[slot] || charging(slot)) && usableMount(mount) && mount.cooldown === 0) heat += weapon.kind === 'laser' ? weapon.heat / 60 : shotHeat;
 		}
-		for (const [slot, assignment] of groups) {
-			if (!input.fire[slot] || state.player.overheated || state.player.sprinting) continue;
+		for (const trigger of GROUPS) {
+			const assignment = group(trigger);
+			if (assignment.members.length < 2 || !input.fire[trigger] || state.player.overheated || state.player.sprinting) continue;
 			const chain = assignment.mode === 'chain';
-			const cycle = cycles.get(slot);
+			const cycle = cycles.get(trigger);
 			const cursor = cycle?.cursor ?? 0;
 			if (chain && cycle && state.time + 1e-9 < cycle.next) continue;
 			const count = assignment.members.length;
@@ -118,7 +167,7 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 				fire[row.slot] = true;
 				if (!mount.cooldown) heat += cost;
 				if (!chain) continue;
-				cycles.set(slot, beam ? { cursor: index, next: state.time } : {
+				cycles.set(trigger, beam ? { cursor: index, next: state.time } : {
 					cursor: (index + 1) % count, next: state.time + mountInterval(frame, row.slot, weapon) / count, pending: mount,
 				});
 				break;
@@ -126,6 +175,6 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 		}
 		return { ...input, fire };
 	};
-	return { frame, loadout, rows, group, members, arm, toggle, switchMode, reset, preferences, resolve };
+	return { frame, loadout, rows, group, members, assigned, arm, toggle, switchMode, reset, preferences, resolve };
 };
 export type FireGroups = ReturnType<typeof createFireGroups>;

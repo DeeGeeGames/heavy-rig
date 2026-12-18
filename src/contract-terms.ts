@@ -5,7 +5,7 @@ import { updateCarrier, type CarrierId } from './carriers';
 import { includeLoadout, isSortieSquad, nextRigId, type DeployedPilot } from './company';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 import { getFrame, type FrameId } from './frames';
-import { stockPackage } from './hardpoints';
+import { baseMountCount, stockPackage } from './hardpoints';
 import { mobileOpposition } from './missions';
 import { getContractTier } from './reputation';
 import { isRigId, rigFrameId, rigName, type RigId } from './rigs';
@@ -51,7 +51,9 @@ const salvageQuote = function (contract: Contract) {
 	const { frameId, kind } = mobileOpposition(contract, 0);
 	const tier = getContractTier(contract).weaponTier;
 	const vehicleGear = weaponIdForTier(kind === 'tank' ? 'autocannon' : 'machine-gun', tier);
-	const arms = frameId ? fittedPackage(frameId, tier).loadout : [vehicleGear];
+	// Base the quote and single-weapon award on the original battery. Saved
+	// receipts replay this calculation even after a rig gains auxiliary guns.
+	const arms = frameId ? fittedPackage(frameId, tier).loadout.slice(0, baseMountCount(frameId)) : [vehicleGear];
 	const weapon = arms.reduce(function (best, candidate) {
 		const price = WEAPON_PRICES[candidate];
 		if (WEAPON_PRICES[best] > contract.reward) return price < WEAPON_PRICES[best] ? candidate : best;

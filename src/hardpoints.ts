@@ -1,5 +1,5 @@
 import { WEAPONS, WEAPON_MODELS, getWeapon, type WeaponFamily, type WeaponId, type WeaponModelId, type WeaponSize } from './arsenal';
-import type { FrameId } from './frames';
+import { FRAMES, type FrameId } from './frames';
 import type { PresetEnemyKind } from './simulation';
 
 export interface Hardpoint {
@@ -40,7 +40,7 @@ const BLACKSTEP_ROOF = fixedHardpoint('roof', 'Roof autocannon', 'autocannon');
 const blackstepHardpoints = function (left: WeaponModelId, right: WeaponModelId): readonly Hardpoint[] {
 	return [BLACKSTEP_ROOF, fixedHardpoint('left-arm', 'Left forearm', left), fixedHardpoint('right-arm', 'Right forearm', right)];
 };
-const FRAME_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
+const BASE_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
 	warden: LINE_HARDPOINTS,
 	'warden-b': [gun('left'), gun('right'), energy('left', 'shoulder bank'), energy('right', 'shoulder bank')],
 	'warden-c': [gun('left'), gun('right'), energy('left', 'shoulder bank'), launcher('right', 'shoulder pod')],
@@ -83,16 +83,43 @@ const VTOL_HARDPOINTS: readonly Hardpoint[] = [launcher('left', 'wing pod'), lau
 const TANK_HARDPOINTS: readonly Hardpoint[] = [fixedHardpoint('turret-cannon', 'Turret cannon', 'autocannon')];
 const EMPLACEMENT_HARDPOINTS: readonly Hardpoint[] = [fixedHardpoint('emplaced-gun', 'Emplaced artillery gun', 'autocannon')];
 
+// Keep the original sockets in place so stored equipment and authored cartridges
+// still share their indices. Auxiliary weapons have one model in every tier.
+const auxiliary = function (id: string, name: string, model: WeaponModelId) {
+	return { ...fixedHardpoint(id, name, model), model };
+};
+const pair = function (location: string, label: string, model: WeaponModelId) {
+	return [auxiliary(`left-${location}`, `Left ${label}`, model), auxiliary(`right-${location}`, `Right ${label}`, model)];
+};
+const cheeks = pair('cheek', 'cheek gun', 'machine-gun');
+const shieldGuns = pair('inboard', 'inner port', 'machine-gun');
+const AUXILIARY: Partial<Record<FrameId, readonly ReturnType<typeof auxiliary>[]>> = {
+	blackstep: cheeks,
+	'blackstep-c': [...cheeks, ...pair('deck', 'deck pod', 'stream-rockets')],
+	'maul-b': pair('shoulder', 'outer shoulder', 'machine-gun'),
+	bastion: shieldGuns,
+	'bastion-b': shieldGuns,
+	'bastion-c': pair('inboard', 'inner port', 'pulse-laser'),
+	'harrow-c': [auxiliary('right-deck', 'Right deck gun', 'scattergun')],
+	'morrow-pursuer': [auxiliary('chin', 'Chin gun', 'machine-gun')],
+};
+export const baseMountCount = function (frame: FrameId) { return BASE_HARDPOINTS[frame].length; };
+export const auxiliaryHardpoints = function (frame: FrameId) { return AUXILIARY[frame] ?? []; };
+const FRAME_HARDPOINTS = { ...BASE_HARDPOINTS };
+for (const { id } of FRAMES) {
+	const extra = auxiliaryHardpoints(id);
+	if (extra.length) FRAME_HARDPOINTS[id] = [...BASE_HARDPOINTS[id], ...extra];
+}
 export const getHardpoints = function (frame: FrameId): readonly Hardpoint[] { return FRAME_HARDPOINTS[frame]; };
-export type WeaponIndex = 0 | 1 | 2 | 3;
-const STANDARD_WEAPON_SLOTS = [0, 1, 2, 3] as const;
-const BLACKSTEP_WEAPON_SLOTS = [1, 2, 0, 3] as const;
-// Player-facing weapon number order is separate from physical socket and save order.
+export const MAX_MOUNTS = Math.max(...FRAMES.map(function (frame) { return getHardpoints(frame.id).length; }));
+
+// Display arms before the roof gun on Blackstep. Physical and saved order is unchanged.
 export const weaponSlots = function (frame: FrameId) {
-	return frame === 'blackstep' || frame === 'blackstep-b' || frame === 'blackstep-c' ? BLACKSTEP_WEAPON_SLOTS : STANDARD_WEAPON_SLOTS;
+	const slots = getHardpoints(frame).map(function (_, slot) { return slot; });
+	return frame === 'blackstep' || frame === 'blackstep-b' || frame === 'blackstep-c' ? [1, 2, 0, ...slots.slice(3)] : slots;
 };
 export const weaponNumber = function (frame: FrameId, slot: number) {
-	return weaponSlots(frame).findIndex(function (physicalSlot) { return physicalSlot === slot; }) + 1;
+	return weaponSlots(frame).indexOf(slot) + 1;
 };
 export const numberedHardpoints = function (frame: FrameId) {
 	const hardpoints = getHardpoints(frame);
@@ -121,7 +148,7 @@ export const isFrameLoadout = function (frame: FrameId, value: unknown): value i
 };
 // Stock packages fill every physical mount. Tier zero equipment is included in
 // the chassis price; refits may still deliberately leave individual mounts empty.
-const STOCK_LOADOUTS: Readonly<Record<FrameId, readonly WeaponModelId[]>> = {
+const BASE_LOADOUTS: Readonly<Record<FrameId, readonly WeaponModelId[]>> = {
 	warden: ['autocannon', 'machine-gun', 'stream-missiles', 'stream-rockets'],
 	'warden-b': ['autocannon', 'machine-gun', 'laser', 'ppc'],
 	'warden-c': ['autocannon', 'machine-gun', 'laser', 'stream-missiles'],
@@ -157,12 +184,16 @@ const STOCK_LOADOUTS: Readonly<Record<FrameId, readonly WeaponModelId[]>> = {
 	'blackstep-b': ['autocannon', 'cluster-rockets-6', 'cluster-rockets-6'],
 	'blackstep-c': ['autocannon', 'laser', 'machine-gun'],
 };
-export const createStarterLoadout = function (frame: FrameId): WeaponId[] { return [...STOCK_LOADOUTS[frame]]; };
+export const createStarterLoadout = function (frame: FrameId): WeaponId[] {
+	return [...BASE_LOADOUTS[frame], ...auxiliaryHardpoints(frame).map(function (mount) { return mount.model; })];
+};
 
-// The compact guided bins on Harrier and Overwatch ship part-loaded. These
-// are new issue quantities; the refit ceiling and existing saves are unchanged.
+// Part loads affect new issue quantities only. Refits retain the full capacity.
 export const stockReserve = function (frame: FrameId, slot: number, id: WeaponId): number {
 	const weapon = getWeapon(id);
+	if (frame === 'maul-b' && weapon.modelId === 'autocannon') return 150;
+	if (frame === 'blackstep-c' && weapon.modelId === 'stream-rockets') return 90;
+	if (frame === 'morrow-pursuer' && weapon.modelId === 'stream-missiles') return 296;
 	if (slot === 1 && weapon.kind === 'missile') {
 		if (frame === 'kestrel-c') return 220;
 		if (frame === 'longbow-c') return 240;

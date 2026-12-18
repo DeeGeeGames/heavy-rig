@@ -524,6 +524,26 @@ test('fresh campaign saves require every weapon inventory entry', function () {
 	expect(roundTrip(company)).toEqual(company);
 });
 
+test('older rigs and pending refits gain empty auxiliary mounts without granting weapons or changing the work order', function () {
+	const company = withWeapons(funded(), 'autocannon', 'machine-gun', 'laser:t4');
+	const rig = { frameId: 'blackstep-c#2', integrity: 83, loadout: ['autocannon', null, 'machine-gun'], reserves: [19, 0, 323] } as const;
+	const order = { kind: 'refit', frameId: rig.frameId, startedDay: 1, readyDay: 2, loadout: ['autocannon', 'laser:t4', 'machine-gun'], reserves: [28, 0, 90] };
+	const legacy = { ...company, fleet: [...company.fleet, rig], workOrders: [order] };
+	const loaded = parseSavedCompany(legacy);
+	if (!loaded) throw new Error('Legacy refit failed to load');
+	expect(getOwnedMech(loaded, rig.frameId)).toEqual({ ...rig,
+		loadout: ['autocannon', null, 'machine-gun', null, null, null, null], reserves: [19, 0, 323, 0, 0, 0, 0] });
+	expect(loaded.inventory).toEqual(company.inventory);
+	expect(availableWeapons(loaded, 'laser:t4')).toBe(0);
+	expect(availableWeapons(loaded, 'machine-gun')).toBe(0);
+	const finished = advanceDays(roundTrip(loaded), 1);
+	expect(getOwnedMech(finished, rig.frameId)).toEqual({ ...rig,
+		loadout: ['autocannon', 'laser:t4', 'machine-gun', null, null, null, null], reserves: [28, 0, 90, 0, 0, 0, 0] });
+	expect(parseSavedCompany({ ...legacy, workOrders: [{ ...order, reserves: [...order.reserves, 0] }] })).toBeUndefined();
+	const partial = { ...rig, loadout: [...rig.loadout, null], reserves: [...rig.reserves, 0] };
+	expect(parseSavedCompany({ ...legacy, fleet: [...company.fleet, partial] })).toBeUndefined();
+});
+
 test('ammunition-only changes are immediate, free, immutable and locked during deployment or work', function () {
 	const company = createCampaign(113);
 	const reserves = [42, 0];

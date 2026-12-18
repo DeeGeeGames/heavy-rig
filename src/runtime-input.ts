@@ -1,33 +1,26 @@
 import { definePlugin } from 'ecspresso';
-import type { FrameId } from './frames';
-import { weaponSlots, type WeaponIndex } from './hardpoints';
-import type { Controls } from './simulation';
+import type { TriggerInputs } from './arsenal';
+import type { GroupControls, GroupIndex } from './fire-groups';
 
-export const hardpointFire = function (frame: FrameId, pressed: (weapon: WeaponIndex, slot: WeaponIndex) => boolean): Controls['fire'] {
-	const [first, second, third, fourth] = weaponSlots(frame);
-	const fire: [...Controls['fire']] = [false, false, false, false];
-	fire[first] = pressed(0, first);
-	fire[second] = pressed(1, second);
-	fire[third] = pressed(2, third);
-	fire[fourth] = pressed(3, fourth);
-	return fire;
+export const groupFire = function (pressed: (index: GroupIndex) => boolean): TriggerInputs {
+	return [pressed(0), pressed(1), pressed(2), pressed(3)];
 };
 
 // DOM adapters keep physical KeyboardEvent.code bindings, independent touch
 // pointers, and controller ownership. This bridge owns their fixed-step handoff.
 export const createRuntimeInput = function () {
-	let fire: Controls['fire'] = [false, false, false, false];
+	let fire: TriggerInputs = [false, false, false, false];
 	let coolant = false;
 	let stop = false;
 	const clear = function () {
 		fire = [false, false, false, false]; coolant = false; stop = false;
 	};
-	const sample = function (controls: Controls) {
-		fire = [fire[0] || controls.fire[0], fire[1] || controls.fire[1], fire[2] || controls.fire[2], fire[3] || controls.fire[3]];
+	const sample = function (controls: GroupControls) {
+		fire = groupFire(function (index) { return fire[index] || controls.fire[index]; });
 		coolant ||= controls.coolant;
 		stop ||= controls.stop;
 	};
-	const consume = function (controls: Controls): Controls {
+	const consume = function (controls: GroupControls): GroupControls {
 		sample(controls);
 		const result = { ...controls, fire, coolant, stop };
 		clear();

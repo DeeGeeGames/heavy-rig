@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { OrthographicCamera } from 'three';
 import { loadedMounts } from '../src/combat-resources';
 import { enemyVolume } from '../src/combat-spatial';
-import { createFireGroups } from '../src/fire-groups';
+import { createFireGroups, type GroupControls } from '../src/fire-groups';
 import { stockPackage } from '../src/hardpoints';
 import { alignCamera, reticleRay, toScreen } from '../src/projection-3d';
 import { artilleryAimStatus, createState, movementStep, mouseAim, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
@@ -66,7 +66,7 @@ test('linked mortar fire and the HUD follow a reticle beyond minimum range even 
 	expect(playerFiringSolution(state, id, aim)[0]?.status).toBe('READY');
 	const groups = createFireGroups(state.frame, state.loadout);
 	groups.toggle(0, 1);
-	const input: Controls = { aim, targetId: id, drive: 0, turn: 0, stop: true, fire: [true, false, false, false], coolant: false };
+	const input: GroupControls = { aim, targetId: id, drive: 0, turn: 0, stop: true, fire: [true, false, false, false], coolant: false };
 	weaponsStep(state, groups.resolve(state, input, playerFiringSolution), dt);
 	expect(state.strikes).toHaveLength(1);
 });

@@ -1,6 +1,7 @@
 import { getFrameOffer } from '../src/market';
 import { rigFrameId } from '../src/rigs';
 import { expect, test } from 'bun:test';
+import { createFireGroups, GROUPS } from '../src/fire-groups';
 import { acceptContract, abandonContract, createCampaign, getContracts, parseCampaign, type Campaign } from '../src/campaign';
 import { advanceDays, assignRig, beginDeployment, buyFrame, buyWeapon, canRefit, checkpointDeployment, getOwnedMech, isFrameId, queueRefit, queueRepair, selectFrame } from '../src/company';
 import { frameWeight, loadedMounts } from '../src/combat-resources';
@@ -25,7 +26,9 @@ test('all ten playable chassis each offer three distinct variants with legal sta
 			expect(isFrameId(frame.id)).toBe(true);
 			expect(isFrameLoadout(frame.id, createStarterLoadout(frame.id))).toBe(true);
 			expect(frame.price).toBeGreaterThan(0);
-			expect(getHardpoints(frame.id).length).toBeLessThanOrEqual(4);
+			const stock = loadedMounts(createStarterLoadout(frame.id));
+			const groups = createFireGroups(frame.id, stock);
+			expect(new Set(GROUPS.flatMap(groups.members))).toEqual(new Set(stock.keys()));
 		}
 	}
 	expect(isFrameId('kestrel-a')).toBe(false);
@@ -34,12 +37,12 @@ test('all ten playable chassis each offer three distinct variants with legal sta
 
 test('Blackstep variants keep the roof and both forearms model-locked across equipment tiers', function () {
 	const fits = [
-		['blackstep', ['autocannon', 'ppc', 'ppc'], ['machine-gun', 'laser', 'laser']],
+		['blackstep', ['autocannon', 'ppc', 'ppc', 'machine-gun', 'machine-gun'], ['machine-gun', 'laser', 'laser', 'scattergun', 'laser']],
 		['blackstep-b', ['autocannon', 'cluster-rockets-6', 'cluster-rockets-6'], ['machine-gun', 'cluster-missiles-6', 'stream-rockets-6']],
-		['blackstep-c', ['autocannon', 'laser', 'machine-gun'], ['machine-gun', 'ppc', 'autocannon']],
+		['blackstep-c', ['autocannon', 'laser', 'machine-gun', 'machine-gun', 'machine-gun', 'stream-rockets', 'stream-rockets'], ['machine-gun', 'ppc', 'autocannon', 'autocannon', 'laser', 'stream-missiles', 'cluster-rockets']],
 	] as const;
 	for (const [frame, stock, rejected] of fits) {
-		expect(getHardpoints(frame).map(function (mount) { return mount.id; })).toEqual(['roof', 'left-arm', 'right-arm']);
+		expect(getHardpoints(frame).slice(0, 3).map(function (mount) { return mount.id; })).toEqual(['roof', 'left-arm', 'right-arm']);
 		expect(createStarterLoadout(frame)).toEqual([...stock]);
 		for (const [slot, weapon] of stock.entries()) expect(canEquipWeapon(frame, slot, `${weapon}:t1`)).toBe(true);
 		for (const [slot, weapon] of rejected.entries()) expect(canEquipWeapon(frame, slot, weapon)).toBe(false);

@@ -1,6 +1,6 @@
 import type { Group, Object3D } from 'three';
 import { getFrame, type FrameId } from './frames';
-import { getHardpoints } from './hardpoints';
+import { baseMountCount, getHardpoints } from './hardpoints';
 
 export interface CartridgeSocket {
 	readonly group: string;
@@ -24,7 +24,7 @@ export const fitMechCartridges = function (frame: FrameId, base: Group, modules?
 	const variant = getFrame(frame).variant.toLowerCase();
 	const packageRoot = variant === 'a' ? base : modules;
 	const layout: unknown = packageRoot?.userData[`fit_${variant}`];
-	const mounts = getHardpoints(frame);
+	const mounts = getHardpoints(frame).slice(0, baseMountCount(frame));
 	if (!packageRoot || !Array.isArray(layout) || layout.length !== mounts.length) throw new Error(`Missing cartridge layout for ${frame}`);
 	const scene = variant === 'a' ? base : base.clone(true);
 	const attach = function (parent: Object3D, name: string) {

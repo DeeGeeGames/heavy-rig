@@ -38,7 +38,9 @@ export type WeaponFamily = 'ballistic' | 'energy' | 'launcher';
 export const WEAPON_FAMILY_LABELS: Readonly<Record<WeaponFamily, string>> = { ballistic: 'Ballistic', energy: 'Energy', launcher: 'Launcher' };
 export type WeaponSize = 'small' | 'medium' | 'large';
 export const WEAPON_SIZE_LABELS: Readonly<Record<WeaponSize, string>> = { small: 'Small', medium: 'Medium', large: 'Large' };
-export type FireInputs = readonly [boolean, boolean, boolean, boolean];
+// Four player controls expand into one flag per physical mount at the fixed step.
+export type TriggerInputs = readonly [boolean, boolean, boolean, boolean];
+export type FireInputs = readonly boolean[];
 export const LASER_CHARGE_SECONDS = 0.5;
 export const LASER_IGNITION_SECONDS = LASER_CHARGE_SECONDS + 0.11;
 export const BELT_SIZE = 12;
