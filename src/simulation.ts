@@ -1629,10 +1629,18 @@ const rigWeaponRange = function (frame: FrameId, mounts: readonly WeaponMount[])
 		return !usableMount(mount) ? 0 : mortarProfile(frame, mount.slot ?? index) ? HARROW_MAX_RANGE : getWeapon(mount.weapon).range;
 	}));
 };
-const onlyGuidedWeapons = function (mounts: readonly WeaponMount[]) {
-	return mounts.every(function (mount) { return !usableMount(mount) || getWeapon(mount.weapon).kind === 'missile'; });
+// The Pursuer can cover a withdrawal with its chin gun. Keep seeking
+// missile range until both racks are dry or disabled.
+const prefersMissileRange = function (frame: FrameId, mounts: readonly WeaponMount[]) {
+	let guided = false;
+	for (const mount of mounts) {
+		if (!usableMount(mount)) continue;
+		if (getWeapon(mount.weapon).kind === 'missile') guided = true;
+		else if (frame !== 'morrow-pursuer') return false;
+	}
+	return guided;
 };
-const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targets: readonly CombatTarget[], range: number): CombatTarget | undefined {
+const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targets: readonly CombatTarget[], range: number, keepRange: boolean): CombatTarget | undefined {
 	if (mate.fireDiscipline === 'hold' || !range) return undefined;
 	// Free fire supports the commander's current sighted target. A pilot who
 	// can't reach it still fights, and a direct Attack order stays exclusive.
@@ -1645,7 +1653,17 @@ const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targe
 		return target.body.hp > 0 && (target.kind === 'enemy' || !state.mission?.reserveFlight) && withinWeaponRange(distance(mate, target.body), range);
 	});
 	nearby.sort(function (a, b) { return priority(a) - priority(b) || distance(mate, a.body) - distance(mate, b.body) || a.id - b.id; });
-	return nearby.find(function (target) { return squadmateShotClear(mate, mate, target, targets, state.mission?.map.terrain); });
+	const terrain = state.mission?.map.terrain;
+	if (keepRange && mate.frameId === 'morrow-pursuer') {
+		// Keep a clear missile shot ahead of chin-only opportunities. A shared
+		// target still takes priority whenever any fitted weapon can reach it.
+		const racks = mate.loadout.filter(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; });
+		const primary = nearby.find(function (target) {
+			return squadmateShotClear(mate, mate, target, targets, terrain, target.id === state.player.targetId ? mate.loadout : racks);
+		});
+		if (primary) return primary;
+	}
+	return nearby.find(function (target) { return squadmateShotClear(mate, mate, target, targets, terrain); });
 };
 // Evaluate the firing lane with the rig facing the target. The actual aim,
 // lock, heat and muzzle checks still run before each shot.
@@ -1668,9 +1686,9 @@ const pilotShotClear = function (frame: FrameId, mounts: readonly WeaponMount[],
 		return !muzzleBlocked(terrain, facing, muzzle, at);
 	});
 };
-const squadmateShotClear = function (mate: Squadmate, point: Point, target: CombatTarget, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined) {
+const squadmateShotClear = function (mate: Squadmate, point: Point, target: CombatTarget, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined, mounts = mate.loadout) {
 	const at = targetVolume(target, terrain);
-	return pilotShotClear(mate.frameId, mate.loadout, point, at, terrain, groundArtilleryTarget(target), function (origin) {
+	return pilotShotClear(mate.frameId, mounts, point, at, terrain, groundArtilleryTarget(target), function (origin) {
 		return contactObstructs(origin, at, target.id, contacts, terrain);
 	});
 };
@@ -1679,7 +1697,7 @@ const squadmateAttackDestination = function (state: CombatStateView, mate: Squad
 	const separation = distance(mate, target.body);
 	if (!withinWeaponRange(separation, range)) return target.body;
 	const bearing = Math.atan2(mate.y - target.body.y, mate.x - target.body.x);
-	const minRange = mortarProfile(mate.frameId) ? HARROW_MIN_RANGE : onlyGuidedWeapons(mate.loadout) ? MISSILE_MIN_RANGE : 0;
+	const minRange = mortarProfile(mate.frameId) ? HARROW_MIN_RANGE : prefersMissileRange(mate.frameId, mate.loadout) ? MISSILE_MIN_RANGE : 0;
 	const radius = Math.min(Math.max(minRange ? minRange + 35 : 0, separation), range * 0.8);
 	const terrain = state.mission?.map.terrain;
 	for (const offset of [0, Math.PI / 6, -Math.PI / 6, Math.PI / 3, -Math.PI / 3]) {
@@ -1807,18 +1825,22 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 		const ordered = order?.kind === 'attack' ? targets.find(function (candidate) { return candidate.id === order.targetId && candidate.body.hp > 0; }) : undefined;
 		if (order?.kind === 'attack' && !ordered) delete mate.order;
 		const range = rigWeaponRange(mate.frameId, mate.loadout);
-		const target = ordered ? (squadmateShotClear(mate, mate, ordered, targets, terrain) ? ordered : undefined) : squadmateTarget(state, mate, targets, range);
+		const keepRange = range > 0 && prefersMissileRange(mate.frameId, mate.loadout);
+		const target = ordered ? (squadmateShotClear(mate, mate, ordered, targets, terrain) ? ordered : undefined) : squadmateTarget(state, mate, targets, range, keepRange);
 		let destination = ordered ? (target ? mate : squadmateAttackDestination(state, mate, ordered, targets, range)) : squadmateDestination(state, active, mate, index);
 		if (ordered || !order && state.mission?.stage !== 'extract' && !state.mission?.captureSites && mate.fireDiscipline !== 'hold') {
-			const guidedOnly = range > 0 && onlyGuidedWeapons(mate.loadout);
-			if (guidedOnly && !ordered) {
+			if (keepRange && target && mate.frameId === 'morrow-pursuer' && insideMissileMinimumRange(distance(mate, target.body))) {
+				destination = squadmateAttackDestination(state, mate, target, targets, range);
+			} else if (keepRange && target && mate.frameId === 'morrow-pursuer' && insideMissileMinimumRange(distance(destination, target.body))) {
+				destination = mate;
+			} else if (keepRange && !ordered) {
 				// When the commander closes inside the seeker floor, keep a useful
 				// launch position until recalled rather than following into dead range.
 				const shared = targets.find(function (candidate) { return candidate.kind === 'enemy' && candidate.id === state.player.targetId; });
 				if (shared && distance(state.player, shared.body) < MISSILE_MIN_RANGE) {
 					destination = target ? mate : squadmateAttackDestination(state, mate, shared, targets, range);
 				}
-			} else if (target && !guidedOnly) destination = squadmateCrossfire(state, mate, index, target, targets) ?? destination;
+			} else if (target && !keepRange) destination = squadmateCrossfire(state, mate, index, target, targets) ?? destination;
 		}
 		let anchor: Point | undefined;
 		if (order?.kind === 'move') {
@@ -2006,7 +2028,7 @@ const reloadingAllBelts = function (loadout: readonly WeaponMount[]) {
 
 const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: RigBody, platform: WeaponPlatform, operator: SiloTurret | CatalogPilot, contacts: readonly FriendlyContact[], selected: FriendlyContact | undefined, ready: boolean, dt: number, mortarOnly = false) {
 	const loadout = enemyMounts(enemy);
-	let fire: FireInputs = [ready, ready, ready, ready];
+	let fire: FireInputs = 'frameId' in operator ? getHardpoints(operator.frameId).map(function () { return ready; }) : [ready];
 	if ('frameId' in operator) {
 		const skill = enemy.crew && crewSkills[enemy.crew.rank];
 		operator.armTrack = ready && !boosting(enemy, state.time) && !mortarOnly ? hostileAim(state, body, operator, loadout, selected, dt, skill?.armSeconds ?? 3) : undefined;
@@ -2017,10 +2039,10 @@ const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: 
 		}
 		// In the last fifth of their hull, hostile pilots risk a heat lock
 		// for one more full burst. Breaking sight can leave them exposed.
-		if (state.time + 1e-9 < (operator.resumeFireAt ?? 0)) fire = [false, false, false, false];
+		if (state.time + 1e-9 < (operator.resumeFireAt ?? 0)) fire = [];
 		else if (enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
 		else fire = pilotFire(operator, loadout, body, selected ? distance(body, selected.body) : Infinity, MISSILE_MIN_RANGE, ready, dt);
-		if (mortarOnly) fire = [fire[0], false, false, false];
+		if (mortarOnly) fire = [Boolean(fire[0])];
 	}
 	fireMountedRig(state, {
 		...('frameId' in operator && boostProfile(state, operator.frameId) ? { duelist: enemy } : {}),
@@ -2166,8 +2188,8 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 	if (!followingRoute) {
 		const range = rigWeaponRange(frame.id, loadout);
 		const dry = range === 0;
-		const guidedOnly = !dry && onlyGuidedWeapons(loadout);
-		const tooClose = guidedOnly && separation < MISSILE_MIN_RANGE + 45;
+		const keepRange = !dry && prefersMissileRange(frame.id, loadout);
+		const tooClose = keepRange && separation < MISSILE_MIN_RANGE + 45;
 		const seekSight = !lob && !dry && !tooClose && withinWeaponRange(separation, range) && !clear;
 		const bearing = Math.atan2(target.y - enemy.y, target.x - enemy.x);
 		// One local withdrawal per outage. Recomputing this point every tick
@@ -2177,7 +2199,7 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 			y: clamp(enemy.y - Math.sin(bearing) * 420, EDGE_CLEARANCE, bounds.height - EDGE_CLEARANCE),
 		};
 		else delete pilot.withdrawal;
-		if (!enemy.stationary && guidedOnly && (tooClose || seekSight && separation <= range) && selected) {
+		if (!enemy.stationary && keepRange && (tooClose || seekSight && separation <= range) && selected) {
 			const previous = pilot.missileStandoff;
 			if (!previous || previous.targetId !== selected.id || state.time >= previous.refreshAt || distance(previous.observed, selected.body) > 70) {
 				const point = guidedStandoff(enemy, selected, bounds, navigation, canFire);
@@ -2187,8 +2209,8 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 			}
 		} else delete pilot.missileStandoff;
 		const tactic = enemy.tactics;
-		const destination = pilot.missileStandoff?.point ?? pilot.withdrawal ?? (guidedOnly || seekSight ? target : tactic?.destination ?? target);
-		const closing = guidedOnly ? separation > range : tactic ? tactic.phase !== 'engage' : separation > range;
+		const destination = pilot.missileStandoff?.point ?? pilot.withdrawal ?? (keepRange || seekSight ? target : tactic?.destination ?? target);
+		const closing = keepRange ? separation > range : tactic ? tactic.phase !== 'engage' : separation > range;
 		const remaining = distance(enemy, destination);
 		const moving = !enemy.stationary && !lob && (dry || tooClose || seekSight || closing) && remaining > 12;
 		const heading = moving ? travelHeading(navigation, enemy, destination, RIG_RADIUS) : bearing;
@@ -2351,16 +2373,16 @@ const catalogFocus = function (enemy: Unit, contacts: readonly FriendlyContact[]
 	}
 	pilot.reconsiderIn = enemy.crew ? crewSkills[enemy.crew.rank].reconsider : .35;
 	const mounts = enemyMounts(enemy);
-	const guidedOnly = onlyGuidedWeapons(mounts);
+	const keepRange = prefersMissileRange(pilot.frameId, mounts);
 	const range = rigWeaponRange(pilot.frameId, mounts);
 	let best = Infinity;
 	let target: FriendlyContact | undefined;
 	for (const candidate of contacts) {
 		if (candidate.side === 'relay' || !contactAlive(candidate)) continue;
 		const separation = distance(candidate.body, enemy);
-		const reachable = withinWeaponRange(separation, range) && (!guidedOnly || !insideMissileMinimumRange(separation));
+		const reachable = withinWeaponRange(separation, range) && (!keepRange || !insideMissileMinimumRange(separation));
 		const clear = reachable && catalogShotClear(pilot.frameId, mounts, enemy, candidate, contacts, terrain);
-		const score = separation - (candidate.id === pilot.targetId ? 140 : 0) - (clear ? guidedOnly ? range : 300 : 0);
+		const score = separation - (candidate.id === pilot.targetId ? 140 : 0) - (clear ? keepRange ? range : 300 : 0);
 		if (score < best) { best = score; target = candidate; }
 	}
 	return target;

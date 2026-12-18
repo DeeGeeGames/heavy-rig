@@ -21,10 +21,10 @@ const CHASSIS: Readonly<Record<ChassisId, ChassisDefinition>> = {
 	longbow: { price: 12000, designation: '16', role: 'Precision gunner', description: 'A tall particle-gun platform. Line up piercing shots and use the oversized cooling plant to sustain fire.', tradeoff: '25% faster cooling; 12% more incoming damage and slow tracking.', starter: 'ppc', color: '#b7a8ed', mass: 65, recommendedMass: 80, speed: 86, reverseSpeed: 42, acceleration: 1.5, turnRate: 0.475, turretRate: 1.8, cooling: 15, incomingDamage: 1.12, size: 1.04, stride: 1, suspension: 0.85, recoil: 1.4 },
 	morrow: { price: 13000, designation: '52', role: 'Missile support', description: 'A mobile salvo carrier. Guided Trident warheads converge on targets and burst into nearby enemies.', tradeoff: 'Guided area fire and quick traverse; 10% more incoming damage.', starter: 'cluster-missiles', color: '#b7d98b', mass: 70, recommendedMass: 100, speed: 88, reverseSpeed: 48, acceleration: 1.7, turnRate: 0.575, turretRate: 2.5, cooling: 12, incomingDamage: 1.1, size: 0.98, stride: 0.95, suspension: 1.05, recoil: 0.8 },
 	rook: { price: 11000, designation: '37', role: 'Medium raider', description: 'A compact three-mount raider. Two arm weapons and a dorsal launcher bridge the light and line chassis.', tradeoff: '20% more incoming damage; three mounts compete for a modest operating weight and cooling plant.', starter: 'autocannon', color: '#e2bf89', mass: 55, recommendedMass: 82, speed: 95, reverseSpeed: 52, acceleration: 1.9, turnRate: 0.6, turretRate: 2.6, cooling: 12, incomingDamage: 1.2, size: 0.94, stride: 0.92, suspension: 0.9, recoil: 0.85 },
-	bastion: { price: 15600, designation: '63', role: 'Defensive anchor', description: 'Interlocking front plates shelter two recessed cannons. Face incoming fire and cover an approach while your squad relocates.', tradeoff: 'Front armor cuts damage inside a 110° arc. Attackers on the flanks bypass the plates.', starter: 'autocannon', color: '#bcad83', mass: 96, recommendedMass: 135, speed: 81, reverseSpeed: 38, acceleration: 1.9, turnRate: 0.36, turretRate: 1.85, cooling: 13, incomingDamage: 1.06, size: 1.09, stride: 0.84, suspension: 0.8, recoil: 1.1 },
+	bastion: { price: 15600, designation: '63', role: 'Defensive anchor', description: 'Interlocking plates shelter twin cannons and two inner Rattlers. Face incoming fire to cover an approach.', tradeoff: 'Front armor cuts damage inside a 110° arc. Attackers on the flanks bypass the plates.', starter: 'autocannon', color: '#bcad83', mass: 96, recommendedMass: 135, speed: 81, reverseSpeed: 38, acceleration: 1.9, turnRate: 0.36, turretRate: 1.85, cooling: 13, incomingDamage: 1.06, size: 1.09, stride: 0.84, suspension: 0.8, recoil: 1.1 },
 	harrow: { price: 16400, designation: '46', role: 'Siege artillery', description: 'Stop to brace the dorsal mortar, then fire at the reticle to drop a delayed shell over cover. A flank gun covers the minimum range.', tradeoff: 'The cradle needs stationary setup and a target at least 200 m away. Moving breaks the brace.', starter: 'autocannon', color: '#cb855b', mass: 94, recommendedMass: 125, speed: 83, reverseSpeed: 40, acceleration: 1.8, turnRate: 0.41, turretRate: 1.5, cooling: 12, incomingDamage: 1.12, size: 1.06, stride: 0.89, suspension: 1.1, recoil: 1.35 },
 	specter: { price: 11600, designation: '19', role: 'Reconnaissance', description: 'A protected survey head identifies threats and their range beyond the ordinary radar plot. A compact laser and gun cover a scouting pass.', tradeoff: 'Light armor and limited hardpoints reward distance and early contact.', starter: 'laser', color: '#8cbcad', mass: 43, recommendedMass: 60, speed: 118, reverseSpeed: 61, acceleration: 2.1, turnRate: 0.71, turretRate: 2.95, cooling: 11, incomingDamage: 1.28, size: 0.86, stride: 0.87, suspension: 0.72, recoil: 0.5 },
-	blackstep: { price: 16000, designation: '74', role: 'Heavy line breaker', description: 'A roof autocannon opens the lane for two forearm particle cannons. Line up targets to drive a pulse through their front rank.', tradeoff: 'Heavy armor and slow traverse. Firing both particle cannons together uses most of the heat margin.', starter: 'autocannon', color: '#dcb98b', mass: 105, recommendedMass: 145, speed: 78, reverseSpeed: 36, acceleration: 2.1, turnRate: 0.4, turretRate: 1.8, cooling: 14, incomingDamage: 0.88, size: 1.14, stride: 1.05, suspension: 1.05, recoil: 1.2 },
+	blackstep: { price: 16000, designation: '74', role: 'Heavy line breaker', description: 'Punch through the front rank with twin particle cannons. Keep up pressure with the roof autocannon and two cheek guns.', tradeoff: 'Heavy armor and slow traverse. Firing both particle cannons together uses most of the heat margin.', starter: 'autocannon', color: '#dcb98b', mass: 105, recommendedMass: 145, speed: 78, reverseSpeed: 36, acceleration: 2.1, turnRate: 0.4, turretRate: 1.8, cooling: 14, incomingDamage: 0.88, size: 1.14, stride: 1.05, suspension: 1.05, recoil: 1.2 },
 };
 interface VariantDefinition {
 	readonly id?: ReplacementId;
@@ -51,7 +51,7 @@ const VARIANTS: Readonly<Record<ChassisId, readonly VariantDefinition[]>> = {
 	],
 	maul: [
 		{ letter: 'A', name: 'Breacher' },
-		{ letter: 'B', name: 'Breaker', price: 15200, role: 'Armored gun platform', starter: 'autocannon', description: 'Twin cannon gauntlets deliver accurate impact while two recessed lasers punish exposed targets.', tradeoff: '22% less incoming damage; slow traverse and shared heat limit simultaneous cannon and laser fire.' },
+		{ letter: 'B', name: 'Breaker', price: 15200, role: 'Armored gun platform', starter: 'autocannon', description: 'Twin cannon gauntlets deliver heavy hits. Two recessed lasers and a pair of shoulder guns punish exposed targets.', tradeoff: '22% less incoming damage; slow traverse and shared heat limit simultaneous cannon and laser fire.' },
 		{ letter: 'C', name: 'Furnace', price: 15800, role: 'Armored gun and beam fighter', starter: 'autocannon', description: 'Cannon and particle gauntlets combine heavy impact with a recessed laser and compact two-round rocket launcher.', tradeoff: '22% less incoming damage; four mixed weapons share a modest cooling plant and finite ordnance.' },
 	],
 	longbow: [
@@ -64,7 +64,7 @@ const VARIANTS: Readonly<Record<ChassisId, readonly VariantDefinition[]>> = {
 		{ letter: 'B', name: 'Prism', price: 13800, role: 'Twin energy carrier', starter: 'laser', description: 'Large emitter and accelerator assemblies replace the twin silo launchers. Choose beams, particle bolts, or one of each.', tradeoff: '10% more incoming damage; two energy mounts still share a single cooling plant.' },
 		{ letter: 'C', name: 'Convergence', price: 13600, role: 'Energy and ordnance carrier', starter: 'ppc', description: 'An energy pod and launcher pod combine precision fire with guided or explosive attacks.', tradeoff: '10% more incoming damage; manage both shared heat and finite ordnance.' },
 		{ id: 'morrow-saturation', letter: 'B', name: 'Saturation', price: 13800, role: 'Area rocket carrier', starter: 'cluster-rockets-6', description: 'Two wide six-cell Hailstorm racks stagger explosive rounds across a firing lane. Lead groups and aim between their front ranks.' },
-		{ id: 'morrow-pursuer', letter: 'C', name: 'Pursuer', price: 13600, role: 'Pursuit carrier', starter: 'stream-missiles', turretRate: 3.25, description: 'Compact Needle pairs reacquire quickly and cycle rapidly against moving targets. Track aircraft through the torso arc.' },
+		{ id: 'morrow-pursuer', letter: 'C', name: 'Pursuer', price: 13600, role: 'Pursuit carrier', starter: 'stream-missiles', turretRate: 3.25, description: 'Twin Needle pairs reacquire quickly against moving targets. The chin Rattler covers a retreat inside missile range.' },
 	],
 	rook: [
 		{ letter: 'A', name: 'Raider' },
@@ -75,13 +75,13 @@ const VARIANTS: Readonly<Record<ChassisId, readonly VariantDefinition[]>> = {
 	],
 	bastion: [
 		{ letter: 'A', name: 'Bulwark' },
-		{ letter: 'B', name: 'Gatekeeper', price: 16000, starter: 'laser', role: 'Close defense', description: 'Sweep the entrance with the left beam. Stagger four explosive rockets from the right casemate into groups.' },
-		{ letter: 'C', name: 'Sentinel', price: 16200, role: 'Overwatch anchor', description: 'Cover open ground with a precision cannon and a right-hand guided pair. The missiles track selected aircraft after lock.' },
+		{ letter: 'B', name: 'Gatekeeper', price: 16000, starter: 'laser', role: 'Close defense', description: 'Sweep the entrance with the left beam and twin inner Rattlers. Stagger four rockets from the right casemate into groups.' },
+		{ letter: 'C', name: 'Sentinel', price: 16200, role: 'Overwatch anchor', description: 'Cover open ground with a cannon and guided missiles. Alternate the two inner pulse lasers to manage heat.' },
 	],
 	harrow: [
 		{ letter: 'A', name: 'Bombard' },
 		{ letter: 'B', name: 'Barrage', price: 16900, role: 'Area artillery', description: 'Brace and walk three smaller impacts across the reticle. The close-defense gun stays available while repositioning.' },
-		{ letter: 'C', name: 'Siegebreaker', price: 17500, role: 'Fortification breaker', description: 'A narrow heavy shell concentrates damage on a single position and deals extra damage to facilities.' },
+		{ letter: 'C', name: 'Siegebreaker', price: 17500, role: 'Fortification breaker', description: 'Heavy mortar shells deal extra damage to facilities. A deck scattergun and flank Rattler cover the approach.' },
 	],
 	specter: [
 		{ letter: 'A', name: 'Pathfinder' },
@@ -91,7 +91,7 @@ const VARIANTS: Readonly<Record<ChassisId, readonly VariantDefinition[]>> = {
 	blackstep: [
 		{ letter: 'A', name: 'Linebreaker' },
 		{ letter: 'B', name: 'Salvo', price: 16800, role: 'Heavy rocket carrier', description: 'Twin six-cell rocket racks scatter explosives into a group. The roof autocannon handles single targets between salvos.', tradeoff: 'The stock rocket load exceeds the recommended tonnage. Carry fewer rounds to recover speed.' },
-		{ letter: 'C', name: 'Fireguard', price: 15800, role: 'Heavy direct fire', description: 'Hold the left laser on exposed armor. Keep the right machine gun and roof autocannon working while the reactor cools.', tradeoff: 'The lighter fit leaves more weight for reserves, but lacks the other Blacksteps’ piercing pulses or area fire.' },
+		{ letter: 'C', name: 'Fireguard', price: 15800, role: 'Heavy direct fire', description: 'Back the left laser and roof cannon with three Rattlers. Twin deck pods fire paired rockets into clusters.', tradeoff: 'Seven weapons share one reactor. The stock pods carry 45 paired volleys before running dry.' },
 	],
 };
 export const CHASSIS_IDS: readonly ChassisId[] = ['warden', 'kestrel', 'maul', 'longbow', 'morrow', 'rook', 'bastion', 'harrow', 'specter', 'blackstep'];

@@ -27,10 +27,10 @@ import { bayTanksRemaining, createBayLesson, createEscapeBay, isBayHeatStage, ty
 import { BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
 import { createDialogue, type Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
-import { createFireGroups } from './fire-groups';
+import { createFireGroups, GROUPS, type GroupControls } from './fire-groups';
 import { renderFireGroups } from './fire-groups-ui';
 import { createRuntimeNavigation, type RuntimeAuxiliary, type RuntimeBaseScreen } from './runtime-navigation';
-import { createRuntimeInput, hardpointFire } from './runtime-input';
+import { createRuntimeInput, groupFire } from './runtime-input';
 import { createTouchFacing, createTouchTargeting, isContactVisible, mountTouchDrive, touchAimPoint, visibleTouchContacts } from './touch-controls';
 import { mountTouchZoom } from './touch-zoom';
 import { mountDisplayMode } from './display-mode';
@@ -39,12 +39,12 @@ import { ACTIONS, CONTROLLER_ACTIONS, CONTROLLER_BUTTONS, DPAD_UP, LABELS, VIEW_
 import { BELT_RELOAD, BELT_SIZE, getWeapon, isReserve, LASER_CHARGE_SECONDS, WEAPON_FAMILY_LABELS, withinWeaponRange, type WeaponMount } from './arsenal';
 import { canEquipWeapon, getHardpoints, weaponNumber, weaponSlots } from './hardpoints';
 import { getFrame, type FrameId } from './frames';
-import { MOUNTS, loadSummary, massLabel } from './loadout-ui';
+import { FIRE_BINDINGS, loadSummary, massLabel } from './loadout-ui';
 import { boosting, chargeProgress, duelBoost } from './duel-maneuver';
 import { HEAT_LOCK, HEAT_RECOVERY, frameWeight, reloadingBelt, rigSpeedMultiplier, usableMount } from './combat-resources';
 import { mountGame } from './shared/lifecycle';
 import { MIN_COMBAT_ZOOM } from './shared/camera-zoom';
-import { artilleryAimStatus, coneTarget, playerCombatTargets, playerFiringSolution, mouseAim, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, coneRange, CONE_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Controls, type Point, type SquadmateOptions } from './simulation';
+import { artilleryAimStatus, coneTarget, playerCombatTargets, playerFiringSolution, mouseAim, createMissionState, createState, distance, getOperationReport, insideMissileMinimumRange, coneRange, CONE_NEAR_RANGE, MISSILE_MIN_RANGE, type AimPoint, type CombatStateView, type Point, type SquadmateOptions } from './simulation';
 import { RIG_DEFEAT_SECONDS } from './rig-defeat-timing';
 import { createRigDefeatAudio } from './rig-defeat-audio';
 import { createPresentation } from './presentation';
@@ -298,7 +298,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		pointerObstructions = [...cockpitElements, ...touchObstructions].filter(function (node) { return node.offsetWidth > 0; }).map(bounds);
 		hudObstructions = ui.scope.offsetWidth ? [...pointerObstructions, bounds(ui.scope)] : pointerObstructions;
 	};
-	const weaponButtons = MOUNTS.map(function (binding) {
+	const weaponButtons = FIRE_BINDINGS.map(function (binding) {
 		const button = document.createElement('button'); button.className = 'weapon'; button.dataset['control'] = binding.action;
 		button.innerHTML = '<b></b><small class="weapon-prompt"></small><span class="weapon-resource"><span class="weapon-ammo"></span><em></em></span><span class="group-badge"></span><i></i>';
 		return button;
@@ -737,7 +737,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('reset').textContent = bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART INSTANT ACTION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
 		element('pause-training-loadout').hidden = !training;
 		element('pause-squad-orders').hidden = !canIssueSquadOrders();
-		element('pause-fire-groups').hidden = finishingSortie || Boolean(bayLesson || training && !practice) || state.loadout.length < 2;
+		element('pause-fire-groups').hidden = finishingSortie || Boolean(bayLesson || training && !practice) || state.loadout.length === 0;
 		element('leave').hidden = finishingSortie;
 		element('leave').textContent = situationSim ? 'LEAVE INSTANT ACTION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
 		element('training-deploy').hidden = !companies.openForPlay || !campaign.active && !campaign.operations?.length;
@@ -2044,8 +2044,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('open-squad-orders', openSquadOrders);
 	listen('pause-squad-orders', openSquadOrders);
 	const showFireGroups = function () {
+		syncFireGroups();
 		renderFireGroups(element('fire-groups'), fireGroups, function (number) {
-			const binding = MOUNTS[number - 1];
+			const binding = FIRE_BINDINGS[number - 1];
 			return binding && inputMode !== 'touch' ? combatPrompt(binding.action) : undefined;
 		}, function (preferred) {
 			armedTouchTriggers = fireGroups.arm(preferred);
@@ -2648,7 +2649,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (event.pointerType === 'touch') { event.preventDefault(); canvas.setPointerCapture(event.pointerId); }
 	}, listenerOptions);
 	// Pointerdown only fires for the first mouse button in a chord. Mouse events
-	// report every press/release, so all four mounts remain independent.
+	// report every press/release, so all four groups remain independent.
 	canvas.addEventListener('mousedown', function (event) {
 		const binding = keyboardAction(`Mouse${event.button}`);
 		if (!binding || !playing()) return;
@@ -2665,21 +2666,23 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	window.addEventListener('pointerup', release, listenerOptions); window.addEventListener('pointercancel', release, listenerOptions);
 	for (const button of container.querySelectorAll<HTMLButtonElement>('[data-control]')) {
 		const action = button.dataset['control']; if (!action) continue;
+		const trigger = GROUPS[weaponButtons.indexOf(button)];
+		const armTouch = function () {
+			if (trigger === undefined || !container.classList.contains('touch-enabled')) return false;
+			if (armedTouchTriggers.has(trigger)) armedTouchTriggers.delete(trigger); else armedTouchTriggers.add(trigger);
+			lastHud = 0;
+			return true;
+		};
 		button.addEventListener('pointerdown', function (event) {
 			if (!playing() || event.button !== 0) return;
 			event.preventDefault();
-			const slot = weaponSlots(state.frame)[weaponButtons.indexOf(button)];
-			if (slot !== undefined && container.classList.contains('touch-enabled')) {
-				if (armedTouchTriggers.has(slot)) armedTouchTriggers.delete(slot); else armedTouchTriggers.add(slot);
-				lastHud = 0; return;
-			}
+			if (armTouch()) return;
 			button.setPointerCapture(event.pointerId); held.set(event.pointerId, action); pending.add(action);
 		}, listenerOptions);
-		button.addEventListener('click', function (event) { if (event.detail === 0 && playing()) {
-			const slot = weaponSlots(state.frame)[weaponButtons.indexOf(button)];
-			if (slot !== undefined && container.classList.contains('touch-enabled')) { if (armedTouchTriggers.has(slot)) armedTouchTriggers.delete(slot); else armedTouchTriggers.add(slot); lastHud = 0; return; }
+		button.addEventListener('click', function (event) {
+			if (event.detail !== 0 || !playing() || armTouch()) return;
 			pending.add(action); canvas.focus({ preventScroll: true });
-		} }, listenerOptions);
+		}, listenerOptions);
 		button.addEventListener('lostpointercapture', release, listenerOptions);
 	}
 	const keysForPrompt = function (action: Action) {
@@ -2786,59 +2789,79 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		container.classList.toggle('reactor-locked', p.overheated);
 		container.classList.toggle('hull-critical', p.hp < 30);
 		const hardpoints = getHardpoints(state.frame);
-		const slots = weaponSlots(state.frame);
 		let missileRangeWarning = false;
-		for (const [index, button] of weaponButtons.entries()) {
-			const slot = slots[index]; const binding = MOUNTS[index];
-			if (slot === undefined || !binding) continue;
-			const hardpoint = hardpoints[slot];
-			button.hidden = hardpoint === undefined;
-			if (!hardpoint) { button.disabled = true; continue; }
+		for (const index of GROUPS) {
+			const button = weaponButtons[index];
+			if (!button) continue;
+			const binding = FIRE_BINDINGS[index];
+			const group = fireGroups.group(index);
+			const members = fireGroups.assigned(index);
+			// A broken or dry member must not mask the guns still in action.
+			const ready = members.filter(function (row) { return usableMount(row.mount); });
+			const row = ready.find(function ({ mount }) { return mount.firing || (firePulses.get(mount) ?? 0) > state.time; })
+				?? ready.find(function ({ slot, mount }) { return !mount.cooldown && !solutionWarning(solutions.find(function (s) { return s.slot === slot; }), touchLayout); })
+				?? ready[0] ?? members[0];
+			button.hidden = !row;
+			if (!row) { button.disabled = true; continue; }
+			const { slot, mount, weapon } = row;
 			const mortar = mortarProfile(state.frame, slot);
-			const family = mortar ? 'ARTILLERY' : WEAPON_FAMILY_LABELS[hardpoint.family];
-			const mount = state.loadout.find(function (entry, position) { return (entry.slot ?? position) === slot; });
-			const weapon = mount ? getWeapon(mount.weapon) : undefined;
-			button.hidden = touchLayout && !mount;
-			button.classList.toggle('armed', touchLayout && armedTouchTriggers.has(slot));
-			button.setAttribute('aria-pressed', String(touchLayout && armedTouchTriggers.has(slot)));
-			const group = fireGroups.group(slot);
+			const armed = touchLayout && armedTouchTriggers.has(index);
+			button.classList.toggle('armed', armed);
+			button.setAttribute('aria-pressed', String(armed));
+			const multiple = members.length > 1;
 			const badge = button.querySelector('.group-badge');
 			if (badge) {
-				const sequence = group?.members.map(function (member) { return weaponNumber(state.frame, member); }).join(group.mode === 'link' ? '+' : '→') ?? '';
-				badge.textContent = group ? (touchLayout ? '' : group.mode.toUpperCase() + ' ') + sequence : '';
+				const sequence = members.map(function (member) { return member.number; }).join(group.mode === 'link' ? '+' : '→');
+				const mode = group.mode.toUpperCase();
+				badge.textContent = !multiple ? '' : !touchLayout ? `${mode} ${sequence}` : members.length > 5 ? `${mode} ×${members.length}` : sequence;
 			}
-			const touchFiring = touchLayout && armedTouchTriggers.has(slot) && active('touch-fire');
-			button.disabled = !mount || Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && slot !== drillSlot);
-			const dry = Boolean(mount && !mount.offline && !usableMount(mount));
+			button.disabled = Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && slot !== drillSlot);
+			const dry = !mount.offline && !usableMount(mount);
 			const warning = solutionWarning(solutions.find(function (entry) { return entry.slot === slot; }), touchLayout);
 			const mortarAim = mortar && ('elevation' in aim ? aim : contact?.body ?? aim);
 			const mortarStatus = mortarAim ? artilleryAimStatus(state, mortarAim) : undefined;
-			const weaponName = weapon && (mortar ? `${mortar.name}${touchLayout ? '' : ` · T${weapon.tier}`}` : touchLayout ? weapon.name.replace(` · T${weapon.tier}`, '') : weapon.name);
-			const laserElapsed = mount?.laserElapsed ?? 0;
+			const laserElapsed = mount.laserElapsed ?? 0;
 			const charge = p.charges?.find(function (entry) { return entry.slot === slot; });
 			const charging = Boolean(charge) || laserElapsed > 0 && laserElapsed < LASER_CHARGE_SECONDS;
-			const trigger = !group && (active(binding.action) || currentPad?.fire[index] || touchFiring);
-			const tooClose = closeMissileTarget && weapon?.kind === 'missile' && !dry && !button.disabled;
-			if (tooClose && trigger) missileRangeWarning = true;
-			const reloading = mount && reloadingBelt(mount);
-			const belt = mount && weapon?.kind === 'bullet' ? Math.min(mount.rounds, BELT_SIZE - (mount.beltSpent ?? 0)) : undefined;
-			const firing = Boolean(mount && !charging && !reloading && !mount.offline && !warning && !dry && !tooClose && !button.disabled && !p.overheated && !sprinting && playing() && (mount.firing || weapon?.kind !== 'laser' && (trigger || (firePulses.get(mount) ?? 0) > state.time)));
-			button.classList.toggle('empty', !mount || dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting || Boolean(mount?.offline));
-			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].filter(function (code) { return keyboardAction(code) === binding.action; }).map(keyLabel).join(' / ') || 'Unbound'}; controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
-			button.setAttribute('aria-label', mount && weapon ? `${touchLayout ? 'Arm' : 'Fire'} weapon ${index + 1}, ${hardpoint.name}, ${family}: ${weaponName}, ${weapon.ammunition ? `${mount.rounds} rounds remaining` : 'no ammunition required'}.${dry ? ' Empty ammunition.' : p.overheated ? ' Reactor offline.' : sprinting ? ' Disabled while sprinting.' : ''}${mapped}` : `Weapon ${index + 1}, ${hardpoint.name}, ${family}, empty. ${practice ? 'Pause to change loadout.' : 'Equip compatible purchased weapons in the Rig Bay.'}`);
-			button.title = `Weapon ${index + 1} · ${weaponName ? `${weaponName} · ` : ''}${hardpoint.name} · ${family}${weapon ? ` · ${mortar ? `${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M · AC rounds` : weapon.kind === 'missile' ? `${weapon.type} · ${MISSILE_MIN_RANGE}–${weapon.range} M` : weapon.type}` : ' · Empty'}`;
+			const trigger = active(binding.action) || currentPad?.fire[index] || armed && active('touch-fire');
+			const tooClose = closeMissileTarget && weapon.kind === 'missile' && !dry && !button.disabled;
+			if (trigger && closeMissileTarget && !button.disabled && ready.some(function (member) { return member.weapon.kind === 'missile'; })) missileRangeWarning = true;
+			const reloading = reloadingBelt(mount);
+			const belt = weapon.kind === 'bullet' ? Math.min(mount.rounds, BELT_SIZE - (mount.beltSpent ?? 0)) : undefined;
+			const firing = !charging && !reloading && !mount.offline && !warning && !dry && !tooClose && !button.disabled && !p.overheated && !sprinting && playing() && Boolean(mount.firing || (firePulses.get(mount) ?? 0) > state.time || !multiple && weapon.kind !== 'laser' && trigger);
+			button.classList.toggle('empty', dry); button.classList.toggle('firing', firing); button.classList.toggle('locked', p.overheated || sprinting || Boolean(mount.offline));
+			const mapped = touchLayout ? '' : ` ${profile.settings.keyboard[binding.action].filter(function (code) { return keyboardAction(code) === binding.action; }).map(keyLabel).join(' / ') || 'Unbound'}, controller ${controllerButtonLabel(controllerFamily, profile.settings.controller[binding.action])}.`;
+			const description = members.map(function (member) {
+				const socket = hardpoints[member.slot];
+				const mortar = mortarProfile(state.frame, member.slot);
+				const family = mortar ? `ARTILLERY · ${HARROW_MIN_RANGE}–${HARROW_MAX_RANGE} M` : socket && WEAPON_FAMILY_LABELS[socket.family];
+				const range = member.weapon.kind === 'missile' ? ` · ${MISSILE_MIN_RANGE}–${member.weapon.range} M` : '';
+				const ammo = member.weapon.ammunition ? ` · ${member.mount.rounds} rounds` : '';
+				return `${member.number} · ${member.name} T${member.weapon.tier} · ${socket?.name} · ${family}${range}${ammo}${member.mount.offline ? ' · OFFLINE' : ''}`;
+			}).join('\n');
+			button.title = `Group ${index + 1}${multiple ? ' · ' + group.mode.toUpperCase() : ''}\n${description}`;
+			button.setAttribute('aria-label', `${touchLayout ? 'Arm' : 'Fire'} ${button.title}${mapped}`);
+			const same = members.every(function (member) { return member.name === row.name; });
+			const compact = mortar ? 'MORTAR' : weapon.modelId === 'machine-gun' ? 'MG' : weapon.modelId === 'ppc' ? 'PPC' : row.name.replace('HAILSTORM/', 'HAIL/').replace('TRIDENT/', 'TRI/');
+			const model = touchLayout ? compact : row.name;
+			const showCount = multiple && (!touchLayout || model.length <= 4);
+			const name = !same ? 'MIXED' : showCount ? `${members.length}×${model}` : touchLayout ? model : `${row.name} · T${weapon.tier}`;
 			const title = button.querySelector('b');
-			if (title) title.textContent = weaponName ?? 'EMPTY';
+			if (title) {
+				title.textContent = touchLayout ? `${index + 1}·${name}` : `${index + 1} · ${name}`;
+				title.classList.toggle('compact', touchLayout && name.length >= 7);
+			}
 			const prompt = button.querySelector<HTMLElement>('.weapon-prompt');
 			if (prompt) render(touchLayout || button.disabled ? '' : combatPrompt(binding.action), prompt);
-			const ammunitionLabel = !mount || !weapon ? '' : weapon.ammunition ? `${mount.rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY';
-			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) ammunition.textContent = ammunitionLabel && touchLayout && weapon ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel;
-			const status = !mount ? 'EMPTY' : button.disabled ? 'DRILL LOCK' : mount.offline ? `OFF ${Math.ceil(mount.cooldown)}s` : dry ? 'NO AMMO' : reloading ? `RELOAD ${mount.cooldown.toFixed(1)}s` : p.overheated ? 'SHUTDOWN' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : warning ? warning : charging ? 'CHARGING' : mortarStatus ?? (belt !== undefined ? `BELT ${belt}` : mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
-			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting || mount?.offline ? 'heat' : warning || tooClose ? 'range' : mount && mount.cooldown > 0 ? 'cooldown' : 'ready';
+			const rounds = members.reduce(function (total, member) { return total + member.mount.rounds; }, 0);
+			const ammunitionLabel = same ? weapon.ammunition ? `${rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY' : `${ready.length}/${members.length} ONLINE`;
+			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) ammunition.textContent = touchLayout && !multiple ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel;
+			const status = button.disabled ? 'DRILL LOCK' : mount.offline ? `OFF ${Math.ceil(mount.cooldown)}s` : dry ? 'NO AMMO' : reloading ? `RELOAD ${mount.cooldown.toFixed(1)}s` : p.overheated ? 'SHUTDOWN' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : warning ? warning : charging ? 'CHARGING' : mortarStatus ?? (belt !== undefined ? `BELT ${belt}` : mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
+			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting || mount.offline ? 'heat' : warning || tooClose ? 'range' : mount.cooldown > 0 ? 'cooldown' : 'ready';
 			const label = button.querySelector('em'); if (label) label.textContent = status;
-			const progress = mount?.offline ? 0 : reloading ? 1 - mount.cooldown / BELT_RELOAD : belt !== undefined ? belt / BELT_SIZE : charge ? chargeProgress(charge, state.time) : charging ? laserElapsed / LASER_CHARGE_SECONDS : mount && weapon ? Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, slot, weapon))) : 0;
+			const progress = mount.offline ? 0 : reloading ? 1 - mount.cooldown / BELT_RELOAD : belt !== undefined ? belt / BELT_SIZE : charge ? chargeProgress(charge, state.time) : charging ? laserElapsed / LASER_CHARGE_SECONDS : Math.max(0, 1 - mount.cooldown / Math.max(.01, mountInterval(state.frame, slot, weapon)));
 			const fill = button.querySelector('i'); if (fill) fill.style.width = `${progress * 100}%`;
-			button.style.setProperty('--weapon-color', weapon?.color ?? 'var(--muted)');
+			button.style.setProperty('--weapon-color', weapon.color);
 		}
 		const coolantLocked = p.overheated || state.coolantCharges <= 0 || Boolean(drill && drill !== 'coolant');
 		element('coolant').toggleAttribute('disabled', coolantLocked);
@@ -2846,9 +2869,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('touch-coolant-value').textContent = `${state.coolantCharges} LEFT`;
 		const touchFiring = touchMountReady && active('touch-fire') && !p.overheated && !sprinting;
 		touchFireButton.classList.toggle('firing', touchFiring);
-		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !armedMounts.some(function (row) {
-			const button = weaponButtons[row.number - 1];
-			return button && !button.hidden && !button.disabled;
+		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !GROUPS.some(function (index) {
+			const button = weaponButtons[index];
+			return armedTouchTriggers.has(index) && button && !button.hidden && !button.disabled && fireGroups.assigned(index).some(function (row) { return usableMount(row.mount); });
 		}));
 		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
 		ui.coolant.textContent = `×${state.coolantCharges}`;
@@ -2897,7 +2920,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			victory: navigation.screen === 'result' ? campaign.lastResult?.won === true : state.outcome === 'won' };
 	};
 	let frameTime = 0;
-	let makeInput = function (): Controls { return { drive: 0, stop: false, turn: 0, aim, fire: [false, false, false, false], coolant: false }; };
+	let makeInput = function (): GroupControls { return { drive: 0, stop: false, turn: 0, aim, fire: [false, false, false, false], coolant: false }; };
 	world.addSystem('orbital-jump').inScreens(['jump']).inPhase('render').setProcess(function () {
 		if (!jumpArrival || navigation.transitioning || !focused || document.hidden || contextLost || campaignConflict) return;
 		const elapsed = cinematicTimeNow();
@@ -3087,7 +3110,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const point = presentation.toGround({ x: origin.x + x / length * 380, y: origin.y + y / length * 380 });
 				return point && Math.atan2(point.y - state.player.y, point.x - state.player.x);
 			};
-			makeInput = function (): Controls {
+			makeInput = function (): GroupControls {
 				let centerTorso = false;
 				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
 				if (aimMode === 'pointer') {
@@ -3136,8 +3159,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					...(centerTorso ? { centerTorso } : {}),
 					boost, boostHeading,
 					sprint: sprint.requested, drive: -y, stop: active('stop') || pad.stop, turn: x, aim, ...(acquiredTargetId !== undefined ? { targetId: acquiredTargetId } : {}),
-					fire: hardpointFire(state.frame, function (weapon, slot) {
-						return active(MOUNTS[weapon].action) || pad.fire[weapon] || touchFire && armedTouchTriggers.has(slot);
+					fire: groupFire(function (index) {
+						return active(FIRE_BINDINGS[index].action) || pad.fire[index] || touchFire && armedTouchTriggers.has(index);
 					}), coolant: active('coolant') || pad.coolant,
 				};
 			};
@@ -3157,10 +3180,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let previousMissionStage = state.mission?.stage;
 	let bayStep: BayStep | undefined;
 	combatRuntime.setControls(function () {
-		const input = runtimeInput.consume(makeInput());
+		const input = fireGroups.resolve(state, runtimeInput.consume(makeInput()), playerFiringSolution);
 		if (!bayLesson) {
 			bayStep = undefined;
-			return fireGroups.resolve(state, input, playerFiringSolution);
+			return input;
 		}
 		const { turret } = state.player;
 		const manualAim = inputMode === 'touch' ? touchFacing.active()
@@ -3208,7 +3231,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					aimMode = defaultAimMode(); aim = touchAimPoint(state.player, state.player.turret);
 				} else if (previousStage === 'missiles') presentation.resetZoom();
 				audio.cue('confirm');
-				// A drill can unlock a different armed mount; require a fresh trigger
+				// A drill can unlock a different armed group; require a fresh trigger
 				// press so a held touch cannot fire through the next instruction.
 				held.forEach(function (action, id) { if (action === 'touch-fire') held.delete(id); });
 				pending.delete('touch-fire'); runtimeInput.clear();

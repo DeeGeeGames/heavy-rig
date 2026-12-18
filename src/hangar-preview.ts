@@ -1,6 +1,7 @@
 import { Box3, DirectionalLight, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
+import { weaponNumber } from './hardpoints';
 import { createGait } from './gait';
 import { createMech } from './mech-3d';
 import { configureHangarCamera, createHangarLift, HANGAR_DECK_HEIGHT, HANGAR_RIG_SCALE } from './hangar-lift';
@@ -204,8 +205,8 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 				if (marker) {
 					const muzzle = slot === null ? undefined : model?.muzzles[slot];
 					marker.hidden = !muzzle;
-					if (muzzle && model && slot !== null) {
-						const label = String(slot + 1).padStart(2, '0');
+					if (muzzle && model && selectedFrame && slot !== null) {
+						const label = String(weaponNumber(selectedFrame, slot)).padStart(2, '0');
 						if (marker.textContent !== label) marker.textContent = label;
 						model.root.localToWorld(point.copy(muzzle)).project(camera);
 						const x = (point.x + 1) / 2, y = (1 - point.y) / 2;

@@ -86,8 +86,8 @@ export const createCuttingLasers = function (fieldSight?: CombatSight) {
 	const viewFor = function (beam: Beam) {
 		const name = beamName(beam);
 		const existing = views.get(name);
-		if (existing || beam.owner === undefined && beam.squadmateId === undefined) return existing;
-		const view = makeBeam(name, beam.owner !== undefined, false); views.set(name, view);
+		if (existing) return existing;
+		const view = makeBeam(name, beam.owner !== undefined, beam.owner === undefined && beam.squadmateId === undefined); views.set(name, view);
 		return view;
 	};
 	const from = new Vector3(), to = new Vector3(), direction = new Vector3(), up = new Vector3(0, 1, 0);

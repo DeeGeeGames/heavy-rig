@@ -11,7 +11,7 @@ export const authoredPaintZone = function (mesh: Mesh): { zone: PaintZone; side:
 	const name = joint?.name ?? '';
 	const side = name.includes('left') ? 'left' : name.includes('right') ? 'right' : 'center';
 	if (name.startsWith('rig_leg_')) return { zone: 'leg', side };
-	if (name.startsWith('rig_mount_')) return { zone: name.includes('shoulder') || name.endsWith('-silo') ? 'shoulder' : 'arm', side };
+	if (name.startsWith('rig_mount_')) return { zone: name.includes('shoulder') || name.endsWith('-silo') || name.endsWith('-deck') ? 'shoulder' : 'arm', side };
 	return { zone: name === 'rig_pelvis' ? 'pelvis' : 'hull', side: 'center' };
 };
 

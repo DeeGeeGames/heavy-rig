@@ -60,7 +60,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		const effect = stage === 'arcade' || stage === 'tank' ? driveEffect[stage][action] : stage === 'aim' ? `point the torso ${directionName[action]}` : `rotate the torso ${directionName[action]}`;
 		return `Hold ${control} for at least ${BAY_HOLD_SECONDS} second to ${effect}.`;
 	};
-	const fireStart = touch && !readout.touchMountReady ? 'Tap a ready mount chip, then hold FIRE' : `Hold ${fire}`;
+	const fireStart = touch && !readout.touchMountReady ? 'Tap a ready group chip, then hold FIRE' : `Hold ${fire}`;
 	const fireCue = `${fireStart} for at least ${BAY_FIRE_SECONDS} seconds.`;
 	const stopCue = stop === 'unbound' ? 'Bind Stop in Settings to bring the throttle to neutral.' : `Press ${stop} to bring the throttle to neutral.`;
 	const sprintGoal = readout.overheatSeen ? `Sprint for ${BAY_SPRINT_SECONDS} seconds.` : `Keep sprinting to ${HEAT_LOCK}% heat.`;
@@ -71,7 +71,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 	const recoverCue = `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
 	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
-		: 'Arm a ready mount, then track a tank and hold FIRE.';
+		: 'Arm a ready group, then track a tank and hold FIRE.';
 	const destroyCue = touch ? touchDestroyCue
 		: `Aim at a tank and hold ${fire}.`;
 	const copy: Record<BayStage, readonly [string, string]> = {
@@ -189,7 +189,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 		case 'fire': return {
 			title: 'Weapons and targeting',
 			controls: [
-				{ action: 'Fire', input: fire, detail: touch ? 'Your mounts start armed. Hold FIRE. Tap a mount chip to toggle it.' : 'Hold to fire the corresponding mount.' },
+				{ action: 'Fire', input: fire, detail: touch ? 'Your groups start armed. Hold FIRE. Tap a group chip to toggle it.' : 'Hold to fire the corresponding group.' },
 				...(gamepad ? [
 					{ action: 'Aim', input: 'Right stick', detail: 'Aim the torso at one tank, then another. Look for the reticle around each tank.' },
 				] : prompts.device === 'keyboard' ? [

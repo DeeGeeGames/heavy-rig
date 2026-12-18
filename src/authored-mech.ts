@@ -14,11 +14,12 @@ import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE, type AuthoredRunProfile } from
 import { getFrame, PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
 import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 import { fitMechCartridges, named, type CartridgeSocket } from './mech-cartridges';
+import { createAuxiliaryKit } from './authored-auxiliaries';
 import { camoPodPaint, type MechFinish } from './mech-skin';
 import { paintColorForZone } from './mech-paint';
 import { applySolidPlatePaint, authoredPaintZone } from './authored-paint';
 import { applyMechSkinMaterial, type SkinSurface } from './mech-skin-material';
-import { canEquipWeapon, getHardpoints } from './hardpoints';
+import { auxiliaryHardpoints, canEquipWeapon, getHardpoints } from './hardpoints';
 import { getWeapon } from './arsenal';
 
 export const MAUL_LOGICAL_TUBE_MAPPING = ['1_0', '2_0', '1_1', '2_1', '1_3', '2_3'] as const;
@@ -524,7 +525,7 @@ const loadPlayableAsset = async function (label: string, url: string, fingerprin
 
 const assemblePlayableVariant = function (descriptor: AuthoredDescriptor, frame: FrameId, base: GLTF, modules: GLTF) {
 	const scene = base.scene.clone(true);
-	const weapons = getHardpoints(frame).map(function (hardpoint, slot): AuthoredWeaponSpec {
+	const weapons = getHardpoints(frame).slice(0, descriptor.weapons.length).map(function (hardpoint, slot): AuthoredWeaponSpec {
 		const spec = descriptor.weapons[slot];
 		const baseHardpoint = getHardpoints(descriptor.chassis)[slot];
 		if (!spec || !baseHardpoint) throw new Error(`Missing ${frame} socket ${slot}`);
@@ -561,10 +562,12 @@ export const loadPlayableMechFamily = async function (chassis: AuthoredChassis, 
 	}
 	// Source meshes are shared by the base and both variants. Keep them alive
 	// until the last factory has closed and all of its instances are gone.
+	const auxiliaries = createAuxiliaryKit(chassis, base.scene);
 	let references = 1;
 	const release = function () {
 		references -= 1;
 		if (references !== 0) return;
+		auxiliaries.dispose();
 		disposeAsset(base);
 		if (modules) disposeAsset(modules);
 	};
@@ -587,6 +590,13 @@ export const loadPlayableMechFamily = async function (chassis: AuthoredChassis, 
 					const kit = fitMechCartridges(frame.id, base.scene, modules?.scene);
 					descriptor = kitDescriptor(chassis, kit.weapons);
 					scene = kit.scene;
+				}
+				// Fit after the packed cartridges so no base-scene modification can
+				// leak an A-only socket into another member of the family.
+				if (auxiliaryHardpoints(frame.id).length) {
+					if (scene === base.scene) scene = scene.clone(true);
+					const extra = auxiliaries.fit(frame.id, named(scene, 'rig_torso'));
+					descriptor = { ...descriptor, weapons: [...descriptor.weapons, ...extra] };
 				}
 				factories.push(prepareAuthored(descriptor, { scene, animations: base.animations }, {}, release, { frame: frame.id, baseBounds }));
 				references += 1;

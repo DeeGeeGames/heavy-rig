@@ -1,7 +1,7 @@
 import type { AuthoredPoseContext } from './authored-pose';
-import { getFrame, type FrameId } from './frames';
+import { getFrame, type ChassisId, type FrameId } from './frames';
 import { FRAME_RIGS } from './frame-rig';
-import { getHardpoints } from './hardpoints';
+import { baseMountCount, getHardpoints, type Hardpoint } from './hardpoints';
 import { getMechAssetBinding } from './mech-asset-registry';
 import type { PresetEnemyKind, Point } from './simulation';
 import { emplacementWeaponRig } from './artillery-emplacement-rig';
@@ -43,7 +43,7 @@ export const fallbackIndexedExits = function (frame: FrameId, slot: number): rea
 		return [-3.5, 3.5].map(function (elevation) { return { x: 0, y, elevation }; });
 	});
 	if (frame === 'morrow-saturation') return rackTubes(2, 22);
-	if (frame === 'morrow' || frame === 'morrow-pursuer') return [-6.5, 6.5].flatMap(function (y) {
+	if ((frame === 'morrow' || frame === 'morrow-pursuer') && slot < 2) return [-6.5, 6.5].flatMap(function (y) {
 		return (frame === 'morrow' ? [0, 8] : [0]).map(function (elevation) { return { x: 0, y, elevation }; });
 	});
 	if (frame === 'blackstep-b' && (slot === 1 || slot === 2)) return [0, 3.36].flatMap(function (elevation) {
@@ -59,6 +59,19 @@ export const blackstepFallbackMount = function (frame: FrameId, slot: number): W
 	if (frame === 'blackstep-c') return { muzzle: { x: side < 0 ? 54.8 : 59.9, elevation: side < 0 ? 64.7 : 66.6, y: side * 40.2 }, pivot, tubes: [] };
 	return { muzzle: { x: 55.2, elevation: 63.6, y: side * 40.5 }, pivot, tubes: [] };
 };
+// Auxiliary sockets are appended after the original kit. The position on the
+// shared hull, rather than the parity of that frame's slot, determines the side.
+export const auxiliaryFallbackMount = function (chassis: ChassisId, hardpoint: Hardpoint): WeaponRig {
+	const side = hardpoint.id.startsWith('left-') ? -1 : 1;
+	switch (chassis) {
+		case 'blackstep': return hardpoint.family === 'launcher' ? mount(10.3, 108, side * 26, compactTubes) : mount(65.1, 78, side * 21);
+		case 'maul': return mount(27.1, 91, side * 36);
+		case 'bastion': return mount(hardpoint.family === 'energy' ? 29.2 : 33.1, 67.5, side * 13);
+		case 'harrow': return mount(34.7, 60.5, 14.8);
+		case 'morrow': return mount(46.1, 47, 0);
+		default: throw new RangeError(`Missing auxiliary mount ${chassis}/${hardpoint.id}`);
+	}
+};
 const scaleMechRig = function (rig: WeaponRig, size: number, rise = 0): WeaponRig {
 	const scale = function (point: SpatialPoint): SpatialPoint { return { x: point.x * size, y: point.y * size, elevation: (point.elevation + rise) * size }; };
 	return { muzzle: scale(rig.muzzle), pivot: scale(rig.pivot), tubes: rig.tubes.map(function (point) { return { x: point.x * size, y: point.y * size, elevation: point.elevation * size }; }) };
@@ -68,7 +81,9 @@ export const getPlayerWeaponRig = function (frame: FrameId): readonly WeaponRig[
 	const authored = getMechAssetBinding(frame); if (authored) return authored.weaponRigs;
 	const cached = playerRigs.get(frame); if (cached) return cached;
 	const definition = getFrame(frame);
+	const baseCount = baseMountCount(frame);
 	const rigs = getHardpoints(frame).map(function (hardpoint, slot): WeaponRig {
+		if (slot >= baseCount) return auxiliaryFallbackMount(definition.chassisId, hardpoint);
 		const side = slot % 2 === 0 ? -1 : 1;
 		const family = hardpoint.family;
 		switch (definition.chassisId) {

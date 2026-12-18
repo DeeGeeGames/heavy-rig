@@ -24,6 +24,8 @@ test('a timed dash clears the committed cannon shot that hits a stationary rig',
 	for (const frame of ['kestrel', 'warden', 'blackstep'] as const) {
 		for (const dodge of [false, true]) {
 			const { state, enemy, input } = duel(frame);
+			// Isolate the telegraphed cannon shot from continuous cheek fire.
+			for (const mount of enemy.loadout ?? []) if (mount.slot !== 0) mount.cooldown = 10;
 			let released = false;
 			for (let tick = 0; tick < 180; tick++) {
 				const cue = enemy.windup;
@@ -77,11 +79,11 @@ test('a shutdown during a dash grounds the rig and cancels further thrust', func
 test('chained Blackstep particle cannons keep half-cycle spacing through preparation', function () {
 	const { state, input } = duel('blackstep');
 	const groups = createFireGroups(state.frame, state.loadout);
-	groups.toggle(1, 2);
-	groups.switchMode(1);
+	groups.toggle(0, 2);
+	groups.switchMode(0);
 	const shots: number[] = [];
 	for (let tick = 0; tick < 115; tick++) {
-		step(state, groups.resolve(state, { ...input, fire: [false, true, false, false] }, playerFiringSolution), 1 / 60);
+		step(state, groups.resolve(state, { ...input, fire: [true, false, false, false] }, playerFiringSolution), 1 / 60);
 		if (state.loadout.some(function (mount) { return mount.firing; })) shots.push(state.time);
 	}
 	expect(shots).toHaveLength(2);

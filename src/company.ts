@@ -11,7 +11,7 @@ import { advanceInfestation } from './infestation';
 import { advanceFronts } from './fronts';
 import { getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
-import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
+import { baseMountCount, canEquipWeapon, getHardpoints, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
 import { isPilotId, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
 import { getJumpRoute, tripDays, getSystemIntel, PLANETS } from './universe';
@@ -519,15 +519,34 @@ export const checkpointDeployment = function (campaign: Campaign, integrity: num
 	};
 };
 
-const isOwnedMech = function (value: unknown): value is OwnedMech {
-	return isObject(value) && isRigId(value['frameId']) && isIntegrity(value['integrity']) && isFrameLoadout(rigFrameId(value['frameId']), value['loadout']) && isReserveLoadout(value['loadout'], value['reserves']);
+// Older fleets and queued refits have exactly the original sockets. Expand both
+// at the save boundary so existing ammunition, ownership and work dates survive.
+const parseSavedEquipment = function (rig: RigId, value: Record<string, unknown>): RefitDraft | undefined {
+	const frame = rigFrameId(rig);
+	const count = getHardpoints(frame).length;
+	const weapons = value['loadout'], rounds = value['reserves'];
+	if (!Array.isArray(weapons) || !Array.isArray(rounds) || weapons.length !== rounds.length
+		|| weapons.length !== count && weapons.length !== baseMountCount(frame)) return undefined;
+	const loadout: unknown[] = [...weapons], reserves: unknown[] = [...rounds];
+	while (loadout.length < count) {
+		loadout.push(null);
+		reserves.push(0);
+	}
+	if (!isFrameLoadout(frame, loadout) || !isReserveLoadout(loadout, reserves)) return undefined;
+	return { loadout, reserves };
+};
+const parseOwnedMech = function (value: unknown): OwnedMech | undefined {
+	if (!isObject(value) || !isRigId(value['frameId']) || !isIntegrity(value['integrity'])) return undefined;
+	const equipment = parseSavedEquipment(value['frameId'], value);
+	return equipment && { frameId: value['frameId'], integrity: value['integrity'], ...equipment };
 };
 const parseWorkOrder = function (value: unknown): WorkOrder | undefined {
 	if (!isObject(value) || !isRigId(value['frameId']) || !isInteger(value['startedDay'], 1, MAX_DAY) || !isInteger(value['readyDay'], 2, MAX_DAY - 1)
 		|| value['readyDay'] <= value['startedDay']) return undefined;
 	const dates = { frameId: value['frameId'], startedDay: value['startedDay'], readyDay: value['readyDay'] };
-	if (value['kind'] === 'refit' && isFrameLoadout(rigFrameId(dates.frameId), value['loadout']) && isReserveLoadout(value['loadout'], value['reserves'])) {
-		return { ...dates, kind: 'refit', loadout: [...value['loadout']], reserves: [...value['reserves']] };
+	if (value['kind'] === 'refit') {
+		const equipment = parseSavedEquipment(dates.frameId, value);
+		return equipment && { ...dates, kind: 'refit', ...equipment };
 	}
 	if (value['kind'] !== 'repair') return undefined;
 	// Earlier saves only supported full repairs and the oldest had no charge.
@@ -570,17 +589,18 @@ const isInventory = function (value: unknown): value is Record<WeaponId, number>
 // edited/corrupt save must not equip or reserve more copies than were owned.
 export type ShipHoldings = Pick<CompanyState, 'fleet' | 'pilots' | 'inventory' | 'transports' | 'workOrders'>;
 export const parseHoldings = function (value: Record<string, unknown>, day: number): ShipHoldings | undefined {
-	const fleet = value['fleet'], pilots = value['pilots'], inventory = value['inventory'], savedOrders = value['workOrders'], transports = value['transports'];
-	if (!Array.isArray(fleet) || !fleet.every(isOwnedMech) || new Set(fleet.map(function (rig) { return rig.frameId; })).size !== fleet.length
+	const savedFleet = value['fleet'], pilots = value['pilots'], inventory = value['inventory'], savedOrders = value['workOrders'], transports = value['transports'];
+	if (!Array.isArray(savedFleet)
 		|| !Array.isArray(pilots) || !pilots.every(isPilotId) || new Set(pilots).size !== pilots.length
 		|| !Array.isArray(transports) || !transports.every(isOwnedTransport) || new Set(transports.map(function (hull) { return hull.id; })).size !== transports.length
-		|| !isInventory(inventory) || !Array.isArray(savedOrders) || savedOrders.length > fleet.length) return undefined;
+		|| !isInventory(inventory) || !Array.isArray(savedOrders) || savedOrders.length > savedFleet.length) return undefined;
+	const fleet = Array.from(savedFleet, parseOwnedMech);
+	if (!fleet.every(function (rig) { return rig !== undefined; }) || new Set(fleet.map(function (rig) { return rig.frameId; })).size !== fleet.length) return undefined;
 	const workOrders = savedOrders.map(parseWorkOrder);
 	if (!workOrders.every(function (order) { return order !== undefined; })
 		|| new Set(workOrders.map(function (order) { return order.frameId; })).size !== workOrders.length) return undefined;
 	const holdings: ShipHoldings = {
-		fleet: fleet.map(function (mech) { return { ...mech, loadout: [...mech.loadout], reserves: [...mech.reserves] }; }),
-		inventory: { ...inventory }, pilots: [...pilots], transports: [...transports], workOrders,
+		fleet, inventory: { ...inventory }, pilots: [...pilots], transports: [...transports], workOrders,
 	};
 	if (WEAPONS.some(function (weapon) { return availableWeapons(holdings, weapon.id) < 0; })) return undefined;
 	if (workOrders.some(function (order) {

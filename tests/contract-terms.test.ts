@@ -78,6 +78,17 @@ test('concurrent terms separate crew salvage and ship income from the commanderâ
 	expect(crewOnly.credits).toBe(stationed.credits);
 });
 
+test('a settled Fireguard salvage agreement survives the addition of cheek guns and rocket pods', function () {
+	const reputation = { freeholds: 10, accord: 0, combine: 0 };
+	const start = { ...createCampaign(0, 'career'), companyReputation: 10_000, reputation, boardReputation: reputation };
+	const posting = getContracts(start).find(function (job) { return job.kind === 'clearance' && job.tier === 7; });
+	if (!posting) throw new Error('Missing Fireguard posting');
+	const staged = setContractTerms(stageOperation(start, posting.id), posting.id, 'salvage');
+	const returned = reload(settleContract(commitOperations(staged), true));
+	// Restoring a previous save validates both the original gear receipt and payout.
+	expect(returned.lastResult).toMatchObject({ payout: 5098, termsReceipt: { kind: 'gear', weapon: 'laser:t3' } });
+});
+
 test('full stores never lose cash or duplicate gear, and choosing cash restores the original agreement', function () {
 	const company = createCampaign(1, 'career');
 	const [contract] = getContracts(company);

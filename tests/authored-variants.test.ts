@@ -1,11 +1,11 @@
 import { expect, spyOn, test } from 'bun:test';
-import { FileLoader, Mesh, Raycaster, Vector3, type Object3D } from 'three';
+import { Box3, FileLoader, Mesh, Raycaster, Vector3, type Object3D } from 'three';
 import { createMount, getWeapon, type FireInputs } from '../src/arsenal';
 import { authoredMuzzleError, loadPlayableMechFamily, playableMechUrl } from '../src/authored-mech';
 import { boardingLayouts, DROPSHIP_DECK } from '../src/launch-berths';
 import { launchFootprint } from '../src/launch-footprint';
 import { createGait } from '../src/gait';
-import { canEquipWeapon, getHardpoints, stockPackage } from '../src/hardpoints';
+import { auxiliaryHardpoints, baseMountCount, canEquipWeapon, getHardpoints, stockPackage } from '../src/hardpoints';
 import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { createRigHeadlights } from '../src/rig-headlights';
@@ -65,6 +65,23 @@ test('playable B/C cartridges fit their approved body and use their physical fir
 					const heading = -0.6;
 					model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context });
 					expect(authoredMuzzleError(model, rig, gait, heading, undefined, context, frame)).toBeLessThan(1e-7);
+					// Refit one auxiliary at a time. Its logical slot must still select
+					// the correct physical gun, with every exit on the front face.
+					const extras = auxiliaryHardpoints(frame);
+					for (const [offset, mount] of extras.entries()) {
+						const slot = baseMountCount(frame) + offset;
+						model.pose(gait, 0, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context, equippedSlots: [slot] });
+						const socket = model.root.getObjectByName(`rig_mount_${mount.id}`);
+						const muzzle = model.muzzles[slot];
+						if (!socket || !muzzle) throw new Error(`Missing ${frame} ${mount.id}`);
+						for (const other of extras) expect(model.root.getObjectByName(`rig_mount_${other.id}`)?.visible).toBe(other === mount);
+						const bounds = new Box3().setFromObject(socket, true);
+						const tubes = model.rocketMuzzles[slot] ?? [];
+						for (const exit of tubes.length ? tubes : [muzzle]) {
+							expect(exit.x).toBeCloseTo(bounds.max.x, 2);
+							expect(bounds.distanceToPoint(exit)).toBeLessThan(.01);
+						}
+					}
 					model.pose(gait, heading, { recoil: 0, hit: 0, heat: 0, time: 0, authoredPose: context, equippedSlots: [] });
 					const fitted: string[] = [];
 					const receivers: string[] = [];

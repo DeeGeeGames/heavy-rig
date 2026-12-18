@@ -47,7 +47,7 @@
 		"typescript": "6.0.3",
 		"typescript-eslint": "^8.76.0"
 	},
-	"description": "Isometric mech combat: command a mercenary company, accept faction contracts, and deploy a four-mount combat frame.",
+	"description": "Isometric mech combat: command a mercenary company, accept faction contracts, and deploy a rig with four configurable fire groups.",
 	"homepage": "https://heavyrig.deegeegames.com/",
 	"repository": {
 		"type": "git",

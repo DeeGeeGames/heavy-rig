@@ -49,7 +49,7 @@ export const createDuelField = function (contract: Contract, biome: Biome) {
 	};
 	const offset = Math.round(random() * 130) - 65;
 	const separation = 690 + Math.round(random() * 90);
-	// Start guided-only rivals on the clear road. From behind the sheds a
+	// Start missile carriers on the clear road. From behind the sheds a
 	// charging opponent can cross minimum range before the first lock.
 	const approach = duelRival(tier).frame.chassisId === 'morrow' ? -300 : 0;
 	const drop = at(-separation, approach), objective = at(separation, approach);

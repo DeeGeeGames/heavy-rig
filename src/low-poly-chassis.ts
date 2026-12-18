@@ -1,10 +1,12 @@
 import { Group, type MeshStandardMaterial, type Object3D } from 'three';
 import { getFrame, type FrameId } from './frames';
-import { getHardpoints } from './hardpoints';
+import { auxiliaryHardpoints, baseMountCount, getHardpoints } from './hardpoints';
 import type { WeaponFamily } from './arsenal';
 import type { LowPolyParts } from './low-poly-parts';
 import type { EnemyKind } from './simulation';
-import { blackstepFallbackMount, fallbackIndexedExits, type SpatialPoint } from './weapon-rig';
+import { auxiliaryFallbackMount, blackstepFallbackMount, fallbackIndexedExits, type SpatialPoint } from './weapon-rig';
+
+const faceReach = { energy: 8.2, ballistic: 16.1, launcher: 15.3 };
 
 // Armor sections describe actual slopes and clipped silhouettes. All positions
 // are in chassis units; the production adapter owns scale and articulation.
@@ -70,7 +72,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			for (const offset of [-2, 2, 6]) cylinder(parent, 'emitter-coil', width * 0.46, 1.6, accent, x + offset, y, z, 'x');
 			cylinder(parent, 'emitter-face', width * 0.34, 1, recess, x + 7, y, z, 'x');
 			cylinder(parent, 'emitter-lens', width * 0.25, 0.5, glass, x + 7.8, y, z, 'x');
-			return anchor(parent, 'weapon-muzzle', x + 8.2, y, z);
+			return anchor(parent, 'weapon-muzzle', x + faceReach.energy, y, z);
 		}
 		for (const offset of [-1, 0, 1]) {
 			const lateral = z + offset * width * 0.29;
@@ -78,7 +80,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			cylinder(parent, 'array-collar', width * 0.135, 2, trim, x + 12, y, lateral, 'x');
 			aperture(parent, 'array-bore', x + 15.6, y, lateral, width * 0.075, 0.35);
 		}
-		return anchor(parent, 'weapon-muzzle', x + 16.1, y, z);
+		return anchor(parent, 'weapon-muzzle', x + faceReach.ballistic, y, z);
 	};
 	const energyGun = function (z: number, y: number, compact = false, center = 20) {
 		const radius = compact ? 3.4 : 5;
@@ -94,7 +96,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 		casting(pod, 'compact-pod-casing', center, y, z, 29, exits ? 17 : 13, 17, armor(steel, 'arm', z));
 		casting(pod, 'compact-pod-cap', center - 1, y + 7, z, 24, 2.2, 14, armor(accent, 'arm', z));
 		const front = center + 14.6;
-		const muzzle = anchor(pod, 'weapon-muzzle', front + 0.7, y, z);
+		const muzzle = anchor(pod, 'weapon-muzzle', center + faceReach.launcher, y, z);
 		for (const exit of exits ?? [-3.7, 3.7].map(function (y) { return { x: 0, y, elevation: 0 }; })) {
 			launchTube(pod, front + exit.x, y + exit.elevation, z + exit.y, 2.5, 0.65);
 			anchor(muzzle, 'rocket-tube', exit.x, exit.elevation, exit.y);
@@ -320,7 +322,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 		housing(turret, 'chest-armor', [{ x: -25, y: 74 + rise, height: 8, width: width * .78 }, { x: -5, y: 75 + rise, height: light ? 11 : 15, width }, { x: light ? 22.5 : 21, y: 69 + rise, height: 8, width: width * .8 }], hullPlate);
 		cockpit(light ? 16 : mortar ? 15 : 2, (mortar ? 65 : 76) + rise, light ? 17 : 23, light ? 19 : 26, 12);
 		if (light) casting(turret, 'sensor-window', -8, 92 + rise, 0, 9, 9, 19, hullInlay);
-		for (const [slot, hardpoint] of getHardpoints(frame).entries()) {
+		for (const [slot, hardpoint] of getHardpoints(frame).slice(0, baseMountCount(frame)).entries()) {
 			const dorsal = mortar && slot === 0;
 			const z = dorsal ? 0 : (slot === 0 ? -1 : 1) * (light ? 19 : 29);
 			const y = dorsal ? 91 : 65;
@@ -424,6 +426,25 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 	}
 	// Warden-style assemblies interleave their two pods ahead of the dorsal gun.
 	if (pods.length > 0) muzzles.splice(2, 0, ...pods);
+	if (!kind) for (const hardpoint of auxiliaryHardpoints(frame)) {
+		const { family, id } = hardpoint;
+		const { muzzle: { x, elevation: y, y: z } } = auxiliaryFallbackMount(chassis, hardpoint);
+		if (hardpoint.model === 'scattergun') {
+			gun(z, y, 18, 3.3, x - 14.7);
+			continue;
+		}
+		const base = x - faceReach[family];
+		if (family === 'launcher') {
+			casting(turret, 'deck-socket', base, y - 6, z, 21, 9, 14, dark);
+			compactLauncher(z, y, base);
+			continue;
+		}
+		// The socket stays on the armor when the player removes the cartridge.
+		const socket = chassis === 'blackstep' ? hullTrim : hullPlate;
+		casting(turret, `${id}-socket`, x - 15, y, z, 18, 10, 12, socket);
+		const cartridge = group(turret, id);
+		muzzles.push(moduleFace(cartridge, family, base, y, z, 9));
+	}
 	const assemblies = muzzles.map(function (muzzle) {
 		const part = muzzle.parent; if (!(part instanceof Group)) throw new Error('Weapon muzzle must belong to an articulated assembly');
 		return { part, muzzle };

@@ -232,10 +232,13 @@ test('an ordered missile rig moves around a blocking contact to acquire its desi
 	expect(state.shots.filter(function (shot) { return shot.kind === 'missile'; }).map(function (shot) { return shot.target; })).not.toContain(blocker.id);
 });
 
-test('a missile wingmate holding position ignores a too-close contact when a distant shot is available', function () {
+for (const kit of [
+	{ frameId: 'morrow', loadout: ['cluster-missiles', 'cluster-missiles'], reserves: [12, 12] },
+	{ frameId: 'morrow-pursuer', loadout: ['stream-missiles', 'stream-missiles', 'machine-gun'], reserves: [12, 12, 240] },
+] as const) test(`a ${kit.frameId} wingmate holding position prioritizes a distant missile shot over a too-close contact`, function () {
 	const map = { ...generateMissionMap(contract), terrain: { obstacles: [], roads: [] } };
 	const state = createMissionState(contract, { map, squadmates: [
-		{ ...mate, frameId: 'morrow', loadout: ['cluster-missiles', 'cluster-missiles'], reserves: [12, 12] },
+		{ ...mate, ...kit },
 	] });
 	const wing = state.squadmates[0];
 	if (!wing) throw new Error('Missing missile squadmate');

@@ -1,6 +1,7 @@
 import { getWeapon, withinWeaponRange, type FireInputs, type WeaponMount } from './arsenal';
 import { HEAT_LOCK, usableMount, type ReactorState } from './combat-resources';
 import { mortarInRange, mortarProfile } from './frame-tactics';
+import { getHardpoints } from './hardpoints';
 import { getFrame, type FrameId } from './frames';
 
 export type PilotIntent = 'CLOSING' | 'FLANKING' | 'AIMING' | 'FIRING' | 'BRACING' | 'LOCKING' | 'COOLING' | 'RELOADING' | 'WITHDRAWING' | 'EXPOSED' | 'REPOSITIONING';
@@ -24,7 +25,7 @@ export const pilotApproach = function (frame: FrameId, mounts: readonly WeaponMo
 // through the ordinary firing path. A cooling pilot can keep a light gun going
 // without continually restarting a beam or spending the next salvo's heat.
 export const pilotFire = function (pilot: PilotDiscipline & { frameId: FrameId }, mounts: readonly WeaponMount[], reactor: ReactorState, distance: number, minimum: number, ready: boolean, dt: number): FireInputs {
-	const triggers: [boolean, boolean, boolean, boolean] = [false, false, false, false];
+	const triggers = getHardpoints(pilot.frameId).map(function () { return false; });
 	const ceiling = HEAT_LOCK - 5;
 	pilot.cooling = reactor.overheated || reactor.heat >= HEAT_LOCK - 15 || Boolean(pilot.cooling && reactor.heat > HEAT_LOCK * .46);
 	if (!ready || reactor.overheated) return triggers;

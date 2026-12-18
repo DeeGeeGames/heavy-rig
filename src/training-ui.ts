@@ -2,9 +2,8 @@ import { html, render } from 'lit-html';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { getWeapon, WEAPONS, WEAPON_SIZE_LABELS, type WeaponId } from './arsenal';
 import type { ChoicePicker } from './choice-picker';
-import { defaultReserves } from './combat-resources';
 import { PLAYABLE_FRAMES, type FrameId } from './frames';
-import { canEquipWeapon, stockPackage, numberedHardpoints } from './hardpoints';
+import { canEquipWeapon, stockPackage, stockReserve, numberedHardpoints } from './hardpoints';
 import { loadSummary, weaponClassLabel } from './loadout-ui';
 import type { TrainingSetup } from './training';
 
@@ -32,11 +31,11 @@ export const mountTrainingSetup = function (root: HTMLElement, picker: ChoicePic
 				return html`<div class="training-mount">
 					${picker.field(`training-mount-${slot}`, mountLabel, weaponId, [{ value: null, label: 'Empty' }, ...weapons], function (weapon) {
 						const loadout = setup.loadout.map(function (id, index): WeaponId | null { return index === slot ? weapon : id; });
-						const reserves = defaultReserves(loadout).map(function (value, index) { return index === slot ? value : setup.reserves[index] ?? value; });
+						const reserves = setup.reserves.map(function (value, index) { return index !== slot ? value : weapon ? stockReserve(frame, slot, weapon) : 0; });
 						drafts.set(frame, { frame, loadout, reserves }); refresh();
 					})}
 					${ammunition ? picker.field(`training-ammo-${slot}`, 'Rounds', setup.reserves[slot] ?? 0,
-						[...new Set([0, setup.reserves[slot] ?? 0, ammunition.defaultLoad, ammunition.capacity])].sort(function (a, b) { return a - b; }).map(function (amount) { return { value: amount, label: String(amount) }; }),
+						[...new Set([0, setup.reserves[slot] ?? 0, weaponId ? stockReserve(frame, slot, weaponId) : 0, ammunition.defaultLoad, ammunition.capacity])].sort(function (a, b) { return a - b; }).map(function (amount) { return { value: amount, label: String(amount) }; }),
 						function (amount) {
 							const reserves = setup.reserves.map(function (value, index) { return index === slot ? amount : value; });
 							drafts.set(frame, { ...setup, reserves }); refresh();

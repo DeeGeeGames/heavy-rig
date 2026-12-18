@@ -4,7 +4,7 @@ export type KeyboardBindings = Record<Action, string[]>;
 export const CONTROLLER_ACTIONS = ['stop', 'sprint', 'zoom', 'coolant', 'dash', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
 export const CONTROLLER_BUTTONS = Array.from({ length: 18 }, function (_, index) { return index; }).filter(function (index) { return index !== 9; });
 export type ControllerBindings = Record<typeof CONTROLLER_ACTIONS[number], number>;
-export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Weapon 1', 'mount-1': 'Weapon 2', 'mount-2': 'Weapon 3', 'mount-3': 'Weapon 4', coolant: 'Vent coolant', dash: 'Duel dash', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights' };
+export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Fire group 1', 'mount-1': 'Fire group 2', 'mount-2': 'Fire group 3', 'mount-3': 'Fire group 4', coolant: 'Vent coolant', dash: 'Duel dash', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights' };
 export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], 'indicator-info': ['KeyI'], sprint: ['ShiftLeft'], headlights: ['KeyL'] }; };
 export const VIEW_BUTTON = 8;
 export const DPAD_UP = 12;
@@ -69,6 +69,6 @@ export const keyboardFireHint = function (keyboard: KeyboardBindings) {
 		const binding = bindings.find(function (code) { return code.startsWith('Mouse'); }) ?? bindings[0];
 		return binding ? [combatKeyLabel(binding)] : [];
 	});
-	return labels.join(' or ') || 'a weapon button';
+	return labels.join(' or ') || 'a fire button';
 };
 export const padLabel = function (button: number) { return ['A / ×', 'B / ○', 'X / □', 'Y / △', 'LB / L1', 'RB / R1', 'LT / L2', 'RT / R2', 'Back / Share', 'Start / Options', 'Left stick press', 'Right stick press', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Guide', 'Touchpad'][button] ?? `Button ${button}`; };

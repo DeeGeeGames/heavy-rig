@@ -213,8 +213,9 @@ immediately; replacing or moving fitted weapons requires a refit. Weapons are
 physical inventory copies shared across your rigs: a fitted or reserved copy cannot also be installed on another
 frame. Model and tier identify each copy: a tier 0 Rattler cannot satisfy a
 tier 3 Rattler refit. Buying a second copy permits fitting that equipment twice.
-Weapons and their mount positions persist between sorties. Empty mounts do not
-shift another weapon's keyboard, mouse, touch, or controller binding.
+Weapons and their mount positions persist between sorties. Refits that change
+the fitted weapon models or positions can change the default fire groups.
+The same four buttons always operate groups 1–4.
 
 The Market’s **Sell** tab accepts spare copies of any model and tier for 50% of
 their standard catalogue price, rounded down to whole credits. A hull sells for 50% of its
@@ -656,16 +657,18 @@ and refitted elsewhere.
 | --- | --- | --- | --- |
 | Kestrel | Skirmisher: 2 Small B | Spark: Small B + Small E | Harrier: Small B + Small L |
 | Warden | Line: 2 Medium B + 2 Large L | Battery: 2 Medium B + 2 Medium E | Combined: 2 Medium B + Medium E + Large L |
-| Maul | Breacher · 2 Large L + 2 Small B | Breaker · 2 Medium B + 2 Small E | Furnace · Medium B + Medium E + Small E + Small L |
+| Maul | Breacher · 2 Large L + 2 Small B | Breaker · twin AC/38, two ARCs and two shoulder Rattlers | Furnace · Medium B + Medium E + Small E + Small L |
 | Rook | Raider · AC/38, Rattler, Lance/2 | Lancer · Tempest, Rattler, Needle/2 | Escort · Rattler, ARC, Needle/2 |
 | Longbow | Marksman · Tempest | Rifleman · AC/38 and ARC | Overwatch · Tempest and Needle/2 |
-| Morrow | Salvo · twin Trident/4 | Saturation · twin Hailstorm/6 | Pursuer · twin fast-cycling Needle/2 |
-| Bastion | Bulwark · twin AC/38 | Gatekeeper · ARC and Hailstorm/4 | Sentinel · AC/38 and Needle/2 |
-| Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Siegebreaker · anti-facility mortar |
+| Morrow | Salvo · twin Trident/4 | Saturation · twin Hailstorm/6 | Pursuer · twin fast-cycling Needle/2 and a chin Rattler |
+| Bastion | Bulwark · twin AC/38 and twin Rattlers | Gatekeeper · ARC, Hailstorm/4 and twin Rattlers | Sentinel · AC/38, Needle/2 and twin Strobes |
+| Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Siegebreaker · anti-facility mortar and a deck Breaker |
 | Specter | Pathfinder · survey, ARC and Rattler | Disruptor · jammer and twin Rattlers | Designator · marking optics, ARC and Needle/2 |
-| Blackstep | Linebreaker · roof AC/38 and twin Tempests | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC and right Rattler |
+| Blackstep | Linebreaker · roof AC/38, twin Tempests and twin cheek Rattlers | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC, three Rattlers and twin Lance/2 pods |
 
-All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. In a stock package, Harrier carries 220 guided rounds and Overwatch carries 240.
+All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Stock packages use reduced reserves on some mounts to stay within the weight limit. Harrier carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Breaker cannon carries 150 rounds. These limits apply to starting loads only.
+
+The added cheek, shoulder, deck, inner and chin mounts take any tier of their designated model. Existing owned rigs and queued refits retain their equipment and ammunition, with these mounts initially empty.
 
 B means ballistic, E energy, and L launcher. Each hardpoint holds one weapon
 of the same family, up to its listed size. Rattler and ARC are Small. AC/38
@@ -924,8 +927,9 @@ Release the controller inputs after menu transitions to arm combat controls.
 
 Heavy Rig reads the browser's button and axis indices using the standard layout
 below. The system and browser supply the mapping from the physical controller
-to those indices. On rigs with two arm weapons, Weapon 1 is the rig’s left
-arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
+to those indices. The four fire controls always trigger groups 1–4. The Rig Bay
+numbers the weapons separately. Blackstep’s forearms are weapons 1 and 2,
+and its roof autocannon is weapon 3.
 
 | Action | Keyboard / mouse | Standard gamepad | Touch |
 | --- | --- | --- | --- |
@@ -936,10 +940,10 @@ arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 | Aim independent turret | Mouse. Hold the reticle on a contact for guided fire | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
 | Dash in supported Instant Action duels | Space | East face button | DASH |
-| Fire Weapon 1 | Left mouse / hold 1 or Space when dash is unavailable | RT / R2 | Arm Weapon 1; hold FIRE |
-| Fire Weapon 2 | Right mouse / hold 2 or E | LT / L2 | Arm Weapon 2; hold FIRE |
-| Fire Weapon 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm Weapon 3; hold FIRE |
-| Fire Weapon 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm Weapon 4; hold FIRE |
+| Fire group 1 | Left mouse / hold 1 or Space when dash is unavailable | RT / R2 | Arm Group 1; hold FIRE |
+| Fire group 2 | Right mouse / hold 2 or E | LT / L2 | Arm Group 2; hold FIRE |
+| Fire group 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm Group 3; hold FIRE |
+| Fire group 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm Group 4; hold FIRE |
 | Coolant purge | V | North face button | Vent coolant |
 | Pause / resume | Escape | Menu | Pause |
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
@@ -954,15 +958,22 @@ arm and Weapon 2 is its right arm. Blackstep’s roof autocannon is Weapon 3.
 Custom combat bindings take precedence over the tactical map, battlefield
 labels, throttle decay, rig lights, and squad orders shortcuts.
 
-Open **Pause → Fire Groups** to assign multiple weapons to a trigger.
-**Link** fires them together. **Chain** staggers them and budgets up to
-90 heat. With a selected target, groups skip weapons that lack a shot.
-Individual triggers remain available for manual shots. Group assignments
-follow the rig and mounted weapon layout. Instant Action changes are temporary.
+Open **Pause → Fire Groups** to assign each fitted weapon to any combination
+of the four buttons. Each column is a group. **Link** fires ready weapons together.
+**Chain** staggers them in selection order and budgets up to 90 heat. With a
+selected target, multi-weapon groups skip weapons that lack a shot. A solo group
+allows manual fire. Empty groups do nothing. Overlapping groups never fire the
+same gun twice in a single step. Reset restores the rig’s defaults. Assignments
+follow the rig and fitted weapon models across ammunition and tier changes.
+Instant Action changes are temporary.
 
-Hold any combination of firing controls to combine weapons. Empty mounts do
-nothing. The mouse thumb binding uses browser button 3; keys provide all four
-slots on mice without extra buttons. Browser context menus, middle-click, and
+Most rigs start with one weapon per group. Linebreaker links its cheek guns on
+4. Fireguard links the three Rattlers on 2 and both deck pods on 4. Maul Breaker
+links the inboard banks on 3 and the shoulder guns on 4. Sentinel chains its
+Strobes on 3 and keeps the right Strobe on 4 for a manual shot.
+
+Hold any combination of firing controls to combine groups. The mouse thumb binding uses browser button 3; keys provide all four
+groups on mice without extra buttons. Browser context menus, middle-click, and
 back-button actions are suppressed over the battlefield.
 
 Wheel zoom ranges from 0.32× to 2.5×. The controller cycles from 1× to 0.60×
@@ -1038,18 +1049,17 @@ Recovery requires explicit resume.
 
 Keyboard/mouse and controller share a direct-fire cockpit. The top strip shows
 hull, heat, drive, and remaining coolant on the VENT button. The lower-right
-weapon tiles show fitted weapons, live fire bindings, ammo, and combat status.
+tiles show each configured group, its bindings, ammo and combat status.
 Controller use enlarges the text and switches the prompts to the detected
-controller family. Combined fire uses independent mapped inputs;
-there is no mount arming step or touch target tracking in these modes.
+controller family. Press multiple fire buttons together to combine groups.
 
 The cockpit follows active input, including on touchscreen laptops: a key press
 or mouse use restores the direct-fire layout; touch reveals the mobile controls.
 The Show touch controls preference can keep the touch dock visible for mouse use,
 and controller use hides it. Narrow windows alone do not enable touch controls.
 
-On touch, use the left stick to drive and hold FIRE to fire the armed mount
-chips. In Tank, push up or down to adjust throttle and steer left or right.
+On touch, use the left stick to drive and tap group chips to arm them. Hold FIRE to
+shoot. In Tank, push up or down to adjust throttle and steer left or right.
 Release to cruise. In Arcade, point the stick to set heading and speed.
 Release to slow down. With DECAY off, the touch stick retains its last position
 after release. Adjust the stick to change course or speed. Turning DECAY on

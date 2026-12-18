@@ -12,8 +12,9 @@ const indexedExitCounts: Partial<Record<FrameId, readonly number[]>> = {
 	'bastion-b': [0, 4],
 	morrow: [4, 4],
 	'morrow-saturation': [6, 6],
-	'morrow-pursuer': [2, 2],
+	'morrow-pursuer': [2, 2, 0],
 	'blackstep-b': [0, 6, 6],
+	'blackstep-c': [0, 0, 0, 0, 0, 2, 2],
 };
 
 for (const frame of FRAMES) test(`${frame.name} preserves physical slot identity through aiming, recoil, and disposal`, function () {
@@ -33,6 +34,9 @@ for (const frame of FRAMES) test(`${frame.name} preserves physical slot identity
 		expect(model.muzzles).toHaveLength(hardpoints.length);
 		expect(model.rocketMuzzles).toHaveLength(hardpoints.length);
 		const rest = model.muzzles.map(function (point) { return point.clone(); });
+		// New mounts must not silently reuse an existing slot's exit, even when
+		// both the renderer and the simulation point to the same fallback rig.
+		expect(new Set(rest.map(function (point) { return point.toArray().join(','); })).size).toBe(hardpoints.length);
 		const bounds = new Box3().setFromObject(model.root).expandByScalar(2);
 		for (const [slot, hardpoint] of hardpoints.entries()) {
 			const point = rest[slot]; const tubes = model.rocketMuzzles[slot];
