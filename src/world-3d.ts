@@ -9,6 +9,7 @@ import { createMissionEnvironment } from './mission-environment';
 import { standingBuildingCover, type BuildingCover } from './player-cover-contour';
 import type { MissionMap } from './campaign-types';
 import { createProjectileSmoke } from './projectile-smoke';
+import { createFootfallEffects } from './footfall-effects';
 import { createWeaponVfx } from './weapon-vfx';
 import { createCuttingLasers } from './cutting-laser';
 import { getFrame } from './frames';
@@ -42,6 +43,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	// Live effects retain their own materials and draw against the stylized world's depth.
 	const feedback = new Group(); feedback.name = 'combat-feedback'; feedback.userData['nativeEffects'] = true; root.add(feedback);
 	const projectileSmoke = createProjectileSmoke(); feedback.add(projectileSmoke.root);
+	const footfalls = createFootfallEffects(); feedback.add(footfalls.root);
 	const weaponVfx = createWeaponVfx(sight); feedback.add(weaponVfx.afterglowRoot, weaponVfx.contacts.root);
 	const lasers = createCuttingLasers(sight); feedback.add(lasers.root);
 	const { createShot, createEffect } = weaponVfx;
@@ -267,6 +269,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	};
 	let disposed = false;
 	return {
+		footfall: footfalls.land,
 		get buildingCover() { return buildingCover; },
 		get headlightTerrain() { return terrainBakeSource(); },
 		canBakeTerrain: function () { return terrainBakeSource() !== undefined && !terrainBakeFailed; },
@@ -329,7 +332,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const fallen = state.wrecks.filter(sight.visible);
 			const footprints = [...(frameEffects?.fallenShadows ?? [])];
 			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.brood && !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
-			const wreckTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			const effectsTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			footfalls.update(state, sight.contains, effectsTime);
 			for (const kind of ['drone', 'matriarch'] as const) {
 				const swarm = fieldEnemies.filter(function (enemy) { return enemy.brood === kind; });
 				const husks = fallen.filter(function (wreck) { return wreck.brood?.kind === kind; });
@@ -343,12 +347,12 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 				sync(root, pool.fallen, husks.length, pool.remains, function (view, index) {
 					const wreck = husks[index]; if (!wreck?.brood) return;
 					placeOnGround(view.root, terrain, wreck, 0, -wreck.angle);
-					view.settle(wreckTime - wreck.brood.defeatedAt);
+					view.settle(effectsTime - wreck.brood.defeatedAt);
 				});
 			}
 			const vehicles = state.wrecks.flatMap(function (wreck) {
 				if (!wreck.vehicle) return [];
-				const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, wreckTime);
+				const pose = vehicleWreckPose(wreck.vehicle, wreck, terrain, effectsTime);
 				return sight.visible(pose) ? [{ wreck, vehicle: wreck.vehicle, pose }] : [];
 			});
 			const broken = vehicles.filter(function ({ pose }) { return pose.breakup > 0; });
@@ -503,6 +507,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			buildingCover = undefined; missionEnvironment = undefined; missionMap = undefined;
 			environment.dispose();
 			projectileSmoke.dispose();
+			footfalls.dispose();
 			floor.dispose();
 			for (const value of geometries) value.dispose(); for (const value of materials) value.dispose();
 			root.removeFromParent(); root.clear();

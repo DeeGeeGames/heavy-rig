@@ -406,6 +406,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		};
 		return {
 			plugin,
+			footfall: objects.footfall,
 			updateCamera,
 			bind: function (entities: CombatEntities) { combat = entities; },
 			resize,

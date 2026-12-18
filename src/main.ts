@@ -51,6 +51,7 @@ import { createPresentation } from './presentation';
 import { bridgeJumpFrame, JUMP_BRIDGE_CUT, JUMP_DURATION, JUMP_ORBIT_START } from './bridge-jump';
 import { LAUNCH_DURATION, launchSceneTime } from './launch-timing';
 import { advanceGaits, createGaits } from './gait';
+import { createFootfallSampler } from './footfalls';
 import { missionNavigation, targetElevation, type ScreenRect } from './overlay';
 import { createAudio } from './audio';
 import { createSprintInput } from './sprint';
@@ -3174,7 +3175,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			feedback.play(data.events, frameTime);
 		},
 	});
-	let previousFeet = gaits.player.feet;
+	const sampleFootfalls = createFootfallSampler(presentation.footfall);
 	let previousStage = training?.stage;
 	let previousFrame = state.frame;
 	let previousMissionStage = state.mission?.stage;
@@ -3199,7 +3200,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	combatRuntime.setHooks({
 		beforeStep: function () {
 			if (rigTestActive) { state.spawnIn = Infinity; state.intermission = 0; }
-			previousFeet = (state.authoredPose?.gait ?? gaits.player).feet; previousStage = training?.stage;
+			previousStage = training?.stage;
 			previousFrame = state.frame; previousMissionStage = state.mission?.stage;
 		},
 		afterStep: function () {
@@ -3237,10 +3238,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				pending.delete('touch-fire'); runtimeInput.clear();
 			}
 
-			const feet = (state.authoredPose?.gait ?? gaits.player).feet;
-			if (!resetGaits && state.player.hp > 0 && previousFeet.some(function (foot, index) { return foot.lift > 0 && feet[index]?.lift === 0; })) {
-				audio.footstep(getFrame(state.frame).chassisId);
-			}
+			if (sampleFootfalls(state, gaits, resetGaits)) audio.footstep(getFrame(state.frame).chassisId);
 			if (state.mission?.stage === 'extract' && previousMissionStage !== 'extract') {
 				message = state.mission.warzone ? 'EVAC OPEN · EXTRACT ANY TIME OR STAY FOR BOUNTIES' : 'OBJECTIVE COMPLETE · REACH EXTRACTION AND HOLD FOR 3 SECONDS';
 				messageUntil = state.time + 7;

@@ -1,6 +1,7 @@
 import { Color, InstancedMesh, Object3D, Quaternion, Vector3, type BufferGeometry, type Material } from 'three';
 import type { Biome, MissionMap } from './campaign-types';
 import { terrainPointClear } from './field-terrain';
+import { roadDistance } from './road-paint';
 import type { Point } from './simulation';
 import { groundHeight, groundNormal, type GullySurvey } from './terrain-elevation';
 import { gullyTreatment } from './terrain-treatments';
@@ -111,12 +112,6 @@ export const paintGullyWash = function (ctx: CanvasRenderingContext2D, map: Miss
 		ctx.globalAlpha = .17 + random() * .16; ctx.lineWidth = 3 + random() * 8; ctx.stroke();
 	}
 	ctx.restore();
-};
-
-const roadDistance = function (p: Point, from: Point, to: Point) {
-	const dx = to.x - from.x, dy = to.y - from.y, lenSq = dx * dx + dy * dy;
-	const t = lenSq === 0 ? 0 : Math.min(1, Math.max(0, ((p.x - from.x) * dx + (p.y - from.y) * dy) / lenSq));
-	return Math.hypot(p.x - from.x - dx * t, p.y - from.y - dy * t);
 };
 
 export const createGullyScree = function (map: MissionMap, shape: BufferGeometry, material: Material) {

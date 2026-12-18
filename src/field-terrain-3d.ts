@@ -5,7 +5,7 @@ import type { FieldTerrain, TerrainObstacle } from './field-terrain';
 import { hasBiomeGround, type SurfaceBiome } from './biome-ground';
 import { createBiomeScenery } from './biome-scenery';
 import { paintTrackWear } from './ground-wear';
-import { addRoadSegment } from './road-paint';
+import { addRoadSegment, hardRoadRadius } from './road-paint';
 import { fissureBand } from './mission-elevation';
 import { addSiteBuilding, hangarRoofGeometry, type BuildingPart, type BuildingParts } from './site-scenery';
 import { groundHeight, type HeightGrid } from './terrain-elevation';
@@ -22,7 +22,7 @@ export const paintFieldRoads = function (ctx: CanvasRenderingContext2D, terrain:
 	const routes = terrain.roads.map(function (road, index) {
 		const haul = index === 0;
 		const centerline = new Path2D(), markingClips: Path2D[] = [];
-		const shoulder = haul ? 56 : 45;
+		const shoulder = hardRoadRadius(index);
 		for (const [i, p] of road.entries()) {
 			const from = road[i - 1];
 			if (!from) { centerline.moveTo(p.x, p.y); continue; }
