@@ -72,6 +72,7 @@ export interface EnemyTrack {
 	readonly visibleFor: number;
 	readonly lostFor: number;
 	readonly offset: number;
+	readonly drift: number;
 }
 
 // Hold a correction across successive rounds, then ease into the next one.
@@ -112,5 +113,16 @@ export const observeTarget = function (crew: EnemyCrew, previous: EnemyTrack | u
 		y: sight.y + (prior.estimate.y - sight.y) * weight,
 	} : sight;
 	const offset = skill.error * uncertainty * noise.drift;
-	return { targetId, observed: sight, estimate, vx, vy, uncertainty, visibleFor, lostFor: 0, offset };
+	return { targetId, observed: sight, estimate, vx, vy, uncertainty, visibleFor, lostFor: 0, offset, drift: noise.drift };
+};
+
+// Early pilots still wander across the target after their torso aim settles.
+// Reuse the pilot's smooth correction and trail only motion across the sight.
+const ARC_DRIFT_METRES = 36;
+const ARC_LAG_SECONDS = .25;
+export const earlyLaserAim = function (track: EnemyTrack, turret: number, target: SpatialPoint): SpatialPoint {
+	const rightX = -Math.sin(turret), rightY = Math.cos(turret);
+	const lateralSpeed = track.vx * rightX + track.vy * rightY;
+	const offset = track.drift * ARC_DRIFT_METRES - lateralSpeed * ARC_LAG_SECONDS;
+	return { x: target.x + rightX * offset, y: target.y + rightY * offset, elevation: target.elevation };
 };
