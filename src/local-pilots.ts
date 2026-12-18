@@ -6,8 +6,6 @@ import { isPlanetId, mixSeed, PLANETS, randomSource } from './universe';
 type Registry = 'recruit' | 'recruit-v2';
 export type LocalPilotId = `${Registry}:${number}:${PlanetId}:${number}`;
 interface Registration { id: LocalPilotId; registry: Registry; seed: number; planetId: PlanetId; index: number }
-/** Number of registrations already issued at each port when an older company first loads. */
-export type LegacyRecruitSlots = Readonly<Partial<Record<PlanetId, number>>>;
 
 const registrationId = function (registry: Registry, seed: number, planetId: PlanetId, index: number): LocalPilotId {
 	return `${registry}:${seed}:${planetId}:${index}`;
@@ -46,33 +44,14 @@ const homeIndex = function (planetId: PlanetId) {
 const largestBoard = 5;
 const boardSeed = function (seed: number, home: number): number { return mixSeed(seed ^ 0x43524557, home); };
 const boardSize = function (seed: number, planetId: PlanetId): number { return 3 + boardSeed(seed, homeIndex(planetId)) % 3; };
-export const registryForSlot = function (index: number, legacyCount = 0): Registry { return index < legacyCount ? 'recruit' : 'recruit-v2'; };
 
-export const isLegacyRecruitSlots = function (value: unknown): value is LegacyRecruitSlots {
-	return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.entries(value).every(function ([planet, count]) {
-		return isPlanetId(planet) && typeof count === 'number' && Number.isInteger(count) && count >= 0 && count <= 0x100000000;
-	});
-};
-
-export const snapshotLegacyRecruitSlots = function (seed: number, retired: ReadonlySet<PilotId>): LegacyRecruitSlots {
-	const slots: Partial<Record<PlanetId, number>> = {};
-	for (const { id } of PLANETS) {
-		let issued = boardSize(seed, id);
-		// Each past retirement opened one more registration on the original board.
-		for (let index = 0; index < issued; index++) {
-			if (retired.has(registrationId('recruit', seed, id, index))) issued++;
-		}
-		slots[id] = issued;
-	}
-	return slots;
-};
-
-export const localApplicants = function (seed: number, planetId: PlanetId, retired: ReadonlySet<PilotId>, legacySlots: LegacyRecruitSlots): readonly LocalPilotId[] {
+export const localApplicants = function (seed: number, planetId: PlanetId, retired: ReadonlySet<PilotId>, known: ReadonlySet<string>): readonly LocalPilotId[] {
 	const count = boardSize(seed, planetId);
 	const applicants: LocalPilotId[] = [];
 	// A retired pilot frees a place at home. Active hires still occupy their original place.
 	for (let index = 0; applicants.length < count; index++) {
-		const id = registrationId(registryForSlot(index, legacySlots[planetId]), seed, planetId, index);
+		const legacyId = registrationId('recruit', seed, planetId, index);
+		const id = known.has(legacyId) ? legacyId : registrationId('recruit-v2', seed, planetId, index);
 		if (!retired.has(id)) applicants.push(id);
 	}
 	return applicants;
@@ -82,6 +61,7 @@ export const registeredPilot = function ({ id, registry, seed, planetId, index }
 	const home = homeIndex(planetId);
 	const localSeed = boardSeed(seed, home);
 	const random = randomSource(mixSeed(localSeed, index));
+	// Decode original IDs with their original identity. New slots always use recruit-v2.
 	const femaleChance = registry === 'recruit' ? .5 : .1;
 	const gender = random() < femaleChance ? 'female' : 'male';
 	const specialty = random() < .5 ? 'marksman' : 'skirmisher';

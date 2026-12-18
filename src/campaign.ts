@@ -16,9 +16,8 @@ export { getPlanet, PLANETS, type PlanetDefinition } from './universe';
 import { advanceCalendarDay, beginDeployment, createCompany, deploymentIssue, forecastCalendar, isAssignment, isDeployedSquad, isSortieSquad, MAX_DAY, parseCompany, type CompanyState, type DeployedPilot } from './company';
 import { isCompanyEventState, isPendingCompanyEventValid, type CompanyEventState } from './company-events';
 import { isPilotRelationships, retiredPilots, type PilotRelationship } from './pilot-relationships';
-import { isLegacyRecruitSlots, snapshotLegacyRecruitSlots, type LegacyRecruitSlots } from './local-pilots';
 import { forecastCrew, resolveCrew, type CrewCheck, type CrewForecast, type CrewResolution } from './crew-resolution';
-import { getPilot, isCompanyPilotId, isPilotId, MAX_PILOT_WINS, recordPilotWins, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
+import { getPilot, isCompanyPilotId, isPilotId, MAX_PILOT_WINS, recordPilotWins, rememberSavedRecruits, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
 import { carrierCompany, carrierInTransit, isCarrierId, isCarrierTransit, isValidTransitRoute, parseCarriers, updateCarrier, type Carrier, type CarrierId, type CarrierTransit } from './carriers';
 import { advanceFleetDays, parseCommandDecisions } from './fleet-day';
 import type { CommandDecision } from './autonomous-command';
@@ -155,7 +154,6 @@ export interface Campaign extends CompanyState {
 	lastOperationDay?: readonly CampaignResult[] | undefined;
 	preferredLineup?: readonly PilotAssignment[];
 	pilotWins?: Partial<Record<PilotId, number>>;
-	legacyRecruitSlots: LegacyRecruitSlots;
 	events?: CompanyEventState;
 	relationships?: readonly PilotRelationship[];
 }
@@ -196,7 +194,7 @@ const freshSeed = function () {
 export const createCampaign = function (seed?: number, mode?: Campaign['mode']): Campaign {
 	return {
 		...createCompany(), version: CAMPAIGN_VERSION, introComplete: false, universe: createUniverse(), seed: isInteger(seed, 0, 0xffffffff) ? seed : freshSeed(), planetId: 'meridian', day: 1, boardRevision: 0,
-		credits: STARTING_CREDITS, companyReputation: 0, completed: 0, failed: 0, reputation: zeroReputation(), boardReputation: zeroReputation(), active: undefined, lastResult: undefined, legacyRecruitSlots: {},
+		credits: STARTING_CREDITS, companyReputation: 0, completed: 0, failed: 0, reputation: zeroReputation(), boardReputation: zeroReputation(), active: undefined, lastResult: undefined,
 		...(mode ? { mode, introComplete: mode === 'career' } : {}),
 		...(mode === 'campaign' ? { story: createOpeningProgress() } : {}),
 	};
@@ -1078,8 +1076,6 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		if (liveTransportIds !== undefined && !isTransportSelection(liveTransportIds)) return undefined;
 		const preferredLineup = value['preferredLineup']; const pilotWins = value['pilotWins']; const leadWins = value['leadWins'];
 		if (leadWins !== undefined && !isPilotWins(leadWins)) return undefined;
-		const legacyRecruitSlots = value['legacyRecruitSlots'];
-		if (legacyRecruitSlots !== undefined && !isLegacyRecruitSlots(legacyRecruitSlots)) return undefined;
 		const events = value['events']; const relationships = value['relationships'];
 		if (events !== undefined && !isCompanyEventState(events, value['day']) || relationships !== undefined && !isPilotRelationships(relationships)) return undefined;
 		if (preferredLineup !== undefined && !isLineup(preferredLineup) || pilotWins !== undefined && !isPilotWins(pilotWins)) return undefined;
@@ -1108,7 +1104,7 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 			boardReputation: { ...value['boardReputation'] }, active: value['active'], lastResult: value['lastResult'],
 			...(contractBoards ? { contractBoards } : {}), ...(transit ? { transit } : {}), ...(liveTransportIds ? { liveTransportIds } : {}),
 			...(operations ? { operations } : {}), ...(committedCrew ? { committedCrew } : {}), ...(lastOperationDay ? { lastOperationDay } : {}),
-			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}), legacyRecruitSlots: legacyRecruitSlots ?? {},
+			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}),
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
 			...(mode ? { mode } : {}), ...(story ? { story } : {}),
 		};
@@ -1162,7 +1158,6 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 				|| op.lineup.some(function (seat) { return seat.pilotId !== null && !local.pilots.includes(seat.pilotId)
 					|| seat.frameId !== null && !local.fleet.some(function (rig) { return rig.frameId === seat.frameId; }); });
 		})) return undefined;
-		if (legacyRecruitSlots === undefined) campaign.legacyRecruitSlots = snapshotLegacyRecruitSlots(campaign.seed, retiredPilots(campaign));
 		if (value['liveTerms'] !== undefined) {
 			if (!campaign.active || !company.deployed || !committedCrew || !validContractTerms(value['liveTerms'], campaign.active)) return undefined;
 			campaign.liveTerms = value['liveTerms'];
@@ -1217,7 +1212,7 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 						});
 				})) return undefined;
 		}
-		return campaign;
+		return rememberSavedRecruits(campaign);
 	} catch { return undefined; }
 };
 
