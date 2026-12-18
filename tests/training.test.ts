@@ -71,7 +71,7 @@ test('the fitted ARC can destroy the practice artillery before launch or while a
 	for (const incoming of [false, true]) {
 		const training = createTraining(); advanceToEvasion(training);
 		const gun = training.state.enemies[0]; if (!gun) throw new Error('Missing practice artillery');
-		for (let tick = 0; tick < (incoming ? 121 : 1); tick++) stepTraining(training, idle(training), 1 / 60);
+		for (let tick = 0; tick < (incoming ? 121 : 30); tick++) stepTraining(training, idle(training), 1 / 60);
 		for (let tick = 0; tick < 120 && training.state.enemies.length; tick++) {
 			stepTraining(training, { ...idle(training), fire: [false, false, true, false] }, 1 / 60);
 		}

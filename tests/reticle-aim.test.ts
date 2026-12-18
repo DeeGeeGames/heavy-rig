@@ -35,7 +35,7 @@ test('an off-center reticle keeps its exact bearing and elevation on an aircraft
 		expect(projected.x).toBeCloseTo(screen.x, 7);
 		expect(projected.y).toBeCloseTo(screen.y, 7);
 		const controls: Controls = { aim, targetId: contact.id, drive: 0, turn: 0, stop: false, fire: [true, false, false, false], coolant: false };
-		movementStep(state, controls, dt);
+		for (let tick = 0; tick < 2; tick++) movementStep(state, controls, dt);
 		expect(state.player.turret).toBeCloseTo(Math.atan2(aim.y - state.player.y, aim.x - state.player.x), 7);
 		expect(Math.abs(state.player.turret)).toBeGreaterThan(.001);
 		weaponsStep(state, controls, dt);

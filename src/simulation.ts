@@ -380,7 +380,8 @@ const moveBody = function (body: Point, dx: number, dy: number, bounds: { width:
 const advanceDrive = function (body: RigBody, targetSpeed: number, acceleration: number, dt: number, bounds: { width: number; height: number }, terrain: ObstacleField | undefined, blockers: readonly Point[], mover: Point = body) {
 	const constrained = terrain !== undefined || blockers.length > 1;
 	const previous = constrained ? body.motorSpeed ?? body.speed : body.speed;
-	const motorSpeed = previous + (targetSpeed - previous) * Math.min(1, dt * acceleration);
+	const speedingUp = previous * (targetSpeed - previous) >= 0;
+	const motorSpeed = previous + (targetSpeed - previous) * Math.min(1, dt * acceleration * (speedingUp ? 0.75 : 1));
 	const x = body.x; const y = body.y;
 	moveBody(body, Math.cos(body.angle) * motorSpeed * dt, Math.sin(body.angle) * motorSpeed * dt, bounds, terrain, RIG_RADIUS, blockers, mover);
 	if (!constrained) {
@@ -921,7 +922,7 @@ const commitBarrage = function (state: CombatStateView, enemy: PresetUnit, targe
 	const commander = Boolean(enemy.commander);
 	const enraged = getEnemyDefense(state, enemy).enraged;
 	const permissive = state.difficulty === 'story';
-	const duration = commander ? 3.2 : 2.8;
+	const duration = commander ? 3.4 : 2.8;
 	const radius = commander ? 82 : 62;
 	const weapon = getWeapon(mount.weapon), slot = mount.slot ?? 4;
 	const damage = (commander ? 12 : 6) * getDifficultyDefinition(state.difficulty).enemyDamage * getWeaponTier(weapon.tier).damage;
@@ -1188,7 +1189,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const limit = (p.arcadeBacking ? frame.reverseSpeed : frame.speed) * weight.modifier;
 		speedLimit = limit * (1 - (.38 + .22 * mass) * side) * speedMultiplier(demand, targetHeading - p.angle);
 		targetSpeed = p.throttle * speedLimit;
-		const acceleration = (input.stop ? 4.8 : demand ? 2.6 : 3.3) * (1 - .46 * mass);
+		const acceleration = (input.stop ? 4.8 : demand ? 1.95 : 3.3) * (1 - .46 * mass);
 		advanceArcadeDrive(p, heading, targetSpeed, acceleration, dt, bounds, terrain, blockers);
 		p.motorSpeed = undefined;
 	}
@@ -2599,7 +2600,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		}) : undefined;
 		const heading = artillery ? Math.atan2(target.y - enemy.y, target.x - enemy.x) : aim.heading;
 		if (mech) {
-			const torsoRate = enemy.kind === 'scout' ? getFrame('kestrel').turretRate : enemy.kind === 'siege' ? 0.65 : getFrame('warden').turretRate;
+			const torsoRate = enemy.kind === 'scout' ? getFrame('kestrel').turretRate : enemy.kind === 'siege' ? 0.325 : getFrame('warden').turretRate;
 			enemy.angle = turnTorso(enemy.hullAngle ?? enemy.angle, enemy.angle, heading, cycleDt * torsoRate);
 		} else enemy.angle = turnRate === undefined ? heading : enemy.angle + clamp(angleDelta(enemy.angle, heading), -cycleDt * turnRate, cycleDt * turnRate);
 		for (const mount of mounts) {
