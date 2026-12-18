@@ -130,8 +130,8 @@ travel and deployment consequences above its action button.
 Stage a contract to open **Pilots → Squad**. Assign up to four pilots and rigs per contract.
 Each pilot and rig can deploy once per day. Hire squadmates for 500 CR each in
 Pilots. Each planet has its own pool of three to five applicants. Each new
-applicant has a 10% chance to be female. Existing hiring boards keep their
-pilots. A pilot you hire travels with the company. Dismissed pilots can be
+applicant has a 10% chance to be female. Pilots recorded in older saves keep
+their identities. A pilot you hire travels with the company. Dismissed pilots can be
 hired again at home.
 Pilots have painted portraits in Recruitment and Roster, composed at 96 × 112. Their
 registration determines their features, so returning pilots keep the same face.
