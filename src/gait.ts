@@ -49,20 +49,22 @@ export const retargetLanding = function (prior: Landing | undefined, desired: La
 	const response = Math.min(1, dt * 10, dt * 180 / Math.max(correction, 1e-8));
 	return { x: mix(prior.x, desired.x, response), y: mix(prior.y, desired.y, response), angle: prior.angle + angleDelta(prior.angle, desired.angle) * response };
 };
-const humanoidStancePitch = function (gait: WalkerGait, foot: Foot, size: number, rig: LegRig) {
-	const direction = clamp(-gait.motion.pitch / 0.02, -1, 1);
-	const trailing = ((gait.body.x - foot.x) * Math.cos(foot.angle) + (gait.body.y - foot.y) * Math.sin(foot.angle)) / size + rig.hipForward + 5;
-	return -direction * 0.16 * smooth((trailing * direction - 3) / 16);
+const neutralForward = function (rig: LegRig) {
+	return rig.footForward ?? (rig.kneeDirection === 1 ? rig.hipForward + 5 : 7);
 };
-const stancePitch = function (gait: WalkerGait, foot: Foot, size: number) {
+const stancePitch = function (gait: WalkerGait, foot: Foot, size: number, rig: LegRig) {
 	const direction = clamp(-gait.motion.pitch / 0.02, -1, 1);
-	const trailing = ((gait.body.x - foot.x) * Math.cos(foot.angle) + (gait.body.y - foot.y) * Math.sin(foot.angle)) / size + 7;
+	const trailing = ((gait.body.x - foot.x) * Math.cos(foot.angle) + (gait.body.y - foot.y) * Math.sin(foot.angle)) / size + neutralForward(rig);
+	// Even a short step rolls onto its toes. Scale the angle with speed
+	// without delaying the weight transfer until the rig is running.
+	if (direction > 0) return -direction * 0.32 * smooth((trailing - 2) / 13);
+	if (rig.kneeDirection === 1) return -direction * 0.16 * smooth((trailing * direction - 3) / 16);
 	return -direction * 0.32 * smooth((trailing * direction - 4) / 18);
 };
 export const mechScale = function (kind: EnemyKind) { return kind === 'scout' ? 0.8 : kind === 'siege' ? 1.15 : 1; };
 const restFoot = function (body: Body, index: FootIndex, size: number, rig: LegRig): Foot {
 	const side = index === 0 ? -1 : 1;
-	const forward = rig.footForward ?? (rig.kneeDirection === 1 ? rig.hipForward + 5 : 7);
+	const forward = neutralForward(rig);
 	const width = rig.footWidth ?? (rig.kneeDirection === 1 ? rig.hipWidth : 23);
 	return {
 		x: body.x + Math.cos(body.angle) * forward * size - Math.sin(body.angle) * side * width * size,
@@ -150,7 +152,7 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 			const from = gait.feet[index]; const rest = restFoot(body, index, size, rig);
 			const direction = clamp(((rest.x - from.x) * Math.cos(from.angle) + (rest.y - from.y) * Math.sin(from.angle)) / (8 * size), -1, 1);
 			const duration = settling ? 0.24 : step?.duration ?? clamp(26 * size * stepStride / speed, 0.12 * stride, 0.65 * stride);
-			swing = { index, from, elapsed: 0, duration, launchPitch: humanoid ? humanoidStancePitch(gait, from, size, rig) : stancePitch(gait, from, size), direction, ...(step ? { period: settling ? duration : step.period } : {}) };
+			swing = { index, from, elapsed: 0, duration, launchPitch: stancePitch(gait, from, size, rig), direction, ...(step ? { period: settling ? duration : step.period } : {}) };
 		}
 	}
 	if (!swing) {
@@ -190,27 +192,15 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 // Keeping this derived from fixed-step state also freezes articulation on pause.
 export const footPose = function (gait: WalkerGait, index: FootIndex, size = 1, rig: LegRig = STANDARD_LEG_RIG, heel = -16): FootPose {
 	const foot = gait.feet[index];
-	if (rig.kneeDirection === 1) {
-		const swing = gait.swing?.index === index ? gait.swing : undefined;
-		const progress = swing ? swing.elapsed / swing.duration : 0;
-		const direction = swing?.direction ?? clamp(-gait.motion.pitch / 0.02, -1, 1);
-		const pitch = swing
-			? (swing.launchPitch ?? 0) * (1 - smooth(progress / 0.3))
-				- direction * 0.17 * Math.sin(Math.PI * clamp(progress / 0.5, 0, 1))
-				+ direction * 0.14 * Math.sin(Math.PI * clamp((progress - 0.4) / 0.6, 0, 1))
-			: humanoidStancePitch(gait, foot, size, rig);
-		const pivot = pitch < 0 ? 26 : -16;
-		const forward = pivot * (1 - Math.cos(pitch)) * size;
-		return { ...foot, x: foot.x + Math.cos(foot.angle) * forward, y: foot.y + Math.sin(foot.angle) * forward, lift: foot.lift - pivot * Math.sin(pitch) * size, pitch, toePitch: 0 };
-	}
+	const humanoid = rig.kneeDirection === 1;
 	const swing = gait.swing?.index === index ? gait.swing : undefined;
 	const progress = swing ? swing.elapsed / swing.duration : 0;
 	const direction = swing?.direction ?? 0;
 	const pitch = swing
 		? (swing.launchPitch ?? 0) * (1 - smooth(progress / 0.35))
-			- direction * 0.36 * Math.sin(Math.PI * clamp(progress / 0.52, 0, 1))
-			+ direction * 0.24 * Math.sin(Math.PI * clamp((progress - 0.36) / 0.64, 0, 1))
-		: stancePitch(gait, foot, size);
+			- direction * (humanoid ? 0.21 : 0.36) * Math.sin(Math.PI * clamp(progress / 0.52, 0, 1))
+			+ direction * (humanoid ? 0.14 : 0.24) * Math.sin(Math.PI * clamp((progress - 0.36) / 0.64, 0, 1))
+		: stancePitch(gait, foot, size, rig);
 	const curledToe = Math.max(0, -pitch) * (swing ? 1 - smooth((progress - 0.25) / 0.4) : 1)
 		- direction * 0.12 * Math.sin(progress * Math.PI) ** 2;
 	// Uncurl as clearance runs out, including a toe-first reverse landing.

@@ -111,18 +111,24 @@ const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId =
 		const sleeve = group(leg, 'hydraulic-sleeve'); cylinder(sleeve, 'sleeve', 2.6, 1, dark, 0, 0, 0);
 		const rod = group(leg, 'hydraulic-rod'); cylinder(rod, 'rod', 1.55, 1, piston, 0, 0, 0);
 		const contact = group(leg, 'planted-foot'); const foot = group(contact, 'ankle-roll'); const width = blackstep ? 15 : broad ? 12 : slender ? 6 : 9;
-		const articulated = rig.kneeDirection === -1;
-		housing(foot, 'sole', [{ x: -16, y: 2.3, height: 2.3, width: width * 0.78 }, { x: -9, y: 3.3, height: 3.3, width: width + 1 }, { x: articulated ? 8 : 15, y: 2.8, height: 2.8, width }], dark);
+		housing(foot, 'sole', [{ x: -16, y: 2.3, height: 2.3, width: width * 0.78 }, { x: -9, y: 3.3, height: 3.3, width: width + 1 }, { x: 8, y: 2.8, height: 2.8, width }], dark);
 		const footArmor = armor(steel, 'leg', lateral); const toeArmor = armor(trim, 'leg', lateral);
-		housing(foot, 'instep', [{ x: -13, y: 6, height: 2.3, width: width * 0.65 }, { x: -4, y: 8.2, height: 5, width: width * 0.88 }, { x: articulated ? 6 : 14, y: 4.7, height: 2.6, width: width * 0.88 }], footArmor);
-		const toes = articulated ? group(foot, 'toe-hinge') : foot;
-		if (articulated) toes.position.set(8, 3, 0);
+		housing(foot, 'instep', [{ x: -13, y: 6, height: 2.3, width: width * 0.65 }, { x: -4, y: 8.2, height: 5, width: width * 0.88 }, { x: 6, y: 4.7, height: 2.6, width: width * 0.88 }], footArmor);
+		const toes = group(foot, 'toe-hinge');
+		toes.position.set(8, 3, 0);
+		cylinder(foot, 'toe-bearing', 2, width * 1.9, dark, 8, 3, 0, 'z');
 		if (blackstep) {
 			housing(foot, 'armored-heel', [{ x: -15.7, y: 3.5, height: 3.3, width: width * 0.8 }, { x: -11, y: 4.9, height: 4.7, width }, { x: -3, y: 4.8, height: 4.6, width: width * 0.94 }], dark);
 			housing(toes, 'armored-toe', [{ x: 0, y: 1.7, height: 4.7, width: width * 0.88 }, { x: 12, y: 1, height: 4, width }, { x: 18, y: -1.2, height: 1.8, width: width * 0.89 }], footArmor);
-		} else if (!kind && chassis === 'maul') housing(foot, 'solid-boot-cap', [{ x: 9, y: 3.5, height: 3.4, width }, { x: 21, y: 3.1, height: 3, width }, { x: 26, y: 1.8, height: 1.7, width: width * 0.88 }], toeArmor);
-		else for (const side of [-1, 1]) housing(toes, 'split-toe', [{ x: 9 - toes.position.x, y: 3.5 - toes.position.y, height: 3.4, width: width * 0.46 }, { x: 21 - toes.position.x, y: 3.1 - toes.position.y, height: 3, width: width * 0.46 }, { x: 26 - toes.position.x, y: 1.8 - toes.position.y, height: 1.7, width: width * 0.4 }], toeArmor, side * width * 0.59);
-		if (articulated) cylinder(foot, 'toe-bearing', 2, width * 1.9, dark, 8, 3, 0, 'z');
+		} else {
+			const solid = !kind && chassis === 'maul';
+			const toeWidth = solid ? width : width * 0.46;
+			for (const side of solid ? [0] : [-1, 1]) housing(toes, solid ? 'solid-boot-cap' : 'split-toe', [
+				{ x: 1, y: 0.4, height: 3.4, width: toeWidth },
+				{ x: 13, y: 0, height: 3, width: toeWidth },
+				{ x: 18, y: -1.3, height: 1.7, width: toeWidth * 0.88 },
+			], toeArmor, side * width * 0.59);
+		}
 		if (!kind && chassis === 'kestrel') housing(foot, 'rear-talon', [{ x: -27, y: 1.5, height: 1.4, width: 2 }, { x: -12, y: 4, height: 3, width: 3 }], footArmor);
 		return { index, leg, upper, lower, hip, knee, ankle, sleeve, rod, contact, foot, toes };
 	});
@@ -211,7 +217,7 @@ const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId =
 				if (tilt) leg.contact.quaternion.premultiply(tilt);
 				leg.foot.position.set(((foot.x - contact.x) * Math.cos(contact.angle) + (foot.y - contact.y) * Math.sin(contact.angle)) / size, (foot.lift - contact.lift) / size, 0);
 				leg.foot.rotation.z = foot.pitch;
-				if (leg.toes !== leg.foot) leg.toes.rotation.z = foot.toePitch;
+				leg.toes.rotation.z = foot.toePitch;
 				const f = Math.cos(body.angle); const s = Math.sin(body.angle);
 				start.set((joints.hip.x - x) / size + f * 8, joints.hip.z / size - 4, (joints.hip.y - z) / size + s * 8);
 				end.set((joints.knee.x - x) / size + f * 8, joints.knee.z / size + 2, (joints.knee.y - z) / size + s * 8);

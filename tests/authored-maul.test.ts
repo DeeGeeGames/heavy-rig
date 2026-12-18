@@ -70,7 +70,7 @@ test('Maul keeps forward-bending knees and firing alignment while its upright to
 				const contact = context.gait?.feet[index]; const prior = previousGait?.feet[index];
 				if (!contact) throw new Error('Missing Maul foot contact');
 				// The model stays at the origin in this test. Restore its world translation.
-				const toe = leg.ankle.localToWorld(leg.toe.clone());
+				const toe = leg.toe();
 				toe.x += body.x; toe.z += body.y;
 				if (prior?.lift === 0 && contact.lift === 0 && prior.x === contact.x && prior.y === contact.y) {
 					expect(toe.distanceTo(leg.previousWorldToe)).toBeLessThan(1e-6);
