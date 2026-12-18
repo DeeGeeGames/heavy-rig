@@ -79,11 +79,10 @@ test('selected tracking gates spending, holds for grace, decays, and never trans
 	expect(state.shots).toHaveLength(0); expect(state.player.heat).toBe(0); expect(JSON.stringify(state.loadout)).toBe(supplies);
 	expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3);
 	state.player.angle = Math.PI;
-	const originalX = first.x; first.x += 2000;
 	track(state, controls, 18); expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3);
 	track(state, controls, 9); expect(state.player.missileLock?.progress).toBeCloseTo(2 / 3 - 0.1);
-	expect(missileTracking(state, first.id)).toBe('OUT OF RANGE');
-	first.x = originalX;
+	expect(missileTracking(state, first.id)).toBe('OUT OF ARC');
+	state.player.angle = 0;
 	track(state, controls, 60); expect(missileLockLabel(state, first.id)).toContain('LOCKED');
 	track(state, { ...controls, targetId: second.id }, 1); expect(state.player.missileLock?.targetId).toBe(second.id); expect(state.player.missileLock?.progress).toBeCloseTo(1 / 90);
 	track(state, controls, 1); expect(state.player.missileLock?.progress).toBeCloseTo(1 / 90);

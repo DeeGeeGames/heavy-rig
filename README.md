@@ -726,7 +726,7 @@ closest to the cone’s centerline gets assistance once the torso turns into
 position. Lead moving targets yourself for direct fire.
 
 On controller, the cone follows the torso. Aim with the right stick and
-release it to hold the heading. Your torso can rotate through 360°.
+release it to hold the heading. Your torso turns up to 115° either side of your legs.
 
 Touch uses **NEAREST** and **NEXT**.
 While tracking, the camera widens to frame the fight and closes back in as
@@ -1006,9 +1006,10 @@ longer to accelerate and brake. Moving sideways costs speed, and pulling
 back lets you retreat without spinning the legs around. Rigs block each
 other, including during a dash. Glancing contact lets you slide past.
 
-Aim independently with the mouse, controller or touch, even directly behind
-the rig. The four arcs around your rig track torso armor. Teal, yellow,
-orange and red show the progression from intact to breached. The white tick
+Aim independently with the mouse, controller or touch. The two long ticks
+mark the firing limits 115° to either side of the legs. The four arcs around
+your rig track torso armor. Teal, yellow, orange and red show the progression
+from intact to breached. The short tick
 points along the legs.
 
 In Instant Action duels, Kestrel, Warden and Blackstep can dash in the
@@ -1318,7 +1319,7 @@ their normal behavior until reset. Campaign and preference saves are disabled in
 this mode. Physical controller/touch feel and balance need human playtesting.
 
 Open `/?rig-test=mouse-centering` to try soft mouse centering with Arcade legs.
-Aim freely at the stationary scout and use WASD to circle or back away. Open
+Aim at the stationary scout and use WASD to circle or back away. Open
 **Arcade Mouse Playtest** and switch to **Stock** for the same run without
 mouse-driven leg facing. The comparison setting is local to the yard.
 
