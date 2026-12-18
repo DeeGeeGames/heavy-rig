@@ -22,7 +22,7 @@ export interface PortraitRecipe {
 }
 export interface PortraitLibrary {
 	readonly art: readonly Layers[];
-	// Red marks a feature's original pixels, green its opacity on another head,
+	// Red is binary (0/255) ownership, green is opacity on another head,
 	// and blue how much of its edge takes the receiving head's skin tone.
 	readonly masks: readonly Layers[];
 	readonly ramps: readonly (readonly RGB[])[];
