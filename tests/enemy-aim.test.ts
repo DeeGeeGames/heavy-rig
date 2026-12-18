@@ -178,3 +178,40 @@ test('rank improves actual hits on a crossing rig in both directions without fav
 		previous = Math.max(clockwise, counter);
 	}
 });
+
+test('early Specters lose ARC contact on a crossing Kestrel without weakening hits or disturbing Rattler fire', function () {
+	const sample = function (tier: 1 | 2 | 3, speed: number) {
+		let hits = 0, damage = 0;
+		const rounds = [];
+		for (let seed = 0; seed < 8; seed++) {
+			// Keep the same pilot, mounts and approach across the mission tier boundary.
+			const { enemy } = duel(2, seed);
+			const state = createMissionState({ ...contract, seed, tier }, { frame: 'kestrel', map });
+			state.enemies = [enemy];
+			for (let tick = 0; tick < 420; tick++) {
+				const angle = (seed % 2 ? 1 : -1) * tick * dt * speed / 395;
+				state.player.x = enemy.x + Math.cos(angle) * 395;
+				state.player.y = enemy.y + Math.sin(angle) * 395;
+				state.player.turret = angle + Math.PI;
+				state.player.speed = speed;
+				const hp = state.player.hp;
+				// Only beams apply damage before the projectile phase.
+				enemiesStep(state, dt);
+				if (state.player.hp < hp) hits++;
+			}
+			damage += state.stats.damageTaken;
+			rounds.push(...state.shots);
+		}
+		return { hits, damage, rounds };
+	};
+	const later = sample(3, 90);
+	expect(later.rounds.length).toBeGreaterThan(0);
+	for (const tier of [1, 2] as const) {
+		const moving = sample(tier, 90);
+		expect(moving.hits).toBeGreaterThan(0);
+		expect(moving.hits).toBeLessThan(sample(tier, 0).hits);
+		expect(moving.hits).toBeLessThan(later.hits);
+		expect(moving.damage / moving.hits).toBeCloseTo(later.damage / later.hits);
+		expect(moving.rounds).toEqual(later.rounds);
+	}
+});

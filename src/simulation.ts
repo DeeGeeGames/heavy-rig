@@ -7,7 +7,7 @@ import { ARTILLERY_FLIGHT_SECONDS, ARTILLERY_TARGETING_SECONDS, EMPLACEMENT_BLAS
 import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
 import { SILO_HEAD_HEIGHT, siloWeaponRig } from './silo-turret-rig';
-import { firstHeavyRigTier, getContractTier, getMissionTier } from './reputation';
+import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, getMissionTier } from './reputation';
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
@@ -34,7 +34,7 @@ import { groundAimSlope, groundContact, groundHeight, groundNormal } from './ter
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
 import { inFiringArc, TORSO_LIMIT, turnTorso } from './torso-arc';
 import { planSquads, type SquadOrder as EnemySquadOrder } from './enemy-squads';
-import { aimSkill, assignCrew, crewSkills, observeTarget, type EnemyCrew, type EnemyTrack } from './enemy-aim';
+import { aimSkill, assignCrew, crewSkills, earlyLaserAim, observeTarget, type EnemyCrew, type EnemyTrack } from './enemy-aim';
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
 import { pilotApproach, pilotFire, type PilotDiscipline, type PilotIntent } from './pilot-tactics';
 import { dropRigPose, planRigDrop, rigReleaseTime, type DropPassenger } from './enemy-deployment';
@@ -716,6 +716,7 @@ const fireEnemyMount = function (state: CombatStateView, enemy: PresetUnit, moun
 };
 interface RigGunner {
 	duelist?: DuelPilot;
+	earlyLaserTrack?: EnemyTrack | undefined;
 	body: RigBody;
 	platform: WeaponPlatform;
 	loadout: WeaponMount[];
@@ -1502,7 +1503,8 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 		}
 		if (p.overheated || !usableMount(mount) || (!pending && !input.fire[slot])) return;
 		if (weapon.kind === 'laser') {
-			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, convergence, fireDt);
+			const target = gunner.earlyLaserTrack && convergence ? earlyLaserAim(gunner.earlyLaserTrack, p.turret, convergence) : convergence;
+			const { muzzle, origin, direction, aim } = aimLaser(state, gunner, base, slot, target, fireDt);
 			// AI waits for a clear lane to start. Once held, the beam can strike intervening cover.
 			if (automated && previousElapsed === 0 && selected && terrain
 				&& (origin !== muzzle || terrainShotFraction(terrain, origin, selected.volume) !== undefined)) return;
@@ -2046,6 +2048,7 @@ const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: 
 	}
 	fireMountedRig(state, {
 		...('frameId' in operator && boostProfile(state, operator.frameId) ? { duelist: enemy } : {}),
+		earlyLaserTrack: enemy.catalog && state.mission && state.mission.contract.tier < FIRST_RIG_TIER ? enemy.track : undefined,
 		body, platform, loadout, pose: enemy.catalog?.authoredPose, spread: 1, damage: getDifficultyDefinition(state.difficulty).enemyDamage,
 		source: { owner: enemy.id }, shots: function () { return operator.shotsFired; }, countShot: function () { return ++operator.shotsFired; },
 	}, { aim: selected?.body ?? body, fire, ...(selected ? { targetId: selected.id } : {}) }, contacts, function (id, damage, _origin, incoming) {
