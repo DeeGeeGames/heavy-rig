@@ -640,7 +640,7 @@ firing range offers all of them; the Market rotates four early on and six from
 company rank 3. The starting selection draws from chassis priced up to 11,400 CR.
 At ranks 3 and 6 the base-price ceiling rises to 12,600 and 13,800 CR, and at
 rank 9 the most expensive chassis enter the pool. Cheaper rigs remain eligible.
-Each family shares its faceted body and articulated legs. Its cartridges and specialist equipment distinguish the three variants. [Roster comparison](design/mechs/assets/field-roster.png) · [Model records](design/mechs/assets/README.md)
+Each family shares its faceted body and articulated legs. Its cartridges and specialist equipment distinguish the three variants. [Earlier roster comparison](design/mechs/assets/field-roster.png) · [Model records](design/mechs/assets/README.md)
 
 Longbow keeps its three original IDs. Rook Lancer and Escort, and Morrow Saturation and Pursuer, use distinct IDs to preserve the retired prototypes’ equipment contracts.
 Each variant has its own crew, equipment, ammunition settings, and condition;
@@ -666,22 +666,23 @@ and refitted elsewhere.
 | Specter | Pathfinder · survey, ARC and Rattler | Disruptor · jammer and twin Rattlers | Designator · marking optics, ARC and Needle/2 |
 | Blackstep | Linebreaker · roof AC/38, twin Tempests and twin cheek Rattlers | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC, three Rattlers and twin Lance/2 pods |
 
-All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Stock packages use reduced reserves on some mounts to stay within the weight limit. Harrier carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Breaker cannon carries 150 rounds. These limits apply to starting loads only.
+All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Some stock packages carry reduced reserves to save weight. Harrier carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Breaker cannon carries 150 rounds. These limits apply to starting loads only.
 
 The added cheek, shoulder, deck, inner and chin mounts take any tier of their designated model. Existing owned rigs and queued refits retain their equipment and ammunition, with these mounts initially empty.
 
 B means ballistic, E energy, and L launcher. Each hardpoint holds one weapon
-of the same family, up to its listed size. Rattler and ARC are Small. AC/38
-and Tempest are Medium. Launcher /2, /4, and /6 models are Small, Medium,
-and Large respectively.
+of the same family, up to its listed size. Some specialist mounts accept a
+single model. Rattler, ARC and Strobe are Small. AC/38, Breaker, Tempest and
+Nova are Medium. Launcher /2, /4, and /6 models are Small, Medium and Large
+respectively.
 
 Original A-variant specifications:
 
 | Frame | Ownership / base price | Role / complete tier 0 loadout | Cruise / reverse | Cooling | Tradeoff |
 | --- | --- | --- | --- | --- | --- |
 | Kestrel 21 · 40T | Starting frame | Skirmisher / 2 Rattlers | 125 / 65 m/s | 10 heat/s | Fast tracking and acceleration; takes 30% more damage |
-| Warden 08 · 80T | 5,000 CR | Line fighter / AC/38, Rattler, Needle /2, Lance /2 | 90 / 48 m/s | 12 heat/s | Balanced armor and handling |
-| Maul 34 · 100T | 7,500 CR | Brawler / 2 Hailstorm /4, 2 Rattlers | 82 / 40 m/s | 11 heat/s | Takes 22% less damage; slow hull and turret traverse |
+| Warden 08 · 80T | 10,000 CR | Line fighter / AC/38, Rattler, Needle /2, Lance /2 | 90 / 48 m/s | 12 heat/s | Balanced armor and handling |
+| Maul 34 · 100T | 15,000 CR | Brawler / 2 Hailstorm /4, 2 Rattlers | 82 / 40 m/s | 11 heat/s | Takes 22% less damage and has slow hull and turret traverse |
 
 Frame tonnage above is **base chassis mass**, including fixed equipment.
 Recommended operating weights are Kestrel **50T**, Warden **122T**, and Maul
@@ -691,9 +692,8 @@ Underweight speed receives a modest bonus capped at 15%; overload is steeper:
 150% of recommended weight gives 50% speed, with a 35% minimum. Overweight
 deployment is allowed. Expending rounds reduces weight and updates both forward
 and reverse top speed; player acceleration still smooths velocity changes.
-Standard ammunition reserves remain available on every stock mount. Recommended
-operating weights account for complete stock equipment; changing reserves or
-fitting heavier hardware still changes mobility. Real combat accuracy and owner
+Stock reserves can be adjusted up to each weapon's capacity. Even a stock
+package can exceed the recommendation. Real combat accuracy and owner
 balance playtesting remain separate checks.
 
 Original A-variant hardpoints:
@@ -701,12 +701,12 @@ Original A-variant hardpoints:
 | Frame | Hardpoints | Accepted weapons |
 | --- | --- | --- |
 | Kestrel | Two Small ballistic side guns | Rattler machine guns |
-| Warden | Two Medium ballistic side guns, two Large shoulder launchers | Rattler / AC/38 in guns; missiles / rockets in pods |
+| Warden | Two Medium ballistic side guns, two Large shoulder launchers | Rattler, AC/38 or Breaker in guns, missiles or rockets in pods |
 | Maul | Two Large forearm launchers, two Small inboard guns | Missiles or rockets in the gauntlets, Rattlers in the inboard sockets |
 
 The Rig Bay shows each mount's location, family, and size limit. The Market
 shows weapon size, family, and compatible chassis before purchase. Empty and
-nonexistent slots cannot fire. Each slot retains its matching controls. One
+nonexistent slots cannot fire. Four fire groups control the fitted weapons. One
 pod occupies one hardpoint, regardless of its launch-tube count.
 
 All frames share the same driving and aiming controls. Against mounted Rig
@@ -806,8 +806,8 @@ on the selected target. Trident missiles release the whole fan at once. Their
 base projectile speeds are 2,400 m/s and 2,160 m/s respectively, with a 2,000 m
 base range for both.
 
-Weapon quality runs from **tier 0 through tier 5**. The Market stocks eight of
-the 16 weapon models, each at your company's highest unlocked grade.
+Weapon quality runs from **tier 0 through tier 5**. The Market stocks eight
+models from the [weapon catalog](src/arsenal.ts), each at your company's highest unlocked grade.
 Weapons have no hull-style wear or repair costs. The item panel displays damage,
 firing cycle, range, sustained heat, projectile speed, and spread.
 
@@ -1135,6 +1135,9 @@ steps, and transitions discard stale presses. Gait, camera projection, terrain
 and effect pools, synthesized audio, haptics, and DOM rendering remain explicit
 presentation adapters consuming the authoritative runtime view and feedback.
 Rendering optimization remains separate work under issue #10.
+
+For new chassis, weapon variants and model production, start with the
+[mech design guide](design/mechs/README.md).
 
 The Rig Bay, sortie cinematics, and combat use the same playable models.
 Each family shares a rigid gait and sockets for its variant weapons. Weapon and

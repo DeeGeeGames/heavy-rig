@@ -1,4 +1,8 @@
-# Kestrel A game asset
+# Kestrel A high-detail source
+
+For the playable family, see the [selected shell](../pixel/manifest.json) and
+[rebuild commands](../../README.md#warden-kestrel-and-maul). This page records
+the earlier source and the motion reviewed with it.
 
 The owner approved this exact material export, scale and demonstrated runtime
 motion on 2026-11-16. [Approval](approval.json) pins the asset and the reviewed
@@ -6,13 +10,11 @@ runtime files. [Manifest](manifest.json) records the shipped dimensions, resourc
 costs and contracts. Physical controls, audio and target-hardware performance
 remain separate from this visual approval and software validation.
 
-`public/assets/mechs/kestrel/game-ready.glb` is the single shipped export:
+`public/assets/mechs/kestrel/game-ready.glb` is the retained source export with
 1,584,884 bytes, 42,796 triangles, ten rigid sections, one shared material, two
 8×1 palette textures, fourteen physical barrel exits and three embedded draft
-clips. No runtime geometry decoder is needed. Normal startup loads this approved
-Kestrel before creating game models; asset-load failure or a five-second startup
-deadline falls back to the procedural model and disposes any late result.
-Warden's preview and the procedural Kestrel B/C remain available.
+clips. No runtime geometry decoder is needed. Normal startup loads the
+playable A body and B/C cartridges, with procedural fallbacks.
 
 The two guns are interchangeable rigid torso children. Empty slots hide their
 gun assembly while retaining torso-owned supports. Each seven-barrel array is
@@ -64,10 +66,10 @@ not roster-wide defaults.
 Build a portable runtime review with:
 
 ```sh
+mkdir -p design/mechs/generated
 bun scripts/mech-design/build-authored-preview.ts public/assets/mechs/kestrel/game-ready.glb design/mechs/generated/kestrel-runtime-review kestrel
 ```
 
-`kestrel-study.html` also provides equipment, motion and camera controls in the
-production build. `kestrel-preview.html` enters the full game with the same
-approved factory. Bulk screenshots and browser evidence stay ignored under
-`generated/`; compact validation and exact hashes are retained here.
+The command embeds the high-detail source. The regular production pages
+`kestrel-study.html` and `kestrel-preview.html` default to the playable model.
+Keep screenshots and browser evidence under ignored `design/mechs/generated/`.

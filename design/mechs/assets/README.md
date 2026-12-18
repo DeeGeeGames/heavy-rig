@@ -1,17 +1,50 @@
-# Retained mech authoring inputs
+# Playable rigs and retained authoring inputs
 
-The playable variants use faceted armor, blocks of chassis paint and a small emissive visor. Each family shares a body, articulated legs and firing mounts. The mounted weapons distinguish its variants. Compare the [earlier 27-rig roster](field-roster.png), the [first nine production models in the Mech Bay](playable-variants.png) and the [three shared finish references in Practice and the Mech Bay](playable-a-lineup.png).
+For a new design, start with the [design guide](../README.md) and
+[production methods](../asset-production.md). For an existing family, check
+`chassis/<id>/design.json` in the parent directory. Follow `activeGameDerivative`
+or, for Rook, Longbow and Morrow, `assembledTurnaround`. The [manifest](manifest.json)
+pins checkpoint paths, sizes and SHA-256 hashes. The normal game loads
+`public/assets/mechs/<id>/pixel.glb` and `variants.glb`.
 
-The [Practice contact sheet](field-roster-practice.png) shows unscaled crops of all 27 stock variants. The [Situation Sim sortie](field-roster-squad.png) shows Harrow Barrage deployed with Bastion Bulwark, Specter Designator and Morrow Pursuer. The [per-variant measurements](field-roster.json) record geometry, loaded weapons, firing and terrain clearance.
+The [finish references](playable-a-lineup.png), [first nine fits](playable-variants.png),
+[27-rig lineup](field-roster.png), [Practice crops](field-roster-practice.png),
+[Situation Sim sortie](field-roster-squad.png) and [measurements](field-roster.json)
+show earlier revisions. Check [current hardpoints](../../../src/hardpoints.ts)
+and [runtime assembly](../asset-production.md#package-for-the-current-loader)
+for later additions, including auxiliary weapons and articulated forefeet.
 
-Six plate-built families share the same source format. Each recipe owns the outline, plate colors, faction paint mask, joints, receivers and individual cartridges. The packer emits one base GLB and a second GLB containing only the additional fittings. It records which parts each variant reuses and the SHA-256 of the base it fits. Player, squad and opposition all use the fitted rig's measured firing exits. [Blackstep](blackstep/README.md) uses the same runtime cartridge format with its own source and rebuild.
+## Restore and check
+
+Run from the repository root. Use a fresh ignored output path for each rebuild.
+The verifier checks the files listed in the manifest. The builders below
+separately check that the retained inputs reproduce the playable files.
+
+```sh
+git lfs install --local
+git lfs pull
+bun install --frozen-lockfile
+python3 scripts/mech-design/verify-assets.py
+```
+
+## Rook, Longbow, Morrow, Bastion, Harrow and Specter
+
+Each [plate recipe](../../../scripts/mech-design/pixel_mechs/) defines the outline,
+paint mask, joints, receivers and cartridges. Use `--check` to compare all six
+families byte for byte, or `--family` and `--out` for a local inspection build.
 
 ```sh
 python3 scripts/mech-design/build-roster-kits.py --check
 python3 scripts/mech-design/build-roster-kits.py --family rook --out design/mechs/generated/rook-inspection
 ```
 
-The three earlier families retain their source-specific rebuilds.
+## Blackstep
+
+The [Blackstep packer and comparison commands](blackstep/README.md#playable-kit)
+use the same runtime cartridge format with a separate sculpted source, fitted
+exports and receiver relief. Compare both output files.
+
+## Warden, Kestrel and Maul
 
 | Playable family | A-model triangles | Selected silhouette | High-detail source |
 | --- | ---: | --- | --- |
@@ -19,21 +52,18 @@ The three earlier families retain their source-specific rebuilds.
 | [Kestrel](kestrel/pixel/manifest.json) | 3,183 | Lean cockpit and forearm housings above reverse-jointed legs | [42,796 triangles](kestrel/game-ready/README.md) |
 | [Maul](maul/pixel/manifest.json) | 4,854 | Upright four-mount body with short Ironclad forearms | [50,718 triangles](maul/game-ready/README.md) |
 
-Warden B and C change the shoulder weapons. Kestrel B and C replace the right gun with a laser or a two-exit launcher. Maul retains the original torso, legs and two recessed inboard weapons. Its outer launcher, cannon and energy cartridges each retain 25% of the original Ironclad barrel projection beyond the elbow armor. Breacher carries twin launcher gauntlets and inset guns, Breaker carries twin cannons and inset lasers, and Furnace mixes a cannon and particle gauntlet with an inset laser and launcher. The earlier four-mount approval documents the underlying Maul chassis. [Four-mount design review](maul/pixel/four-mount-review.json)
+Warden B and C change the shoulder weapons. Kestrel B and C replace the right gun with a laser or a two-exit launcher. Maul's [four-mount design](maul/pixel/four-mount-review.json) adds two inboard positions to the original two-arm source. The playable gauntlets retain 25% of the original Ironclad barrel projection beyond the elbow armor. Maul B also equips two outer shoulder guns at runtime.
 
 To reproduce the game models from the retained high-detail inputs, run both builders from the repository root. Use fresh output directories. Each builder verifies the resulting SHA-256 hashes against the current selection. The variant tests exercise the shared rig, cartridge sockets and alignment of rendered exits with simulation firing origins.
 
 ```sh
-git lfs install --local
-git lfs pull
-bun install --frozen-lockfile
-python3 scripts/mech-design/verify-assets.py
 python3 scripts/mech-design/build-pixel-mechs.py --out design/mechs/generated/approved-pixel-rebuild
 python3 scripts/mech-design/build-pixel-variants.py --out design/mechs/generated/approved-variant-rebuild
 ```
 
-`manifest.json` pins all retained assets by path, size and SHA-256. GLB and Blender
-files use Git LFS. The high-detail Warden authoring build reads the following inputs.
+## Warden source history
+
+The high-detail Warden authoring build reads the following inputs.
 
 - `warden/game-ready/source.glb`: unchanged P2.0 source generated from approved views.
 - `warden/optimization/{pod,right-pod}/pod.glb`: approved geometry and embedded bakes.
@@ -63,7 +93,7 @@ use a separate checkout at the archive revision,
 restore its LFS files and use its original manifest and commands. No Git history
 or shared LFS object storage is pruned by this cleanup.
 
-New candidates and bulk validation evidence belong in ignored `generated/`.
+New candidates and validation evidence belong in ignored `design/mechs/generated/`.
 Retain the advancing result, necessary inputs, recipe, compact validation summary
 and approval record. Regenerate derivative exports instead of retaining duplicate
 review packages for every animation and intermediate assembly step.

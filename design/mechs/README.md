@@ -1,54 +1,157 @@
-# Mech design kit
+# Creating a Heavy Rig chassis
 
-Use this kit to discuss and generate Heavy Rig art across chats. Start with “Create a new Warden baseline using the mech-design skill” or “Derive Warden B from its approved baseline.” `AGENTS.md` routes assistants to the repository skill. Humans can use the generated offline builder or copy the CLI's prompt into their image generator.
+A **chassis** is the shared body, joints and stance. A **variant** is a frame with
+its own hardpoints, stock equipment and gameplay role. A **refit** changes what
+is installed on an existing frame. Start with the decision the owner wants to
+make. A silhouette study can precede a frame ID, prices, balance or a 3D model.
 
-## Sources and tools
+| Task | Where to start | What to review |
+| --- | --- | --- |
+| Explore a new chassis or proposed mount layout | Describe its role, silhouette, leg geometry and proposed equipment in a draft brief | The requested shapes, connections and weapon positions |
+| Illustrate a registered frame | [Compose a request](#compose-a-request) against the current checkout | The image against the actual loadout and [family references](visual-consistency.md) |
+| Change a fit on an existing 3D chassis | Follow `chassis/<id>/design.json` to the selected model and [assemble the modules](asset-production.md#modular-consistency-rules) | The fitted geometry, unchanged body, empty sockets and exits |
+| Produce a playable family | [Choose the production method](asset-production.md) and use the [rebuild commands](assets/README.md) | The exported assets **and** the assembled rigs in the production build |
 
-Ten playable chassis each have three fitted variants. Warden, Kestrel and Maul supply the shared-world finish references. Six families are authored directly as rigid, vertex-painted plates. Blackstep keeps its approved sculpted silhouette and uses the same interchangeable cartridge format. [Earlier roster comparison](assets/field-roster.png) · [Model records and rebuild commands](assets/README.md)
+Keep work within the requested stage. Approval of a concept covers that image.
+It grants no permission to change gameplay, upload a model or replace game assets.
 
-For the stages after reference approval, read [Mech asset production](asset-production.md): source audit, articulation, shared variant modules, optimization, in-game acceptance and repeatability. This is the evolving process record; experimental results are not yet production defaults.
+## Start with the design
 
-For high-detail authoring, the [game optimization procedure](game-optimization.md) covers cost measurement, selective repairs, structural and bake checks, and exported-model comparisons. The [Warden P2](assets/warden/game-ready/README.md), [Kestrel](assets/kestrel/game-ready/README.md) and [Maul](assets/maul/game-ready/README.md) packages document the rigs, firing anchors and source geometry used to make the playable versions.
+Describe the silhouette from the combat camera and in profile. Specify the
+cockpit, weight distribution, hip → knee → ankle direction, foot support, main
+weapon masses and what stays on the body when weapons come off. Explain what
+distinguishes the variants. Use A with a fully fitted representative loadout
+as the usual starting point unless the owner requests another study.
 
-- `src/frames.ts`, `src/hardpoints.ts`, `src/arsenal.ts` and `src/combat-resources.ts` own gameplay facts. The kit reads them directly, including mount limits and loaded mass. Never maintain another weapon compatibility table.
-- `design/mechs/style.json` owns shared art direction and chassis anatomy. The supplied V3.1 specification is preserved in `source/` for provenance.
-- `bun run mech:builder` exports a self-contained offline builder to ignored `design/mechs/generated/builder.html`. Rebuild after gameplay, style or approval changes. Exported HTML is a dated snapshot; CLI prompts always use the current checkout.
-- `bun run mech:prompt request.json output-directory` validates a request and writes `prompt.txt`, `request.json`, and `contract.json`. Output directories must be new so earlier design evidence is never overwritten.
+For an **unregistered design**, work in ignored `design/mechs/generated/`.
+Record proposed mounts by location, family and intended equipment. Label
+assumptions, including any new capability. Compare against the same visual
+references and review against that brief. [Blackstep's exploration](chassis/blackstep/concept/a/exploration-request.json)
+predates its registered frame. It shows the level of detail useful for a leg
+study. It is historical input, outside the CLI schema. Avoid borrowing another
+frame's contract or adding a playable frame just to make a prompt. Reconcile
+the selected design with the real frame and mounts when implementation is
+authorized. Resolve discrepancies before claiming a gameplay match.
 
-## Baselines and variants
+## What the game requires
 
-New baselines follow [shared-world visual consistency](visual-consistency.md):
-attach the playable A lineup for finish and the three concept images for construction, using the CLI attachment manifest. Then review
-the candidate beside those references before turnaround generation. The family
-review records exact image hashes and remains pending until explicitly reviewed
-and approved; existing concept approvals retain their original scope.
+- **Identity.** Use `PLAYABLE_FRAMES` in [frames.ts](../../src/frames.ts) for the
+  live roster. The current format has A, B and C on each chassis. A uses the
+  unsuffixed ID. Read the actual B/C IDs. Rook uses `rook-lancer` and
+  `rook-escort`. Morrow uses `morrow-saturation` and `morrow-pursuer`.
+  `FRAMES`, the composer and the offline builder also include their retired
+  `-b` and `-c` prototypes.
+- **Equipment.** [hardpoints.ts](../../src/hardpoints.ts) defines the ordered
+  sockets, allowed models and stock packages. A hardpoint accepts one weapon
+  in its family up to its size limit, subject to any model lock. A locked
+  mount still accepts every tier of that model and can be emptied. Check
+  [arsenal.ts](../../src/arsenal.ts) for models and ammunition and
+  [frame-tactics.ts](../../src/frame-tactics.ts) for special behavior.
+  Harrow's dorsal mortar uses AC/38 ammunition. Specter's sensor is part of
+  the chassis.
+- **Controls.** Four [fire groups](../../src/fire-groups.ts) can operate more
+  than four weapons. `MAX_MOUNTS` follows the roster. Blackstep C currently
+  has seven mounts. Saved equipment and prompt requests use physical slot
+  order from `getHardpoints`. `weaponSlots` controls display order. Blackstep
+  stores the roof first but numbers the forearms 1 and 2 and the roof 3.
+- **Load and mass.** `stockPackage` supplies the fully fitted tier 0 loadout
+  and starting reserves. Some start below capacity. Refits can leave sockets
+  empty and change reserves. Recommended mass affects
+  [speed](../../src/combat-resources.ts) and allows overload. The
+  [Market](../../src/market.ts) separately builds complete randomized dealer
+  packages within 110% of recommended mass. A concept can show a different
+  legal fit.
 
-Once a 3D chassis exists, use the [modular consistency workflow](asset-production.md#modular-consistency-rules): one shared body, replaceable weapon cartridges, and approval views rendered from assembled geometry. Whole-mech image edits below are for concept exploration before that stage. Continue from the [selected P2 package](assets/warden/game-ready/README.md) and its [whole-weapon modularity proof](assets/warden/game-ready/modularity-proof.md). The [dense-master assembly trial](history/warden/modular-review.md) is a historical experiment; the [history index](history/warden/README.md) separates those records from current continuation.
+These are the current implementation boundaries. A design can explore a
+different body plan or equipment system. Flag any change the game would need.
+For example, both knee directions work with today's two-legged
+[solver](asset-production.md#package-for-the-current-loader). Extra pairs
+of legs would require new motion and assembly support.
 
-Use `chassis/warden/baseline-request.json` as a working baseline example. A fully fitted baseline is a concept loadout, not the one-weapon purchase loadout. `mode` is `baseline` or `variant`. A variant request also supplies `baselineId`. Equipment entries follow current mount order; each has `weaponId` or null and integer `rounds`. Base anatomy and attachment locations must remain consistent even when a mount is empty.
+## Compose a request
 
-Create temporary candidates under ignored `generated/`. Promote only the approved image to `chassis/<chassis>/concept/<variant>/`, alongside its exact prompt, request, contract, and `review.md`. Use the image-generation tool's real output, preserving alpha. Do not redraw it with code. These are authored design assets intended for version control after owner review; generated UI and transient validation evidence stay ignored/outside the repo. Nothing here is automatically shipped in the game.
+The [style guide](style.json) supplies art direction and the
+[composer](../../scripts/mech-design/prompt.ts) adds the selected equipment.
+Framing, pose, lighting and proportions guide the image. The [original V3.1
+specification](source/original-v3.1-spec.md) is historical. Use the actual
+assembled model for current anatomy and the live hardpoints for equipment,
+even where an older concept or the procedural fallback differs.
 
-A chassis's `design.json` contains `chassisId`, `activeBaseline`, `baselines`, and `variants`. Start with no approved baseline. Each approved baseline entry must include `id`, `status: "approved"`, `image` (repository-relative PNG path), `imageSha256`, `request` (repository-relative JSON path), `requestSha256`, `contractSignature` (from the candidate contract), and `approval` (owner's explicit decision and date). Keep draft/rejected entries separate or with their actual status. Only set `activeBaseline` after owner approval. Retain one current approved result per named step; Git history preserves earlier accepted states.
+From the repository root with Bun 1.3.14 and Git LFS installed, use a fresh
+output directory for each run. The [Warden example](chassis/warden/baseline-request.json)
+illustrates a legal concept fit.
 
-For each derivative record, store its variant ID, revision, status, image and SHA-256, parent baseline ID and image SHA-256, exact request/prompt paths, gameplay contract signature and owner approval if any. A derivative is current only if its parent ID/hash matches the active baseline and its gameplay contract still matches. Record older derivatives as needing review when the baseline changes. Never silently regenerate or approve them.
+```sh
+git lfs pull
+bun install --frozen-lockfile
+bun run mech:prompt design/mechs/chassis/warden/baseline-request.json design/mechs/generated/warden-example
+```
 
-Variant prompts require the active approved baseline. The CLI verifies its image hash, source request, chassis and complete chassis-family gameplay contract. If gameplay definitions change, review the baseline against those changes and explicitly revalidate its contract; do not silently refresh the stored signature. Attach the baseline PNG as the actual edit target to the image generator; a path written in a prompt is not an attachment. Humans must attach the indicated image themselves. Every derivative starts from that same image, avoiding chained drift.
+Use `schemaVersion: 1`, `mode` (`baseline` or `variant`), `variantId`,
+`background` (`Transparent` or `White`), `details` and a `loadout` entry per
+physical slot, including auxiliaries. Use a compatible **model ID** without a
+quality suffix and integer `rounds` from zero to capacity. Energy weapons take
+zero. An empty slot is `{"weaponId": null, "rounds": 0}`. The `details` field
+cannot change the mount contract. Variant edits also require `baselineId`.
 
-## Review and approval
+To inspect a current stock fit before filling out a request, change the ID in
+this example. The rows are in physical order.
 
-### Directional references before 3D generation
+```sh
+bun -e '
+import { getHardpoints, stockPackage, weaponNumber } from "./src/hardpoints";
+const id = "blackstep-c";
+const { loadout, reserves } = stockPackage(id);
+console.table(getHardpoints(id).map(function (mount, slot) {
+  return { slot, number: weaponNumber(id, slot), mount: mount.id,
+    weaponId: loadout[slot], rounds: reserves[slot] };
+}));'
+```
 
-The approved 3/4 concept establishes the visual baseline. Before model generation, derive four separate PNGs: front, back, own-left and own-right. Use the actual approved image as a reference attachment. Keep camera height, scale, pose, materials and lighting consistent, preferably with orthographic framing. Label views in filenames and metadata rather than inside the images. Own-left profile faces image-left; own-right profile faces image-right. Do not substitute a four-panel sheet as the model input. A top view is optional supplementary design evidence, not a default Tripo input.
+The CLI writes `request.json`, `prompt.txt`, `contract.json` and
+`attachments.json`. Baselines also get a pending `family-review.json`.
+Inspect the prompt for chassis-specific details. Attach the actual files,
+then follow the [visual review](visual-consistency.md). The CLI composes text
+and checks data. It cannot inspect an image or grant approval.
 
-Review the four views together. Check weapon assemblies against a newly composed gameplay contract, then check arm trunnions, shoulder supports, waist bearing, hips, knees and ankles for continuous physical connections and articulation seams. Side views may legitimately hide the far-side weapons; record occlusion instead of claiming a full count. Rear anatomy is a proposed design decision until approved. More generated views do not prove geometric consistency: repair contradictory proportions, joint positions, equipment or poses before using the set.
+**Check the weapon descriptions before generation.** The composer can
+describe a Strobe (`pulse-laser`) as an unguided rocket pod, including in
+the Bastion C stock fit. Use an energy emitter with no launch apertures.
+Keep the original output and the corrected wording actually submitted.
 
-Store each approved set in `chassis/<chassis>/turnaround/<variant>/` with four image files, exact per-view prompts, copied current contract/request, a manifest containing baseline ID/hash and each output hash, and a review. Keep approval status pending until the owner approves the complete set. Concept, turnaround and resulting 3D model approvals are separate. A changed baseline or gameplay contract requires turnaround revalidation. The existing CLI composes baseline/variant contracts; directional prompts and this approval gate are currently a documented manual workflow, not a new CLI mode.
+`bun run mech:builder` writes an offline snapshot to
+`design/mechs/generated/builder.html`. Its fully fitted preset picks the first
+compatible model and default reserves per slot. For example, it gives a
+Blackstep C deck pod 360 rounds where the stock package carries 90.
+Export the request and run the CLI for verified attachments and review records.
+Rebuild after catalog, reference or approval changes.
 
-After turnaround approval, supply the separate views to Tripo's multi-view input. Inspect the generated model from all sides before texturing or reducing polygon count. Separate meshes do not guarantee attachment geometry, usable pivots or an animation hierarchy. Preserve the raw source, measure its geometry/material/texture costs, and derive a cleaned game asset using selective repairs or reduction where justified. Reuse one chassis across variants and change weapon modules; corresponding variant views should preserve the approved chassis geometry. Public model generations/uploads are permitted by the owner.
+## Reuse and approval
 
-Tripo references: [multi-view inputs](https://www.tripo3d.ai/product-doc/model-generation/multi-view-to-3d) and [view consistency guidance](https://www.tripo3d.ai/help/features/how-to-use-multi-view-input-effectively).
+For a concept edit **before a 3D body exists**, attach the active approved
+baseline PNG as the edit target. Derive each sibling directly from that image.
+Keep the body, pose, camera and finish. Change only the agreed fittings and
+structural exceptions. With a 3D body, render the actual assembly instead.
 
-Check the candidate image for exact assembly count, mount locations and families, own-left/own-right placement, empty interfaces, absent extra guns, readable joints, and complete framing. A multi-tube pod is one mount; salvo size is not tube count or total ammunition capacity. Distinguish visible evidence from uncertain/occluded geometry. For variants, compare cockpit, torso, pelvis, legs, armor, proportions, pose, camera and materials against the approved baseline. Longbow B/C's auxiliary brace is an explicit allowed exception; Warden weapon swaps do not justify a new torso.
+The CLI checks the baseline ID, approval, image and request hashes, source
+chassis and [gameplay signature](../../scripts/mech-design/catalog.ts).
+The signature covers the chassis family and weapon catalog. Changes can
+block an edit even when the silhouette still fits. The builder excludes such
+baselines. An approved image can remain a valid style reference in the meantime.
 
-Present the mount review and the actual image to the owner. Wait for baseline approval before producing variants, then obtain variant approvals separately. Image prompts and automation cannot establish owner approval. Approval of concept art does not authorize game asset replacement or bypass a preview-before-commit instruction.
+If blocked, compare the original request, image and contract with the current
+slots, compatible models and ammo. Record the differences and get explicit
+revalidation for reuse or a revised baseline if needed. Preserve the original
+decision and signature. [Rook](chassis/rook/design.json) records a scoped
+revalidation. Never refresh hashes to clear a warning. Recheck affected
+derivatives and views when their source or contract changes.
+
+Keep only the approved result of each step and its necessary inputs. For a new
+registered baseline, retain the PNG, exact request, submitted prompt, contract,
+attachments and review under `chassis/<id>/concept/<variant>/`. In `design.json`,
+set `chassisId`, `baselines`, `variants` and, after explicit owner approval,
+`activeBaseline`. The approved entry needs `id`, `status: "approved"`,
+repository-relative `image` and `request`, `imageSha256`, `requestSha256`,
+`contractSignature` and a dated `approval` stating its scope. Record each
+derivative's frame ID, parent ID and hash, inputs, output hash and separate
+decision. Historical delegations applied to the recorded work only.

@@ -1,5 +1,12 @@
 # Blackstep
 
+This page describes the approved source, three base sockets and packed files.
+The [current loader](../../asset-production.md#package-for-the-current-loader)
+also articulates the forefeet and fits extra weapons by variant. A adds two
+cheek guns. C adds the cheeks and two deck pods. B retains the three base
+positions. Check the [physical slot order](../../README.md#what-the-game-requires)
+before using the original three-weapon concept as a reference.
+
 [The approved A concept and four views](../../chassis/blackstep/design.json)
 led to one Tripo Studio geometry export. [Generation provenance](generated-source/generation.json) pins the unchanged export and input views. The [accepted neutral articulation](articulation/approval.json) keeps the short hip-to-knee link pointing rearward and the long shin coming forward. Both hips move independently of the knees and ankles.
 
