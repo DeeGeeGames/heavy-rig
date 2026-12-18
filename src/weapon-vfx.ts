@@ -24,56 +24,74 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 	const emissive = function (color: string, opacity = 1) {
 		return ownMaterial(new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
 	};
-	const tracer = function (color: string, opacity = 1) {
-		const material = emissive(color, opacity);
-		material.onBeforeCompile = function (shader) {
-			Object.assign(shader.uniforms, sight.uniforms);
-			shader.vertexShader = 'varying vec2 sightPoint;\n' + shader.vertexShader.replace('#include <project_vertex>', `
-				#include <project_vertex>
-				vec4 tracerPoint = vec4(transformed, 1.0);
-				#ifdef USE_INSTANCING
-					tracerPoint = instanceMatrix * tracerPoint;
-				#endif
-				sightPoint = (modelMatrix * tracerPoint).xz;
-			`);
-			shader.fragmentShader = combatSightFragment + shader.fragmentShader.replace('void main() {', 'void main() {\n if (!inSquadSight()) discard;');
-		};
-		return material;
-	};
-	const softBeam = function (color: string, strength: number, tapered = false) {
-		return ownMaterial(new ShaderMaterial({
+	// Ballistic tracers and plasma wakes share a cylinder. The end nearest
+	// the round is y = +.5. The instanced PPC corona winds back from the head.
+	const trailMaterial = function (color: string, strength: number, shape: 'streak' | 'beam' | 'wake') {
+		const minimumRadius = { value: 0 };
+		const material = ownMaterial(new ShaderMaterial({
 			transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, fog: true,
+			defines: { [shape.toUpperCase()]: 1 },
 			// Keep the clock reference: UniformsUtils.merge clones uniform values.
-			uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ...sight.uniforms, tint: { value: new Color(color) }, strength: { value: strength }, clock, taper: { value: tapered ? 1 : 0 }, afterglow: { value: 1 } },
+			uniforms: { ...UniformsUtils.clone(UniformsLib.fog), ...sight.uniforms, tint: { value: new Color(color) }, strength: { value: strength }, minimumRadius, clock, afterglow: { value: 1 } },
 			vertexShader: `
+				uniform float minimumRadius;
 				varying vec2 sightPoint;
-				varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+				varying float along;
+				varying vec3 vNormal;
 				#include <fog_pars_vertex>
 				void main() {
-					sightPoint = (modelMatrix * vec4(position, 1.0)).xz;
-					vUv = uv; vNormal = normalize(normalMatrix * normal);
-					vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vView = -mvPosition.xyz;
+					vec4 local = vec4(position, 1.);
+					#ifdef USE_INSTANCING
+						local = instanceMatrix * local;
+						along = .5 - position.y;
+					#else
+						along = position.y + .5;
+					#endif
+					sightPoint = (modelMatrix * local).xz;
+					#if defined(STREAK) && !defined(USE_INSTANCING)
+						local.xz *= max(1., minimumRadius / length(modelMatrix[0].xyz));
+					#endif
+					vNormal = normalize(normalMatrix * normal);
+					vec4 mvPosition = modelViewMatrix * local;
 					gl_Position = projectionMatrix * mvPosition;
 					#include <fog_vertex>
 				}
 			`,
 			fragmentShader: `
 				${combatSightFragment}
-				uniform vec3 tint; uniform float strength; uniform float clock; uniform float taper; uniform float afterglow;
-				varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+				uniform vec3 tint; uniform float strength; uniform float clock; uniform float afterglow;
+				varying float along;
+				varying vec3 vNormal;
 				#include <fog_pars_fragment>
 				void main() {
 					if (!inSquadSight()) discard;
-					float facing = max(0.0, dot(normalize(vNormal), normalize(vView)));
-					float ends = smoothstep(0.0, 0.025, vUv.y) * smoothstep(0.0, 0.025, 1.0 - vUv.y);
-					float flow = 0.92 + 0.08 * sin(vUv.y * 65.0 - clock * 28.0);
-					float tail = mix(1.0, smoothstep(0.0, 0.8, vUv.y), taper);
-					gl_FragColor = vec4(tint, pow(facing, 2.8) * ends * flow * strength * tail * afterglow);
-					#include <fog_fragment>
+					#if defined(STREAK)
+						float light = .42 + .33 * step(.22, along) + .25 * step(.52, along);
+						vec3 ink = mix(tint, vec3(1.,.95,.76), .42 * step(.82, along));
+					#else
+						float facing = max(0., normalize(vNormal).z);
+						float light = .12 + .39 * step(.65, facing) + .49 * step(.91, facing);
+						float flow = step(.74, fract(along * 10. - clock * 4.5));
+						vec3 ink = mix(tint, vec3(1.), .13 * flow * step(.89, facing));
+						#if defined(WAKE)
+							light *= .125 * floor(8. * min(1., along / .8) + .5);
+						#endif
+					#endif
+					gl_FragColor = vec4(ink, light * strength * afterglow);
 					#include <colorspace_fragment>
+					#include <fog_fragment>
+					#ifdef USE_FOG
+						gl_FragColor.a *= 1. - fogFactor;
+					#endif
 				}
 			`,
 		}));
+		// Preserve a one-pixel line at distant zoom without moving the
+		// projectile, extending the segment or widening its sight sample.
+		if (shape === 'streak') material.onBeforeRender = function (renderer, _scene, camera) {
+			minimumRadius.value = 1.12 / (renderer.domElement.width * camera.projectionMatrix.elements[0]);
+		};
+		return material;
 	};
 	const flare = function (color: string) {
 		const tint = new Color(color); const opacity = { value: 1 };
@@ -95,42 +113,46 @@ export const createWeaponVfx = function (fieldSight?: CombatSight) {
 				uniform vec3 tint; uniform float opacity; varying vec2 vUv;
 				#include <fog_pars_fragment>
 				void main() {
-					vec2 p = vUv * 2.0 - 1.0; float r = length(p);
-					float glow = exp(-r * r * 5.5) * 0.5;
-					float core = exp(-r * r * 85.0);
-					float rays = exp(-abs(p.x * p.y) * 95.0) * exp(-r * r * 8.0) * 0.18;
-					float alpha = (glow + core + rays) * (1.0 - smoothstep(0.65, 1.0, r));
-					gl_FragColor = vec4(mix(tint, vec3(1.0), core * 0.8), alpha * opacity);
-					#include <fog_fragment>
+					// A one-cell cross outside the hot center survives a wide view.
+					vec2 p = abs(floor(vUv * 31.) - 15.) / 15.;
+					float r = dot(p, p);
+					float core = step(r, .024);
+					float rays = step(min(p.x, p.y), .01) * step(r, .64);
+					float alpha = .56 * core + .26 * rays + .28 * step(r, .1) + .12 * step(r, .27) + .05 * step(r, .49);
+					gl_FragColor = vec4(mix(tint, vec3(1.), core * .8), alpha * opacity);
 					#include <colorspace_fragment>
+					#include <fog_fragment>
+					#ifdef USE_FOG
+						gl_FragColor.a *= 1. - fogFactor;
+					#endif
 				}
 			`,
 		});
 		return { surface, tint, opacity };
 	};
 	const white = emissive('#f4ffff'); const amber = emissive('#ffbd57');
-	const violet = tracer('#ae83ff'); const hot = emissive('#fff1c4');
+	const violet = trailMaterial('#ae83ff', 1, 'streak'); const hot = emissive('#fff1c4');
 	const violetFlare = ownMaterial(flare('#9165ff').surface);
-	const particleWake = softBeam('#8e67ff', 0.55, true);
+	const particleWake = trailMaterial('#8e67ff', 0.55, 'wake');
 	const metal = ownMaterial(new MeshStandardMaterial({ color: '#b4beb3', roughness: 0.65, metalness: 0.45 }));
 	const rocketMetal = ownMaterial(new MeshStandardMaterial({ color: '#776f61', roughness: 0.7, metalness: 0.5 }));
 	const finsMaterial = ownMaterial(new MeshStandardMaterial({ color: '#485252', roughness: 0.7, metalness: 0.5 }));
 	const styles: Readonly<Record<Shot['kind'], { surface: MeshBasicMaterial; trail: Material; duration: number; width: number; length: number; radius: number }>> = {
-		bullet: { surface: hot, trail: tracer('#ffbd57', 0.6), duration: 0.022, width: 0.48, length: 4.5, radius: 0.65 },
-		cannon: { surface: hot, trail: softBeam('#ffa735', 0.65), duration: 0.05, width: 2, length: 7, radius: 1.7 },
-		'pulse-laser': { surface: white, trail: softBeam('#248aff', 1.15), duration: .054, width: 7, length: 3, radius: 2.1 },
+		bullet: { surface: hot, trail: trailMaterial('#ffbd57', 0.6, 'streak'), duration: 0.022, width: 0.48, length: 4.5, radius: 0.65 },
+		cannon: { surface: hot, trail: trailMaterial('#ffa735', 0.65, 'beam'), duration: 0.05, width: 2, length: 7, radius: 1.7 },
+		'pulse-laser': { surface: white, trail: trailMaterial('#248aff', 1.15, 'beam'), duration: .054, width: 7, length: 3, radius: 2.1 },
 		ppc: { surface: white, trail: particleWake, duration: 0.28, width: 8, length: 11, radius: 3.2 },
 		missile: { surface: hot, trail: amber, duration: 0, width: 1, length: 4, radius: 1.7 },
 		rocket: { surface: amber, trail: amber, duration: 0, width: 1, length: 4, radius: 2.1 },
-		enemy: { surface: emissive('#ff8c5d'), trail: tracer('#f06f37', 0.6), duration: 0.04, width: 0.7, length: 5, radius: 1 },
+		enemy: { surface: emissive('#ff8c5d'), trail: trailMaterial('#f06f37', 0.6, 'streak'), duration: 0.04, width: 0.7, length: 5, radius: 1 },
 	};
 	const dashStyles = {
-		bullet: { ...styles.bullet, trail: tracer('#ffcb70', 0.86), duration: 0.013, width: 1.25 },
-		enemy: { ...styles.enemy, trail: tracer('#ff9d67', 0.86), duration: 0.024, width: 1.25 },
+		bullet: { ...styles.bullet, trail: trailMaterial('#ffcb70', 0.86, 'streak'), duration: 0.013, width: 1.25 },
+		enemy: { ...styles.enemy, trail: trailMaterial('#ff9d67', 0.86, 'streak'), duration: 0.024, width: 1.25 },
 	};
-	const acid = { surface: emissive('#d6ff70'), trail: softBeam('#9dea40', .76), duration: .1, width: 4, length: 9, radius: 5 };
-	const scatter = { surface: emissive('#ffb059'), trail: tracer('#ff4515', .94), duration: .033, width: .92, length: 6, radius: 1.35 };
-	const plasma = { surface: emissive('#ff9ace'), trail: softBeam('#ff1682', .89, true), duration: .087, width: 10, length: 9, radius: 9 };
+	const acid = { surface: emissive('#d6ff70'), trail: trailMaterial('#9dea40', .76, 'beam'), duration: .1, width: 4, length: 9, radius: 5 };
+	const scatter = { surface: emissive('#ffb059'), trail: trailMaterial('#ff4515', .94, 'streak'), duration: .033, width: .92, length: 6, radius: 1.35 };
+	const plasma = { surface: emissive('#ff9ace'), trail: trailMaterial('#ff1682', .89, 'wake'), duration: .087, width: 10, length: 9, radius: 9 };
 	const plasmaFlare = ownMaterial(flare('#ff1384').surface);
 	const orbit = ownGeometry(new TorusGeometry(1, .058, 5, 32));
 	const orbitLight = emissive('#ff3c98');

@@ -8,7 +8,8 @@ import { getFrame } from './frames';
 import { advanceGait, createGait, mechScale, type Foot } from './gait';
 import { createStarterLoadout } from './hardpoints';
 import { createDropship } from './launch-ships';
-import { createMech } from './mech-3d';
+import type { StackViews } from './stack-renderer';
+import { createFieldMech } from './mech-3d';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { missionMechFinish, SKIN_PALETTES, type MechFinish } from './mech-skin';
 import type { CombatStateView, Point, Warning } from './simulation';
@@ -44,9 +45,9 @@ const createFlightView = function (parent: Group, flight: DropFlight, finish: Me
 	};
 };
 
-const createPassengerView = function (parent: Group, warning: Warning, drop: DropPassenger, finish: MechFinish, time: number) {
+const createPassengerView = function (parent: Group, warning: Warning, drop: DropPassenger, finish: MechFinish, time: number, stacks?: StackViews) {
 	const frame = warning.frameId ? getFrame(warning.frameId) : undefined;
-	const model = createMech(frame ? undefined : warning.kind, Boolean(warning.commander), frame?.id, finish);
+	const model = createFieldMech(frame ? undefined : warning.kind, Boolean(warning.commander), frame?.id, finish);
 	const size = frame?.size ?? mechScale(warning.kind);
 	const rig = frame ? FRAME_RIGS[frame.id] : STANDARD_LEG_RIG;
 	const advancePose = frame && getMechAssetBinding(frame.id)?.advancePose;
@@ -56,6 +57,7 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 	const initial = dropRigPose(drop, time);
 	let gait = createGait({ x: initial.x, y: initial.y, angle }, size, rig);
 	let authored: AuthoredPoseContext | undefined;
+	stacks?.add(model.root);
 	parent.add(model.root);
 	return {
 		update: function (time: number, pose: ReturnType<typeof dropRigPose>, visible: boolean) {
@@ -81,11 +83,11 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 			model.pose(gait, angle, { time, recoil: 0, heat: 0, hit: 0, legGait,
 				...(authored ? { authoredPose: authored } : {}), ...(slots ? { equippedSlots: slots } : {}) });
 		},
-		dispose: model.dispose,
+		dispose: function () { stacks?.remove(model.root); model.dispose(); },
 	};
 };
 
-export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: () => number) {
+export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: () => number, stacks?: StackViews) {
 	const flights = new Map<DropFlight, ReturnType<typeof createFlightView>>();
 	const passengers = new Map<Warning, ReturnType<typeof createPassengerView>>();
 	let owner: CombatStateView | undefined;
@@ -108,7 +110,7 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 				if (!pose.visible) continue;
 				let view = passengers.get(warning);
 				if (!view) {
-					view = createPassengerView(parent, warning, drop, finish, state.time);
+					view = createPassengerView(parent, warning, drop, finish, state.time, stacks);
 					passengers.set(warning, view);
 				}
 				view.update(state.time, pose, inSight(pose));

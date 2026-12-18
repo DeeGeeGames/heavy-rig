@@ -214,7 +214,7 @@ const createFerry = function (shuttle: boolean, livery?: { steel: string; accent
 		box(root, 'landing-shoe', dark, foot, 4, axle + 5, 35, 8, 44);
 		box(root, 'heel', trim, foot, 10, axle + 16, 28, 6, 18);
 	}
-	parts.batch(root);
+	parts.batch(root, livery ? undefined : shuttle ? 'shuttle' : 'dropship');
 
 	const lamps = new MeshBasicMaterial({ color: '#e8f3ce' });
 	const lens = parts.own(new BoxGeometry(1, 1, 1));

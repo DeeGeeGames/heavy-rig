@@ -5,7 +5,8 @@ import { renderFemalePortrait } from './female';
 import { loadFemalePortraitLibrary } from './female-library';
 import { femalePortraitRecipe, portraitRecipe } from './identity';
 import { loadPortraitLibrary } from './library';
-import { height, width } from './model';
+import { portraitHeight, portraitWidth } from './model';
+import { finishMalePortrait } from './finish';
 
 export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
 type PortraitPilot = Pick<Pilot, 'id' | 'gender'>;
@@ -26,19 +27,20 @@ const portraitPixels = async function ({ id, gender }: GeneratedPortraitPilot) {
 	}
 	const library = await loadPortraitLibrary();
 	await waitForPaint();
-	return composePortrait(library, portraitRecipe(id));
+	const recipe = portraitRecipe(id);
+	return finishMalePortrait(composePortrait(library, recipe), recipe);
 };
 
 const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<string> {
 	const pixels = await portraitPixels(pilot);
 	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
+	canvas.width = portraitWidth;
+	canvas.height = portraitHeight;
 	// PNG encoding reads these CPU-authored pixels back immediately. Keep it
 	// on a software canvas so it doesn't wait for the game's WebGL command queue.
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) throw new Error('Pilot portrait canvas unavailable');
-	context.putImageData(new ImageData(pixels, width, height), 0, 0);
+	context.putImageData(new ImageData(pixels, portraitWidth, portraitHeight), 0, 0);
 	const url = canvas.toDataURL('image/png');
 	// Bound memory across campaigns and long voyages through different hiring boards.
 	if (portraits.size >= 128) {

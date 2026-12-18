@@ -8,22 +8,21 @@ const projectionSeconds = 1.1;
 const minimumLength = 6;
 const overlapTolerance = 0.85;
 const shaftSegments = 12;
-const layerVertices = (shaftSegments + 1) * 2 + 3;
+const headWidths = [1, .66, .33];
+const shaftVertices = (shaftSegments + 1) * 2;
+const layerVertices = shaftVertices + headWidths.length * 4;
 
 const createArrow = function (scene: Scene, fill: string, order: number) {
 	const geometry = new BufferGeometry();
 	const positions = new Float32BufferAttribute(layerVertices * 2 * 3, 3).setUsage(DynamicDrawUsage);
 	const colors = new Float32BufferAttribute(layerVertices * 2 * 4, 4);
 	const indices: number[] = [];
-	for (const [layer, color] of [new Color('#251e17'), new Color(fill)].entries()) {
+	const quad = function (a: number) { indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); };
+	for (const [layer, color] of [new Color('#0e1824'), new Color(fill)].entries()) {
 		const start = layer * layerVertices;
-		for (let i = 0; i < layerVertices; i++) colors.setXYZW(start + i, color.r, color.g, color.b, layer === 0 ? .78 : 1);
-		for (let i = 0; i < shaftSegments; i++) {
-			const a = start + i * 2;
-			indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
-		}
-		const head = start + (shaftSegments + 1) * 2;
-		indices.push(head, head + 1, head + 2);
+		for (let i = 0; i < layerVertices; i++) colors.setXYZW(start + i, color.r, color.g, color.b, layer === 0 ? .9 : 1);
+		for (let i = 0; i < shaftSegments; i++) quad(start + i * 2);
+		for (let i = 0; i < headWidths.length; i++) quad(start + shaftVertices + i * 4);
 	}
 	geometry.setIndex(indices);
 	geometry.setAttribute('position', positions);
@@ -53,15 +52,24 @@ const createArrow = function (scene: Scene, fill: string, order: number) {
 			// Both arrows share a silhouette. Lay the shaded backing first,
 			// then drape the narrower fill over it in the same mesh.
 			for (const backing of [true, false]) {
-				const shaft = backing ? 3.6 : 1.85;
-				const halfHead = Math.min(backing ? 9.2 : 6.8, length * (backing ? .30 : .23));
-				const tip = length - (backing ? 0 : 2.6);
-				const shoulder = Math.max(0, tip - Math.min(17, length * .32));
+				const shaft = backing ? 4 : 2;
+				const halfHead = Math.min(10.5, length * .3);
+				const head = Math.min(18, length * .32);
+				const inset = backing ? 0 : Math.min(1.6, head * .1);
+				const shoulder = length - head + inset;
 				for (let i = 0; i <= shaftSegments; i++) {
 					const distance = shoulder * i / shaftSegments;
 					vertex(distance, -shaft); vertex(distance, shaft);
 				}
-				vertex(shoulder, -halfHead); vertex(shoulder, halfHead); vertex(tip, 0);
+				// Inset the color at every step so the dark tip still marks
+				// the exact projected endpoint, even on a short vector.
+				let from = shoulder;
+				for (const [step, width] of headWidths.entries()) {
+					const side = halfHead * width - inset;
+					const to = length - head + head * (step + 1) / headWidths.length - inset;
+					vertex(from, -side); vertex(from, side); vertex(to, -side); vertex(to, side);
+					from = to;
+				}
 			}
 			positions.needsUpdate = true;
 		},
@@ -70,8 +78,8 @@ const createArrow = function (scene: Scene, fill: string, order: number) {
 };
 
 export const createDriveVectors = function (scene: Scene) {
-	const throttle = createArrow(scene, '#99b7c4', 11);
-	const velocity = createArrow(scene, '#ffcb82', 12);
+	const throttle = createArrow(scene, '#a8cbd8', 11);
+	const velocity = createArrow(scene, '#ffc36d', 12);
 	return {
 		update: function (state: CombatStateView, visible: boolean) {
 			const { player, mission } = state;

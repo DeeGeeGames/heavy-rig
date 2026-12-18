@@ -1,5 +1,6 @@
 import { Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, ShaderMaterial, UniformsLib, UniformsUtils, Vector3 } from 'three';
 import type { Shot, CombatStateView } from './simulation';
+import { smokeSprite } from './weapon-particle-batch';
 
 const LIFETIME = 1;
 const SPACING = 4;
@@ -10,8 +11,43 @@ const JET_DISTANCE = JET_SPEED * JET_TIME / 2; // Linear slowdown to zero over J
 interface Puff { nozzle: Vector3; backward: Vector3; born: number; seed: number }
 interface Track { position: Vector3; backward: Vector3; time: number; remaining: number }
 
+const smokeFragment = `
+	uniform vec3 smokeColor;
+	varying vec2 vUv;
+	varying float vOpacity;
+	#include <fog_pars_fragment>
+	${smokeSprite}
+	void main() {
+		gl_FragColor = smokeAt(vUv, vec4(smokeColor, vOpacity));
+		#include <tonemapping_fragment>
+		#include <colorspace_fragment>
+		#include <fog_fragment>
+	}
+`;
+
+export const reactorVentMaterial = function () {
+	return new ShaderMaterial({
+		transparent: true, depthWrite: false, fog: true,
+		uniforms: UniformsUtils.merge([UniformsLib.fog, { smokeColor: { value: new Color('#b3c4cf') } }]),
+		vertexShader: `
+			varying vec2 vUv;
+			varying float vOpacity;
+			#include <fog_pars_vertex>
+			void main() {
+				vUv = uv;
+				vOpacity = .53;
+				vec4 mvPosition = modelViewMatrix[3];
+				mvPosition.xy += position.xy * length(modelMatrix[0].xyz) * 1.25;
+				gl_Position = projectionMatrix * mvPosition;
+				#include <fog_vertex>
+			}
+		`,
+		fragmentShader: smokeFragment,
+	});
+};
+
 // Smoke belongs to the world, not the projectile mesh: a hit must leave the
-// existing streak behind. One instanced draw handles all soft, camera-facing puffs.
+// existing streak behind. One instanced draw handles all camera-facing puffs.
 export const createProjectileSmoke = function () {
 	const geometry = new InstancedBufferGeometry();
 	geometry.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -25,44 +61,21 @@ export const createProjectileSmoke = function () {
 			attribute vec2 smokeAgeSeed;
 			varying vec2 vUv;
 			varying float vOpacity;
-			varying float vSeed;
 			#include <fog_pars_vertex>
 			void main() {
 				float age = smokeAgeSeed.x;
-				vSeed = smokeAgeSeed.y;
-				float radius = mix(3.8, 12.0, age) * (0.85 + 0.3 * fract(vSeed));
-				vec3 drift = vec3(sin(vSeed) * 2.0, 9.0, cos(vSeed) * 2.0) * age;
+				float seed = smokeAgeSeed.y;
+				float radius = mix(5.4, 12.0, age) * (0.85 + 0.3 * fract(seed));
+				vec3 drift = vec3(sin(seed) * 2.0, 9.0, cos(seed) * 2.0) * age;
 				vec4 mvPosition = modelViewMatrix * vec4(smokeCenter + drift, 1.0);
 				mvPosition.xy += position.xy * radius;
 				gl_Position = projectionMatrix * mvPosition;
-				vUv = uv;
-				vOpacity = 0.33 * (1.0 - age) * (1.0 - age);
+				vUv = vec2(fract(seed) > .5 ? 1. - uv.x : uv.x, uv.y);
+				vOpacity = .23 * (1. - age) * (1. - age);
 				#include <fog_vertex>
 			}
 		`,
-		fragmentShader: `
-			uniform vec3 smokeColor;
-			varying vec2 vUv;
-			varying float vOpacity;
-			varying float vSeed;
-			#include <fog_pars_fragment>
-			float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-			float noise(vec2 p) {
-				vec2 cell = floor(p);
-				vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-				return mix(mix(hash(cell), hash(cell + vec2(1.0, 0.0)), f.x),
-					mix(hash(cell + vec2(0.0, 1.0)), hash(cell + vec2(1.0, 1.0)), f.x), f.y);
-			}
-			void main() {
-				vec2 p = vUv * 2.0 - 1.0;
-				float density = (1.0 - smoothstep(0.15, 1.0, length(p)))
-					* mix(0.45, 1.0, noise(p * 3.0 + vSeed));
-				gl_FragColor = vec4(smokeColor, density * vOpacity);
-				#include <tonemapping_fragment>
-				#include <colorspace_fragment>
-				#include <fog_fragment>
-			}
-		`,
+		fragmentShader: smokeFragment,
 	});
 	const root = new Mesh(geometry, surface); root.name = 'projectile-smoke'; root.frustumCulled = false;
 	let centers = new InstancedBufferAttribute(new Float32Array(0), 3);

@@ -9,21 +9,24 @@ const sides = [-1, 1] as const;
 // engineering to the open bows. Nothing spans the gap beyond the deck lip.
 const buildSlipway = function (parts: Parts, bay: Group) {
 	const { box, hull, steel, dark, recess, accent, trim, glass } = parts;
-	box(bay, 'deck-raft', dark, 0, -51, -845, 865, 96, 2410);
-	box(bay, 'deck-bed', recess, 0, -7, -845, 816, 12, 2410);
+	// Keep the thin launch markings and running lights on a common plane
+	// above the sampled keel, just like the landing pads on the surface.
+	const deck = parts.group(bay, 'flight-deck');
+	box(deck, 'deck-raft', dark, 0, -51, -845, 865, 96, 2410);
+	box(deck, 'deck-bed', recess, 0, -7, -845, 816, 12, 2410);
 	for (let i = 0; i < 15; i++) {
 		const z = 279 - 160 * i;
-		for (const x of [-300, -100, 100, 300]) box(bay, 'deck-plate', dark, x, -2, z, 198, 4, 158);
+		for (const x of [-300, -100, 100, 300]) box(deck, 'deck-plate', dark, x, -2, z, 198, 4, 158);
 	}
 	for (const side of sides) {
 		for (let i = 0; i < 15; i++) {
 			const z = 279 - 160 * i;
 			box(bay, 'rail', accent, side * 409, 12, z, 23, 25, 157);
-			box(bay, 'guide', dark, side * 363, .2, z, 23, .6, 160);
-			box(bay, 'track', trim, side * 363, .6, z, 3, .5, 160);
+			box(deck, 'guide', dark, side * 363, .2, z, 23, .6, 160);
+			box(deck, 'track', trim, side * 363, .6, z, 3, .5, 160);
 			for (const dz of [-41, 39]) {
-				box(bay, 'lamp-socket', recess, side * 363, 1, z + dz, 15, 1.5, 23);
-				box(bay, 'deck-beacon', glass, side * 363, 2, z + dz, 6, 1, 14);
+				box(deck, 'lamp-socket', recess, side * 363, 1, z + dz, 15, 1.5, 23);
+				box(deck, 'deck-beacon', glass, side * 363, 2, z + dz, 6, 1, 14);
 			}
 		}
 		for (let i = 0; i < 8; i++) {
@@ -34,7 +37,7 @@ const buildSlipway = function (parts: Parts, bay: Group) {
 			box(bay, 'stringer', dark, side * 248, -110, z, 22, 18, 282);
 		}
 		for (const z of [-575, -392, -209, 178, 292]) {
-			for (const dz of [-11, 11]) box(bay, 'launch-chevron', accent, side * 25, .44, z + dz, 56, .7, 8).rotation.y = side * .46;
+			for (const dz of [-11, 11]) box(deck, 'launch-chevron', accent, side * 25, .44, z + dz, 56, .7, 8).rotation.y = side * .46;
 		}
 		for (const x of [53, 161, 269, 377]) {
 			box(bay, 'deck-fascia', steel, side * x, -46, 360, 94, 76, 8);
@@ -192,7 +195,7 @@ export const createWayfarer = function () {
 			drivePorts.push(bay.localToWorld(new Vector3(x, y, -2962)));
 		}
 	}
-	parts.batch(root);
+	parts.batch(root, 'wayfarer', bay);
 	finishMiniature(root, 'structure');
 	return { root, bay, drivePorts, dispose: function () { root.clear(); parts.dispose(); } };
 };

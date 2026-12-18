@@ -6,17 +6,17 @@
 .touch-fire-cluster { right: max(20px, env(safe-area-inset-right)); }
 .touch-enabled #touch-drive {
 	position: absolute; left: 0; top: 24px; width: 126px; height: 126px; border-radius: 50%;
-	border-color: #a4a995;
+	border-color: var(--rig-edge);
 	background:
 		linear-gradient(var(--rig-grid) 1px, transparent 1px) center / 12px 12px,
 		linear-gradient(90deg, var(--rig-grid) 1px, transparent 1px) center / 12px 12px,
-		radial-gradient(circle, #343a42c9, #161a19ed 74%);
+		var(--rig-panel);
 }
 #touch-drive::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; border: 1px solid var(--rig-edge); pointer-events: none; }
 #touch-drive span { position: absolute; color: var(--rig-ivory); font: 21px var(--mono); pointer-events: none; }
 .touch-up { top: 3px; left: calc(50% - 6px); }.touch-down { bottom: 4px; left: calc(50% - 6px); }
 .touch-left { left: 8px; top: calc(50% - 12px); }.touch-right { right: 8px; top: calc(50% - 12px); }
-#touch-drive-knob { position: absolute; left: calc(50% - 23px); top: calc(50% - 23px); width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(#62665b, #343a35); border: 1px solid #b8bbac; box-shadow: inset 0 0 0 4px #14171560; pointer-events: none; }
+#touch-drive-knob { position: absolute; left: calc(50% - 23px); top: calc(50% - 23px); width: 46px; height: 46px; border-radius: 50%; background: var(--rig-steel); border: 1px solid var(--rig-label); box-shadow: inset 0 3px #7290a1, inset 0 -4px var(--rig-ink); pointer-events: none; }
 #touch-drive-knob::after { content: ''; position: absolute; inset: 18px; background: var(--rig-amber); border-radius: 1px; }
 .touch-enabled :is(#touch-stop, #touch-decay, #touch-sprint, #touch-coolant, #touch-next, #touch-nearest, #touch-dash) { position: absolute; width: 54px; height: 54px; min-height: 54px; border-radius: 50%; padding: 0; display: grid; align-content: center; gap: 3px; font: 15px/1 var(--display); background: var(--rig-panel); border-color: var(--rig-edge); }
 .touch-enabled #touch-decay { right: 5px; top: 24px; border-color: #b28853; }
@@ -26,14 +26,15 @@
 .touch-enabled #touch-stop { right: 5px; bottom: 8px; border-color: var(--danger); color: #ffb09a; }
 #touch small { display: block; font: 8px var(--mono); color: var(--rig-label); }
 .touch-enabled #touch-fire {
+	transition: none;
 	position: absolute; right: 0; top: 24px; width: 126px; height: 126px; min-height: 0; border-radius: 50%;
-	border: 1px solid var(--rig-amber); background: radial-gradient(circle, #4c3722e8, #211d17f0 78%);
+	border: 1px solid var(--rig-amber); background: #392b21f2;
 	box-shadow: inset 0 0 0 7px #ffb34e29; color: var(--rig-amber);
 	font: 32px/1 var(--display); letter-spacing: .04em; padding: 0;
 }
 #touch-fire::before { content: ''; position: absolute; inset: 12px; border: 1px solid currentColor; border-radius: 50%; opacity: .34; pointer-events: none; }
 #touch #touch-fire small { color: var(--rig-ivory); margin-top: 5px; letter-spacing: .14em; }
-.touch-enabled #touch-fire.firing { background: var(--rig-amber); color: var(--rig-ink); box-shadow: inset 0 0 0 7px #85572958, 0 0 16px #ffb34e26; }
+.touch-enabled #touch-fire.firing { background: var(--rig-amber); color: var(--rig-ink); box-shadow: inset 0 0 0 7px #85572958, 0 2px var(--rig-ink); }
 #touch #touch-fire.firing small { color: var(--rig-ink); }
 #touch-nearest { left: 0; top: 4px; }
 #touch-next { left: -8px; top: 64px; }
@@ -99,10 +100,14 @@
 .touch-enabled .weapon b { font: 12px/1 var(--display); }
 :is(#touch-lock-marker, #touch-facing-marker) { position: absolute; transform: translate(-50%, -50%); }
 #touch-lock-marker { width: 52px; height: 52px; pointer-events: none; }
-#touch-facing-marker { width: 36px; height: 36px; padding: 0; border: 1px solid var(--cyan); border-radius: 0; background: #101c2250; touch-action: none; }
+#touch-facing-marker { width: 36px; height: 36px; padding: 0; border: 1px solid var(--cyan); border-radius: 0; background: #101b2840; touch-action: none; box-shadow: 0 0 0 1px var(--rig-ink); }
+#touch-facing-marker::before {
+	content: ''; position: absolute; inset: 15px; background: var(--cyan);
+	box-shadow: 0 0 0 1px var(--rig-ink), 0 -15px var(--cyan), 0 15px var(--cyan), 15px 0 var(--cyan), -15px 0 var(--cyan);
+}
 #touch-lock-marker::before, #touch-lock-marker::after {
 	content: ''; position: absolute; width: 10px; height: 10px; border: solid var(--cyan);
-	filter: drop-shadow(0 1px 1px #000);
+	filter: drop-shadow(0 2px var(--rig-ink));
 }
 #touch-lock-marker::before { inset: 0 auto auto 0; border-width: 2px 0 0 2px; }
 #touch-lock-marker::after { inset: auto 0 0 auto; border-width: 0 2px 2px 0; }
@@ -122,7 +127,7 @@
 	.touch-enabled:not(.menu-open) #battlefield, .touch-enabled:not(.menu-open) .world-labels { height: calc(100% - var(--touch-dock)) !important; }
 	.touch-enabled #touch {
 		height: var(--touch-dock, 270px); border-top: 1px solid var(--rig-edge);
-		background: var(--rig-hazard) center top / 30px 3px no-repeat, linear-gradient(#242926, #171a19);
+		background: var(--rig-hazard) center top / 30px 3px no-repeat, var(--rig-ink);
 	}
 	.touch-drive-cluster, .touch-fire-cluster { width: 138px; height: 144px; bottom: calc(6px + env(safe-area-inset-bottom)); }
 	.touch-drive-cluster { left: max(16px, env(safe-area-inset-left)); }.touch-fire-cluster { right: max(16px, env(safe-area-inset-right)); }

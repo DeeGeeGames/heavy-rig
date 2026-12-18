@@ -1,3 +1,4 @@
+import { finishPortrait } from './finish';
 import { browMatte, femaleBrows } from './brows';
 import { mixRgb, pigmentLightRange, shadeHair, type HairColor } from './hair-color';
 import { at as get, height, width, type Point, type RGB as Color } from './model';
@@ -52,6 +53,28 @@ interface Entry extends FemalePortraitSource {
 	readonly browLight: ReturnType<typeof pigmentLightRange>;
 }
 export type FemalePortraitLibrary = ReadonlyMap<FemaleDonor, Entry>;
+const skinFair: readonly Color[] = [
+	[99, 41, 41],
+	[115, 66, 66],
+	[165, 82, 74],
+	[206, 115, 90],
+	[239, 140, 107],
+	[255, 165, 115],
+	[247, 181, 148],
+];
+const iris: Readonly<Record<FemaleDonor, Color>> = {
+	F01: [98, 57, 45],
+	F03: [84, 54, 57],
+	F05: [58, 82, 132],
+	F06: [99, 115, 66],
+	F07: [98, 57, 45],
+	F08: [80, 54, 49],
+	F09: [82, 49, 49],
+	F10: [132, 99, 54],
+	F11: [90, 49, 41],
+	F12: [82, 91, 123],
+	F13: [99, 116, 106],
+};
 const requireEntry = function (library: FemalePortraitLibrary, id: FemaleDonor): Entry {
 	const value = library.get(id);
 	if (!value)
@@ -464,5 +487,7 @@ export const renderFemalePortrait = function (library: FemalePortraitLibrary, re
 	tintHairLayout(out, base, fittedHair, recipe.hairColor);
 	for (const part of ['eyes', 'nose', 'mouth'] as const)
 		mixFeature(library, out, base, requireEntry(library, recipe[part]), part, recipe.hairColor);
-	return isOriginal(recipe) ? out.pixels : fitNeck(out.pixels, base.marks);
+	const master = isOriginal(recipe) ? out.pixels : fitNeck(out.pixels, base.marks);
+	const skin = base.id === 'F05' || base.id === 'F06' ? skinFair : base.tone;
+	return finishPortrait(master, skin, recipe.hairColor, base.marks.eyes, iris[recipe.eyes]);
 };

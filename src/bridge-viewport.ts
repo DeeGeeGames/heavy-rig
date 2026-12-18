@@ -4,8 +4,9 @@ import { randomSource, type PlanetDefinition } from './universe';
 
 export const BRIDGE_WIDTH = 384;
 export const BRIDGE_HEIGHT = 256;
-// Use the native 1536 × 1024 painted plate without changing shot coordinates.
-export const BRIDGE_SCALE = 4;
+// Half the plate resolution keeps the navigation table and small lamps
+// distinct while the sky, jump and station cues use the same pixel grid.
+export const BRIDGE_SCALE = 2;
 
 const skyHeight = 92;
 const snap = function (value: number) { return Math.round(value * BRIDGE_SCALE) / BRIDGE_SCALE; };
@@ -31,16 +32,15 @@ const paintStars = function (canvas: HTMLCanvasElement) {
 		const bright = next() < .22;
 		const x = next() * BRIDGE_WIDTH, y = next() * skyHeight;
 		ctx.fillStyle = bright ? '#a7b5b6' : '#637887';
-		ctx.beginPath();
-		ctx.arc(x, y, bright ? .62 : .38, 0, Math.PI * 2);
-		ctx.fill();
+		const size = bright ? 1 : .5;
+		ctx.fillRect(snap(x), snap(y), size, size);
 	}
 };
 
 export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: AbortSignal) {
 	const ctx = canvas.getContext('2d');
 	ctx?.scale(BRIDGE_SCALE, BRIDGE_SCALE);
-	if (ctx) ctx.imageSmoothingQuality = 'high';
+	if (ctx) ctx.imageSmoothingEnabled = false;
 	const stars = canvasAt(BRIDGE_WIDTH * BRIDGE_SCALE, skyHeight * BRIDGE_SCALE);
 	paintStars(stars);
 	let dirty = true;
@@ -52,16 +52,50 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 	let lastStarX: number | undefined;
 
 	const plate = new Image();
+	const deck = canvasAt(canvas.width, canvas.height);
 	plate.addEventListener('load', function () {
+		const raster = deck.getContext('2d');
+		if (!raster) return;
+		raster.drawImage(plate, 0, 0, deck.width, deck.height);
+		raster.scale(BRIDGE_SCALE, BRIDGE_SCALE);
+		const aperture = new Path2D();
+		// Trace the plate's window in native pixels, including the navigation
+		// table's projection and console lamps that sit in front of the glass.
+		aperture.moveTo(55, 11);
+		aperture.lineTo(329, 11);
+		aperture.lineTo(346, 27);
+		aperture.lineTo(346, 41);
+		aperture.lineTo(339, 68);
+		aperture.lineTo(332, 83);
+		aperture.lineTo(326, 90.5);
+		aperture.lineTo(290, 90.5);
+		aperture.lineTo(290, 83);
+		aperture.lineTo(273, 83);
+		aperture.lineTo(273, 90.5);
+		aperture.lineTo(201, 90.5);
+		aperture.lineTo(196, 89);
+		aperture.lineTo(187, 89);
+		aperture.lineTo(183, 90.5);
+		aperture.lineTo(111, 90.5);
+		aperture.lineTo(111, 83);
+		aperture.lineTo(96, 83);
+		aperture.lineTo(96, 90.5);
+		aperture.lineTo(57, 90.5);
+		aperture.lineTo(49, 81);
+		aperture.lineTo(41, 63);
+		aperture.lineTo(36, 46);
+		aperture.lineTo(34, 33);
+		aperture.lineTo(35, 27);
+		aperture.closePath();
+		raster.globalCompositeOperation = 'destination-out';
+		raster.fill(aperture);
 		loaded = true;
 		dirty = true;
 	}, { once: true, signal });
 	plate.src = './assets/bridge/wayfarer.webp';
 
-	// The painted plate's alpha is the aperture matte. Lay the orbit behind it
-	// so the rim, console lamps and navigation projection don't get overdrawn.
 	const drawDeck = function (target: CanvasRenderingContext2D) {
-		if (loaded) target.drawImage(plate, 0, 0, BRIDGE_WIDTH, BRIDGE_HEIGHT);
+		if (loaded) target.drawImage(deck, 0, 0, BRIDGE_WIDTH, BRIDGE_HEIGHT);
 		else {
 			target.fillStyle = '#0c131d';
 			target.fillRect(0, skyHeight, BRIDGE_WIDTH, BRIDGE_HEIGHT - skyHeight);
@@ -108,12 +142,12 @@ export const mountBridgeViewport = function (canvas: HTMLCanvasElement, signal: 
 				ctx.globalAlpha = 1;
 			}
 			if (globe && frame.growth > 0) {
-				const diameter = Math.max(1, ORBIT_DISC_SIZE * frame.growth), radius = ORBIT_DISC_SIZE / 2;
+				const diameter = Math.max(1, snap(ORBIT_DISC_SIZE * frame.growth)), radius = ORBIT_DISC_SIZE / 2;
 				// Keep the approach centered on the trails' vanishing point.
 				// The idle drift takes over only as the view pulls back.
 				const x = mix(JUMP_WINDOW_CENTER.x, orbitX(milliseconds) + radius, frame.planetSettle);
 				const y = mix(JUMP_WINDOW_CENTER.y, orbitY(milliseconds) + radius, frame.planetSettle);
-				ctx.drawImage(globe, x - diameter / 2, y - diameter / 2, diameter, diameter);
+				ctx.drawImage(globe, snap(x - diameter / 2), snap(y - diameter / 2), diameter, diameter);
 			}
 			drawDeck(ctx);
 

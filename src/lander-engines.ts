@@ -1,4 +1,4 @@
-import { CylinderGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial } from 'three';
+import { CylinderGeometry, Group, Mesh, ShaderMaterial, UniformsLib, UniformsUtils } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export type LiftPort = readonly [x: number, z: number];
@@ -7,19 +7,36 @@ export type LiftPort = readonly [x: number, z: number];
 // the bell as the tail grows, including when a ferry pitches into its dive.
 export const createLiftExhaust = function (body: Group, ports: readonly LiftPort[], height: number, radius: number) {
 	const jets = ports.map(function ([x, z]) {
-		const jet = new CylinderGeometry(radius, radius * .36, 1, 8, 2, true).translate(x, -.5, z);
-		const points = jet.getAttribute('position'), colors = new Float32BufferAttribute(new Float32Array(points.count * 4), 4);
-		for (let i = 0; i < points.count; i++) {
-			const heat = points.getY(i) + 1;
-			colors.setXYZW(i, 1, .13 + .79 * heat ** 2, .015 + .5 * heat ** 4, heat);
-		}
-		jet.setAttribute('color', colors);
-		return jet;
+		return new CylinderGeometry(radius, radius * .36, 1, 8, 1, true).translate(x, -.5, z);
 	});
 	const geometry = mergeGeometries(jets);
 	for (const jet of jets) jet.dispose();
 	if (!geometry) throw new Error('Incompatible lift exhausts');
-	const material = new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false });
+	const material = new ShaderMaterial({
+		transparent: true, depthWrite: false, toneMapped: false, fog: true,
+		uniforms: UniformsUtils.clone(UniformsLib.fog),
+		vertexShader: `
+			varying vec2 jet;
+			#include <fog_pars_vertex>
+			void main() {
+				jet = uv;
+				vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+				gl_Position = projectionMatrix * mvPosition;
+				#include <fog_vertex>
+			}
+		`,
+		fragmentShader: `
+			varying vec2 jet;
+			#include <fog_pars_fragment>
+			void main() {
+				float tooth = .09 * mod(floor(jet.x * 24.), 2.);
+				float heat = min(1., floor(6. * jet.y + tooth * 6.) / 5.);
+				gl_FragColor = vec4(1., .13 + .79 * heat * heat, .015 + .5 * pow(heat, 4.), heat);
+				#include <colorspace_fragment>
+				#include <fog_fragment>
+			}
+		`,
+	});
 	const exhaust = new Mesh(geometry, material);
 	exhaust.name = 'lift-exhaust'; exhaust.position.y = height; body.add(exhaust);
 	const setThrust = function (level: number) {

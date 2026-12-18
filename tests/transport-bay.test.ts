@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { Box3, Group, Vector3 } from 'three';
 import { LAUNCH_TIMING } from '../src/launch-timing';
+import { createWayfarer } from '../src/launch-ships';
+import { createPlateCache } from '../src/stack-plates';
 import { createTransportBay } from '../src/transport-bay';
 import type { OwnedTransport } from '../src/transports';
 
@@ -34,6 +36,29 @@ const checkClearance = function (bay: ReturnType<typeof createTransportBay>) {
 		hulls.push(bounds);
 	}
 };
+
+test('carrier and transport hulls fit the sprite budget and repeat ships share their plates', function () {
+	const carrier = createWayfarer();
+	const fleet = inventory(2, 1, 1);
+	const bay = createTransportBay(carrier.bay, fleet, []);
+	const cache = createPlateCache();
+	try {
+		// An oversized hull silently falls back to the solid model, even
+		// when all of its smaller parts still fit.
+		const stacked = cache.parts(carrier.root).map(function (part) {
+			const plate = cache.get(part);
+			if (!plate) throw new Error('Missing stacked part for ' + part.source.name);
+			return { name: part.source.name, plate };
+		});
+		const hulls = ['slipway', 'company-dropship-vehicle', 'company-shuttle-vehicle', 'capsule'];
+		for (const hull of hulls) expect(stacked.some(function (part) { return part.name === hull + '-surfaces'; })).toBe(true);
+		const pods = stacked.filter(function (part) { return part.name === 'capsule-surfaces'; });
+		expect(pods).toHaveLength(2);
+		expect(pods[0]?.plate).toBe(pods[1]?.plate);
+	} finally {
+		cache.dispose(); bay.dispose(); carrier.dispose();
+	}
+});
 
 test('legal sorties stage abreast at full scale and migrated fleets share one scale with the garages', function () {
 	for (const fleet of [inventory(12, 0, 0), inventory(10, 1, 0), inventory(4, 2, 1), inventory(0, 2, 2), inventory(20, 0, 0), inventory(28, 0, 0)]) {

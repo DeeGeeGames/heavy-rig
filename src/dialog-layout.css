@@ -1,14 +1,14 @@
-/* Hangar Floor materials for the title, prologue, and operation console. */
+/* Shared steel, enamel and signal colors for menus and the Wayfarer. */
 #game {
-	--hangar-ui-floor: #171918;
-	--hangar-ui-panel: #23221e;
-	--hangar-ui-raised: #302d26;
+	--hangar-ui-floor: #0e1824;
+	--hangar-ui-panel: #162535;
+	--hangar-ui-raised: #223646;
 	--hangar-ui-paper: #f4eddd;
-	--hangar-ui-muted: #c7bdae;
-	--hangar-ui-edge: #d7cbb345;
-	--hangar-ui-rail: #8e8270;
-	--hangar-ui-amber: #ffb451;
-	--hangar-ui-ink: #211a12;
+	--hangar-ui-muted: #c2d1d6;
+	--hangar-ui-edge: #91b2ba54;
+	--hangar-ui-rail: #708c99;
+	--hangar-ui-amber: #ffc36d;
+	--hangar-ui-ink: #0e1824;
 }
 #game.menu-open:is([data-screen='title'], [data-screen='rig-bay'], :has(> .modal:not([hidden]))) > .menu-controls {
 	inset: auto 0 0;
@@ -16,7 +16,7 @@
 	min-height: 33px;
 	padding: 5px max(4.5vw, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(4.5vw, env(safe-area-inset-left));
 	border-top: 1px solid var(--hangar-ui-edge);
-	background: #171918f7;
+	background: #0e1824f7;
 	color: var(--hangar-ui-paper);
 }
 #game.menu-open:is([data-screen='title'], [data-screen='rig-bay']) > .menu-controls { z-index: 5; }
@@ -30,7 +30,7 @@
 #game :is(.modal, #launch) .input-keycap,
 #game:is([data-screen='title'], [data-screen='rig-bay'], :has(> .modal:not([hidden]))) .menu-controls .input-keycap {
 	border-radius: 2px;
-	box-shadow: 0 2px #8e827055;
+	box-shadow: 0 2px #708c9955;
 }
 #game :is(.modal, #launch) .input-control:not([data-shape='dpad'], [data-shape^='mouse']),
 #game:is([data-screen='title'], [data-screen='rig-bay'], :has(> .modal:not([hidden]))) .menu-controls .input-control:not([data-shape='dpad'], [data-shape^='mouse']) {
@@ -58,7 +58,7 @@
 	--border: var(--hangar-ui-edge);
 	border: 1px solid var(--hangar-ui-rail);
 	border-block-start: 3px solid var(--hangar-ui-amber);
-	background: linear-gradient(130deg, #312b24, var(--hangar-ui-panel) 44%);
+	background: linear-gradient(130deg, var(--hangar-ui-raised), var(--hangar-ui-panel) 44%);
 	box-shadow: 0 0 0 100vmax #100e0db8, 0 24px 88px #0009;
 }
 #game .modal.compact { width: min(580px, calc(100% - 32px)); }
@@ -91,7 +91,7 @@
 #game .modal .choice-field:not(:disabled):is(:hover, :focus) {
 	background: var(--hangar-ui-raised); border-inline-start-color: var(--amber);
 }
-#game:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='situation-team'], [data-screen='settings']) #choice-picker { background: #141310e0; }
+#game:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='situation-team'], [data-screen='settings']) #choice-picker { background: #080f1be0; }
 #game:is([data-screen='training-setup'], [data-screen='situation-setup'], [data-screen='situation-team'], [data-screen='settings']) #choice-picker .choice-panel {
 	--paper: var(--hangar-ui-paper);
 	--muted: var(--hangar-ui-muted);
@@ -207,7 +207,7 @@
 .report-promotion {
 	display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 16px;
 	padding: 10px 16px; border-inline-start: 3px solid var(--amber);
-	background: linear-gradient(110deg, transparent 40%, #ffb45140 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
+	background: linear-gradient(110deg, transparent 40%, #ffc36d40 50%, transparent 60%) 0 0 / 300% 100% no-repeat,
 		linear-gradient(100deg, var(--hangar-ui-raised), var(--hangar-ui-floor));
 }
 #promotion-chevron {
@@ -311,7 +311,7 @@
 .field-orders b:last-child { color: var(--cyan); }
 .field-survey { margin: 0; background-color: #252534; background-image: linear-gradient(#aba8e925 1px, transparent 1px), linear-gradient(90deg, #aba8e925 1px, transparent 1px); background-size: 24px 24px; border: 1px solid var(--border); }
 .field-survey svg { display: block; width: 100%; height: clamp(130px, 29dvh, 225px); }
-.field-survey figcaption { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 5px 9px; background: #272633; color: var(--muted); font: 11px var(--mono); }
+.field-survey figcaption { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 5px 9px; background: var(--hangar-ui-panel); color: var(--muted); font: 11px var(--mono); }
 @media (max-height: 520px) and (min-width: 550px) {
 	.field-brief { grid-template-columns: 1fr 1fr; align-items: center; }
 	.field-survey svg { height: 105px; }

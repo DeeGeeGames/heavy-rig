@@ -2,6 +2,7 @@ import {
 	Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
 	PerspectiveCamera, PlaneGeometry, Scene, Vector3, type WebGLRenderer,
 } from 'three';
+import { createFlightFrame } from './flight-frame';
 import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
 import { createLaunchBooth } from './launch-booth';
 import { FRAME_RIGS } from './frame-rig';
@@ -12,7 +13,7 @@ import { createWayfarer } from './launch-ships';
 import { createTransportBay, departureInterval, podDropDelay } from './transport-bay';
 import type { OwnedTransport } from './transports';
 import { descentStart, LAUNCH_TIMING } from './launch-timing';
-import { createMech } from './mech-3d';
+import { createFieldMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
 import { getPlanet } from './universe';
@@ -59,12 +60,19 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 	scene.add(overhead, key, fill);
 
 	scene.add(carrier.root);
+	const frameRenderer = createFlightFrame(scene, camera, key);
+	frameRenderer.add(carrier.root);
 	const crew = new Group(); ship.root.add(crew);
-	const rigs: ReturnType<typeof createMech>[] = [];
+	const rigs: ReturnType<typeof createFieldMech>[] = [];
 	const bounds = new Box3();
 	let shoulderHeight = 0;
 	let manifest: CombatStateView | undefined, livery: MechFinish | undefined;
-	const emptyBerths = function () { for (const rig of rigs.splice(0)) rig.dispose(); };
+	const emptyBerths = function () {
+		for (const rig of rigs.splice(0)) {
+			frameRenderer.remove(rig.root);
+			rig.dispose();
+		}
+	};
 	const embark = function (state: CombatStateView, skin: MechFinish) {
 		if (state === manifest && skin === livery) return;
 		emptyBerths(); shoulderHeight = 0;
@@ -74,12 +82,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		for (const [i, entry] of entries.slice(0, berths.length).entries()) {
 			const berth = berths[i];
 			if (!berth) throw new Error('Missing deployment berth');
-			const rig = createMech(undefined, false, entry.frame, skin);
+			const rig = createFieldMech(undefined, false, entry.frame, skin);
 			rigs.push(rig);
 			const heading = Math.PI / 2;
 			const gait = createGait({ x: 0, y: 0, angle: heading }, getFrame(entry.frame).size, FRAME_RIGS[entry.frame]);
 			rig.pose(gait, heading, { time: 0, heat: 0, hit: 0, recoil: 0, equippedSlots: entry.loadout.map(function (mount, index) { return mount.slot ?? index; }) });
 			if (berth.z <= commander.z) shoulderHeight = Math.max(shoulderHeight, bounds.setFromObject(rig.root, true).max.y);
+			frameRenderer.add(rig.root);
 			rig.root.position.set(berth.x, DROPSHIP_DECK.height, berth.z); crew.add(rig.root);
 		}
 		if (manifest !== state) {
@@ -110,7 +119,9 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			const cabinScale = ship.root.scale.x;
 			redCabinLight.near = (20 + 900 * ramp) * cabinScale;
 			redCabinLight.far = (470 + 1500 * ramp) * cabinScale;
-			camera.near = 2 * cabinScale;
+			// A full shuttle puts the lens just inside the armor behind
+			// the front berth. Clip those two-sided texels clear of the lens.
+			camera.near = (leadKind === 'shuttle' && rigs.length > 1 ? 24 : 2) * cabinScale;
 			key.color.set(ramp > .15 ? '#ffe1b7' : '#ef8672');
 			overhead.groundColor.set('#836e62');
 			overhead.intensity = 1.32 + .43 * ramp; key.intensity = 1.65 + 1.5 * ramp;
@@ -119,8 +130,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			const tall = ease((shoulderHeight - 105) / 46);
 			const centerline = leadPod || leadKind === 'shuttle';
 			const eyeX = centerline ? -75 : rigs.length === 1 ? -27 : 0;
+			// On portrait screens keep the nearest rig in the shot as the
+			// hatch closes. Wide shots look down the aisle to the ramp.
+			const narrow = 1 - MathUtils.smoothstep(aspect, .5, 1.1);
 			cameraFrom(ship.root, eyeX, eye, commander.z - (leadPod ? 64 : 87) + 7 * (1 - ramp),
-				-3 * Math.sign(commander.x), eye - (leadPod ? 61 : 87) - 10 * tall, 245);
+				MathUtils.lerp(-3 * Math.sign(commander.x), commander.x, narrow),
+				eye - MathUtils.lerp((leadPod ? 61 : 87) + 10 * tall, shoulderHeight * .44, narrow),
+				MathUtils.lerp(245, commander.z + 8, narrow));
 			return;
 		}
 
@@ -184,17 +200,17 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		}
 	};
 	return {
-		render: function (renderer: WebGLRenderer, state: CombatStateView, skin: MechFinish, seconds: number, width: number, height: number) {
+		embark,
+		render: function (renderer: WebGLRenderer, seconds: number, width: number, height: number) {
 			if (width <= 0 || height <= 0) return;
-			embark(state, skin);
 			camera.aspect = width / height; shots(seconds, camera.aspect); camera.updateProjectionMatrix();
 			booth?.setVisible(seconds >= LAUNCH_TIMING.deck && seconds < podRelease);
 			const field = 2 * plateDepth * Math.tan(camera.fov * Math.PI / 360);
 			const cover = Math.max(1, camera.aspect / 1.75); plate.scale.set(field * cover * 1.75, field * cover, 1);
-			renderer.render(scene, camera);
+			frameRenderer.render(renderer, width, height);
 		},
 		dispose: function () {
-			emptyBerths(); booth?.dispose(); bay.dispose(); carrier.dispose();
+			emptyBerths(); frameRenderer.dispose(); booth?.dispose(); bay.dispose(); carrier.dispose();
 			plateMaterial.map?.dispose(); plateMaterial.dispose(); plateGeometry.dispose(); key.shadow.dispose(); scene.clear();
 		},
 	};

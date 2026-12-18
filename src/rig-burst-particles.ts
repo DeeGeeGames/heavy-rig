@@ -53,7 +53,7 @@ const fireMaterial = function (seed: number) {
 				return .58*noise2(p) + .28*noise2(turn*p*2.08 + 8.1) + .14*noise2(p*4.3 - 7.6);
 			}
 			void main() {
-				vec2 p = at * 2. - 1.;
+				vec2 p = (floor(at * 28.) + .5) / 14. - 1.;
 				vec2 flow = vec2(seed, seed*.37 - phase*1.9);
 				float broad = billow(p*2.85 + flow);
 				float cell = billow(p*4.2 + flow + vec2(1.2*broad, -.7*broad));
@@ -61,14 +61,15 @@ const fireMaterial = function (seed: number) {
 				float cap = length((p - vec2(-.13,.25)) / vec2(.46,.50));
 				float side = length((p - vec2(.24,.08)) / vec2(.49,.52));
 				float inside = 1. - min(nose, min(cap,side)) + .72*(broad-.49) + .22*(cell-.50);
-				float alpha = smoothstep(-.06,.12,inside) * (1. - smoothstep(.57,1.,phase));
+				float alpha = step(0., inside) * (1. - smoothstep(.57,1.,phase));
 				if(alpha < .004) discard;
 				float heat = clamp(.36 + .42*clamp(inside,0.,1.) + 1.38*(cell-.47)
 				                   + .36*(1.-smoothstep(.02,.34,phase)) - .37*phase, 0., 1.);
-				vec3 color = mix(vec3(.13,.018,.004), vec3(.98,.115,.008), smoothstep(.04,.38,heat));
-				color = mix(color, vec3(1.,.55,.047), smoothstep(.32,.64,heat));
-				color = mix(color, vec3(1.,.93,.64), smoothstep(.59,.85,heat));
-				color = mix(color, vec3(1.,.992,.90), smoothstep(.80,1.,heat));
+				vec3 color = mix(vec3(.13,.018,.004), vec3(.98,.115,.008), step(.19,heat));
+				color = mix(color, vec3(1.,.55,.047), step(.48,heat));
+				color = mix(color, vec3(1.,.93,.64), step(.72,heat));
+				color = mix(color, vec3(1.,.992,.90), step(.90,heat));
+				if (inside < .095) color = vec3(.55,.062,.012);
 				gl_FragColor = vec4(color,alpha);
 				#include <colorspace_fragment>
 				#include <fog_fragment>

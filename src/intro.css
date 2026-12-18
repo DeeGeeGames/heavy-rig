@@ -8,7 +8,7 @@
 	color: var(--hangar-ui-paper);
 }
 #game[data-screen='intro'] .intro-screen {
-	background: radial-gradient(ellipse at center, #29251f, #151514 64%);
+	background: radial-gradient(ellipse at center, #203347, #0c1522 64%);
 }
 /* Leave the rig visible and keep the text clear of the bottom actions. */
 #game[data-screen='dialogue'] .intro-screen {
@@ -87,7 +87,7 @@
 	padding: 7px 12px;
 	border: 1px solid var(--hangar-ui-edge);
 	border-inline-start: 3px solid var(--hangar-ui-amber);
-	background: #171918f2;
+	background: #0e1824f2;
 	color: var(--hangar-ui-paper);
 	font: 700 12px/1 var(--mono);
 }

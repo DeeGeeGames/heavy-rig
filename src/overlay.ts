@@ -15,6 +15,7 @@ import { ARENA, isEnemyMech, playerFiringSolution, artilleryAimStatus, missileTr
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
+import { fieldBar, fieldBracket, fieldDiamond, fieldDisc, symbolInk, fieldTag } from './field-symbols';
 import { BROOD_VOLUMES, isFixedEmplacement, playerVolume, siloTargetElevation, type BroodKind } from './combat-spatial';
 import { getFrame, type FrameId } from './frames';
 import { commanderRouteTime } from './commander-transfer';
@@ -226,15 +227,6 @@ export const missionNavigation = function (state: CombatStateView) {
 	return closestPoint(state.player, missionNavigations(state), function (entry) { return entry.point; });
 };
 
-const bracket = function (ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, length: number) {
-	ctx.beginPath();
-	for (const horizontal of [-1, 1]) for (const vertical of [-1, 1]) {
-		const px = x + horizontal * width / 2; const py = y + vertical * height / 2;
-		ctx.moveTo(px - horizontal * length, py); ctx.lineTo(px, py); ctx.lineTo(px, py - vertical * length);
-	}
-	ctx.stroke();
-};
-
 const artilleryClock = function (seconds: number) { return `${(Math.max(1, Math.ceil(seconds * 10 - 1e-9)) / 10).toFixed(1)}s`; };
 
 const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies: readonly Unit[], anchor: Point, width: number, height: number, fontSize: number, options: OverlayOptions) {
@@ -268,13 +260,14 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 		.map(function (row) { return Math.round(Math.max(4, Math.min(height - barHeight - 4, row))); })
 		.sort(function (a, b) { return Math.abs(a - anchor.y) - Math.abs(b - anchor.y); });
 	const top = rows.find(function (row) { return panels.every(function (rect) { return row >= rect.bottom || row + barHeight <= rect.top; }); }) ?? rows[0] ?? 4;
-	const middle = top + barHeight / 2;
-	const icon = left + (showInfo ? barHeight : barWidth) / 2;
-	ctx.fillStyle = '#151c20f5'; ctx.fillRect(left, top, barWidth, barHeight);
-	ctx.strokeStyle = '#a5814c'; ctx.lineWidth = 1; ctx.strokeRect(left + .5, top + .5, barWidth - 1, barHeight - 1);
-	ctx.fillStyle = '#ffc574'; ctx.beginPath();
-	ctx.moveTo(icon, middle - 9); ctx.lineTo(icon + 9, middle + 7); ctx.lineTo(icon - 9, middle + 7); ctx.closePath(); ctx.fill();
-	ctx.fillStyle = '#35251a'; ctx.fillRect(icon - 1, middle - 3, 2, 5); ctx.fillRect(icon - 1, middle + 3, 2, 2);
+	const middle = top + Math.floor(barHeight / 2);
+	const icon = left + Math.floor((showInfo ? barHeight : barWidth) / 2);
+	ctx.fillStyle = symbolInk; ctx.fillRect(left, top, barWidth, barHeight);
+	ctx.fillStyle = '#ffc36d';
+	ctx.fillRect(left, top, 3, barHeight);
+	for (let i = 0; i < 8; i++) ctx.fillRect(icon - i - 1, middle - 9 + i * 2, 2 * i + 2, 2);
+	ctx.fillStyle = symbolInk;
+	ctx.fillRect(icon - 1, middle - 3, 2, 5); ctx.fillRect(icon - 1, middle + 3, 2, 2);
 	if (showInfo) {
 		ctx.textBaseline = 'middle'; ctx.textAlign = 'right'; ctx.fillStyle = '#ffd399'; ctx.font = timerFont;
 		ctx.fillText(timer, left + barWidth - 10, middle);
@@ -282,21 +275,17 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 		ctx.fillText(title, left + barHeight + 2, middle, Math.max(1, barWidth - barHeight - timerWidth - 26));
 	}
 	ctx.fillStyle = '#ffc574';
-	ctx.fillRect(left, top + barHeight - 2, barWidth * (1 - Math.min(1, remaining / ARTILLERY_TARGETING_SECONDS)), 2);
+	ctx.fillRect(left, top + barHeight - 2, Math.round(barWidth * (1 - Math.min(1, remaining / ARTILLERY_TARGETING_SECONDS))), 2);
 	ctx.restore();
 };
 
 const drawStatusStrip = function (ctx: CanvasRenderingContext2D, position: Point, font: number, warning: boolean, label: string, progress: number) {
 	ctx.save();
-	ctx.translate(position.x, position.y);
 	ctx.font = `bold ${font}px monospace`;
-	const half = Math.ceil(ctx.measureText(label).width / 2) + 7;
-	ctx.fillStyle = warning ? '#451d19' : '#102a30';
-	ctx.fillRect(-half, -font / 2 - 4, 2 * half, font + 11);
-	ctx.fillStyle = warning ? '#ffbe96' : '#97f4ef';
-	ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.fillText(label, 0, 0);
-	ctx.fillStyle = warning ? '#ff704b' : '#65ede1';
-	ctx.fillRect(-half, font / 2 + 4, 2 * half * progress, 3);
+	const y = Math.round(position.y + font / 2) - 2;
+	const half = Math.ceil(ctx.measureText(label).width / 2) + 2;
+	fieldTag(ctx, label, position.x, y, half, font, warning ? '#ffbe96' : '#97f4ef');
+	fieldBar(ctx, { x: position.x, y: y + 5 }, 2 * half + 8, progress, warning ? '#ff704b' : '#65ede1');
 	ctx.restore();
 };
 
@@ -313,21 +302,22 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const scale = Math.hypot(above.x - ground.x, above.y - ground.y);
 	const minimumText = options.couchMode ? 16 : width > 700 ? 13 : 11;
 	const showInfo = options.showIndicatorInfo;
-	const vignette = ctx.createRadialGradient(width / 2, height / 2, height * 0.3, width / 2, height / 2, Math.max(width, height) * 0.7);
-	vignette.addColorStop(0, '#12182a00'); vignette.addColorStop(1, '#12182a6f'); ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
 	if ((options.armorHit ?? 0) > 0) {
-		ctx.save(); ctx.globalAlpha = Math.min(0.55, options.armorHit ?? 0);
-		ctx.strokeStyle = '#ff9b7a'; ctx.lineWidth = 7;
-		ctx.strokeRect(2, 2, width - 4, height - 4); ctx.restore();
+		ctx.save();
+		ctx.globalAlpha = Math.min(.8, options.armorHit ?? 0);
+		ctx.strokeStyle = '#ff7656'; ctx.lineWidth = 4;
+		ctx.strokeRect(2, 2, width - 4, height - 4);
+		ctx.fillStyle = '#ffcc88';
+		for (const x of [0, width - 32]) for (const y of [4, height - 7]) ctx.fillRect(x, y, 32, 3);
+		ctx.restore();
 	}
 	const text = function (content: string, point: Point, elevation: number, color: string, size = 10, offsetY = 0) {
 		if (!showInfo) return;
 		const anchor = at(point, elevation);
-		const fontSize = Math.max(minimumText, size * scale); const y = anchor.y + offsetY * scale;
-		ctx.font = `600 ${fontSize}px monospace`; ctx.textAlign = 'center';
-		const length = ctx.measureText(content).width;
-		ctx.fillStyle = '#0b171cdb'; ctx.fillRect(anchor.x - length / 2 - 4, y - fontSize, length + 8, fontSize + 5);
-		ctx.fillStyle = color; ctx.fillText(content, anchor.x, y);
+		// Row spacing is screen-relative, including when a close-up fills the view.
+		const fontSize = minimumText + Math.max(0, size - 10);
+		ctx.font = `600 ${fontSize}px monospace`;
+		fieldTag(ctx, content, anchor.x, anchor.y + offsetY * scale, ctx.measureText(content).width / 2, fontSize, color);
 	};
 	const mission = state.mission;
 	const enemies = fieldContacts(state);
@@ -340,22 +330,18 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const elevation = options.armorHitHeight ?? 124;
 		// Taller frames can fill the view when zoomed in. Keep the entire
 		// feedback label on screen even when its model-relative anchor cannot.
-		const inset = Math.max(minimumText, 12 * scale) + 6;
+		const inset = minimumText + 8;
 		const offset = options.armorHitHeight === undefined ? 0 : Math.max(0, inset - at(state.player, elevation).y) / scale;
 		text('ARMOR HIT', state.player, elevation, '#ffb697', 12, offset);
 	}
 	if (showRelay) {
-		const relayLabel = at(relay, 196);
-		ctx.fillStyle = '#112329dd'; ctx.fillRect(relayLabel.x - 31, relayLabel.y, 62, 3);
-		ctx.fillStyle = state.relay < 30 ? '#f49769' : '#9bccbc'; ctx.fillRect(relayLabel.x - 31, relayLabel.y, 62 * state.relay / 100, 3);
+		fieldBar(ctx, at(relay, 196), 62, state.relay / 100, state.relay < 30 ? '#f49769' : '#9bccbc');
 	}
 	for (const [index, hauler] of (mission?.convoy?.haulers ?? []).entries()) {
 		if (!hauler.hp || hauler.delivered) continue;
 		const label = at(hauler, 50);
 		text(`HAULER ${index + 1}`, hauler, 66, '#9cead4');
-		ctx.fillStyle = '#112329dd'; ctx.fillRect(label.x - 12, label.y, 24, 3);
-		ctx.fillStyle = hauler.hp < hauler.maxHp * .35 ? '#ffad80' : '#82e6c9';
-		ctx.fillRect(label.x - 12, label.y, 24 * hauler.hp / hauler.maxHp, 3);
+		fieldBar(ctx, label, 24, hauler.hp / hauler.maxHp, hauler.hp < hauler.maxHp * .35 ? '#ffad80' : '#82e6c9');
 	}
 	const drawTargetReticle = function (target: Point, id: number, elevation: number, targetWidth: number, targetHeight: number) {
 		const anchor = at(target, elevation);
@@ -365,31 +351,21 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const lock = state.player.missileLock;
 		const progress = lock?.targetId === id ? Math.max(0, Math.min(1, lock.progress)) : 0;
 		const locked = !tooClose && tracking === 'TRACKING' && progress >= 1 - 1e-9;
-		ctx.strokeStyle = guided ? '#91ada480' : '#f3c37d'; ctx.lineWidth = 1.5;
-		bracket(ctx, anchor.x, anchor.y, targetWidth, targetHeight, 10);
-		if (!guided) return { locked, guided, labelOffset: targetHeight / 2 + 11 * scale };
+		fieldBracket(ctx, anchor, targetWidth, targetHeight, guided ? '#9cbdb2' : '#ffc36d', options.couchMode ? 3 : 2);
+		if (!guided) return { locked, guided, labelOffset: targetHeight / 2 + minimumText + 5 };
 		const radius = Math.max(targetWidth, targetHeight) * 0.85 * (1.35 - 0.35 * progress);
-		ctx.strokeStyle = locked || tooClose ? '#ff6863' : '#f3c37d'; ctx.lineWidth = options.couchMode ? 2.5 : 2;
-		ctx.beginPath();
+		// Invalid tracking must open the diamond immediately, including during grace.
+		const closure = 0.15 + 0.85 * (tracking === 'TRACKING' && !tooClose ? progress : Math.min(progress, 0.88));
+		const color = locked || tooClose ? '#ff6863' : '#ffc36d';
+		fieldDiamond(ctx, anchor, radius, color, options.couchMode ? 3 : 2, locked ? 1 : closure);
 		if (locked) {
-			ctx.moveTo(anchor.x, anchor.y - radius); ctx.lineTo(anchor.x + radius, anchor.y);
-			ctx.lineTo(anchor.x, anchor.y + radius); ctx.lineTo(anchor.x - radius, anchor.y); ctx.closePath();
-			ctx.moveTo(anchor.x + radius + 5, anchor.y); ctx.lineTo(anchor.x + radius + 13, anchor.y);
-			ctx.moveTo(anchor.x - radius - 5, anchor.y); ctx.lineTo(anchor.x - radius - 13, anchor.y);
-		} else {
-			// Invalid tracking must open the diamond immediately, including during grace.
-			const closure = 0.15 + 0.85 * (tracking === 'TRACKING' && !tooClose ? progress : Math.min(progress, 0.88));
-			for (let corner = 0; corner < 4; corner++) {
-				const angle = corner * Math.PI / 2 - Math.PI / 2;
-				const tip = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
-				const previous = { x: Math.cos(angle - Math.PI / 2) * radius, y: Math.sin(angle - Math.PI / 2) * radius };
-				const next = { x: Math.cos(angle + Math.PI / 2) * radius, y: Math.sin(angle + Math.PI / 2) * radius };
-				ctx.moveTo(anchor.x + tip.x + (previous.x - tip.x) * closure / 2, anchor.y + tip.y + (previous.y - tip.y) * closure / 2);
-				ctx.lineTo(anchor.x + tip.x, anchor.y + tip.y);
-				ctx.lineTo(anchor.x + tip.x + (next.x - tip.x) * closure / 2, anchor.y + tip.y + (next.y - tip.y) * closure / 2);
+			const x = Math.round(anchor.x), y = Math.round(anchor.y);
+			for (const side of [-1, 1]) {
+				const tip = x + side * (Math.round(radius) + 5);
+				ctx.fillStyle = symbolInk; ctx.fillRect(tip - side, y - 2, 10 * side, 5);
+				ctx.fillStyle = color; ctx.fillRect(tip, y - 1, 8 * side, 3);
 			}
 		}
-		ctx.stroke();
 		return { locked, guided, labelOffset: radius + minimumText + 6 };
 	};
 	const structures = missionStructures(mission);
@@ -408,9 +384,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const standing = sent ? 'TRANSMITTER / SIGNAL SENT' : siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
 		const destroyed = siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED';
 		text(facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
-		const label = at(facility, labelHeight - 10);
-		ctx.fillStyle = '#112329dd'; ctx.fillRect(label.x - 42, label.y, 84, 4);
-		ctx.fillStyle = '#e5a778'; ctx.fillRect(label.x - 42, label.y, 84 * Math.max(0, facility.hp / facility.maxHp), 4);
+		fieldBar(ctx, at(facility, labelHeight - 10), 84, facility.hp / facility.maxHp, '#e5a778', 4);
 	}
 	for (const [index, site] of (showInfo ? mission?.captureSites ?? [] : []).entries()) {
 		const duration = mission?.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
@@ -463,11 +437,12 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			const progress = chargeProgress(charge, state.time);
 			const color = charge.kind === 'ppc' ? '#a88cff' : charge.kind === 'rocket' ? '#ff613f' : '#ffc158';
 			const radius = minimumText * (.8 + progress);
-			const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
-			glow.addColorStop(0, '#fffbea'); glow.addColorStop(.24, color); glow.addColorStop(1, color + '00');
-			ctx.fillStyle = glow; ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-			ctx.beginPath(); ctx.arc(x, y, radius * (1 - .8 * progress), 0, Math.PI * 2);
-			ctx.strokeStyle = '#fffbe4'; ctx.lineWidth = 1.5; ctx.stroke();
+			const center = { x, y };
+			fieldDisc(ctx, center, radius, color + '38');
+			fieldDisc(ctx, center, radius * .62, color + '8c');
+			fieldDisc(ctx, center, radius * .28, color);
+			fieldDisc(ctx, center, radius * .14, '#fffbea');
+			fieldDisc(ctx, center, radius * (1 - .8 * progress), '#fffbe4', true);
 		}
 		ctx.restore();
 		const hostile = id !== 0;
@@ -504,14 +479,16 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		}
 		if (enemy.hp >= enemy.maxHp && enemy !== selected && !isPriorityTarget(state, enemy) && !defense.exposed) {
 			if (enemy.catalog || isFixedEmplacement(enemy.kind)) {
-				ctx.beginPath(); ctx.moveTo(anchor.x - 5, anchor.y - 5); ctx.lineTo(anchor.x + 5, anchor.y - 5); ctx.lineTo(anchor.x, anchor.y + 2); ctx.closePath();
-				ctx.fillStyle = '#ff9c78'; ctx.fill(); ctx.strokeStyle = '#261414'; ctx.lineWidth = 1; ctx.stroke();
+				const x = Math.round(anchor.x), y = Math.round(anchor.y) - 5;
+				ctx.fillStyle = symbolInk;
+				for (let i = 0; i < 5; i++) ctx.fillRect(x - 6 + i, y + 2 * i - 1, 12 - 2 * i, 4);
+				ctx.fillStyle = '#ff9268';
+				for (let i = 0; i < 5; i++) ctx.fillRect(x - 5 + i, y + 2 * i, 10 - 2 * i, 2);
 			}
 			continue;
 		}
 		const barWidth = isPriorityTarget(state, enemy) ? options.couchMode ? 100 : 76 : options.couchMode ? 56 : 42;
-		ctx.fillStyle = '#0a151be6'; ctx.fillRect(anchor.x - barWidth / 2 - 1, anchor.y - 1, barWidth + 2, 5);
-		ctx.fillStyle = isPriorityTarget(state, enemy) ? '#f3ad7e' : '#dfaa82'; ctx.fillRect(anchor.x - barWidth / 2, anchor.y, barWidth * Math.max(0, enemy.hp) / enemy.maxHp, 3);
+		fieldBar(ctx, anchor, barWidth, enemy.hp / enemy.maxHp, isPriorityTarget(state, enemy) ? '#ffb06c' : '#ff9674');
 		if (enemy.brood === 'matriarch') {
 			const label = enemy.spitting ? 'MATRIARCH / ACID SPIT' : defense.enraged ? 'MATRIARCH / FRENZY' : 'MATRIARCH';
 			text(label, enemy, labelHeight, '#cdff9a', 11, -(minimumText + 6) / scale);
@@ -524,9 +501,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			}
 		} else if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'IRON CROWN / OVERDRIVE' : 'IRON CROWN', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
 		if (enemy.catalog && !enemy.reactor?.overheated && enemy.reactor && enemy.reactor.heat > 0) {
-			ctx.fillStyle = '#182021'; ctx.fillRect(anchor.x - barWidth / 2, anchor.y + 4, barWidth, 2);
-			ctx.fillStyle = enemy.reactor.heat >= 80 ? '#ff614d' : '#ecdf91';
-			ctx.fillRect(anchor.x - barWidth / 2, anchor.y + 4, barWidth * enemy.reactor.heat / 100, 2);
+			fieldBar(ctx, { x: anchor.x, y: anchor.y + 4 }, barWidth, enemy.reactor.heat / 100, enemy.reactor.heat >= 80 ? '#ff614d' : '#ecdf91', 2);
 		}
 		if (enemy.attack) {
 			const label = defense.exposed ? `EXPOSED ${enemy.attack.remaining.toFixed(1)}s` : 'BARRAGE COMMITTED';
@@ -638,9 +613,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const impairments = [isJammed(state, state.player) ? 'JAMMED' : '', targetMarked(state, 0, true) ? 'MARKED' : ''].filter(Boolean);
 	if (impairments.length) text(impairments.join(' / '), state.player, 0, '#96e6db', 10, 21);
 	if (!mortar && !selected && !selectedFacility && !inFiringArc(state.player, state.player.angle, aim)) text('OUT OF ARC', aim, 0, '#ffd199', 10, 24);
-	ctx.strokeStyle = selected || selectedFacility ? '#f6c77c' : '#d9e5d1'; ctx.lineWidth = 1;
-	bracket(ctx, cursor.x, cursor.y, 15, 15, 4);
-	ctx.fillStyle = '#f1e9c7'; ctx.fillRect(cursor.x - 1, cursor.y - 1, 2, 2);
+	fieldBracket(ctx, cursor, 16, 16, selected || selectedFacility ? '#ffc36d' : '#e0fff4', 1);
+	ctx.fillStyle = symbolInk; ctx.fillRect(Math.round(cursor.x) - 2, Math.round(cursor.y) - 2, 4, 4);
+	ctx.fillStyle = '#fffada'; ctx.fillRect(Math.round(cursor.x) - 1, Math.round(cursor.y) - 1, 2, 2);
 	const objectiveMarkerBounds: ScreenRect[] = [];
 	const marker = function (point: Point, color: string, label?: string, flags: { scouting?: boolean; labelAbove?: boolean; alwaysLabel?: boolean; showInView?: boolean; pack?: boolean } = {}) {
 		const { scouting, labelAbove, alwaysLabel, showInView, pack } = flags;
@@ -651,13 +626,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		if (point === selected && edge && distance(anchor, edge.point) < 30 && !scouting && !showInView) return;
 		const content = showInfo || scouting || alwaysLabel ? label : undefined;
 		if (content) ctx.font = `${minimumText}px monospace`;
-		const half = content ? ctx.measureText(content).width / 2 : 0;
+		const half = content ? Math.ceil(ctx.measureText(content).width / 2) : 0;
 		const position = pack && edge ? placeObjectiveMarker(edge.point, width, height, half, options.obstructions ?? [], objectiveMarkerBounds) : edge?.point ?? anchor;
-		ctx.save(); ctx.translate(position.x, position.y);
-		ctx.fillStyle = '#0b1c23dd'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+		fieldDisc(ctx, position, 12, '#0e1824ed');
+		ctx.save(); ctx.translate(Math.round(position.x), Math.round(position.y));
 		if (scouting || !edge) {
-			ctx.strokeStyle = color; ctx.lineWidth = 1.5;
-			ctx.rotate(Math.PI / 4); ctx.strokeRect(-4.5, -4.5, 9, 9); ctx.rotate(-Math.PI / 4);
+			fieldDiamond(ctx, { x: 0, y: 0 }, 6, color, 2);
+			ctx.strokeStyle = color; ctx.lineWidth = 2;
 			if (edge) {
 				ctx.rotate(edge.angle); ctx.beginPath(); ctx.moveTo(8, -4); ctx.lineTo(12, 0); ctx.lineTo(8, 4); ctx.stroke();
 			}
@@ -666,15 +641,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		}
 		ctx.restore();
 		if (content) {
-			ctx.textAlign = 'center';
 			const labelY = position.y + (labelAbove ? -16 : 26);
 			const candidates = [position.x, ...(options.obstructions ?? []).flatMap(function (rect) { return [rect.left - half - 8, rect.right + half + 8]; })];
 			const labelX = candidates.map(function (x) { return Math.max(half + 8, Math.min(width - half - 8, x)); }).find(function (x) {
-				return !(options.obstructions ?? []).some(function (rect) { return x + half + 3 > rect.left && x - half - 3 < rect.right && labelY + 5 > rect.top && labelY - minimumText < rect.bottom; });
+				return !(options.obstructions ?? []).some(function (rect) { return x + half + 5 > rect.left && x - half - 5 < rect.right && labelY + 5 > rect.top && labelY - minimumText < rect.bottom; });
 			});
 			if (labelX === undefined) return;
-			ctx.fillStyle = '#0b1c23ed'; ctx.fillRect(labelX - half - 3, labelAbove ? labelY - minimumText : position.y + 13, half * 2 + 6, minimumText + 5);
-			ctx.fillStyle = color; ctx.fillText(content, labelX, labelY);
+			fieldTag(ctx, content, labelX, labelY, half, minimumText, color);
 		}
 	};
 	const survey = enemies.filter(function (enemy) { return surveyed(state, enemy) && edgeMarker(at(enemy, 40), width, height, options.obstructions); })

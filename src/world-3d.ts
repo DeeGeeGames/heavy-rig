@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferGeometry, CircleGeometry, Color, CubicBezierCurve3, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, LatheGeometry, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, RingGeometry, Scene, SphereGeometry, Vector2, Vector3, type OrthographicCamera, type WebGLRenderer } from 'three';
 import { ARENA, getEnemyDefense, type ArtilleryStrike, type Effect, type Point, type Shot, type CombatStateView, type Wreck } from './simulation';
 import { enemySpotted } from './battlefield-intel';
+import type { StackViews } from './stack-renderer';
 import { createCombatSight } from './combat-sight-3d';
 import { mechScale } from './gait';
 import { createEnvironment } from './environment-3d';
@@ -8,7 +9,7 @@ import { createEnemyDropshipViews } from './enemy-dropship-view';
 import { createMissionEnvironment } from './mission-environment';
 import { standingBuildingCover, type BuildingCover } from './player-cover-contour';
 import type { MissionMap } from './campaign-types';
-import { createProjectileSmoke } from './projectile-smoke';
+import { createProjectileSmoke, reactorVentMaterial } from './projectile-smoke';
 import { createFootfallEffects } from './footfall-effects';
 import { createWeaponVfx } from './weapon-vfx';
 import { createCuttingLasers } from './cutting-laser';
@@ -36,10 +37,10 @@ interface FrameEffects { muzzles: readonly Vector3[]; exhaust: Vector3 | undefin
 
 // World presentation owns its meshes and GPU assets. Simulation objects never
 // retain Three.js objects; pools shrink with live state, including on restart.
-export const createWorldObjects = function (scene: Scene, wideViewWidth = function () { return 0; }) {
+export const createWorldObjects = function (scene: Scene, wideViewWidth = function () { return 0; }, stacks?: StackViews) {
 	const root = new Group(); root.name = 'heavy-rig-world'; scene.add(root);
 	const sight = createCombatSight();
-	const dropships = createEnemyDropshipViews(root, wideViewWidth);
+	const dropships = createEnemyDropshipViews(root, wideViewWidth, stacks);
 	// Live effects retain their own materials and draw against the stylized world's depth.
 	const feedback = new Group(); feedback.name = 'combat-feedback'; feedback.userData['nativeEffects'] = true; root.add(feedback);
 	const projectileSmoke = createProjectileSmoke(); feedback.add(projectileSmoke.root);
@@ -165,9 +166,17 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		return { root, dispose: function () { geometry.dispose(); } };
 	};
 	const fallenShadows: ReturnType<typeof createFallenShadow>[] = [];
-	const sync = function <T extends PooledObject>(parent: Group, pool: T[], count: number, create: () => T, update: (value: T, index: number) => void) {
-		while (pool.length > count) { const value = pool.pop(); value?.root.removeFromParent(); value?.dispose?.(); }
-		while (pool.length < count) { const value = create(); parent.add(value.root); pool.push(value); }
+	const sync = function <T extends PooledObject>(parent: Group, pool: T[], count: number, create: () => T, update: (value: T, index: number) => void, stack = false) {
+		while (pool.length > count) {
+			const value = pool.pop();
+			if (stack && value?.root instanceof Group) stacks?.remove(value.root);
+			value?.root.removeFromParent(); value?.dispose?.();
+		}
+		while (pool.length < count) {
+			const value = create();
+			if (stack && value.root instanceof Group) stacks?.add(value.root);
+			parent.add(value.root); pool.push(value);
+		}
 		pool.forEach(update);
 	};
 	const armorArc = geometry(new RingGeometry(0.9, 1, 32, 1, -Math.PI / 3, Math.PI * 2 / 3));
@@ -183,7 +192,6 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		value.add(shield);
 		return { root: value, shield, exposed, commitment };
 	};
-	const normal = new Vector3(1, 1, 1).normalize(); const zAxis = new Vector3(0, 0, 1);
 	// The shell's nose is its position on the flight path. The copper driving band
 	// and pale nose share one mesh across every round in a battery.
 	const shellHull = geometry(new LatheGeometry([
@@ -221,7 +229,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 		} };
 	};
 	const warningMaterial = glow('#f3a16c');
-	const smoke = new Mesh(circle, glow('#b3c4cf', 0.27)); smoke.name = 'reactor-vent'; smoke.quaternion.setFromUnitVectors(zAxis, normal); feedback.add(smoke);
+	const smoke = new Mesh(circle, material(reactorVentMaterial())); smoke.name = 'reactor-vent'; feedback.add(smoke);
 	const from = new Vector3(); const to = new Vector3(); const delta = new Vector3(); const up = new Vector3(0, 1, 0);
 	const slope = new Vector3();
 	const placeOnGround = function (object: Object3D, terrain: FieldTerrain | undefined, point: Point, lift = 0, yaw = 0) {
@@ -343,12 +351,12 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 					const enemy = swarm[index]; if (!enemy) return;
 					placeOnGround(view.root, terrain, enemy, 0, -enemy.angle);
 					view.pose(enemy, state.time, terrain);
-				});
+				}, true);
 				sync(root, pool.fallen, husks.length, pool.remains, function (view, index) {
 					const wreck = husks[index]; if (!wreck?.brood) return;
 					placeOnGround(view.root, terrain, wreck, 0, -wreck.angle);
 					view.settle(effectsTime - wreck.brood.defeatedAt);
-				});
+				}, true);
 			}
 			const vehicles = state.wrecks.flatMap(function (wreck) {
 				if (!wreck.vehicle) return [];
@@ -370,7 +378,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 					view.poseWreck(vehicle, pose, wreck.angle, terrain);
 					if (pose.breakup > 0) view.root.position.y -= (pose.elevation - groundHeight(terrain, wreck)) * pose.breakup;
 					view.root.scale.set(1 - .52 * pose.breakup, 1 - .98 * pose.breakup, 1 - .52 * pose.breakup);
-				});
+				}, true);
 			}
 			for (const { wreck, vehicle, pose } of vehicles) {
 				wreckFire.add(vehicle, wreck, pose, terrain);
@@ -389,7 +397,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const gunWrecks = fallen.filter(function (wreck) { return wreck.kind === 'artillery'; });
 			sync(root, emplacementWrecks, gunWrecks.length, createEmplacementWreck, function (view, index) {
 				const wreck = gunWrecks[index]; if (wreck) view.place(terrain, wreck);
-			});
+			}, true);
 			const destroyedSilos = fallen.filter(function (wreck) { return wreck.kind === 'silo-turret'; });
 			sync(root, siloWrecks, destroyedSilos.length, function () {
 				const wreck = createSiloWreck();
@@ -398,7 +406,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			}, function (view, index) {
 				const wreck = destroyedSilos[index];
 				if (wreck) { placeOnGround(view.root, terrain, wreck); view.remains.rotation.y = -wreck.angle; }
-			});
+			}, true);
 			sync(root, wrecks, scrapWrecks.length, function () {
 				const value = new Group(); value.name = 'wreck'; disc(value, shadow, 40).position.y = 0.04;
 				box(value, dark, 0, 0, 0, 32, 29, 8); box(value, steel, -8, 8, 0, 19, 23, 7).rotation.z = -0.2;

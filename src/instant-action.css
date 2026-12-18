@@ -1,14 +1,14 @@
 #game .instant-team {
-	--instant-row: #252b26;
-	--paper: #f3eee2;
-	--muted: #bdbfb0;
-	--border: #b7b8a244;
-	--amber: #ffb34f;
+	--instant-row: var(--hangar-ui-raised);
+	--paper: var(--hangar-ui-paper);
+	--muted: var(--hangar-ui-muted);
+	--border: var(--hangar-ui-edge);
+	--amber: var(--hangar-ui-amber);
 	--instant-gutter: clamp(12px, 3.8vw, 64px);
 	position: absolute; inset: 0 0 var(--dialog-bottom-gap, 40px);
 	padding: env(safe-area-inset-top) max(var(--instant-gutter), env(safe-area-inset-right)) 0 max(var(--instant-gutter), env(safe-area-inset-left));
 	display: flex; flex-direction: column; color: var(--paper);
-	background: radial-gradient(ellipse at 82% 4%, #353a3229, transparent 55%), #151918;
+	background: radial-gradient(ellipse at 82% 4%, #48739829, transparent 55%), var(--hangar-ui-floor);
 }
 #game .instant-team[hidden] { display: none; }
 .instant-team-top, .instant-team-heading, .instant-team-footer, .instant-roster-heading, .instant-steps {
@@ -43,7 +43,7 @@
 .instant-roster-slots button {
 	min-width: 0; display: grid; grid-template-columns: 22px 38px minmax(0, 1fr) auto;
 	align-items: center; gap: 7px; min-height: 44px; padding: 3px 8px; text-align: start;
-	border: 0; border-inline-start: 3px solid #70786b; background: var(--instant-row); color: var(--paper);
+	border: 0; border-inline-start: 3px solid var(--hangar-ui-rail); background: var(--instant-row); color: var(--paper);
 	transition: none;
 }
 .instant-roster-slots button[aria-pressed='true'] { border-color: #ffeab4; background: var(--amber); color: #211a12; }
@@ -51,7 +51,7 @@
 .instant-roster-slots b { display: block; font: 22px/1 var(--display); text-transform: uppercase; }
 .instant-slot-number { font: 16px/1 var(--display); }
 .instant-slot-thumb { display: grid; place-items: center; height: 38px; color: inherit; font: 24px/1 var(--display); }
-.instant-slot-thumb img { width: 100%; height: 38px; object-fit: contain; }
+.instant-slot-thumb img { width: 100%; height: 38px; object-fit: contain; image-rendering: pixelated; }
 .instant-stock { margin-block: 2px; }
 .instant-inspection { min-width: 0; display: grid; grid-template-rows: clamp(200px, 53dvh, 448px) auto; }
 .instant-inspection-details {
@@ -62,7 +62,7 @@
 .instant-inspection-actions { display: flex; gap: 5px; }
 #game .instant-inspection-actions .choice-field {
 	min-height: 34px; width: auto; display: flex; align-items: center; padding: 4px 21px 4px 7px;
-	background: #2a312c; border-color: var(--border); white-space: nowrap;
+	background: var(--hangar-ui-panel); border-color: var(--border); white-space: nowrap;
 }
 #game .instant-inspection-actions .choice-caption { color: var(--paper); font: 17px/1 var(--display); }
 #game .instant-inspection-actions .choice-value { display: none; }

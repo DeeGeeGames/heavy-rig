@@ -24,21 +24,21 @@ The original PNG remains the desktop app icon.
 
 ## Meridian Dusk
 
-`meridian-dusk.webp` is the original 1672 × 941 Meridian relay-yard painting,
-created with built-in ImageGen and restored for Painted Miniature. A transparent
-canvas shares the painting's crop and draws the three distant exchanges of
-tracers, flashes, and smoke on the original 16-second loop.
+`meridian-dusk.webp` is the 416 × 234 pixel-art landscape approved on 2026-11-24.
+The original painting and its pixel-art treatment were created with built-in
+ImageGen. The lossless WebP includes the 16-second loop of distant tracers,
+flashes and smoke. The title scales the animation with nearest-neighbor sampling.
 
 ## Wayfarer bridge
 
-`public/assets/bridge/wayfarer.webp` is an ImageGen repaint registered to the
-original bridge layout. The seven station positions are unchanged. A transparent
-window matte exposes the live planet, sky, and jump streaks behind the room.
+`public/assets/bridge/wayfarer.webp` is the original ImageGen pixel-art bridge.
+The game prepares a 768 × 512 deck and cuts out the window once on load.
+The live planet, sky and jump streaks appear behind the consoles and lamps.
 
 ## Wayfarer hangar
 
-The service lift and field survey bay are original Blender sets re-rendered at
-1240 × 1000 with the same cameras. The game draws the fitted rig, mount marker,
+The service lift and field survey bay are original Blender sets rendered as
+248 × 200 limited-palette plates. The game draws the fitted rig, mount marker,
 and each contract’s terrain, roads and objectives over the empty rooms.
 
 `wayfarer-turntable-bed.webp` contains the service lift's fixed lighting and metal
