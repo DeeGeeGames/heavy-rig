@@ -3,7 +3,7 @@ import { createState, movementStep, step, type Controls } from '../src/simulatio
 import { getFrame, type FrameId } from '../src/frames';
 import { frameWeight } from '../src/combat-resources';
 import { parseProfile } from '../src/profile';
-import { inFiringArc, TORSO_LIMIT } from '../src/torso-arc';
+import { inFiringArc, PLAYER_TORSO_LIMIT } from '../src/torso-arc';
 import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
 
 const idle: Controls = { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 0 }, fire: [false, false, false, false], coolant: false };
@@ -135,7 +135,7 @@ describe('control modes', function () {
 		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
 		expect(p.angle).toBe(heading);
-		expect(Math.abs(p.turret - heading)).toBeCloseTo(TORSO_LIMIT);
+		expect(Math.abs(p.turret - heading)).toBeCloseTo(PLAYER_TORSO_LIMIT);
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
 	});

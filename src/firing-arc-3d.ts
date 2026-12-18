@@ -1,11 +1,11 @@
 import { Color, Float32BufferAttribute, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, BufferGeometry, Line, LineBasicMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ARENA, CONE_HALF_ANGLE, coneRange, type CombatStateView } from './simulation';
+import { ARENA, coneRange, type CombatStateView } from './simulation';
 import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals';
 import { groundHeight } from './terrain-elevation';
 import { fieldClippingPlanes } from './field-clipping';
 import { armorColor, sectionArcs, type Section } from './rig-armor';
-import { TORSO_LIMIT } from './torso-arc';
+import { CONE_HALF_ANGLE, TARGETING_LIMIT } from './torso-arc';
 
 const radius = 192;
 export const createFiringArc = function () {
@@ -49,8 +49,8 @@ export const createFiringArc = function () {
 	mesh.name = 'player-firing-arc';
 	mesh.visible = false;
 	mesh.renderOrder = 10;
-	// Armor follows the torso. The short heading tick and both stops follow the legs.
-	const marks = [0, -TORSO_LIMIT, TORSO_LIMIT].map(function (angle) {
+	// Armor follows the torso. The shaded sector and all three ticks follow the legs.
+	const marks = [0, -TARGETING_LIMIT, TARGETING_LIMIT].map(function (angle) {
 		return new PlaneGeometry(angle === 0 ? 19 : 34, angle === 0 ? 3.5 : 5)
 			.rotateX(-Math.PI / 2).translate(radius, 0, 0).rotateY(-angle);
 	});
@@ -61,6 +61,12 @@ export const createFiringArc = function () {
 		new MeshBasicMaterial({ color: '#e2fff7', transparent: true, depthWrite: false, toneMapped: false }));
 	tick.renderOrder = 11;
 	mesh.add(tick);
+	const sector = new Mesh(
+		new RingGeometry(0, radius, 64, 16, -TARGETING_LIMIT, 2 * TARGETING_LIMIT).rotateX(-Math.PI / 2),
+		new MeshBasicMaterial({ color: '#64eddb', opacity: .24, transparent: true, depthWrite: false, toneMapped: false }),
+	);
+	sector.renderOrder = 7;
+	tick.add(sector);
 
 	return {
 		mesh,
@@ -74,7 +80,8 @@ export const createFiringArc = function () {
 			tick.rotation.y = player.turret - player.angle;
 			drapeGroundGeometry(geometry, terrain, player, player.turret);
 			drapeGroundGeometry(tick.geometry, terrain, player, player.angle);
-			material.clippingPlanes = tick.material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
+			drapeGroundGeometry(sector.geometry, terrain, player, player.angle);
+			material.clippingPlanes = tick.material.clippingPlanes = sector.material.clippingPlanes = fieldClippingPlanes(mission?.map ?? ARENA);
 			for (const band of sections) {
 				const color = armorColor(player.armor?.[band.section] ?? 1);
 				if (color === band.color) continue;
@@ -84,7 +91,11 @@ export const createFiringArc = function () {
 				colors.needsUpdate = true;
 			}
 		},
-		dispose: function () { mesh.removeFromParent(); geometry.dispose(); material.dispose(); tick.geometry.dispose(); tick.material.dispose(); },
+		dispose: function () {
+			mesh.removeFromParent(); geometry.dispose(); material.dispose();
+			tick.geometry.dispose(); tick.material.dispose();
+			sector.geometry.dispose(); sector.material.dispose();
+		},
 	};
 };
 

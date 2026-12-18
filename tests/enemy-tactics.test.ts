@@ -5,7 +5,7 @@ import { loadedMounts } from '../src/combat-resources';
 import { createStarterLoadout } from '../src/hardpoints';
 import { angleDelta, createMissionState, distance, enemiesStep, ENEMY_STATS, MISSILE_MIN_RANGE, projectilesStep, type State, type Unit } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
-import { TORSO_LIMIT } from '../src/torso-arc';
+import { TARGETING_LIMIT } from '../src/torso-arc';
 
 const contract: Contract = { id: 'tactics-clearance', seed: 123, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Test', briefing: 'Test', reward: 1000, favor: 8, hostility: 5, tier: 1, requiredReputation: 0 };
 const unit = function (id: number, kind: 'scout' | 'striker', x: number, y: number): Unit {
@@ -111,7 +111,7 @@ test('a squad limits final advances to one unit while every member reaches a fir
 		const advancing = state.enemies.filter(function (enemy) { return enemy.tactics?.phase === 'advance' && distance(enemy, state.player) <= ENEMY_STATS[enemy.kind].range + 160; });
 		expect(advancing.length).toBeLessThanOrEqual(1);
 		for (const enemy of advancing) moving.add(enemy.id);
-		for (const enemy of state.enemies) expect(Math.abs(angleDelta(enemy.hullAngle ?? enemy.angle, enemy.angle))).toBeLessThanOrEqual(TORSO_LIMIT + 1e-9);
+		for (const enemy of state.enemies) expect(Math.abs(angleDelta(enemy.hullAngle ?? enemy.angle, enemy.angle))).toBeLessThanOrEqual(TARGETING_LIMIT + 1e-9);
 		for (const shot of state.shots) if (shot.owner !== undefined) firing.add(shot.owner);
 		state.shots = [];
 	}
