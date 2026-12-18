@@ -17,7 +17,7 @@ import type { Contract, MissionMap } from '../src/campaign-types';
 import { groundHeight } from '../src/terrain-elevation';
 import { coolingStep, createMissionState, createState, movementStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
-import { soleContacts } from './sole-contacts';
+import { soleContacts, soleVertices, supportVertex } from './sole-contacts';
 import { holdTriggers } from './weapon-ticks';
 
 const chassisMeshes = function (node: Object3D) {
@@ -243,18 +243,52 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 	} finally { for (const factory of factories) factory.dispose(); }
 });
 
+test.each(CHASSIS_IDS)('%s transfers weight to a stationary forefoot before each walking step', async function (chassis) {
+	const load = loadLocalMechs();
+	const [factory] = await loadPlayableMechFamily(chassis, playableMechUrl(chassis), null).finally(function () { load.mockRestore(); });
+	if (!factory) throw new Error('Missing playable rig');
+	const model = factory.create();
+	try {
+		const feet = (['left', 'right'] as const).map(function (side) {
+			const shoe = model.root.getObjectByName(`rig_leg_${side}_foot`);
+			const toe = shoe?.getObjectByName('toe-hinge');
+			if (!shoe || !toe) throw new Error('Missing articulated foot');
+			return { shoe, toe, contact: soleContacts(toe).toe, planted: new Vector3(), loaded: 0 };
+		});
+		let pose = factory.advancePose(undefined, { x: 0, y: 0, angle: 0 }, 0);
+		const direction = new Vector3();
+		for (let tick = 1; tick <= 240; tick++) {
+			const x = Math.min(tick, 180) * .5;
+			pose = factory.advancePose(pose, { x, y: 0, angle: 0 }, tick / 60);
+			const gait = pose.gait;
+			if (!gait) throw new Error('Missing walking pose');
+			model.root.position.x = x;
+			model.pose(gait, 0, { time: pose.time, authoredPose: pose, recoil: 0, heat: 0, hit: 0 });
+			for (const [index, foot] of feet.entries()) {
+				const contact = foot.contact();
+				if (gait.feet[index]?.lift === 0 && tick > 60 && tick <= 180) {
+					// A rigid boot rolling onto its tip could pass a single-point
+					// contact check. Require the front plate to stay level too.
+					if (foot.shoe.getWorldDirection(direction).y < -.1 && Math.abs(foot.toe.getWorldDirection(direction).y) < .001) {
+						expect(Math.abs(contact.y)).toBeLessThan(.001);
+						expect(contact.distanceTo(foot.planted)).toBeLessThan(.001);
+						foot.loaded++;
+					}
+				}
+				foot.planted.copy(contact);
+			}
+		}
+		for (const foot of feet) {
+			expect(foot.loaded).toBeGreaterThan(5);
+			expect(foot.toe.getWorldDirection(direction).y).toBeCloseTo(0, 6);
+			expect(foot.shoe.getWorldDirection(direction).y).toBeCloseTo(0, 6);
+		}
+	} finally { model.dispose(); factory.dispose(); }
+});
+
 test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the planted toe, with a rear sweep and forward recovery', async function (chassis) {
 	const load = loadLocalMechs();
 	const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis)).finally(function () { load.mockRestore(); });
-	const verticesOf = function (joint: Object3D) {
-		const vertices: { mesh: Mesh; point: Vector3 }[] = [];
-		joint.traverse(function (mesh) {
-			if (!(mesh instanceof Mesh)) return;
-			const position = mesh.geometry.getAttribute('position');
-			for (let index = 0; index < position.count; index++) vertices.push({ mesh, point: new Vector3().fromBufferAttribute(position, index) });
-		});
-		return vertices;
-	};
 	try {
 		expect(factories).toHaveLength(PLAYABLE_FRAMES.filter(function (frame) { return frame.chassisId === chassis; }).length);
 		for (const factory of factories) {
@@ -265,13 +299,9 @@ test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the p
 					const shin = model.root.getObjectByName(`rig_leg_${side}_shin`);
 					const shoe = model.root.getObjectByName(`rig_leg_${side}_foot`);
 					if (!hip || !shin || !shoe) throw new Error(`Missing ${factory.frame} leg`);
-					const sole = verticesOf(shoe);
-					const tip = sole.reduce(function (lowest, { mesh, point }) {
-						const vertex = point.clone().applyMatrix4(mesh.matrixWorld);
-						return vertex.y - vertex.x * .18 < lowest.y - lowest.x * .18 ? vertex : lowest;
-					}, new Vector3(0, Infinity, 0));
-					if (!Number.isFinite(tip.y)) throw new Error(`Missing ${factory.frame} sole`);
-					return { hip, shin, shoe, sole, toe: shoe.worldToLocal(tip) };
+					const sole = soleVertices(shoe);
+					const toe = supportVertex(sole, .18);
+					return { hip, shin, shoe, sole, toe };
 				});
 				const point = new Vector3();
 				const heel = function (leg: typeof legs[number]) { return leg.shoe.getWorldPosition(point).y; };
@@ -289,7 +319,7 @@ test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the p
 					model.root.position.set(body.x, 0, body.y);
 					model.pose(gait, 0, { recoil: 0, hit: 0, heat: 0, time: tick / 60, authoredPose: context });
 					const toes = legs.map(function (leg) {
-						const at = leg.shoe.localToWorld(leg.toe.clone());
+						const at = leg.toe();
 						return { at, reach: at.x - leg.hip.getWorldPosition(point).x };
 					});
 					for (const [index, leg] of legs.entries()) {
@@ -322,7 +352,7 @@ test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the p
 				// long recovery here. Verify the support-biased stride clears it.
 				const terrain: FieldTerrain = { roads: [], obstacles: [], elevation: { xs: [0, 5000], ys: [0, 5000],
 					heights: new Float32Array([0, 1500, -1500, 0]), minHeight: -1500, maxHeight: 1500 } };
-				const guards = legs.flatMap(function ({ shin }) { return verticesOf(shin); });
+				const guards = legs.flatMap(function ({ shin }) { return soleVertices(shin); });
 				body = { x: 2500, y: 2500, angle: .05 }; context = factory.advancePose(undefined, body, 0, terrain);
 				let clearance = Infinity;
 				for (let tick = 1; tick <= 180; tick++) {
@@ -375,7 +405,7 @@ test.each(['maul', 'warden'] as const)('%s variants roll off the planted toe int
 						if (!gait) throw new Error('Missing authored gait');
 						model.pose(gait, 0, { time: context.time, authoredPose: context, recoil: 0, hit: 0, heat: 0 });
 						for (const [index, leg] of legs.entries()) {
-							for (const vertex of leg.vertices) minimumClearance = Math.min(minimumClearance, point.copy(vertex).applyMatrix4(leg.shoe.matrixWorld).y);
+							for (const vertex of leg.vertices) minimumClearance = Math.min(minimumClearance, point.copy(vertex.point).applyMatrix4(vertex.mesh.matrixWorld).y);
 							if (frame < 120) continue;
 							const peak = peaks[index]; const contact = gait.feet[index]; const opposite = legs[1 - index];
 							if (!peak || !contact || !opposite) throw new Error('Missing leg sample');
@@ -387,8 +417,8 @@ test.each(['maul', 'warden'] as const)('%s variants roll off the planted toe int
 								peak.rearAnkleReach = rearReach;
 								peak.leadAtRearPeak = opposite.shoe.getWorldPosition(point).x - otherHipX;
 							}
-							const toe = leg.shoe.localToWorld(leg.toe.clone());
-							const heelY = leg.shoe.localToWorld(point.copy(leg.heel)).y;
+							const toe = leg.toe();
+							const heelY = leg.heel().y;
 							if (speed === 0) maximumRestingGap = Math.max(maximumRestingGap, heelY, toe.y);
 							if (contact.lift === 0) {
 								expect(toe.y).toBeCloseTo(0, 5);

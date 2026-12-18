@@ -9,6 +9,7 @@ import { beginRigDefeat } from './rig-defeat-bursts';
 import { defeatWeaponJoints } from './weapon-articulation';
 import { getPlayerMuzzle, mountOffset, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
 import { advanceAuthoredPose, authoredClipNames, prepareAuthoredTorsoSampler, type AuthoredMotion, type AuthoredPoseContext } from './authored-pose';
+import { prepareForefeet } from './authored-forefoot';
 import { prepareAuthoredLocomotion, type AuthoredLocomotionOptions } from './authored-gait';
 import { KESTREL_RUN_PROFILE, WARDEN_RUN_PROFILE, type AuthoredRunProfile } from './authored-run';
 import { getFrame, PLAYABLE_FRAMES, type ChassisId, type FrameId } from './frames';
@@ -134,7 +135,7 @@ const disposeAsset = function (asset: Pick<GLTF, 'scene'>) {
 
 // The source stays caller-owned. Instances share immutable geometry/textures and
 // own their cloned materials, pose state and transforms.
-const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GLTF, 'scene' | 'animations'>, options: AuthoredOptions, release?: () => void, variant?: { frame: FrameId; baseBounds: Box3 }) {
+const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GLTF, 'scene' | 'animations'>, options: AuthoredOptions, release?: () => void, variant?: { frame: FrameId; baseBounds: Box3; forefeet: ReturnType<typeof prepareForefeet> }) {
 	if (asset.scene.parent) throw new Error('Authored source must be an unparented neutral scene');
 	const frame = variant?.frame ?? descriptor.chassis;
 	const sourceBounds = variant?.baseBounds ?? new Box3().setFromObject(asset.scene);
@@ -163,12 +164,19 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const nominal = validMetadata ? Math.abs(metadata) : name === 'walk' ? 0.32 / 0.9 : name === 'run' ? 0.64 / 0.9 : 0.2666666667;
 		return { name, clip, nominalSpeed: nominal * scale };
 	});
+	const forefeet = variant?.forefeet ?? prepareForefeet(asset.scene, descriptor.chassis);
 	const makeGraph = function () {
 		const root = new Group(); root.name = `authored-${frame}-frame`;
 		const hull = new Group(); hull.name = 'authored-hull-heading'; root.add(hull);
 		const basis = new Group(); basis.name = 'authored-native-basis'; basis.rotation.y = Math.PI / 2; basis.scale.setScalar(scale); basis.position.set(-origin.z * scale, -sourceBounds.min.y * scale, origin.x * scale); hull.add(basis);
-		const scene = asset.scene.clone(true); basis.add(scene); root.updateMatrixWorld(true);
-		return { root, hull, scene };
+		const scene = asset.scene.clone(true); basis.add(scene);
+		const legs = ([0, 1] as const).map(function (index) {
+			const prefix = index === 0 ? 'rig_leg_left' : 'rig_leg_right';
+			const foot = named(scene, `${prefix}_foot`);
+			return { index, thigh: named(scene, `${prefix}_thigh`), shin: named(scene, `${prefix}_shin`), foot, toe: forefeet.fit(foot, index) };
+		});
+		root.updateMatrixWorld(true);
+		return { root, hull, scene, legs };
 	};
 	const probe = makeGraph();
 	const weaponRigs: readonly WeaponRig[] = weaponSpecs.map(function (spec) {
@@ -208,9 +216,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 	const profile = descriptor.locomotion;
 	const gaitOptions = hasPixelPlates && descriptor.chassis === 'kestrel' && profile
 		? { ...profile, run: { ...profile.run, stanceFraction: 0.25 } } : profile;
-	const locomotion = prepareAuthoredLocomotion(named(probe.scene, 'rig_pelvis'), (['left', 'right'] as const).map(function (side, index) {
-		return { index: index === 0 ? 0 : 1, thigh: named(probe.scene, `rig_leg_${side}_thigh`), shin: named(probe.scene, `rig_leg_${side}_shin`), foot: named(probe.scene, `rig_leg_${side}_foot`) };
-	}), scale, gaitOptions);
+	const locomotion = prepareAuthoredLocomotion(named(probe.scene, 'rig_pelvis'), probe.legs, scale, gaitOptions);
 	const advancePose = function (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: FieldTerrain, dash?: number): AuthoredPoseContext {
 		const valid = previous && time >= previous.time ? previous : undefined;
 		const dt = valid ? Math.min(time - valid.time, 0.1) : 0;
@@ -242,7 +248,10 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 	probe.root.clear();
 	let instances = 0;
 	let closed = false;
-	let releaseSource = release;
+	let releaseSource: (() => void) | undefined = function () {
+		if (!variant) forefeet.dispose();
+		release?.();
+	};
 	let installation: { remove: () => void; closing: boolean } | undefined;
 	const releaseIfUnused = function () {
 		if (instances !== 0) return;
@@ -252,7 +261,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 	const create = function (skin: MechFinish = 'original'): MechAssetModel {
 		if (closed) throw new Error(`Authored ${descriptor.chassis} factory is disposed`);
 		if (installation?.closing) throw new Error(`Authored ${descriptor.chassis} installation is closing; dispose existing models first`);
-		const { root, hull, scene } = makeGraph();
+		const { root, hull, scene, legs } = makeGraph();
 		root.userData['mechSkin'] = typeof skin === 'string' ? skin : 'solid';
 		const podPaint = camoPodPaint(descriptor.chassis, skin);
 		const emptyShoulders = descriptor.chassis === 'warden' && frame !== 'warden' && typeof skin === 'object' && skin.layout === 'caps' ? new Vector2() : undefined;
@@ -310,7 +319,6 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		const muzzles = weapons.map(function () { return new Vector3(); });
 		const responseRig = createMechResponseRig(root, torso, weapons.map(function (weapon) { return weapon.mount; }));
 		const rocketMuzzles = weapons.map(function (weapon) { return weapon.exits.map(function () { return new Vector3(); }); });
-		const legs = (['left', 'right'] as const).map(function (side) { return { thigh: named(scene, `rig_leg_${side}_thigh`), shin: named(scene, `rig_leg_${side}_shin`), foot: named(scene, `rig_leg_${side}_foot`) }; });
 		const y = new Vector3(0, 1, 0); const yaw = new Quaternion(); const inverse = new Matrix4();
 		const aimRotation = new Quaternion(); const socketRotation = new Quaternion(); const rootRotation = new Quaternion();
 		const aimAngles = new Euler(0, 0, 0, 'YXZ');
@@ -346,6 +354,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			for (const solved of locomotion.solve(solveGait, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
 				const leg = legs[solved.index]; if (!leg) throw new Error('Missing authored leg');
 				leg.thigh.quaternion.copy(solved.thigh); leg.shin.quaternion.copy(solved.shin); leg.foot.quaternion.copy(solved.foot);
+				if (leg.toe) leg.toe.rotation.x = -solved.flex;
 			}
 			// Empty authored equipment slots hide only the interchangeable assembly.
 			// Mount brackets remain torso-owned, and simulation retains slot anchors.
@@ -481,7 +490,7 @@ const heavyReverseRuns = {
 
 const kitDescriptor = function (chassis: keyof typeof kitHeights, weapons: readonly CartridgeSocket[]): AuthoredDescriptor {
 	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], stepBobScale: .36, locomotion: {
-		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkLiftScale: .63, walkHipLead: 3,
+		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkLiftScale: .63, walkHipLead: .7,
 		run: heavyReverseRuns.blackstep,
 	} };
 	const reverse = chassis === 'harrow' || chassis === 'morrow';
@@ -563,10 +572,12 @@ export const loadPlayableMechFamily = async function (chassis: AuthoredChassis, 
 	// Source meshes are shared by the base and both variants. Keep them alive
 	// until the last factory has closed and all of its instances are gone.
 	const auxiliaries = createAuxiliaryKit(chassis, base.scene);
+	let forefeet: ReturnType<typeof prepareForefeet> | undefined;
 	let references = 1;
 	const release = function () {
 		references -= 1;
 		if (references !== 0) return;
+		forefeet?.dispose();
 		auxiliaries.dispose();
 		disposeAsset(base);
 		if (modules) disposeAsset(modules);
@@ -574,6 +585,7 @@ export const loadPlayableMechFamily = async function (chassis: AuthoredChassis, 
 	const factories: ReturnType<typeof prepareAuthored>[] = [];
 	try {
 		const baseBounds = new Box3().setFromObject(base.scene);
+		forefeet = prepareForefeet(base.scene, chassis);
 		for (const frame of PLAYABLE_FRAMES) {
 			if (frame.chassisId !== chassis || frame.variant !== 'A' && !modules) continue;
 			try {
@@ -598,7 +610,7 @@ export const loadPlayableMechFamily = async function (chassis: AuthoredChassis, 
 					const extra = auxiliaries.fit(frame.id, named(scene, 'rig_torso'));
 					descriptor = { ...descriptor, weapons: [...descriptor.weapons, ...extra] };
 				}
-				factories.push(prepareAuthored(descriptor, { scene, animations: base.animations }, {}, release, { frame: frame.id, baseBounds }));
+				factories.push(prepareAuthored(descriptor, { scene, animations: base.animations }, {}, release, { frame: frame.id, baseBounds, forefeet }));
 				references += 1;
 			} catch (error: unknown) {
 				console.warn(`${frame.id} asset invalid.`, error);

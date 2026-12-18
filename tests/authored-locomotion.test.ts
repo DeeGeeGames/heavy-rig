@@ -66,7 +66,7 @@ test('Warden preserves foot plants and independent aim with a live gait', async 
 			for (const [index, foot] of feet.entries()) {
 				const contact = gait.feet[index]; const old = before.gait?.feet[index]; const sole = support[index];
 				if (!contact || !sole) throw new Error('Incomplete foot state');
-				const toe = foot.localToWorld(sole.toe.clone());
+				const toe = sole.toe();
 				const across = sole.across.clone().transformDirection(foot.matrixWorld);
 				if (tick > 0 && old && old.lift === 0 && contact.lift === 0 && old.x === contact.x && old.y === contact.y && old.angle === contact.angle) {
 					maximumSlide = Math.max(maximumSlide, sole.previousToe.distanceTo(toe));

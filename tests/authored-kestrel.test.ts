@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { soleVertices, supportVertex } from './sole-contacts';
 import { Box3, Mesh, Object3D, Quaternion, Texture, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { authoredMuzzleError, prepareAuthoredKestrel } from '../src/authored-mech';
@@ -117,15 +118,6 @@ test.each(['game-ready', 'pixel'])('Kestrel %s pairs a straight trailing leg wit
 	const factory = prepareAuthoredKestrel(asset); const model = factory.create();
 	try {
 		const torso = model.root.getObjectByName('rig_torso'); if (!torso) throw new Error('Missing Kestrel torso');
-		const verticesOf = function (joint: Object3D) {
-			const vertices: { mesh: Mesh; point: Vector3 }[] = [];
-			joint.traverse(function (node) {
-				if (!(node instanceof Mesh)) return;
-				const position = node.geometry.getAttribute('position');
-				for (let index = 0; index < position.count; index++) vertices.push({ mesh: node, point: new Vector3().fromBufferAttribute(position, index) });
-			});
-			return vertices;
-		};
 		const legs = ['left', 'right'].map(function (side) {
 			const thigh = model.root.getObjectByName(`rig_leg_${side}_thigh`); const shin = model.root.getObjectByName(`rig_leg_${side}_shin`);
 			const foot = model.root.getObjectByName(`rig_leg_${side}_foot`);
@@ -134,13 +126,8 @@ test.each(['game-ready', 'pixel'])('Kestrel %s pairs a straight trailing leg wit
 			const bindHinge = knee.clone().sub(thigh.getWorldPosition(new Vector3())).cross(foot.getWorldPosition(new Vector3()).sub(knee)).normalize();
 			const thighHinge = bindHinge.clone().applyQuaternion(thigh.getWorldQuaternion(new Quaternion()).invert());
 			const shinHinge = bindHinge.clone().applyQuaternion(shin.getWorldQuaternion(new Quaternion()).invert());
-			const vertices = verticesOf(foot);
-			const toe = vertices.reduce(function (furthest, vertex) {
-				const world = vertex.point.clone().applyMatrix4(vertex.mesh.matrixWorld);
-				return world.x - world.y * 0.4 > furthest.x - furthest.y * 0.4 ? world : furthest;
-			}, new Vector3(0, Infinity, 0));
-			if (!Number.isFinite(toe.y)) throw new Error('Missing Kestrel forefoot geometry');
-			return { thigh, shin, foot, thighHinge, shinHinge, vertices, toe: foot.worldToLocal(toe) };
+			const vertices = soleVertices(foot);
+			return { thigh, shin, foot, thighHinge, shinHinge, vertices, toe: supportVertex(vertices, 2.5) };
 		});
 		const hingeYaw = function (axis: Vector3) { return Math.atan2(Math.abs(axis.x), axis.z); };
 		// Exercise nominal and light-load pace. Measure the rendered sole and torso,
@@ -182,9 +169,9 @@ test.each(['game-ready', 'pixel'])('Kestrel %s pairs a straight trailing leg wit
 						takeoffs++;
 					}
 					if (flying) {
-						const hipToToe = shoe.localToWorld(toe.clone()).sub(hip);
+						const hipToToe = toe().sub(hip);
 						const lead = legs[index === 0 ? 1 : 0]; if (!lead) throw new Error('Missing Kestrel lead leg');
-						const leadReach = lead.foot.localToWorld(lead.toe.clone()).x - lead.thigh.getWorldPosition(new Vector3()).x;
+						const leadReach = lead.toe().x - lead.thigh.getWorldPosition(new Vector3()).x;
 						// In profile, both the hock and ankle must be near the hip-to-toe
 						// line while the other foot reaches in the opposite direction.
 						const hipToAnkle = upper.clone().add(lower);
@@ -215,7 +202,7 @@ test.each(['game-ready', 'pixel'])('Kestrel %s pairs a straight trailing leg wit
 		// even when the shoe stays above it. Check the actual leg meshes.
 		const terrain: FieldTerrain = { roads: [], obstacles: [], elevation: { xs: [0, 1500], ys: [0, 1500],
 			heights: new Float32Array([0, 600, -600, 0]), minHeight: -600, maxHeight: 600 } };
-		const guardsAndSoles = legs.flatMap(function ({ shin }) { return verticesOf(shin); });
+		const guardsAndSoles = legs.flatMap(function ({ shin }) { return soleVertices(shin); });
 		let body = { x: 750, y: 750, angle: 0.25 }; let context = factory.advancePose(undefined, body, 0, terrain);
 		let lowest = Infinity;
 		for (let tick = 1; tick <= 120; tick++) {
