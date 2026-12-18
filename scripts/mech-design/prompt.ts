@@ -15,6 +15,24 @@ export const parseRequest = function(value: unknown): DesignRequest {
 	if (value.mode === 'variant' && !baselineId) throw Error('Variant generation requires an approved baselineId.');
 	return { schemaVersion: 1, mode: value.mode, variantId: value.variantId, background: value.background, details: value.details, loadout, ...(baselineId ? {baselineId} : {}) };
 };
+const weaponAppearance = function(weapon: WeaponDefinition): string {
+	switch (weapon.kind) {
+		case 'laser':
+			return 'one recessed optical emitter with armored collar and cooling channels; no ballistic bore or rocket tubes';
+		case 'pulse-laser':
+			return 'one recessed optical emitter with an armored collar and cooling channels. Every pulse in the burst comes from this emitter. Show no launch apertures';
+		case 'ppc':
+			return 'one substantial particle accelerator with reinforced coils and cooling hardware; no rocket tubes';
+		case 'bullet':
+			return 'a compact ballistic barrel cluster with enclosed ammunition feed; the entire cluster is ONE weapon mount';
+		case 'cannon':
+			return 'one substantial cannon barrel with recoil housing, clear bore and enclosed ammunition feed';
+		case 'missile':
+		case 'rocket':
+			return `one integrated ${weapon.kind === 'missile' ? 'guided missile' : 'unguided rocket'} pod with grouped launch apertures; keep this ONE mount. Its ${weapon.projectiles}-round firing cycle is not a demand for ${weapon.projectiles} separate pods or a claim about exact visible tube count`;
+	}
+};
+
 const buildBasePrompt = function(catalog: Catalog, request: DesignRequest) {
 	if (request.schemaVersion !== 1) throw Error('Use a schemaVersion: 1 request.');
 	const frame = catalog.frames.find(f => f.id === request.variantId);
@@ -34,8 +52,7 @@ const buildBasePrompt = function(catalog: Catalog, request: DesignRequest) {
 		const w = catalog.weapons.find(w => w.id === item.weaponId);
 		if (!w || item.rounds > (w.ammunition?.capacity ?? 0)) throw Error(`Slot ${i+1}: ammunition exceeds capacity or energy weapon carries ammunition.`);
 		total += w.mass + item.rounds * (w.ammunition?.mass ?? 0);
-		const appearance = w.kind === 'laser' ? 'one recessed optical emitter with armored collar and cooling channels; no ballistic bore or rocket tubes' : w.kind === 'ppc' ? 'one substantial particle accelerator with reinforced coils and cooling hardware; no rocket tubes' : w.kind === 'bullet' ? 'a compact ballistic barrel cluster with enclosed ammunition feed; the entire cluster is ONE weapon mount' : w.kind === 'cannon' ? 'one substantial cannon barrel with recoil housing, clear bore and enclosed ammunition feed' : `one integrated ${w.kind === 'missile' ? 'guided missile' : 'unguided rocket'} pod with grouped launch apertures; keep this ONE mount. Its ${w.projectiles}-round firing cycle is not a demand for ${w.projectiles} separate pods or a claim about exact visible tube count`;
-		return `${i+1}. ${m.name}: ${m.family}; ${w.name} (${w.type}). Allowed equipment in this mount: ${m.weapons.join(', ')}. Render ONLY the selected weapon: ${appearance}. ${w.ammunition ? `${item.rounds} carried rounds in internal protected storage; do not draw one visible projectile per reserve round.` : 'No ammunition; internal power and heat-rejection connections.'}`;
+		return `${i+1}. ${m.name}: ${m.family}; ${w.name} (${w.type}). Allowed equipment in this mount: ${m.weapons.join(', ')}. Render ONLY the selected weapon: ${weaponAppearance(w)}. ${w.ammunition ? `${item.rounds} carried rounds in internal protected storage; do not draw one visible projectile per reserve round.` : 'No ammunition; internal power and heat-rejection connections.'}`;
 	});
 	const modifier=weightSpeedModifier(total,frame.recommendedMass);
 	const details=typeof request.details==='string'?request.details.trim():'';
