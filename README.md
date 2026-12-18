@@ -723,13 +723,14 @@ Mouse and controller share a 33.75° aim-assist cone. The cone starts at the
 firing arc on the ground, but assistance also works closer in. Cyan brackets
 mark the selected contact. Keep it in the cone to build missile lock.
 
-With a mouse, the cone points toward the cursor. Aim directly at a rig,
-aircraft or structure to keep your exact aim point. Otherwise, the contact
-closest to the cone’s centerline gets assistance once the torso turns into
-position. Lead moving targets yourself for direct fire.
+With a mouse, the cone follows the cursor up to the targeting limits.
+Aim directly at a rig, aircraft or structure to keep your exact aim point.
+Otherwise, the contact closest to the cone’s centerline gets assistance once
+the torso turns into position. Lead moving targets yourself for direct fire.
 
 On controller, the cone follows the torso. Aim with the right stick and
-release it to hold the heading. Your torso turns up to 115° either side of your legs.
+release it to hold the heading. The torso stops at 98.125° to either side of
+your legs, where the cone’s outer edge reaches the long tick at 115°.
 
 Touch uses **NEAREST** and **NEXT**.
 While tracking, the camera widens to frame the fight and closes back in as
@@ -1017,11 +1018,11 @@ longer to accelerate and brake. Moving sideways costs speed, and pulling
 back lets you retreat without spinning the legs around. Rigs block each
 other, including during a dash. Glancing contact lets you slide past.
 
-Aim independently with the mouse, controller or touch. The two long ticks
-mark the firing limits 115° to either side of the legs. The four arcs around
+Aim independently with the mouse, controller or touch. The shaded sector
+between the long ticks shows where you can target, 115° to either side of
+the legs. The short tick points along the legs. The four arcs around
 your rig track torso armor. Teal, yellow, orange and red show the progression
-from intact to breached. The short tick
-points along the legs.
+from intact to breached.
 
 In Instant Action duels, Kestrel, Warden and Blackstep can dash in the
 direction held on the movement stick or keys. With no direction held, dash

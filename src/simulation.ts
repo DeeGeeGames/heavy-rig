@@ -32,7 +32,7 @@ import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, 
 import { fieldStructureKinds, hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotContact, terrainShotFraction, terrainWaypoint, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { groundAimSlope, groundContact, groundHeight, groundNormal } from './terrain-elevation';
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
-import { inFiringArc, TORSO_LIMIT, turnTorso } from './torso-arc';
+import { CONE_HALF_ANGLE, inFiringArc, playerConeHeading, PLAYER_TORSO_LIMIT, TARGETING_LIMIT, turnTorso } from './torso-arc';
 import { planSquads, type SquadOrder as EnemySquadOrder } from './enemy-squads';
 import { aimSkill, assignCrew, crewSkills, earlyLaserAim, observeTarget, type EnemyCrew, type EnemyTrack } from './enemy-aim';
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
@@ -507,7 +507,6 @@ export const reticleContact = function (state: CombatStateView, ray: { start: Sp
 	}
 	return picked;
 };
-export const CONE_HALF_ANGLE = 16.875 * Math.PI / 180;
 export const CONE_NEAR_RANGE = 850;
 export const coneRange = function (state: CombatStateView) {
 	return Math.max(CONE_NEAR_RANGE, missileLockRange(state.frame, state.loadout), mortarProfile(state.frame) ? HARROW_MAX_RANGE : 0);
@@ -520,12 +519,13 @@ const usesCone = function (aim: AimPoint) {
 export const coneBearing = function (p: RigBody, aim: AimPoint): number | undefined {
 	if ('controller' in aim) return p.turret;
 	if (!('mouseGround' in aim)) return undefined;
-	const { x, y } = aim.mouseGround;
-	return x === p.x && y === p.y ? undefined : Math.atan2(y - p.y, x - p.x);
+	// A hit above the ground can have a different bearing from the end of the ray.
+	const { x, y } = aim;
+	return x === p.x && y === p.y ? undefined : playerConeHeading(p.angle, p.turret, Math.atan2(y - p.y, x - p.x));
 };
 const assistAngle = function (p: RigBody, point: Point, bearing: number) {
 	const delta = Math.abs(angleDelta(bearing, Math.atan2(point.y - p.y, point.x - p.x)));
-	return delta <= CONE_HALF_ANGLE && inFiringArc(p, p.angle, point) ? delta : Infinity;
+	return delta <= CONE_HALF_ANGLE + 1e-9 && inFiringArc(p, p.angle, point) ? delta : Infinity;
 };
 // The cursor can move ahead of the torso. A linked shot must wait until
 // the same contact is inside both the requested cone and mount traverse.
@@ -554,7 +554,8 @@ export const mouseAim = function (state: CombatStateView, ray: { start: SpatialP
 	const mouseGround = { x: ray.end.x, y: ray.end.y };
 	const direct = reticleContact(state, ray);
 	const aim = { ...(direct?.aim ?? mouseGround), mouseGround };
-	const bearing = coneBearing(state.player, aim);
+	// The cone holds at the stop behind the rig, but a rear cursor must not acquire a target there.
+	const bearing = inFiringArc(state.player, state.player.angle, mouseGround) ? coneBearing(state.player, aim) : undefined;
 	return { aim, id: direct?.id ?? (bearing === undefined ? undefined : coneTarget(state, inRange, bearing)) };
 };
 const contactObstructs = function (origin: SpatialPoint, at: SpatialPoint, id: number, contacts: readonly CombatTarget[], terrain: FieldTerrain | undefined) {
@@ -604,15 +605,30 @@ export const missileLockLabel = function (state: CombatStateView, id: number): s
 	const progress = value >= 1 - 1e-9 ? 1 : value;
 	return `${status === 'TRACKING' ? progress >= 1 ? 'LOCKED' : 'ACQUIRING' : status} ${Math.floor(progress * 100)}%`;
 };
+// At a player stop, the mounts can finish aiming out to the hash. Direct
+// aim still follows the torso while turning, and AI rigs retain full traverse.
+const reachesPastStop = function (state: CombatStateView, rig: RigBody, at: Point) {
+	if (rig !== state.player) return false;
+	const twist = angleDelta(rig.angle, rig.turret);
+	if (Math.abs(twist) < PLAYER_TORSO_LIMIT - 1e-9) return false;
+	const offset = Math.sign(twist) * angleDelta(rig.turret, Math.atan2(at.y - rig.y, at.x - rig.x));
+	return offset >= 0 && offset <= CONE_HALF_ANGLE + 1e-9;
+};
+const rigAimAligned = function (state: CombatStateView, rig: RigBody, at: Point, tolerance: number) {
+	return Math.abs(angleDelta(rig.turret, Math.atan2(at.y - rig.y, at.x - rig.x))) <= tolerance || reachesPastStop(state, rig, at);
+};
+const rigConvergence = function (state: CombatStateView, rig: RigBody, at: SpatialPoint, assisted = false) {
+	return assisted || reachesPastStop(state, rig, at) ? at : projectAim(rig, rig.turret, at);
+};
 const rigAimPoint = function (state: CombatStateView, rig: RigBody, assisted = false): SpatialPoint | undefined {
 	if (rig.targetId === undefined) return undefined;
 	const target = combatTargets(state).find(function (candidate) { return candidate.id === rig.targetId && spottedTarget(state, candidate); });
 	if (!target) return undefined;
 	const at = targetVolume(target, state.mission?.map.terrain);
-	return assisted ? at : projectAim(rig, rig.turret, at);
+	return rigConvergence(state, rig, at, assisted);
 };
 export const playerAimPoint = function (state: CombatStateView, aim?: AimPoint): SpatialPoint | undefined {
-	if (aim && 'elevation' in aim) return projectAim(state.player, state.player.turret, aim);
+	if (aim && 'elevation' in aim) return rigConvergence(state, state.player, aim);
 	return rigAimPoint(state, state.player, aim && usesCone(aim));
 };
 export const squadmateAimPoint = function (state: CombatStateView, mate: Squadmate): SpatialPoint | undefined {
@@ -718,6 +734,7 @@ const fireEnemyMount = function (state: CombatStateView, enemy: PresetUnit, moun
 interface RigGunner {
 	duelist?: DuelPilot;
 	earlyLaserTrack?: EnemyTrack | undefined;
+	freeHeading?: number;
 	body: RigBody;
 	platform: WeaponPlatform;
 	loadout: WeaponMount[];
@@ -736,7 +753,8 @@ const mountedMuzzle = function (gunner: RigGunner, base: WeaponBody, slot: numbe
 };
 const mountedDirection = function (gunner: RigGunner, base: WeaponBody, slot: number, origin: SpatialPoint, target?: SpatialPoint) {
 	const { platform, body: { turret } } = gunner;
-	return typeof platform === 'string' ? getPlayerFiringDirection(platform, slot, base, turret, origin, target) : weaponDirection(platform, base, turret, target);
+	const heading = target ? turret : gunner.freeHeading ?? turret;
+	return typeof platform === 'string' ? getPlayerFiringDirection(platform, slot, base, heading, origin, target) : weaponDirection(platform, base, heading, target);
 };
 const launchWeapon = function (state: CombatStateView, gunner: RigGunner, base: WeaponBody, mount: WeaponMount, angle: number, slot: number, selected: FireContact | undefined, aim: SpatialPoint | undefined, volleyRound?: number, committedDirection?: SpatialPoint) {
 	const weapon = getWeapon(mount.weapon);
@@ -1178,7 +1196,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 				const bearing = Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 				p.angle += clamp(angleDelta(p.angle, bearing), -dt * frame.turnRate, dt * frame.turnRate);
 			}
-			if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? TORSO_LIMIT - Math.PI / 18 : TORSO_LIMIT);
+			if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
 		} else if (heading !== undefined) steerArcade(p, heading, pivot * dt);
 		else if (Math.abs(p.speed) < .5 && !p.throttle) p.arcadeBacking = false;
 		const response = demand === 0 ? 1.8 : 1.15 - .35 * mass;
@@ -1214,17 +1232,18 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	// A recentering torso must keep up with a stationary leg pivot.
 	const follow = input.centerTorso ? Math.abs(p.angle - angle) : 0;
 	const travel = follow + targetingDt(state, p, dt) * turretRate * barrageTracking(frame, state.loadout);
-	if (!p.overheated) p.turret = turnTorso(p.angle, p.turret, aimAngle, travel, input.turretTurn);
+	if (!p.overheated) p.turret = turnTorso(p.angle, p.turret, aimAngle, travel, input.turretTurn, PLAYER_TORSO_LIMIT);
 	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain, dashProgress(p, state.time));
 };
 
-const mortarAimStatus = function (body: RigBody, at: Point, bounds: { width: number; height: number }) {
+const mortarAimStatus = function (state: CombatStateView, body: RigBody, at: Point) {
+	const bounds = state.mission?.map ?? ARENA;
 	const range = distance(body, at);
 	if (range < HARROW_MIN_RANGE - 1e-9) return `MIN RANGE ${HARROW_MIN_RANGE} M`;
 	if (range > HARROW_MAX_RANGE + 1e-9) return `MAX RANGE ${HARROW_MAX_RANGE} M`;
 	if (at.x < 0 || at.y < 0 || at.x > bounds.width || at.y > bounds.height) return 'OFF FIELD';
 	if (!inFiringArc(body, body.angle, at)) return 'OUT OF ARC';
-	if (Math.abs(angleDelta(body.turret, Math.atan2(at.y - body.y, at.x - body.x))) > .1) return 'ALIGN TORSO';
+	if (!rigAimAligned(state, body, at, .1)) return 'ALIGN TORSO';
 	return undefined;
 };
 const braceMoving = function (body: RigBody): boolean {
@@ -1235,7 +1254,7 @@ export const artilleryAimStatus = function (state: CombatStateView, at: Point): 
 	const mount = state.loadout.find(function (candidate, index) { return (candidate.slot ?? index) === 0; });
 	if (!mount || !usableMount(mount)) return 'NO AMMO';
 	if (p.overheated) return 'SHUTDOWN';
-	const aim = mortarAimStatus(p, at, state.mission?.map ?? ARENA);
+	const aim = mortarAimStatus(state, p, at);
 	if (aim) return aim;
 	if (braceMoving(p)) return 'STOP TO BRACE';
 	if ((p.brace ?? 0) < HARROW_BRACE_SECONDS - 1e-9) return `BRACING ${Math.round((p.brace ?? 0) / HARROW_BRACE_SECONDS * 100)}%`;
@@ -1275,14 +1294,14 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 			if (mortar) {
 				if (!groundArtilleryTarget(target)) return 'GROUND';
 				if (separation < HARROW_MIN_RANGE) return 'MIN';
-				if (mortarAimStatus(p, at, state.mission?.map ?? ARENA)) return 'TRACK';
+				if (mortarAimStatus(state, p, at)) return 'TRACK';
 				if (braceMoving(p) || (p.brace ?? 0) < HARROW_BRACE_SECONDS - 1e-9) return 'BRACE';
 			} else if (guided) {
 				if (insideMissileMinimumRange(separation)) return 'MIN';
 				if (missileTracking(state, target.id) === 'BLOCKED') return 'COVER';
 				if (p.missileLock?.targetId !== target.id || p.missileLock.progress < 1 - 1e-9) return 'LOCK';
 			} else {
-				if (!(aim && usesCone(aim)) && Math.abs(angleDelta(p.turret, Math.atan2(at.y - p.y, at.x - p.x))) > Math.atan2(volume.radius, separation)) return 'TRACK';
+				if (!(aim && usesCone(aim)) && !rigAimAligned(state, p, at, Math.atan2(volume.radius, separation))) return 'TRACK';
 				const muzzle = getPlayerMuzzle(state.frame, slot, base, p.turret, undefined, at, state.authoredPose);
 				if (terrain && muzzleBlocked(terrain, p, muzzle, at)
 					|| !weapon.piercing && contactObstructs(muzzle, at, target.id, targets, terrain)) return 'COVER';
@@ -1325,7 +1344,7 @@ export const armOpportunity = function (state: CombatStateView, enemy: Unit, sol
 };
 
 const aimAtBank = function (state: CombatStateView, from: RigBody, frame: FrameId, target: HitVolume, targetId: number, arm: Arm, previous: ArmTrack | undefined, dt: number, hostileSeconds?: number): ArmTrack | undefined {
-	if (!inFiringArc(from, from.angle, target) || Math.abs(angleDelta(from.turret, Math.atan2(target.y - from.y, target.x - from.x))) > .065) return undefined;
+	if (!inFiringArc(from, from.angle, target) || !rigAimAligned(state, from, target, .065)) return undefined;
 	const terrain = state.mission?.map.terrain;
 	if (terrain && terrainShotFraction(terrain, playerVolume(from, frame, terrain), target) !== undefined) return undefined;
 	const elapsed = previous?.targetId === targetId && previous.arm === arm ? previous.progress : 0;
@@ -1358,7 +1377,7 @@ const fireMortar = function (state: CombatStateView, gunner: RigGunner, frame: F
 	const { body, source } = gunner;
 	const profile = mortarProfile(frame);
 	const bounds = state.mission?.map ?? ARENA;
-	if (!profile || (body.brace ?? 0) < HARROW_BRACE_SECONDS - 1e-9 || mortarAimStatus(body, at, bounds) || mount.cooldown > 0) return;
+	if (!profile || (body.brace ?? 0) < HARROW_BRACE_SECONDS - 1e-9 || mortarAimStatus(state, body, at) || mount.cooldown > 0) return;
 	const weapon = getWeapon(mount.weapon);
 	const bearing = Math.atan2(at.y - body.y, at.x - body.x);
 	const quality = getWeaponTier(weapon.tier);
@@ -1438,7 +1457,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	p.targetId = selected?.id;
 	const manual = !automated && 'elevation' in input.aim ? input.aim : undefined;
 	const at = manual ?? selected?.volume;
-	const convergence = usesCone(input.aim) ? at : at && projectAim(p, p.turret, at);
+	const convergence = at && rigConvergence(state, p, at, usesCone(input.aim));
 	if (frame && mortarProfile(frame)) p.brace = braceMoving(p) ? 0 : Math.min(HARROW_BRACE_SECONDS, (p.brace ?? 0) + dt);
 	const fireDt = targetingDt(state, p, dt, gunner.source.owner !== undefined);
 	const terrain = state.mission?.map.terrain;
@@ -1586,8 +1605,12 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 	const { targetId, ...unguided } = input;
 	const selection = targetId === undefined || targets.some(function (target) { return target.id === targetId && spottedTarget(state, target); }) ? input : unguided;
 	const baseSpread = mate?.specialty === 'marksman' ? 0.5 : 1;
+	// Mouse and touch can lead on empty ground out to the hash. Unassisted
+	// controller shots stay centered on the displayed cone.
+	const lead = !mate && input.turretTurn === undefined && !('controller' in input.aim) && reachesPastStop(state, state.player, input.aim);
 	fireMountedRig(state, {
 		...(!mate && duelBoost(state) ? { duelist: state.player } : {}),
+		...(lead ? { freeHeading: Math.atan2(input.aim.y - state.player.y, input.aim.x - state.player.x) } : {}),
 		body: mate ?? state.player, platform: mate?.frameId ?? state.frame, loadout: mate?.loadout ?? state.loadout,
 		pose: mate ? mate.authoredPose : state.authoredPose, spread: baseSpread / pilotCombatMultiplier(mate?.experienceBonus, mate?.coordination), damage: 1,
 		source: mate ? { squadmateId: mate.pilotId } : {},
@@ -2220,7 +2243,7 @@ const catalogFight = function (state: CombatStateView, enemy: Unit, pilot: Catal
 		const heading = moving ? travelHeading(navigation, enemy, destination, RIG_RADIUS) : bearing;
 		// Back out under fire without exposing the rear or losing a missile
 		// lock. A dry rig still turns to run at its full forward speed.
-		const reverse = moving && !dry && Math.abs(angleDelta(heading, bearing)) > TORSO_LIMIT - .1;
+		const reverse = moving && !dry && Math.abs(angleDelta(heading, bearing)) > TARGETING_LIMIT - .1;
 		const moveAngle = reverse ? heading + Math.PI : heading;
 		body.angle += clamp(angleDelta(body.angle, moveAngle), -dt * frame.turnRate, dt * frame.turnRate);
 		const throttle = moving ? (reverse ? -1 : 1) * Math.min(1, remaining / 100) * Math.max(0, Math.cos(angleDelta(body.angle, moveAngle))) : 0;

@@ -148,7 +148,7 @@ interface BriefingCopy {
 
 const torsoMovement = function (prompts: EscapePrompts): ControlRow {
 	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
-	const detail = arcade ? 'Move backward to retreat without turning around. The long ticks mark your firing limits.'
+	const detail = arcade ? 'Move backward to retreat without turning around. The shaded arc shows where you can aim.'
 		: 'You steer the legs separately from the sights.';
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
