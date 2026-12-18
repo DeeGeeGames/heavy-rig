@@ -114,17 +114,12 @@ Inspect the prompt for chassis-specific details. Attach the actual files,
 then follow the [visual review](visual-consistency.md). The CLI composes text
 and checks data. It cannot inspect an image or grant approval.
 
-**Check the weapon descriptions before generation.** The composer can
-describe a Strobe (`pulse-laser`) as an unguided rocket pod, including in
-the Bastion C stock fit. Use an energy emitter with no launch apertures.
-Keep the original output and the corrected wording actually submitted.
-
 `bun run mech:builder` writes an offline snapshot to
 `design/mechs/generated/builder.html`. Its fully fitted preset picks the first
 compatible model and default reserves per slot. For example, it gives a
 Blackstep C deck pod 360 rounds where the stock package carries 90.
 Export the request and run the CLI for verified attachments and review records.
-Rebuild after catalog, reference or approval changes.
+Rebuild after prompt, catalog, reference or approval changes.
 
 ## Reuse and approval
 

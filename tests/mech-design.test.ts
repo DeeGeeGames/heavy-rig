@@ -17,6 +17,18 @@ test('compact energy mounts reject particle weapons and energy ammunition', func
 	expect(function() { buildPrompt(catalog,parseRequest(baseline)); }).not.toThrow();
 });
 
+test('Bastion C describes a Strobe burst as one emitter alongside a real rocket pod', function() {
+	const request = parseRequest({ ...baseline, variantId: 'bastion-c', loadout: [
+		{ weaponId: null, rounds: 0 },
+		{ weaponId: 'stream-rockets', rounds: 60 },
+		{ weaponId: 'pulse-laser', rounds: 0 },
+		{ weaponId: null, rounds: 0 },
+	] });
+	const prompt = buildPrompt(catalog, request);
+	expect(prompt).toMatch(/STROBE .*one recessed optical emitter/);
+	expect(prompt).toMatch(/LANCE.*unguided rocket pod/);
+});
+
 test('variant prompts require a matching verified baseline from the same chassis', function() {
 	expect(function() { parseRequest({...baseline,mode:'variant'}); }).toThrow('baselineId');
 	const request=parseRequest({...baseline,mode:'variant',baselineId:'kestrel-v1'});
