@@ -3,6 +3,12 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { paintColorForZone, type PaintZone, type SolidMechPaint } from './mech-paint';
 
+// Fixed fleet and vehicle designs rebuild the same rigid parts in the
+// same order. Share only their plate data, never pose, clipping or damage.
+export interface PlateTemplate { readonly key: string; readonly unit: number }
+const templates = new Map<string, PlateTemplate>();
+export const plateTemplates = new WeakMap<BufferGeometry, PlateTemplate>();
+
 export interface Section { x: number; y: number; height: number; width: number }
 export interface Palette { steel: string; accent: string; trim: string; glass: string }
 const CROSS_SECTION = [[-0.62, -1], [0.62, -1], [1, -0.62], [1, 0.62], [0.62, 1], [-0.62, 1], [-1, 0.62], [-1, -0.62]] as const;
@@ -53,7 +59,8 @@ export const createLowPolyParts = function (palette: Palette, paint?: SolidMechP
 		const lip = mesh(parent, `${name}-rim`, own(new RingGeometry(radius, radius + rim, 8)), dark, x + 0.65, y, z); lip.rotation.y = Math.PI / 2;
 		return floor;
 	};
-	const batch = function (root: Group) {
+	const batch = function (root: Group, identify?: (assembly: Group, slot: number) => PlateTemplate) {
+		let slot = 0;
 		const assemblies: Group[] = [];
 		root.traverse(function (object) { if (object instanceof Group) assemblies.push(object); });
 		for (const assembly of assemblies) {
@@ -69,6 +76,12 @@ export const createLowPolyParts = function (palette: Palette, paint?: SolidMechP
 				const combined = mergeGeometries(copies); for (const copy of copies) copy.dispose();
 				if (!combined) throw new Error(`Cannot combine low-poly assembly ${assembly.name}`);
 				mesh(assembly, glowing ? 'cockpit-visor' : `${assembly.name}-surfaces`, own(combined), glowing ? glass : solid);
+				if (identify && !glowing) {
+					const part = identify(assembly, slot++);
+					const template = templates.get(part.key) ?? part;
+					templates.set(part.key, template);
+					plateTemplates.set(combined, template);
+				}
 				for (const part of members) part.removeFromParent();
 			}
 		}

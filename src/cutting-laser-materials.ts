@@ -12,14 +12,19 @@ const viewAxis = `
 `;
 const lightProfile = `
 	#include <fog_pars_fragment>
-	float glow(float x) { return exp(-x * x); }
+	// A bright core, two shoulders and a narrow colored fringe. Quantize
+	// distance from the beam so its sweep still follows the posed muzzle.
+	float falloff(float r2) {
+		return .09 * step(r2, 2.75) + .23 * step(r2, 1.58) + .37 * step(r2, .79) + .31 * step(r2, .19);
+	}
+	float glow(float x) { return falloff(x * x); }
 	float spot(vec2 p, vec2 radius) {
 		vec2 offset = p / radius;
-		return exp(-dot(offset, offset));
+		return falloff(dot(offset, offset));
 	}
 	float filament(float distanceToCore, float radius) {
-		float aa = clamp(fwidth(distanceToCore) * 0.57, 0.18, 0.84);
-		return 1.0 - smoothstep(max(0.0, radius - aa), radius + aa, abs(distanceToCore));
+		float pixel = fwidth(distanceToCore);
+		return step(abs(distanceToCore), max(radius, min(1.4, pixel * .5)));
 	}
 `;
 // Smoke/haze attenuates additive light. Mixing toward the fog color here
@@ -71,12 +76,12 @@ export const cuttingOrbMaterial = function (elapsed: { value: number }, hostile:
 				float squeeze = smoothstep(ignition - .05, ignition + .025, elapsed);
 				float fade = 1.0 - smoothstep(ignition - .03, ${LASER_IGNITION_SECONDS}, elapsed);
 				float radius = (1.6 + 8.7 * pow(build, .8)) * (1.0 + .031 * sin(elapsed * 74.0));
-				vec2 center = local - vec2(radius * (.38 + .72 * squeeze), 0.0);
+				vec2 center = floor(local) + .5 - vec2(radius * (.38 + .72 * squeeze), 0.0);
 				vec2 p = center / (radius * vec2(1.0 + 1.55 * squeeze, 1.0 - .83 * squeeze));
 				float r = length(p);
 				float fringe = glow((r - .84) / .16);
 				float arc = pow(.5 + .5 * cos(2.0 * atan(p.y, p.x) + 11.0 * elapsed + 2.1 * r), 2.0);
-				float shell = (1.0 - smoothstep(.8, 1.02, r)) * (.16 + .20 * build);
+				float shell = step(r, .91) * (.16 + .20 * build);
 				vec3 emission = haze * .28 * glow(r / 2.45)
 					+ tint * (.69 * glow(r / 1.13) + shell + fringe * (.25 + arc * .48))
 					+ hot * (.68 * glow(r / .55) + .67 * spot(p - vec2(.10, .12), vec2(.27, .24)));
@@ -142,7 +147,7 @@ export const cuttingBeamMaterial = function (clock: { value: number }, hostile: 
 				float u = clamp(x / max(span, 0.0001), 0.0, 1.0);
 				float ripple = 0.5 + 0.5 * sin(x * 0.36 - clock * 27.0 + 1.1 * sin(x * 0.15 - clock * 13.0));
 				float width = 2.65 + 0.74 * ripple + 1.65 * exp(-x * x / 370.0) + 1.5 * pow(u, 8.0);
-				float gate = smoothstep(-0.3, 0.35, x) * (1.0 - smoothstep(span - 0.35, span + 0.3, x));
+				float gate = step(0., x) * step(x, span);
 				vec3 white = vec3(0.90, 1.0, 0.97);
 				vec3 emission = gate * (tint * (0.48 * glow(y / width) + 0.12 * glow(y / (width * 2.0)))
 					+ white * filament(y, 0.83 + 0.22 * pow(u, 6.0)) * 1.12);
@@ -220,7 +225,7 @@ export const cuttingImpactMaterial = function (clock: { value: number }, lastCon
 				vec3 emission;
 				if (streakLength < 0.0) {
 					float flicker = 0.82 + 0.13 * sin(clock * 48.0) + 0.06 * sin(clock * 83.0 + 0.4);
-					vec2 p = vec2(local.x + 0.35 * local.y, local.y);
+					vec2 p = floor(vec2(local.x + 0.35 * local.y, local.y)) + .5;
 					emission = exp(-age * 12.0) * (vec3(1.0, 0.19, 0.025) * spot(p, vec2(9.0, 7.0)) * 0.84
 						+ amber * spot(p, vec2(4.8, 6.2)) * flicker * 1.07
 						+ vec3(1.0, 0.91, 0.72) * spot(p, vec2(2.8, 2.0)));

@@ -8,7 +8,7 @@
 .startup-loader-scene {
 	display: grid;
 	place-items: center;
-	background: radial-gradient(ellipse at 50% 46%, #1d1912, #100f0c 48%, #080909 80%);
+	background: radial-gradient(ellipse at 50% 46%, #263950, #101b28 48%, #080e19 80%);
 	/* This is visible and animated even before the game module is downloaded. */
 	animation: startup-fade-in 360ms ease-out both;
 }
@@ -32,19 +32,19 @@
 	position: relative;
 	width: clamp(24px, 3vw, 40px);
 	aspect-ratio: 1;
-	border: 1px solid #e8b96b84;
+	border: 1px solid #ffc36d84;
 	border-radius: 50%;
-	background: radial-gradient(circle, #e8b96b 0 1px, transparent 2px 37%, #e8b96b42 39% 45%, transparent 46%),
-		linear-gradient(#e8b96b24, #e8b96b24) center / 1px 100% no-repeat,
-		linear-gradient(90deg, #e8b96b24, #e8b96b24) center / 100% 1px no-repeat;
+	background: radial-gradient(circle, #ffc36d 0 1px, transparent 2px 37%, #ffc36d42 39% 45%, transparent 46%),
+		linear-gradient(#ffc36d24, #ffc36d24) center / 1px 100% no-repeat,
+		linear-gradient(90deg, #ffc36d24, #ffc36d24) center / 100% 1px no-repeat;
 }
 .startup-radar::after {
 	content: '';
 	position: absolute;
 	inset: 1px;
 	border-radius: 50%;
-	background: conic-gradient(transparent 0deg 258deg, #e8b96b0d 275deg, #e8b96b91 356deg, #ffdba0 358deg 360deg);
-	animation: startup-sweep 1.55s linear infinite;
+	background: conic-gradient(transparent 0deg 258deg, #ffc36d0d 275deg, #ffc36d91 356deg, #ffdba0 358deg 360deg);
+	animation: startup-sweep 1.55s steps(32) infinite;
 }
 .startup-cover[data-fade='in'] { animation: startup-fade-in 300ms ease-in both; }
 .startup-cover[data-fade='out'], .startup-loader[data-fade='out'] { animation: startup-fade-out 300ms ease-out both; }
@@ -65,12 +65,12 @@
 	padding: max(18px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
 		max(18px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 	color: #f1e9d8;
-	background: radial-gradient(ellipse at center, #1b1915, #0c0c0b 77%);
+	background: radial-gradient(ellipse at center, #1a2a3c, #080e19 77%);
 }
 .has-mobile-fullscreen .alpha-interstitial { padding-top: calc(max(14px, env(safe-area-inset-top)) + 44px); }
 .alpha-copy { width: min(100%, 530px); text-align: center; }
 .alpha-kicker {
-	color: #e8b96b;
+	color: #ffc36d;
 	font: 700 clamp(11px, 1.55vw, 13px)/1.15 var(--mono);
 	letter-spacing: .17em;
 	text-transform: uppercase;
@@ -94,7 +94,7 @@
 	padding: 4px 8px;
 	border: 0;
 	background: transparent;
-	color: #e8b96b;
+	color: #ffc36d;
 	font: 700 clamp(18px, 2.8vw, 24px)/1 var(--display);
 }
 #alpha-continue:is(:hover, :focus) { color: #ffddb0; }

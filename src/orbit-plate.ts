@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, SRGBColorSpace } from 'three';
+import { DataTexture, NearestFilter, SRGBColorSpace } from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 import type { Biome } from './campaign-types';
 import { randomSource, type PlanetDefinition } from './universe';
@@ -35,13 +35,13 @@ interface PlanetPaint {
 // Texture breaks up the boundaries without becoming the geography itself.
 const planetPaint: Record<Biome, PlanetPaint> = {
 	badlands: {
-		shadow: 0x342c3e, air: 0xc1ae9e, cloud: 0xe8cfad, cloudStrength: .19, orbitYaw: -.23,
+		shadow: 0x292038, air: 0xffc281, cloud: 0xffdfa2, cloudStrength: .29, orbitYaw: -.23,
 		pigment: function (x, y, land, brush) {
 			// A dark, layered escarpment above the open ochre basin.
 			const cut = x + .46 * y + .17 * Math.sin(3.7 * y + .3) + .17 * land + .042 * brush;
-			const upland = mixRgb(0x916250, 0xc99770, .53 + .29 * land + .13 * brush);
-			const basin = mixRgb(0xb08355, 0xe4bd87, .66 + .18 * land + .11 * brush);
-			const bluff = mixRgb(0x62474b, 0xa56e52, .49 + .22 * land + .22 * brush);
+			const upland = mixRgb(0x933f43, 0xec885b, .53 + .29 * land + .13 * brush);
+			const basin = mixRgb(0xce6243, 0xffbc6e, .66 + .18 * land + .11 * brush);
+			const bluff = mixRgb(0x51283f, 0x963e47, .49 + .22 * land + .22 * brush);
 			const terrace = stroke(cut + .19 + .03 * brush, .005, .052) * .33;
 			return mixRgb(mixRgb(upland, basin, soft(-.12, .08, cut)), bluff,
 				Math.max(.9 * stroke(cut, .028, .142), terrace));
@@ -145,10 +145,11 @@ const createOrbitalRelief = function (biome: Biome, seed: number, pitch = 0, yaw
 			const grain = noise.noise(55 * x + 20 * z + wash, 92 * y + 14 * z + land);
 			const brush = .76 * wash + .24 * grain;
 			const front = noise.noise(1.9 * x + 1.2 * z + .34 * land, 7.8 * y - 2.7 * z + .48 * land);
-			const light = unit(.49 - .35 * nx - .32 * ny + .27 * depth);
-			let color = mixRgb(shadow, pigment(x, y, land, brush), unit(.31 + .69 * light + .052 * grain));
-			if (front > .16) color = mixRgb(color, cloud, cloudStrength * soft(.16, .92, front) * (.28 + .72 * light));
-			const haze = (1 - soft(.02, .29, depth)) * (.10 + .33 * light);
+			// Broad bands stay readable on the bridge disc and on the moving horizon.
+			const light = Math.round(unit(.36 - .44 * nx - .44 * ny + .34 * depth) * 7) / 7;
+			let color = mixRgb(shadow, pigment(x, y, land, brush), unit(.18 + .82 * light + .03 * grain));
+			if (front > .16) color = mixRgb(color, cloud, cloudStrength * Math.ceil(soft(.16, .92, front) * 3) / 3 * (.28 + .72 * light));
+			const haze = (depth < .16 ? .65 : depth < .27 ? .26 : 0) * (.38 + .62 * light);
 			return haze > 0 ? mixRgb(color, air, haze) : color;
 		},
 	};
@@ -234,6 +235,6 @@ export const createOrbitPlate = function (biome: Biome, seed: number, view: 'des
 	}
 	const texture = new DataTexture(pixels, width, height);
 	texture.repeat.y = .5; texture.offset.y = .5;
-	texture.colorSpace = SRGBColorSpace; texture.minFilter = texture.magFilter = LinearFilter; texture.needsUpdate = true;
+	texture.colorSpace = SRGBColorSpace; texture.minFilter = texture.magFilter = NearestFilter; texture.needsUpdate = true;
 	return texture;
 };

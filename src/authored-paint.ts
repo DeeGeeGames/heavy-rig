@@ -1,4 +1,5 @@
-import { Color, type Mesh, type MeshStandardMaterial, type Object3D, type Vector2 } from 'three';
+import { stackPaint } from './stack-paint';
+import { Color, type IUniform, type Mesh, type MeshStandardMaterial, type Object3D, type Vector2 } from 'three';
 import type { AuthoredChassis } from './authored-mech';
 import { paintColorForZone, type PaintSide, type PaintZone, type SolidMechPaint } from './mech-paint';
 import { mechPlateShader } from './mech-skin-material';
@@ -52,36 +53,50 @@ export const applySolidPlatePaint = function (material: MeshStandardMaterial, me
 	const pigment = function (area: PaintZone, flank: PaintSide) { return { value: new Color(paintColorForZone(paint, area, flank)) }; };
 	material.userData['mechSkin'] = 'solid';
 	material.customProgramCacheKey = function () { return `solid-plates:${fixed ?? 'part'}:${masked}`; };
-	material.onBeforeCompile = function (shader) {
-		shader.uniforms['partPaint'] = pigment(zone, side);
-		let fixedZones = '';
-		if (fixed) {
-			shader.uniforms['leftShoulder'] = pigment('shoulder', 'left');
-			shader.uniforms['rightShoulder'] = pigment('shoulder', 'right');
-			fixedZones = 'uniform vec3 leftShoulder, rightShoulder;';
-			if (fixed === 'kit') {
-				mesh.geometry.computeBoundingBox();
-				const box = mesh.geometry.boundingBox;
-				shader.uniforms['shoulderEdge'] = { value: box ? Math.max(-box.min.x, box.max.x) * .6 : Infinity };
-				fixedZones += '\nuniform float shoulderEdge;';
-			} else if (emptyShoulders) {
-				shader.uniforms['emptyShoulders'] = { value: emptyShoulders };
-				fixedZones += '\nuniform vec2 emptyShoulders;';
-			} else {
-				shader.uniforms['leftArm'] = pigment('arm', 'left');
-				shader.uniforms['rightArm'] = pigment('arm', 'right');
-				fixedZones += '\nuniform vec3 leftArm, rightArm;';
-			}
+	const uniforms: Record<string, IUniform> = {};
+	uniforms['partPaint'] = pigment(zone, side);
+	let fixedZones = '';
+	if (fixed) {
+		uniforms['leftShoulder'] = pigment('shoulder', 'left');
+		uniforms['rightShoulder'] = pigment('shoulder', 'right');
+		fixedZones = 'uniform vec3 leftShoulder, rightShoulder;';
+		if (fixed === 'kit') {
+			mesh.geometry.computeBoundingBox();
+			const box = mesh.geometry.boundingBox;
+			uniforms['shoulderEdge'] = { value: box ? Math.max(-box.min.x, box.max.x) * .6 : Infinity };
+			fixedZones += '\nuniform float shoulderEdge;';
+		} else if (emptyShoulders) {
+			uniforms['emptyShoulders'] = { value: emptyShoulders };
+			fixedZones += '\nuniform vec2 emptyShoulders;';
+		} else {
+			uniforms['leftArm'] = pigment('arm', 'left');
+			uniforms['rightArm'] = pigment('arm', 'right');
+			fixedZones += '\nuniform vec3 leftArm, rightArm;';
 		}
-		shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-uniform vec3 partPaint;
+	}
+	const coat = `uniform vec3 partPaint;
 ${fixedZones}
 ${mechPlateShader(masked)}
-vec3 solidArmorColor(vec2 plate) {
+vec3 solidArmorColor(vec2 plate, vec3 position) {
 	${fixed ? fixedArmor[fixed] : ''}
 	return partPaint;
-}`).replace('#include <color_vertex>', `#include <color_vertex>
+}`;
+	const shade = masked ? 'plate.y' : '(plate.y < 1. ? .79 : 1.)';
+	stackPaint.set(material, {
+		uniforms,
+		shader: `${coat}
+			attribute vec3 plateCorner;
+			vec3 stackCoat(vec3 paint, vec3 local) {
+				vec2 plate = mechPlate(sourceColor);
+				if (plate.x < .5) return paint;
+				return sRGBTransferOETF(vec4(solidArmorColor(plate, plateCorner) * ${shade}, 1.)).rgb;
+			}`,
+	});
+	material.onBeforeCompile = function (shader) {
+		Object.assign(shader.uniforms, uniforms);
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${coat}`)
+			.replace('#include <color_vertex>', `#include <color_vertex>
 vec2 plate = mechPlate(color.rgb);
-if (plate.x > .5) vColor.rgb = solidArmorColor(plate) * ${masked ? 'plate.y' : '(plate.y < 1. ? .79 : 1.)'};`);
+if (plate.x > .5) vColor.rgb = solidArmorColor(plate, position) * ${shade};`);
 	};
 };

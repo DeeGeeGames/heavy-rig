@@ -1,3 +1,4 @@
+import { fieldInk } from './stack-field';
 import { DepthTexture, FramebufferTexture, Matrix4, NoBlending, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget, type OrthographicCamera, type Scene, type Texture, type WebGLRenderer } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { BattlefieldFog } from './battlefield-fog';
@@ -9,7 +10,7 @@ import { createSceneDepth } from './scene-depth';
 
 // The native orthographic depth image already used for fog and lamps also
 // locates creases between parts and the points where they meet the ground.
-const miniatureShading = `
+const contactShading = `
 	float recessShadow(float depth) {
 		vec2 pixel = 1. / vec2(textureSize(fieldDepth, 0));
 		float unitsPerPixel = 2. * pixel.x * length(clipToWorld[0].xyz);
@@ -40,18 +41,11 @@ const miniatureShading = `
 		}
 		return min(total * (2.65 / float(samples)), .55);
 	}
-	vec3 shadeMiniature(vec3 field, float depth) {
+	vec3 shadeContact(vec3 field, float depth) {
 		// Keep bright effects clear and avoid blackening fine straw and grass.
 		float amount = 1. - smoothstep(.55, .89, dot(field, vec3(.22, .71, .07)));
 		float straw = smoothstep(.045, .156, min(field.r - field.b, field.g - field.b)) * smoothstep(.21, .53, field.g);
-		field *= 1. - recessShadow(depth) * vec3(.79, .82, .8) * (1. - .68 * straw) * amount;
-		float distanceToCenter = length((uvScreen - .5) * vec2(1., .81));
-		float rim = smoothstep(.26, .68, distanceToCenter);
-		float haze = smoothstep(.57, 1.15, uvScreen.y);
-		vec3 air = field * vec3(.87, .93, 1.) + vec3(.047, .046, .052);
-		field = mix(field, air, .82 * haze * amount);
-		field *= 1. + .04 * smoothstep(.29, .68, 1. - distanceToCenter) * amount;
-		return field * mix(vec3(1.), vec3(.84, .91, .99), rim * amount);
+		return field * (1. - recessShadow(depth) * vec3(.79, .82, .8) * (1. - .68 * straw) * amount);
 	}`;
 
 // Reconstruct the actual world position at each pixel, including the roofs and
@@ -62,11 +56,12 @@ const fragmentShader = `
 	uniform vec4 depthUV;
 	uniform mat4 clipToWorld;
 	uniform vec4 fogGrid;
-	uniform bool hasFog, hasGrade, preserveEmissives, paintedField;
+	uniform bool hasFog, hasGrade, preserveEmissives, stacked;
 	uniform vec3 gradeShadows, gradeHighlights, gradeLift, fogRemembered, fogUnexplored;
 	uniform float fogRelief;
 	${headlightFragment}
-	${miniatureShading}
+	${contactShading}
+	${fieldInk}
 	void main() {
 		vec3 field = texture2D(fieldColor, uvScreen).rgb;
 		if (hasGrade) {
@@ -75,12 +70,13 @@ const fragmentShader = `
 			vec3 graded = clamp(field * grade + gradeLift, 0., 1.);
 			field = preserveEmissives ? mix(graded, field, .6 * smoothstep(.67, .96, value)) : graded;
 		}
-		if (!hasFog && lampCount == 0) { gl_FragColor = vec4(field, 1.); return; }
+		if (!stacked && !hasFog && lampCount == 0) { gl_FragColor = vec4(field, 1.); return; }
 		float z = texture2D(fieldDepth, uvScreen * depthUV.xy + depthUV.zw).r;
-		if (paintedField) field = shadeMiniature(field, z);
+		if (stacked && (hasFog || lampCount > 0)) field = shadeContact(field, z);
 		vec3 world = (clipToWorld * vec4(uvScreen * 2. - 1., z * 2. - 1., 1.)).xyz;
 		if (z >= 1.) world -= clipToWorld[2].xyz * (world.y / clipToWorld[2].y);
 		vec3 lit = lampCount > 0 ? lightField(field, world, -normalize(clipToWorld[2].xyz)) : field;
+		if (stacked) lit = inkField(lit, z);
 		if (!hasFog) { gl_FragColor = vec4(lit, 1.); return; }
 		vec2 fogUV = world.xz * fogGrid.xy + fogGrid.zw;
 		vec2 known = texture2D(fogContour, fogUV).rg;
@@ -95,7 +91,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	const contour = createFogContour(renderer);
 	const depthPass = createSceneDepth(renderer);
 	const uniforms = {
-		...headlights.uniforms, hasFog: { value: false }, paintedField: { value: true },
+		...headlights.uniforms, hasFog: { value: false }, stacked: { value: false },
 		hasGrade: { value: false }, preserveEmissives: { value: false },
 		gradeShadows: { value: new Vector3() }, gradeHighlights: { value: new Vector3() }, gradeLift: { value: new Vector3() },
 		fogRemembered: { value: new Vector3() }, fogUnexplored: { value: new Vector3() }, fogRelief: { value: 0 },
@@ -118,9 +114,10 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 	return {
 		invalidateTerrain: function () { headlights.invalidateTerrain(); contour.invalidate(); },
 		draw: function (fog: BattlefieldFog | undefined, time: number, camera: OrthographicCamera, scene: Scene, inkDepth: InkFrameDepth | undefined, lighting: MissionLighting, lamps?: HeadlightFrame) {
+			uniforms.stacked.value = !inkDepth;
 			headlights.update(lamps);
 			const { grade, fogTint } = lighting;
-			if (!fog && !lamps && !grade) { if (color) release(); return; }
+			if (inkDepth && !fog && !lamps && !grade) { if (color) release(); return; }
 			renderer.getDrawingBufferSize(size);
 			if (size.x < 1 || size.y < 1) return;
 			if (!color || color.image.width !== size.x || color.image.height !== size.y) {
@@ -128,7 +125,6 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				uniforms.fieldColor.value = color;
 			}
 			uniforms.hasFog.value = Boolean(fog);
-			uniforms.paintedField.value = !inkDepth;
 			uniforms.hasGrade.value = Boolean(grade);
 			if (grade) {
 				uniforms.gradeShadows.value.set(...grade.shadows);
@@ -152,7 +148,7 @@ export const createBattlefieldFogPass = function (renderer: WebGLRenderer) {
 				if (inkDepth) {
 					uniforms.fieldDepth.value = inkDepth.texture;
 					uniforms.depthUV.value.copy(inkDepth.displayToTexture);
-				} else if (fog || lamps) {
+				} else {
 					// Match the painted scene's pixels so a headlight can't brighten
 					// alternating blocks along a roof or a moving rig silhouette.
 					const w = size.x, h = size.y;

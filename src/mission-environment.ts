@@ -146,7 +146,17 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		const value = new Group(); value.name = name; value.position.set(at.x, groundHeight(map.terrain, at), at.y); root.add(value);
 		// Keep objective rings and progress ticks at display resolution over the terrain.
 		const markings = new Group(); markings.userData['nativeEffects'] = true; value.add(markings);
-		const outline = new Mesh(geometry(new RingGeometry(radius - 3, radius, 64)), surface); outline.rotation.x = -Math.PI / 2; outline.position.y = 0.12; markings.add(outline);
+		// Break the perimeter into eight stripes. Leave the inner progress
+		// sweep continuous so its leading edge still indicates elapsed time.
+		const perimeter = geometry(new RingGeometry(radius - 4, radius, 64));
+		const triangles = perimeter.index;
+		if (triangles) {
+			const bands: number[] = [];
+			for (let i = 0; i < triangles.count; i++) if (Math.floor(i / 6) % 8 !== 7) bands.push(triangles.getX(i));
+			perimeter.setIndex(bands);
+		}
+		const outline = new Mesh(perimeter, surface);
+		outline.rotation.x = -Math.PI / 2; outline.position.y = 0.12; markings.add(outline);
 		const ticks = [-1, 1].flatMap(function (x) {
 			return [-1, 1].map(function (z) { return box(markings, surface, x * radius * 0.58, 0.15, z * radius * 0.58, 26, 0.3, 6); });
 		});

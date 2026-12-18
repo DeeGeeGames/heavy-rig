@@ -1,5 +1,10 @@
 import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Vector3, type MeshStandardMaterial } from 'three';
 import { createLowPolyParts } from './low-poly-parts';
+import type { TransportKind } from './transports';
+
+// Model units per 160 slices. Keep the carrier inside the plate budget
+// and give the moving doors and bridge towers their own finer pitch.
+const hullUnits = { wayfarer: 2080, dropship: 480, shuttle: 400, pod: 320 };
 
 type HullStation = readonly [along: number, centerY: number, halfHeight: number, halfBeam: number];
 type XYZ = readonly [x: number, y: number, z: number];
@@ -45,5 +50,15 @@ export const createShipParts = function (steel: string, accent = '#b44a40') {
 		geometry.setAttribute('position', new Float32BufferAttribute(vertices, 3)); geometry.computeVertexNormals();
 		parts.mesh(parent, name, geometry, material, x, 0, z);
 	};
-	return { ...parts, box, hull, beam, sash };
+	const batch = function (root: Group, vessel?: TransportKind | 'wayfarer', mainHull = root) {
+		if (!vessel) return parts.batch(root);
+		const auxiliaryUnit = vessel === 'wayfarer' ? 800 : 240;
+		parts.batch(root, function (assembly) {
+			// Both factions use the same hull and the carrier has twin bridges.
+			return assembly === mainHull
+				? { key: vessel + '/hull', unit: hullUnits[vessel] }
+				: { key: vessel + '/' + assembly.name, unit: auxiliaryUnit };
+		});
+	};
+	return { ...parts, box, hull, beam, sash, batch };
 };

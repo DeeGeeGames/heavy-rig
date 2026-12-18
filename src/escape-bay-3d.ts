@@ -1,19 +1,18 @@
-import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { MissionMap, MissionRuntime } from './campaign-types';
 import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE } from './escape-bay';
 import type { TerrainBakeSource } from './terrain-bake';
-import { finishMiniature } from './painted-miniature';
 
 type BayGate = NonNullable<MissionMap['rigBay']>;
 
 const makeBayKit = function () {
 	const cube = new BoxGeometry(1, 1, 1);
-	const steel = new MeshStandardMaterial({ color: '#415056', roughness: .86 });
-	const dark = new MeshStandardMaterial({ color: '#232e33', roughness: .94 });
-	const panel = new MeshStandardMaterial({ color: '#696e6b', roughness: .92 });
-	const brass = new MeshStandardMaterial({ color: '#b48045', roughness: .88 });
+	const steel = new MeshStandardMaterial({ color: '#415572', roughness: .86 });
+	const dark = new MeshStandardMaterial({ color: '#202c40', roughness: .94 });
+	const panel = new MeshStandardMaterial({ color: '#738398', roughness: .92 });
+	const brass = new MeshStandardMaterial({ color: '#d49042', roughness: .88 });
 	const lamp = new MeshBasicMaterial({ color: '#f6bb75' });
-	const green = new MeshBasicMaterial({ color: '#b5fbd0' });
+	const green = new MeshBasicMaterial({ color: '#8ff5db', toneMapped: false });
 	const white = new MeshBasicMaterial({ color: '#d5e5e1' });
 	const box = function (group: Group, material: MeshStandardMaterial | MeshBasicMaterial, x: number, y: number, z: number, width: number, height: number, depth: number) {
 		const mesh = new Mesh(cube, material);
@@ -72,25 +71,28 @@ export const createEscapeBayExterior = function (bay: BayGate) {
 const paintBayFloor = function (map: MissionMap) {
 	if (typeof document === 'undefined') return undefined;
 	const canvas = document.createElement('canvas');
-	canvas.width = 1536; canvas.height = Math.round(canvas.width * map.height / map.width);
+	canvas.width = map.width; canvas.height = map.height;
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return undefined;
-	ctx.scale(canvas.width / map.width, canvas.height / map.height);
-	ctx.fillStyle = '#3d4648'; ctx.fillRect(0, 0, map.width, map.height);
+	// Stamp the deck in whole world units, with a sunward lip and inset bolts.
+	ctx.fillStyle = '#262f41'; ctx.fillRect(0, 0, map.width, map.height);
 	for (let y = 0; y < map.height; y += 70) for (let x = 0; x < map.width; x += 76) {
-		ctx.fillStyle = (x + y) % 5 ? '#4b5353' : '#505857';
+		ctx.fillStyle = (x + y) % 5 ? '#455165' : '#495669';
 		ctx.fillRect(x + 1, y + 1, 74, 68);
+		ctx.fillStyle = '#607084'; ctx.fillRect(x + 1, y + 1, 74, 1);
+		ctx.fillStyle = '#303b4e';
+		for (const dx of [5, 69]) for (const dy of [5, 63]) ctx.fillRect(x + dx, y + dy, 2, 2);
 	}
 	ctx.strokeStyle = '#a4875b'; ctx.lineWidth = 2;
 	ctx.strokeRect(40, 42, map.width - 80, map.height - 82);
 	const pad = function (x: number, y: number, width: number, height: number, label: string, color: string) {
-		ctx.fillStyle = '#343d3e'; ctx.fillRect(x - width / 2, y - height / 2, width, height);
+		ctx.fillStyle = '#2c374b'; ctx.fillRect(x - width / 2, y - height / 2, width, height);
 		ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(x - width / 2 + 4, y - height / 2 + 4, width - 8, height - 8);
 		ctx.setLineDash([6, 5]); ctx.strokeRect(x - width / 2 + 10, y - height / 2 + 10, width - 20, height - 20); ctx.setLineDash([]);
 		ctx.textAlign = 'center'; ctx.font = 'bold 13px monospace'; ctx.fillStyle = color; ctx.fillText(label, x, y + height / 2 + 17);
 	};
-	pad(map.drop.x, map.drop.y, BAY_START_PAD_SIZE, BAY_START_PAD_SIZE, '01 / START PAD', '#c9bb8e');
-	for (const [index, point] of BAY_PARKING.entries()) pad(point.x, point.y, 79, 88, `PARK ${index + 1}`, '#96acaa');
+	pad(map.drop.x, map.drop.y, BAY_START_PAD_SIZE, BAY_START_PAD_SIZE, '01 / START PAD', '#ffd384');
+	for (const [index, point] of BAY_PARKING.entries()) pad(point.x, point.y, 80, 88, `PARK ${index + 1}`, '#9eb9c8');
 	const x = map.extraction.x;
 	ctx.strokeStyle = '#ae996b'; ctx.lineWidth = 3;
 	for (const side of [-1, 1]) {
@@ -101,6 +103,7 @@ const paintBayFloor = function (map: MissionMap) {
 	}
 	ctx.fillStyle = '#beae89'; ctx.font = 'bold 17px monospace'; ctx.textAlign = 'center'; ctx.fillText('BAY EXIT', x, 188);
 	const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace;
+	texture.magFilter = NearestFilter;
 	return texture;
 };
 
@@ -144,7 +147,6 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	box(art, brass, map.width - 12, 0, map.height / 2, 4, .6, map.height - 26);
 	box(art, brass, map.width / 2, 0, map.height - 12, map.width - 26, .6, 4);
 	const bakeSource: TerrainBakeSource = { art: [art], ground: slab };
-	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover: [], owner: initial,
 		update: function (mission: MissionRuntime) {

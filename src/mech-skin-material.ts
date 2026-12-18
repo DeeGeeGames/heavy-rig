@@ -1,3 +1,4 @@
+import { stackPaint } from './stack-paint';
 import { Color, Data3DTexture, LinearFilter, MeshStandardMaterial, RGFormat, Vector2, Vector3 } from 'three';
 import { SKIN_PALETTES, type MechSkinId } from './mech-skin';
 
@@ -97,6 +98,38 @@ export const applyMechSkinMaterial = function (material: MeshStandardMaterial, s
 	const second = surface === 'secondary' || surface === 'palette-secondary' || surface === 'pod' || surface === 'gun';
 	const colors = second ? secondary : primary;
 	const thresholds = second ? palette.secondaryThresholds : palette.thresholds;
+	// Select one camouflage swatch per occupied slice texel, so rotating a
+	// plate never blurs its pattern or paints its exposed mechanisms.
+	if (mode === 'pixel-plates' || mode === 'procedural') {
+		stackPaint.set(material, {
+			uniforms: {
+				mechPattern: pattern, patternReady,
+				primary: { value: primary }, secondary: { value: secondary },
+				thresholds: { value: new Vector2(...thresholds) }, secondThresholds: { value: new Vector2(...palette.secondaryThresholds) },
+			},
+			shader: `
+				uniform highp sampler3D mechPattern;
+				uniform float patternReady;
+				uniform vec3 primary[3], secondary[3];
+				uniform vec2 thresholds, secondThresholds;
+				${mode === 'pixel-plates' ? mechPlateShader(options.paintMask) : `vec2 mechPlate(vec3 color) {
+					if (all(equal(round(color * 255.), round(primary[1] * 255.)))) return vec2(1., 1.);
+					if (all(equal(round(color * 255.), round(secondary[1] * 255.)))) return vec2(2., 1.);
+					return vec2(0.);
+				}`}
+				vec3 stackCoat(vec3 paint, vec3 local) {
+					vec2 plate = mechPlate(sourceColor);
+					if (plate.x < .5) return paint;
+					// Stacked texels are already expressed in model units.
+					vec3 uvw = vec3(local.x, -local.z, local.y) * .5 + .5;
+					float value = textureLod(mechPattern, clamp(uvw, 0., 1.), 0.).${skin === 'freeholds' ? 'r' : 'g'};
+					vec2 limits = plate.x > 1.5 ? secondThresholds : thresholds;
+					int i = patternReady < .5 ? 1 : int(step(limits.x, value) + step(limits.y, value));
+					vec3 pigment = plate.x > 1.5 ? secondary[i] : primary[i];
+					return sRGBTransferOETF(vec4(pigment * plate.y, 1.)).rgb;
+				}`,
+		});
+	}
 	material.customProgramCacheKey = function () { return `mech-skin-1:${skinName}:${mode}:${options.paintMask === true}`; };
 	material.onBeforeCompile = function (shader) {
 		shader.uniforms['mechPattern'] = pattern;

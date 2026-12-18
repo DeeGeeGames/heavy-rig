@@ -18,6 +18,7 @@ import { groundHeight } from '../src/terrain-elevation';
 import { coolingStep, createMissionState, createState, movementStep, weaponsStep, type Controls, type Unit } from '../src/simulation';
 import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
 import { soleContacts, soleVertices, supportVertex } from './sole-contacts';
+import { createPlateCache } from '../src/stack-plates';
 import { holdTriggers } from './weapon-ticks';
 
 const chassisMeshes = function (node: Object3D) {
@@ -36,6 +37,38 @@ const loadLocalMechs = function () {
 		return Bun.file(new URL(url.replace('./assets/', '../public/assets/'), import.meta.url)).arrayBuffer();
 	});
 };
+
+test('shared Warden plates keep their markings regardless of spawn order and retire with the asset', async function () {
+	const load = loadLocalMechs();
+	const family = await loadPlayableMechFamily('warden', playableMechUrl('warden')).finally(function () { load.mockRestore(); });
+	const first = createPlateCache(), second = createPlateCache();
+	const models = family.map(function (factory) { return factory.create(); });
+	let disposed = 0, shared = 0;
+	try {
+		const [base, variant] = models;
+		if (!base || !variant) throw new Error('Missing Warden variants');
+		const original = first.parts(base.root);
+		for (const swapped of second.parts(variant.root)) {
+			const match = original.find(function (part) { return part.geometry === swapped.geometry; });
+			if (!match) continue;
+			const a = first.get(match), b = second.get(swapped);
+			if (!a || !b) throw new Error('Shared armor missing from sprite stack');
+			expect(a.getAttribute('pigment').array).toEqual(b.getAttribute('pigment').array);
+			if (second.get(match) !== b) throw new Error('Variant rebuilt the shared plate');
+			b.addEventListener('dispose', function () { disposed++; });
+			shared++;
+		}
+		expect(shared).toBeGreaterThan(0);
+		for (const model of models) model.dispose();
+		expect(disposed).toBe(0);
+		for (const factory of family) factory.dispose();
+		expect(disposed).toBe(shared);
+	} finally {
+		for (const model of models) model.dispose();
+		for (const factory of family) factory.dispose();
+		first.dispose(); second.dispose();
+	}
+});
 
 test('playable B/C cartridges fit their approved body and use their physical firing exits', async function () {
 	const load = loadLocalMechs();

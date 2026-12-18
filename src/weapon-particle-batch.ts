@@ -8,6 +8,21 @@ interface Particle {
 
 type Shape = 'solid' | 'flame' | 'smoke' | 'glow' | 'scuff' | 'wave';
 
+// The stamp travels with each puff. Shape and lighting use discrete cells,
+// while the particle's actual fade is continuous even at low opacity.
+export const smokeSprite = `
+	vec4 smokeAt(vec2 uv, vec4 tint) {
+		vec2 p = (floor(uv * 18.) + .5) / 9. - 1.;
+		float cloud = .74 - length(p);
+		cloud = max(cloud, .45 - length(p - vec2(-.33, .38)));
+		cloud = max(cloud, .36 - length(p - vec2(.49, .12)));
+		cloud = max(cloud, .31 - length(p - vec2(-.33, -.53)));
+		float alpha = .19 * step(.0, cloud) + .34 * step(.11, cloud) + .35 * step(.29, cloud);
+		float light = .62 + .40 * step(-.23, p.y - p.x) + .39 * step(.58, p.y - p.x);
+		return vec4(tint.rgb * light, tint.a * alpha);
+	}
+`;
+
 // Each shape takes one draw for the entire battlefield. Only the visible prefix
 // of the fixed-size instance buffers is uploaded as the simulation advances.
 export const createWeaponParticleBatch = function <T extends Particle>(
@@ -26,6 +41,9 @@ export const createWeaponParticleBatch = function <T extends Particle>(
 			#include <fog_pars_vertex>
 			void main() {
 				vColor = particleColor; vUv = uv;
+				#ifdef FLAME_PARTICLE
+					vUv.y = position.y + .5;
+				#endif
 				#if defined(SMOKE_PARTICLE) || defined(GLOW_PARTICLE)
 					vec4 mvPosition = modelViewMatrix * instanceMatrix[3];
 					mvPosition.xy += mat2(instanceMatrix) * position.xy;
@@ -39,19 +57,27 @@ export const createWeaponParticleBatch = function <T extends Particle>(
 		fragmentShader: `
 			varying vec4 vColor; varying vec2 vUv;
 			#include <fog_pars_fragment>
+			${smokeSprite}
 			void main() {
 				gl_FragColor = vColor;
-				vec2 p = vUv * 2.0 - 1.0;
 				#if defined(SMOKE_PARTICLE)
-					float r = length(p);
-					float lobes = sin(p.x * 8.0 + p.y * 3.0) * cos(p.y * 7.0 - p.x * 2.0);
-					gl_FragColor.a *= (1.0 - smoothstep(0.13, 0.94, r - 0.12 * lobes)) * (0.80 + 0.20 * lobes);
+					gl_FragColor = smokeAt(vUv, vColor);
 				#elif defined(GLOW_PARTICLE)
+					vec2 p = (floor(vUv * 20.) + .5) * .1 - 1.;
 					float r = dot(p, p);
-					gl_FragColor.rgb = mix(vColor.rgb, vec3(1.0, 0.93, 0.76), exp(-16.0 * r) * 0.74);
-					gl_FragColor.a *= exp(-5.0 * r) * (1.0 - smoothstep(0.65, 1.0, r));
+					float core = .34 * step(r, .11) + .45 * step(r, .035);
+					gl_FragColor.rgb = mix(vColor.rgb, vec3(1., .93, .76), core);
+					gl_FragColor.a *= .09 * step(r, .70) + .22 * step(r, .34) + .31 * step(r, .16) + .38 * step(r, .05);
+				#elif defined(FLAME_PARTICLE)
+					// Keep a bright throat and a short amber tip on each cone.
+					gl_FragColor.rgb *= mix(vec3(1., 1., 1.), vec3(1., .45, .13), step(.56, vUv.y));
+					gl_FragColor.a *= 1. - .34 * step(.78, vUv.y);
 				#elif defined(SCUFF_PARTICLE)
-					gl_FragColor.rgb *= mix(0.38, 1.0, smoothstep(0.61, 0.82, length(p)));
+					float r = length((floor(vUv * 12.) + .5) / 6. - 1.);
+					gl_FragColor.rgb *= .29 + .71 * step(.68, r);
+				#elif defined(WAVE_PARTICLE)
+					// Two concentric levels on the advancing pressure front.
+					gl_FragColor.a *= .38 + .62 * step(.97, length(vUv * 2. - 1.));
 				#endif
 				#include <colorspace_fragment>
 				#include <fog_fragment>

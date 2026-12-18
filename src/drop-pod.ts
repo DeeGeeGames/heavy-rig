@@ -100,7 +100,7 @@ export const createDropPod = function () {
 	const brow = parts.group(root, 'upper-hatch'); brow.position.set(0, 212, hinge - 16);
 	parts.hull(brow, 'upper-hatch-plate', steel, 'x', 0, [[-82, -17, 16, 9], [-72, -17, 18, 11], [72, -17, 18, 11], [82, -17, 16, 9]]);
 	box(brow, 'hatch-lamp', glass, 0, -12, 11, 52, 5, 2);
-	parts.batch(root);
+	parts.batch(root, 'pod', capsule);
 	const jets = createLiftExhaust(capsule, ports, 40, 14);
 	const setRamp = function (open: number) {
 		const travel = Math.max(0, Math.min(1, open));

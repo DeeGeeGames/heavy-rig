@@ -46,7 +46,7 @@ export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: 
 
 // Weapon geometry shares its stable rig with combat. Suspension and leg motion
 // remain presentation data; every view uses this same production factory.
-const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId = 'warden', skin: MechFinish = 'original', entryPlanes?: Plane[], siloWeapon: WeaponId = 'autocannon'): MechAssetModel {
+export const createFieldMech = function (kind?: EnemyKind, commander = false, frame: FrameId = 'warden', skin: MechFinish = 'original', entryPlanes?: Plane[], siloWeapon: WeaponId = 'autocannon'): MechAssetModel {
 	if (kind === 'silo-turret') return createSiloTurret(siloWeapon);
 	if (kind === 'artillery') return createArtilleryEmplacement(entryPlanes);
 	if (kind && isVehicleKind(kind)) return createEnemyVehicle(kind, { entryPlanes });
@@ -262,8 +262,8 @@ const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId =
 	};
 };
 
-export const createMech = function (...args: Parameters<typeof makeMech>): MechAssetModel {
-	const model = makeMech(...args);
+export const createMech = function (...args: Parameters<typeof createFieldMech>): MechAssetModel {
+	const model = createFieldMech(...args);
 	finishMiniature(model.root, 'armor');
 	return model;
 };

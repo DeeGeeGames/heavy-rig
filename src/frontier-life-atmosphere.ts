@@ -1,5 +1,5 @@
 import {
-	BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, LinearFilter, Mesh, MeshBasicMaterial,
+	BufferGeometry, Color, DataTexture, DoubleSide, Float32BufferAttribute, NearestFilter, Mesh, MeshBasicMaterial,
 	PlaneGeometry, RGBAFormat, ShaderMaterial, Sprite, SpriteMaterial, UniformsLib, UniformsUtils, type Group,
 } from 'three';
 import { stagePoint } from './frontier-life-art';
@@ -35,11 +35,11 @@ const wispTexture = function (variant: number) {
 		const tooth = noise(x * 7, y * 8.1, variant + 3), fold = noise(x * 4.25, y * 5.2, variant + 7);
 		const eddy = soft((1 - r * (.83 + cloud * .22)) / .78);
 		const core = (.32 + cloud * .68) * (.49 + tooth * .51) * (.57 + fold * .43) * (1.07 - r * .18);
-		rgbAlpha[(row * n + col) * 4 + 3] = Math.round(255 * eddy * core * soft((.99 - r) / .14));
+		rgbAlpha[(row * n + col) * 4 + 3] = Math.round(15 * eddy * core * soft((.99 - r) / .14)) * 17;
 	}
 	const tex = new DataTexture(rgbAlpha, n, n, RGBAFormat);
-	tex.minFilter = LinearFilter;
-	tex.magFilter = LinearFilter;
+	tex.minFilter = NearestFilter;
+	tex.magFilter = NearestFilter;
 	tex.needsUpdate = true;
 	return tex;
 };
@@ -193,16 +193,17 @@ const snowCurl = function (root: Group, terrain: FieldTerrain, origin: Point) {
 				uniform vec3 iceShade;
 				uniform vec3 glint;
 				void main() {
-					float t = filament.x;
+					vec2 cell = (floor(filament * vec2(156., 18.)) + .5) / vec2(156., 18.);
+					float t = cell.x;
 					float slip = 36.0 * t - clock * 3.0;
-					float curl = filament.y + .09 * sin(slip) * sin(t * 12.0 + clock);
+					float curl = cell.y + .09 * sin(slip) * sin(t * 12.0 + clock);
 					float edge = smoothstep(.04, .35, curl) * (1.0 - smoothstep(.62, .96, curl));
 					float taper = smoothstep(0.0, .3, t) * (1.0 - smoothstep(.65, 1.0, t));
 					float rough = .57 + .24 * sin(slip + curl * 19.0) + .15 * sin(93.6 * t - 8.0 * clock + curl * 32.0);
 					float core = (curl - .59 + .055 * sin(18.0 * t - 2.0 * clock)) * 5.25;
 					float shine = exp(-core * core);
 					float alpha = strength * taper * edge * (.13 + rough * (.26 + shine * .28));
-					gl_FragColor = vec4(mix(iceShade, glint, clamp(.18 + .86 * shine, 0.0, 1.0)), alpha);
+					gl_FragColor = vec4(mix(iceShade, glint, .18 + .40 * min(2., floor(shine * 3.))), floor(alpha * 16. + .5) / 16.);
 					#include <tonemapping_fragment>
 					#include <colorspace_fragment>
 					#include <fog_fragment>
