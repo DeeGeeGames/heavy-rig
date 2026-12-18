@@ -1,6 +1,6 @@
 import type { Biome, MissionMap } from './campaign-types';
 import { paintCompoundPavement } from './site-scenery';
-import { addRoadSegment } from './road-paint';
+import { addRoadSegment, hardRoadRadius } from './road-paint';
 import { paintGullyWash } from './gully-art';
 import { randomSource } from './universe';
 import { paintWetlandChannels } from './wetland-art';
@@ -49,11 +49,15 @@ const dirtRoadRandom = function (seed: number) {
 	return random;
 };
 
+export const dirtRoadWidth = function (biome: SurfaceBiome, index: number) {
+	return (index ? 66 : 89) * (biome === 'steppe' ? .52 : 1);
+};
+
 const paintDirtRoads = function (ctx: CanvasRenderingContext2D, map: MissionMap, biome: SurfaceBiome, random: () => number) {
 	const roads = map.terrain?.roads ?? [];
 	const [shoulder, top, rut] = dirtTracks[biome];
 	const trails = roads.map(function (road, index) {
-		return { road, width: (index ? 66 : 89) * (biome === 'steppe' ? .52 : 1) };
+		return { road, width: dirtRoadWidth(biome, index) };
 	});
 	ctx.save();
 	// Blend each band once. Separate translucent strokes darken at every overlap.
@@ -103,8 +107,7 @@ export const paintHardRoadShoulders = function (ctx: CanvasRenderingContext2D, m
 	const random = randomSource(map.seed ^ 0x43a2c719);
 	ctx.save();
 	for (const [roadIndex, road] of roads.entries()) {
-		// Match the haul and service shoulder radii in paintFieldRoads.
-		const edge = roadIndex === 0 ? 56 : 45;
+		const edge = hardRoadRadius(roadIndex);
 		for (const [i, to] of road.entries()) {
 			const from = road[i - 1];
 			if (!from) continue;
