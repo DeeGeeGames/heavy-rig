@@ -5,6 +5,7 @@ import { drapeGroundGeometry, invalidateGroundGeometry } from './terrain-decals'
 import { groundHeight } from './terrain-elevation';
 import { fieldClippingPlanes } from './field-clipping';
 import { armorColor, sectionArcs, type Section } from './rig-armor';
+import { TORSO_LIMIT } from './torso-arc';
 
 const radius = 192;
 export const createFiringArc = function () {
@@ -48,8 +49,15 @@ export const createFiringArc = function () {
 	mesh.name = 'player-firing-arc';
 	mesh.visible = false;
 	mesh.renderOrder = 10;
-	// Armor belongs to the torso. Keep the original heading tick on the legs.
-	const tick = new Mesh(new PlaneGeometry(19, 3.5).rotateX(-Math.PI / 2).translate(radius, 0, 0),
+	// Armor follows the torso. The short heading tick and both stops follow the legs.
+	const marks = [0, -TORSO_LIMIT, TORSO_LIMIT].map(function (angle) {
+		return new PlaneGeometry(angle === 0 ? 19 : 34, angle === 0 ? 3.5 : 5)
+			.rotateX(-Math.PI / 2).translate(radius, 0, 0).rotateY(-angle);
+	});
+	const ticks = mergeGeometries(marks);
+	for (const mark of marks) mark.dispose();
+	if (!ticks) throw new Error('Cannot batch firing arc markings');
+	const tick = new Mesh(ticks,
 		new MeshBasicMaterial({ color: '#e2fff7', transparent: true, depthWrite: false, toneMapped: false }));
 	tick.renderOrder = 11;
 	mesh.add(tick);

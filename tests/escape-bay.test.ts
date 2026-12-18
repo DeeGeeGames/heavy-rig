@@ -4,7 +4,7 @@ import { HEAT_LOCK, HEAT_RECOVERY, usableMount } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { BAY_PARKING, bayTanksRemaining, createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
 import { createEscape } from '../src/intro';
-import { distance, playerCombatTargets, type Controls } from '../src/simulation';
+import { angleDelta, distance, playerCombatTargets, type Controls } from '../src/simulation';
 
 const scenarios = [
 	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: true, targeting: 'gamepad' },
@@ -219,6 +219,12 @@ for (const { frame, weaponOverheat, hasCoolant, targeting } of scenarios) test(`
 			const [tank] = state.enemies.slice().sort(function (a, b) { return distance(a, state.player) - distance(b, state.player); });
 			if (!tank) throw new Error('The destruction drill needs a live tank');
 			const separation = { x: tank.x - state.player.x, y: tank.y - state.player.y };
+			// Steer sideways to bring a rear tank into the arc without engaging reverse.
+			const delta = angleDelta(state.player.angle, Math.atan2(separation.y, separation.x));
+			if (Math.abs(delta) > Math.PI / 2) {
+				step({ aim: tank, throttleTarget: 1, heading: state.player.angle + Math.sign(delta) * Math.PI / 2 });
+				continue;
+			}
 			step({ aim: tank, targetId: tank.id, throttleTarget: 0, heading: Math.atan2(separation.y, separation.x), fire: [true, true, false, false] });
 			if (drillStage() === 'overheat') {
 				expect(weaponOverheat).toBe(true);

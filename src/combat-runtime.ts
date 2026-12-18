@@ -213,7 +213,6 @@ export const createCombatRuntime = function () {
 				const playerEntity = world.spawn({ combatOwned: true, player: true, position, heading, drive, aim, health, reactor, weaponBank, headlights: { on: snapshot.player.headlightsOn } });
 				for (const squadmate of squadmates) world.spawn({ combatOwned: true, combatOrder: nextOrder(), squadmate });
 				const player: Player = {
-					fullTraverse: true,
 					get headlightsOn() { return component(playerEntity.id, 'headlights').on; }, set headlightsOn(value) { writeField(playerEntity.id, 'headlights', 'on', value); },
 					get x() { return component(playerEntity.id, 'position').x; }, set x(value) { writeField(playerEntity.id, 'position', 'x', value); },
 					get y() { return component(playerEntity.id, 'position').y; }, set y(value) { writeField(playerEntity.id, 'position', 'y', value); },

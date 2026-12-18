@@ -3,7 +3,7 @@ import { createState, movementStep, step, type Controls } from '../src/simulatio
 import { getFrame, type FrameId } from '../src/frames';
 import { frameWeight } from '../src/combat-resources';
 import { parseProfile } from '../src/profile';
-import { inFiringArc } from '../src/torso-arc';
+import { inFiringArc, TORSO_LIMIT } from '../src/torso-arc';
 import { SPRINT_SPEED_MULTIPLIER } from '../src/sprint';
 
 const idle: Controls = { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 0 }, fire: [false, false, false, false], coolant: false };
@@ -119,23 +119,23 @@ describe('control modes', function () {
 		expect(p.x).toBeCloseTo(x);
 		expect(p.angle).toBeCloseTo(Math.PI / 2);
 		expect(p.speed).toBeCloseTo(frameWeight(state.frame, state.loadout).speed, 0);
-		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
-		expect(state.stats.shotsFired).toBeGreaterThan(0);
+		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
+		expect(state.stats.shotsFired).toBe(0);
 		movementStep(state, { ...input, heading: -Math.PI / 2 }, 1 / 60);
 		expect(p.angle).toBeCloseTo(Math.PI / 2);
 		expect(p.arcadeBacking).toBe(true);
 		expect(p.speed).toBeGreaterThan(0);
 	});
-	test('stationary Arcade aim reaches the rear without moving the feet', function () {
+	test('stationary Arcade aim stops at the limit without moving the feet', function () {
 		const state = createState();
 		const p = state.player;
 		const start = { x: p.x, y: p.y };
 		const input = { ...idle, faceAim: true, throttleTarget: 0, aim: { x: p.x, y: p.y + 100 } };
 		const heading = p.angle;
 		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
-		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
+		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
 		expect(p.angle).toBe(heading);
-		expect(Math.cos(p.turret - heading)).toBeCloseTo(-1);
+		expect(Math.abs(p.turret - heading)).toBeCloseTo(TORSO_LIMIT);
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
 	});

@@ -87,7 +87,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
 		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
 			: `Use ${next} with two tanks in view to switch to a different one.`],
-		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue}`],
+		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue} Turn your legs if the tank is out of arc.`],
 		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
 		overheat: ['Reactor shutdown', recoverCue],
 		recover: ['Reactor cooling', recoverCue],
@@ -148,7 +148,7 @@ interface BriefingCopy {
 
 const torsoMovement = function (prompts: EscapePrompts): ControlRow {
 	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
-	const detail = arcade ? 'Move backward to retreat without turning around. Aim in any direction, even directly behind you.'
+	const detail = arcade ? 'Move backward to retreat without turning around. The long ticks mark your firing limits.'
 		: 'You steer the legs separately from the sights.';
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
