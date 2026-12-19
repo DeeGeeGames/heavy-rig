@@ -7,5 +7,9 @@
 #rig-test-panel p { margin: 6px 0 0; line-height: 1.5; }
 #rig-test-panel.rig-test-backup:not([open]) { width: max-content; }
 @media (max-width: 600px) { #rig-test-panel { top: 58px; } }
+/* Leave the portrait objective and tracked scout's range visible above the drill. */
+@media (orientation: portrait) and (min-height: 600px) {
+	.touch-enabled #rig-test-panel:has(#test-mouse-legs) { top: calc(108px + env(safe-area-inset-top)); }
+}
 .rig-test-finishes:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 8px 0; }
 .rig-test-finishes label { display: inline-flex; align-items: center; gap: 4px; }

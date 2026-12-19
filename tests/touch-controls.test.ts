@@ -3,7 +3,7 @@ import ECSpresso from 'ecspresso';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { createEscapeBay } from '../src/escape-bay';
 import { createTouchFacing, createTouchDrive, createTouchTargeting, visibleTouchContacts, type TouchContact } from '../src/touch-controls';
-import { createMissionState, type Point } from '../src/simulation';
+import { createMissionState, createState, movementStep, type Point } from '../src/simulation';
 import { FACILITY_TARGET_ID } from '../src/missions';
 
 const contact = function (id: number, x: number): TouchContact { return { id, point: { x, y: 100 }, screen: { x, y: 100 }, label: 'SCOUT' }; };
@@ -108,7 +108,7 @@ test('only the owning pointer can reset throttle decay while driving', function 
 	stick.cancel(1); expect(stick.decay).toBe(true); expect(stick.read()).toEqual({ drive: 0, turn: 0 });
 });
 
-test('touch free aim holds a heading through translation until explicitly cleared', function () {
+test('Tank direct fire holds a heading through translation until explicitly cleared', function () {
 	const facing = createTouchFacing();
 	facing.select({ x: 100, y: 100 }, { x: 0, y: 100 });
 	const rig = { x: 200, y: 300, angle: Math.PI };
@@ -116,6 +116,29 @@ test('touch free aim holds a heading through translation until explicitly cleare
 	expect(facing.anchor()).toEqual({ x: 100, y: 100 });
 	facing.clear();
 	expect(facing.resolve(rig)).toBeUndefined();
+});
+
+test('Arcade returns to face the tapped ground marker after walking across its line of sight', function () {
+	const state = createState();
+	const p = state.player;
+	const marker = { x: p.x, y: p.y - 140 };
+	const facing = createTouchFacing();
+	facing.select(marker, p);
+	const move = function (throttleTarget: number) {
+		const aim = facing.resolve(p, true);
+		if (!aim) throw new Error('Lost the ground marker');
+		movementStep(state, { aim, faceAim: true, heading: 0, throttleTarget, drive: 0, turn: 0, stop: false,
+			fire: [false, false, false, false], coolant: false }, 1 / 60);
+	};
+	for (let tick = 0; tick < 120; tick++) move(1);
+	expect(p.x).toBeGreaterThan(marker.x + 30);
+	expect(p.angle).toBeGreaterThan(-Math.PI / 2);
+	for (let tick = 0; tick < 180; tick++) move(0);
+	const bearing = Math.atan2(marker.y - p.y, marker.x - p.x);
+	expect(p.angle).toBeCloseTo(bearing);
+	expect(p.turret).toBeCloseTo(bearing);
+	facing.clear();
+	expect(facing.resolve(p, true)).toBeUndefined();
 });
 
 test('touch tracking follows a live world contact and clears on retap or destruction without switching targets', function () {

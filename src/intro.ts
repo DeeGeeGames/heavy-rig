@@ -104,8 +104,8 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts): st
 		: prompts.device === 'gamepad' ? `${arcade ? 'Left stick chooses your direction.' : 'Left stick left/right turns your legs.'} ${button(prompts.controller.stop)} stops.`
 			: `${arcade ? 'Movement keys choose your direction.' : `${key('left')} / ${key('right')} turn your legs.`} ${key('stop')} stops.`;
 	const aim = prompts.device === 'touch' ? 'Tap a guard to track it, or use NEXT. Arm group chips, then hold FIRE.'
-		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'rotate' ? 'Right stick left/right turns your torso.' : arcade ? 'Hold the right stick to face your aim.' : 'Point the right stick to aim.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
-			: `${arcade ? 'Your legs turn toward the mouse cursor.' : 'Mouse aim turns your torso independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
+		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'rotate' ? 'Right stick left/right turns your torso.' : 'Point the right stick to aim.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
+			: `${arcade ? 'Aim with the mouse. Stop moving to face the cursor.' : 'Mouse aim turns your torso independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
 	const coolant = prompts.device === 'touch' ? 'VENT' : prompts.device === 'gamepad' ? button(prompts.controller.coolant) : key('coolant');
 	if (time < 7) return `ALARMS ARE UP. Head southeast to the green evacuation point. ${drive}`;
 	if (time < 9) return '';

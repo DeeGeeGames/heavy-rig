@@ -42,7 +42,7 @@ describe('control modes', function () {
 			expect(state.player.angle).toBeCloseTo(heading);
 		}
 	});
-	test('Arcade slows lateral travel without steering it or slowing forward sprint', function () {
+	test('Arcade turns a sustained sidestep into a walk without removing the lateral speed penalty', function () {
 		const measure = function (frame: FrameId, heading: number, sprint: boolean) {
 			const state = createState({ frame });
 			const p = state.player;
@@ -51,9 +51,11 @@ describe('control modes', function () {
 			for (let tick = 0; tick < 210; tick++) {
 				const aim = { x: p.x + 500, y: p.y };
 				movementStep(state, { ...idle, aim, arcadeMouseAim: aim, heading, throttleTarget: 1, sprint }, 1 / 60);
+				if (tick === 11) expect(p.angle).toBeCloseTo(0, 8);
 			}
 			expect(p.travelAngle).toBeCloseTo(heading, 8);
-			expect(p.angle).toBeCloseTo(0, 8);
+			expect(Math.abs(angleDelta(p.angle, heading))).toBeLessThan(Math.PI / 18);
+			expect(Math.abs(angleDelta(p.angle, p.turret))).toBeLessThan(PLAYER_TORSO_LIMIT);
 			expect(Math.abs(p.turret)).toBeLessThan(.01);
 			return p.speed / cruise;
 		};
@@ -142,6 +144,24 @@ describe('control modes', function () {
 		expect(p.turret).toBeCloseTo(0);
 		expect(p.y).toBeLessThan(start.y);
 	});
+	test('releasing Point preserves strafe speed in motion and uses the resting legs for the next retreat', function () {
+		const state = createState(); const p = state.player;
+		p.angle = p.turret = 0;
+		const left = { ...idle, heading: -Math.PI / 2, throttleTarget: 1 };
+		for (let tick = 0; tick < 180; tick++) {
+			movementStep(state, { ...left, faceAim: true, aim: { x: p.x + 220, y: p.y, controller: true } }, 1 / 60);
+		}
+		const limit = p.driveVectors?.speedLimit;
+		if (limit === undefined) throw new Error('Missing lateral speed limit');
+		movementStep(state, left, 1 / 60);
+		expect(p.driveVectors?.speedLimit).toBeCloseTo(limit, 1);
+		for (let tick = 0; tick < 240; tick++) movementStep(state, { ...idle, throttleTarget: 0 }, 1 / 60);
+		const y = p.y;
+		for (let tick = 0; tick < 90; tick++) movementStep(state, { ...idle, heading: Math.PI / 2, throttleTarget: 1 }, 1 / 60);
+		expect(p.y).toBeGreaterThan(y);
+		expect(p.arcadeBacking).toBe(true);
+		expect(p.angle).toBeCloseTo(-Math.PI / 2);
+	});
 	test('stationary Arcade aim without a cursor or held stick stops at the limit without moving the feet', function () {
 		const state = createState();
 		const p = state.player;
@@ -189,7 +209,7 @@ describe('control modes', function () {
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBeGreaterThan(start.y);
 	});
-	test('Arcade mouse centering strafes at reduced speed and backpedals at the weighted reverse speed without steering travel', function () {
+	test('Arcade keeps the cursor in reach while walking across it or backing away at the weighted reverse speed', function () {
 		for (const backing of [false, true]) {
 			const state = createState(); const p = state.player; p.angle = p.turret = 0;
 			const start = { x: p.x, y: p.y };
@@ -208,7 +228,9 @@ describe('control modes', function () {
 				expect(p.speed).toBeLessThan(weight.speed);
 				expect(p.x).toBeCloseTo(start.x, 8);
 				expect(p.y).toBeLessThan(start.y);
-				expect(p.angle).toBeGreaterThan(0);
+				expect(p.angle).toBeLessThan(-Math.PI / 3);
+				expect(p.turret).toBeGreaterThan(0);
+				expect(p.turret).toBeCloseTo(Math.atan2(aim.y - p.y, aim.x - p.x));
 			}
 		}
 	});

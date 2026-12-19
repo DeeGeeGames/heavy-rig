@@ -3115,6 +3115,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			};
 			makeInput = function (): GroupControls {
 				let centerTorso = false;
+				let faceAim = Boolean(pointed);
 				if (aimMode === 'pointer') {
 					// Re-evaluate moving contacts every step, even with a stationary mouse.
 					const contact = ray && canPick ? mouseAim(state, ray, inAssistRange, arcadeMouseAim !== undefined) : undefined;
@@ -3128,8 +3129,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				} else {
 					const locked = touchTargeting.resolveCombat(state);
 					acquiredTargetId = locked?.id;
-					const trackedAim = locked?.point ?? touchFacing.resolve(state.player);
+					const trackedAim = locked?.point ?? touchFacing.resolve(state.player, arcade);
 					centerTorso = trackedAim === undefined;
+					faceAim = arcade && trackedAim !== undefined;
 					if (trackedAim) aim = { x: trackedAim.x, y: trackedAim.y };
 				}
 				if (centerTorso) {
@@ -3155,7 +3157,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				return {
 					...(arcade ? { throttleTarget: Math.min(1, length), ...(heading === undefined ? {} : { heading }) } : {}),
 					...(arcadeMouseAim ? { arcadeMouseAim } : {}),
-					...(state !== movementFacingYard && pointed ? { faceAim: true } : {}),
+					...(state !== movementFacingYard && faceAim ? { faceAim } : {}),
 					...(aimMode === 'gamepad' && !pointed ? { turretTurn: rotateAim ? pad.aimX : 0 } : {}),
 					...(centerTorso ? { centerTorso } : {}),
 					boost, boostHeading,
@@ -3226,6 +3228,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}
 			}
 			if (changedDrill) {
+				if (movedToDrillLane) clearTouchFacing();
 				if (changedDrill === 'missiles') {
 					presentation.setZoom(MIN_COMBAT_ZOOM); pointer = undefined;
 					acquiredTargetId = undefined;

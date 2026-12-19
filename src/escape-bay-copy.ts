@@ -74,8 +74,8 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		: 'Arm a ready group, then track a tank and hold FIRE.';
 	const destroyCue = touch ? touchDestroyCue
 		: `Aim at a tank and hold ${fire}.`;
-	const turnCue = prompts.legControls === 'arcade' && !touch && (!gamepad || prompts.torsoAim === 'point')
-		? 'Keep aiming to turn your legs toward the tank.' : 'Turn your legs if the tank is out of arc.';
+	const turnCue = touch || prompts.legControls === 'arcade' && (!gamepad || prompts.torsoAim === 'point')
+		? 'Stop moving to face the tank while aiming.' : 'Turn your legs if the tank is out of arc.';
 	const copy: Record<BayStage, readonly [string, string]> = {
 		arcade: ['Arcade movement', hold('left')],
 		tank: ['Tank movement', hold('left')],
@@ -151,7 +151,7 @@ interface BriefingCopy {
 const torsoMovement = function (prompts: EscapePrompts, stage: 'aim' | 'rotate'): ControlRow {
 	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
 	const detail = !arcade ? 'You steer the legs separately from the sights.'
-		: stage === 'aim' && prompts.device !== 'touch' ? 'Your legs turn toward your aim. You can strafe or back away while aiming.'
+		: stage === 'aim' ? 'At rest your legs face your aim. Tap sideways to sidestep or hold to turn into the walk.'
 			: 'Move backward to retreat without turning around. The shaded arc shows where you can aim.';
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
@@ -176,7 +176,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 		case 'aim': return {
 			title: gamepad ? 'Point Aim' : 'Torso Aim',
 			controls: [
-				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to hold your heading.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' },
+				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to hold your heading.' : touch ? 'Track that spot as you move. Tap the blue marker to clear it.' : 'Point where you want the torso to aim.' },
 				torsoMovement(prompts, stage),
 			],
 			note: 'Follow the objective bar. Continue from the lit start pad when you’re ready.',

@@ -51,6 +51,7 @@ export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
 export type AimPoint = Point | SpatialPoint | (Point & { controller: true }) | ((Point | SpatialPoint) & { mouseGround: Point; steeringToAim?: boolean });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
+interface ArcadeWalk { readonly driveAngle: number; readonly heading?: number; readonly heldFor: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
 export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: number; direction: SpatialPoint; elapsed: number }
@@ -151,7 +152,7 @@ export interface CombatStateView {
 	authoredPose?: AuthoredPoseContext | undefined;
 	mission?: MissionRuntime;
 	frame: FrameId; difficulty: Difficulty; phase: 'combat'; loadout: WeaponMount[]; seed: number; stats: CombatStats; strikes: CombatCollection<ArtilleryStrike>;
-	player: RigBody & { dashTrial?: boolean; headlightsOn: boolean; travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
+	player: RigBody & { dashTrial?: boolean; headlightsOn: boolean; travelAngle?: number | undefined; arcadeBacking?: boolean | undefined; arcadeWalk?: ArcadeWalk | undefined; sprinting?: boolean | undefined; driveVectors?: DriveVectors | undefined };
 	squadmates: readonly Squadmate[];
 	relay: number; enemies: CombatCollection<Unit>; shots: CombatCollection<Shot>; effects: CombatCollection<Effect>; wave: number; spawned: number; spawnIn: number;
 	intermission: number; cannonIn: number; time: number; kills: number; shake: number;
@@ -1075,22 +1076,57 @@ const arcadeFacing = function (p: CombatStateView['player'], input: Controls) {
 	const mouse = input.arcadeMouseAim;
 	if (!mouse && !input.faceAim) return;
 	// Hold facing while the cursor or an elevated sight crosses the rig itself.
-	if (mouse && !outsideCursorDeadZone(p, mouse, input.aim)) return p.angle;
+	if (mouse && !outsideCursorDeadZone(p, mouse, input.aim)) return null;
 	return Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
 };
 
-const steerArcade = function (p: CombatStateView['player'], heading: number | undefined, aim: number | undefined, turn: number) {
-	if (heading === undefined && Math.abs(p.speed) < .5 && !p.throttle) p.arcadeBacking = false;
-	if (aim !== undefined) {
-		p.angle += clamp(angleDelta(p.angle, aim), -turn, turn);
-		if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
-		return;
+const SIDESTEP_SECONDS = .25;
+const WALK_AIM_LIMIT = 85 * Math.PI / 180;
+
+const walkFacing = function (legs: number, aim: number, walk: ArcadeWalk, backing: boolean, turn: number) {
+	// During a tap, keep the feet planted unless the torso needs room.
+	const current = angleDelta(aim, legs);
+	const preferred = walk.heading === undefined ? 0 : walk.heldFor <= SIDESTEP_SECONDS ? current
+		: angleDelta(aim, walk.heading + (backing ? Math.PI : 0));
+	const goal = clamp(preferred, -WALK_AIM_LIMIT, WALK_AIM_LIMIT);
+	// Stay in aim-relative space. The shortest world turn can take an
+	// otherwise reachable shot through the blind sector behind the rig.
+	return legs + clamp(goal - current, -turn, turn);
+};
+
+const steerArcade = function (p: CombatStateView['player'], heading: number | undefined, aim: number | null | undefined, rate: number, dt: number) {
+	const turn = rate * dt;
+	if (heading === undefined && Math.abs(p.speed) < .5 && !p.throttle) {
+		p.arcadeBacking = false;
+		// After coasting to a stop without a lock, the next push is relative
+		// to the visible legs, even if they finished a turn away from aim.
+		if (aim === undefined && p.arcadeWalk) p.arcadeWalk = undefined;
 	}
-	if (heading === undefined) return;
-	// Separate enter and exit angles keep diagonal retreats from flipping the legs.
-	p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? 1.91 : 2.25);
-	const facing = heading + (p.arcadeBacking ? Math.PI : 0);
-	p.angle += clamp(angleDelta(p.angle, facing), -turn, turn);
+	// Retain the original rate-limited facing for strafe, sprint and reverse
+	// speeds, including when the right stick briefly crosses neutral.
+	const walk = p.arcadeWalk;
+	let driveAngle = walk?.driveAngle ?? p.angle;
+	if (aim === undefined) {
+		if (heading !== undefined) {
+			// Separate enter and exit angles keep diagonal retreats from flipping the legs.
+			p.arcadeBacking = Math.abs(angleDelta(driveAngle, heading)) > (p.arcadeBacking ? 1.91 : 2.25);
+			const facing = heading + (p.arcadeBacking ? Math.PI : 0);
+			driveAngle += clamp(angleDelta(driveAngle, facing), -turn, turn);
+			p.angle = walk ? p.angle + clamp(angleDelta(p.angle, facing), -turn, turn) : driveAngle;
+		}
+		if (walk) p.arcadeWalk = { driveAngle, heldFor: 0 };
+		return driveAngle;
+	}
+	if (aim !== null) driveAngle += clamp(angleDelta(driveAngle, aim), -turn, turn);
+	if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(driveAngle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
+	// Adjacent keyboard directions are up to 60° apart on the ground.
+	// A sharper change starts a fresh sidestep.
+	const continuing = heading !== undefined && walk?.heading !== undefined && Math.abs(angleDelta(walk.heading, heading)) <= Math.PI / 3 + 1e-9;
+	const next = heading === undefined ? { driveAngle, heldFor: 0 }
+		: { driveAngle, heading, heldFor: (continuing ? walk.heldFor : 0) + dt };
+	p.arcadeWalk = next;
+	if (aim !== null) p.angle = walkFacing(p.angle, aim, next, Boolean(p.arcadeBacking), turn);
+	return driveAngle;
 };
 
 const interruptMounts = function (mounts: readonly WeaponMount[]) {
@@ -1124,6 +1160,7 @@ const shutDownPlayer = function (state: CombatStateView, input: Controls) {
 	delete p.boostUntil;
 	p.travelAngle = undefined;
 	p.arcadeBacking = undefined;
+	p.arcadeWalk = undefined;
 };
 
 export const movementStep = function (state: CombatStateView, input: Controls, dt: number) {
@@ -1172,6 +1209,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 			p.speed *= Math.cos(p.travelAngle - p.angle);
 			p.motorSpeed = p.speed;
 			p.travelAngle = undefined;
+			p.arcadeWalk = undefined;
 		}
 	} else if (p.travelAngle === undefined) {
 		p.arcadeBacking = p.throttle < 0 || (p.throttle === 0 && p.speed < 0);
@@ -1195,7 +1233,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 			p.angle += angleDelta(p.angle, facing) * dt / remaining;
 		} else {
 			p.travelAngle = targetHeading;
-			steerArcade(p, targetHeading, legAim, dt * frame.turnRate);
+			steerArcade(p, targetHeading, legAim, frame.turnRate, dt);
 		}
 		moveBody(p, dash.x, dash.y, bounds, terrain, RIG_RADIUS, blockers);
 		p.brace = 0;
@@ -1210,14 +1248,15 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const demand = input.stop ? 0 : clamp(input.throttleTarget, 0, 1);
 		const heading = demand > 0 ? input.heading ?? p.angle + turn : undefined;
 		const mass = clamp((frame.mass - 40) / 65, 0, 1);
-		steerArcade(p, heading, legAim, pivot * dt);
+		const driveAngle = steerArcade(p, heading, legAim, pivot, dt);
 		const response = demand === 0 ? 1.8 : 1.15 - .35 * mass;
 		// Stop cancels the setting immediately. Mass still governs braking distance.
 		p.throttle = input.stop ? 0 : p.throttle + clamp(demand - p.throttle, -response * dt, response * dt);
 		targetHeading = heading ?? p.travelAngle ?? p.angle;
-		const side = Math.sin(targetHeading - p.angle) ** 2;
+		const strafe = targetHeading - driveAngle;
+		const side = Math.sin(strafe) ** 2;
 		const limit = (p.arcadeBacking ? frame.reverseSpeed : frame.speed) * weight.modifier;
-		speedLimit = limit * (1 - (.38 + .22 * mass) * side) * speedMultiplier(demand, targetHeading - p.angle);
+		speedLimit = limit * (1 - (.38 + .22 * mass) * side) * speedMultiplier(demand, strafe);
 		targetSpeed = p.throttle * speedLimit;
 		const acceleration = (input.stop ? 4.8 : demand ? 1.95 : 3.3) * (1 - .46 * mass);
 		advanceArcadeDrive(p, heading, targetSpeed, acceleration, dt, bounds, terrain, blockers);
