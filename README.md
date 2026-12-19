@@ -1018,8 +1018,13 @@ longer to accelerate and brake. Moving sideways costs speed, and pulling
 back lets you retreat without spinning the legs around. Rigs block each
 other, including during a dash. Glancing contact lets you slide past.
 
-Aim independently with the mouse, controller or touch. The shaded sector
-between the long ticks shows where you can target, 115° to either side of
+In Arcade, your legs turn toward the mouse cursor or the direction you hold
+the right stick in **Point** mode, even at a standstill. Strafe or back away
+with the movement keys or left stick. Moving the cursor over your rig holds
+the leg heading. Release the right stick to let movement steer the legs again.
+**Rotate** and touch keep aim separate from leg steering.
+
+The shaded sector between the long ticks shows where you can target, 115° to either side of
 the legs. The short tick points along the legs. The four arcs around
 your rig track torso armor. Teal, yellow, orange and red show the progression
 from intact to breached.
@@ -1338,10 +1343,10 @@ input and fixed-step combat runtime, with enemy waves disabled. Ammo and heat re
 their normal behavior until reset. Campaign and preference saves are disabled in
 this mode. Physical controller/touch feel and balance need human playtesting.
 
-Open `/?rig-test=mouse-centering` to try soft mouse centering with Arcade legs.
-Aim at the stationary scout and use WASD to circle or back away. Open
-**Arcade Mouse Playtest** and switch to **Stock** for the same run without
-mouse-driven leg facing. The comparison setting is local to the yard.
+Open `/?rig-test=mouse-centering` to try Arcade facing with the mouse or
+right stick. Aim at the stationary scout and use WASD or the left stick to
+circle or back away. Open **Arcade Facing Playtest** and switch from **Face aim**
+to **Face movement** to compare. The setting is local to the yard.
 
 Open `/?rig-test=guided-missiles` to start with a loaded Morrow and a near and
 distant scout. Try a shot at the near scout, then zoom out to acquire and fire

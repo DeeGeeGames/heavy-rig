@@ -74,6 +74,8 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		: 'Arm a ready group, then track a tank and hold FIRE.';
 	const destroyCue = touch ? touchDestroyCue
 		: `Aim at a tank and hold ${fire}.`;
+	const turnCue = prompts.legControls === 'arcade' && !touch && (!gamepad || prompts.torsoAim === 'point')
+		? 'Keep aiming to turn your legs toward the tank.' : 'Turn your legs if the tank is out of arc.';
 	const copy: Record<BayStage, readonly [string, string]> = {
 		arcade: ['Arcade movement', hold('left')],
 		tank: ['Tank movement', hold('left')],
@@ -87,7 +89,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
 		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
 			: `Use ${next} with two tanks in view to switch to a different one.`],
-		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue} Turn your legs if the tank is out of arc.`],
+		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue} ${turnCue}`],
 		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
 		overheat: ['Reactor shutdown', recoverCue],
 		recover: ['Reactor cooling', recoverCue],
@@ -146,10 +148,11 @@ interface BriefingCopy {
 	note: string;
 }
 
-const torsoMovement = function (prompts: EscapePrompts): ControlRow {
+const torsoMovement = function (prompts: EscapePrompts, stage: 'aim' | 'rotate'): ControlRow {
 	const arcade = prompts.device === 'touch' || prompts.legControls === 'arcade';
-	const detail = arcade ? 'Move backward to retreat without turning around. The shaded arc shows where you can aim.'
-		: 'You steer the legs separately from the sights.';
+	const detail = !arcade ? 'You steer the legs separately from the sights.'
+		: stage === 'aim' && prompts.device !== 'touch' ? 'Your legs turn toward your aim. You can strafe or back away while aiming.'
+			: 'Move backward to retreat without turning around. The shaded arc shows where you can aim.';
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
 
@@ -174,7 +177,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			title: gamepad ? 'Point Aim' : 'Torso Aim',
 			controls: [
 				{ action: 'Aim torso', input: gamepad ? 'Right stick' : touch ? 'Tap the floor' : 'Mouse', detail: gamepad ? 'Point the stick where you want to aim. Release to hold your heading.' : touch ? 'Set a direction for the torso to hold.' : 'Point where you want the torso to aim.' },
-				torsoMovement(prompts),
+				torsoMovement(prompts, stage),
 			],
 			note: 'Follow the objective bar. Continue from the lit start pad when you’re ready.',
 		};
@@ -182,7 +185,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			title: 'Rotate Aim',
 			controls: gamepad ? [
 				{ action: 'Turn torso', input: 'Right stick left/right', detail: 'Hold to rotate. Release to hold the heading.' },
-				torsoMovement(prompts),
+				torsoMovement(prompts, stage),
 			] : [],
 			note: gamepad ? 'Follow each prompt, then park on the start pad to choose an aim mode.' : 'Rotate aim needs a controller. You can skip this trial from the start pad.',
 		};

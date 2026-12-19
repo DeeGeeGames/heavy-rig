@@ -49,7 +49,7 @@ import { landingFootprint } from './landing-site';
 
 export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
-export type AimPoint = Point | SpatialPoint | (Point & { controller: true }) | ((Point | SpatialPoint) & { mouseGround: Point });
+export type AimPoint = Point | SpatialPoint | (Point & { controller: true }) | ((Point | SpatialPoint) & { mouseGround: Point; steeringToAim?: boolean });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
@@ -516,12 +516,16 @@ export const coneRange = function (state: CombatStateView) {
 const usesCone = function (aim: AimPoint) {
 	return 'controller' in aim || 'mouseGround' in aim && !('elevation' in aim);
 };
+const outsideCursorDeadZone = function (p: Point, ground: Point, aim: Point) {
+	return distance(ground, p) > RIG_RADIUS && distance(aim, p) > RIG_RADIUS;
+};
 export const coneBearing = function (p: RigBody, aim: AimPoint): number | undefined {
 	if ('controller' in aim) return p.turret;
 	if (!('mouseGround' in aim)) return undefined;
 	// A hit above the ground can have a different bearing from the end of the ray.
 	const { x, y } = aim;
-	return x === p.x && y === p.y ? undefined : playerConeHeading(p.angle, p.turret, Math.atan2(y - p.y, x - p.x));
+	const steering = aim.steeringToAim && outsideCursorDeadZone(p, aim.mouseGround, aim);
+	return x === p.x && y === p.y ? undefined : playerConeHeading(p.angle, p.turret, Math.atan2(y - p.y, x - p.x), steering);
 };
 const assistAngle = function (p: RigBody, point: Point, bearing: number) {
 	const delta = Math.abs(angleDelta(bearing, Math.atan2(point.y - p.y, point.x - p.x)));
@@ -550,10 +554,10 @@ export const coneTarget = function (state: CombatStateView, inRange: (point: Poi
 	}
 	return best;
 };
-export const mouseAim = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }, inRange: (point: Point, range: number) => boolean) {
+export const mouseAim = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }, inRange: (point: Point, range: number) => boolean, steeringToAim = false) {
 	const mouseGround = { x: ray.end.x, y: ray.end.y };
 	const direct = reticleContact(state, ray);
-	const aim = { ...(direct?.aim ?? mouseGround), mouseGround };
+	const aim = { ...(direct?.aim ?? mouseGround), mouseGround, steeringToAim };
 	// The cone holds at the stop behind the rig, but a rear cursor must not acquire a target there.
 	const bearing = inFiringArc(state.player, state.player.angle, mouseGround) ? coneBearing(state.player, aim) : undefined;
 	return { aim, id: direct?.id ?? (bearing === undefined ? undefined : coneTarget(state, inRange, bearing)) };
@@ -1066,7 +1070,23 @@ const dashDirection = function (p: CombatStateView['player'], input: Controls): 
 	return { x: Math.cos(travel), y: Math.sin(travel) };
 };
 
-const steerArcade = function (p: CombatStateView['player'], heading: number, turn: number) {
+const arcadeFacing = function (p: CombatStateView['player'], input: Controls) {
+	if (input.throttleTarget === undefined) return;
+	const mouse = input.arcadeMouseAim;
+	if (!mouse && !input.faceAim) return;
+	// Hold facing while the cursor or an elevated sight crosses the rig itself.
+	if (mouse && !outsideCursorDeadZone(p, mouse, input.aim)) return p.angle;
+	return Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
+};
+
+const steerArcade = function (p: CombatStateView['player'], heading: number | undefined, aim: number | undefined, turn: number) {
+	if (heading === undefined && Math.abs(p.speed) < .5 && !p.throttle) p.arcadeBacking = false;
+	if (aim !== undefined) {
+		p.angle += clamp(angleDelta(p.angle, aim), -turn, turn);
+		if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
+		return;
+	}
+	if (heading === undefined) return;
 	// Separate enter and exit angles keep diagonal retreats from flipping the legs.
 	p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? 1.91 : 2.25);
 	const facing = heading + (p.arcadeBacking ? Math.PI : 0);
@@ -1142,6 +1162,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 	}
 	const terrain = groundNavigation(state);
 	const blockers = groundRigs(p, state.squadmates, state.enemies);
+	const legAim = arcadeFacing(p, input);
 	// Tank stores signed cruise along the hull. Arcade stores magnitudes
 	// and a world heading. Convert before thrust can suspend the drive.
 	if (input.throttleTarget === undefined) {
@@ -1174,7 +1195,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 			p.angle += angleDelta(p.angle, facing) * dt / remaining;
 		} else {
 			p.travelAngle = targetHeading;
-			steerArcade(p, targetHeading, dt * frame.turnRate);
+			steerArcade(p, targetHeading, legAim, dt * frame.turnRate);
 		}
 		moveBody(p, dash.x, dash.y, bounds, terrain, RIG_RADIUS, blockers);
 		p.brace = 0;
@@ -1189,16 +1210,7 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		const demand = input.stop ? 0 : clamp(input.throttleTarget, 0, 1);
 		const heading = demand > 0 ? input.heading ?? p.angle + turn : undefined;
 		const mass = clamp((frame.mass - 40) / 65, 0, 1);
-		// The optional soft-centering yard steers the legs toward the cursor.
-		const mouse = input.arcadeMouseAim;
-		if (mouse) {
-			if (distance(mouse, p) > RIG_RADIUS && distance(input.aim, p) > RIG_RADIUS) {
-				const bearing = Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
-				p.angle += clamp(angleDelta(p.angle, bearing), -dt * frame.turnRate, dt * frame.turnRate);
-			}
-			if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(p.angle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
-		} else if (heading !== undefined) steerArcade(p, heading, pivot * dt);
-		else if (Math.abs(p.speed) < .5 && !p.throttle) p.arcadeBacking = false;
+		steerArcade(p, heading, legAim, pivot * dt);
 		const response = demand === 0 ? 1.8 : 1.15 - .35 * mass;
 		// Stop cancels the setting immediately. Mass still governs braking distance.
 		p.throttle = input.stop ? 0 : p.throttle + clamp(demand - p.throttle, -response * dt, response * dt);
@@ -1228,11 +1240,12 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		}
 	}
 	const aimAngle = input.centerTorso ? p.angle : Math.atan2(input.aim.y - p.y, input.aim.x - p.x);
+	const torsoTarget = legAim !== undefined && p.angle !== angle ? playerConeHeading(p.angle, p.turret, aimAngle, true) : aimAngle;
 	const turretRate = input.centerTorso ? frame.turretRate * 0.5 : frame.turretRate;
 	// A recentering torso must keep up with a stationary leg pivot.
 	const follow = input.centerTorso ? Math.abs(p.angle - angle) : 0;
 	const travel = follow + targetingDt(state, p, dt) * turretRate * barrageTracking(frame, state.loadout);
-	if (!p.overheated) p.turret = turnTorso(p.angle, p.turret, aimAngle, travel, input.turretTurn, PLAYER_TORSO_LIMIT);
+	if (!p.overheated) p.turret = turnTorso(p.angle, p.turret, torsoTarget, travel, input.turretTurn, PLAYER_TORSO_LIMIT);
 	if (advancePose) state.authoredPose = advancePose(before, p, state.time, state.mission?.map.terrain, dashProgress(p, state.time));
 };
 

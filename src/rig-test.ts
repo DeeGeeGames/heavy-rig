@@ -14,7 +14,7 @@ interface RigTestPresentation {
 }
 
 // This harness configures scenarios; movement and input remain owned by the game.
-export const mountRigTest = function (container: HTMLElement, settings: Settings, start: (state: State, arcadeMouse?: 'soft' | 'stock') => void, current: () => CombatStateView, presentation: RigTestPresentation): () => void {
+export const mountRigTest = function (container: HTMLElement, settings: Settings, start: (state: State, facing?: 'aim' | 'movement') => void, current: () => CombatStateView, presentation: RigTestPresentation): () => void {
 	const abort = new AbortController();
 	const panel = document.createElement('details');
 	const params = new URLSearchParams(location.search);
@@ -24,7 +24,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const guidedMissiles = drill === 'guided-missiles';
 	panel.id = 'rig-test-panel'; panel.open = !backup && !mouseCentering && !guidedMissiles;
 	panel.classList.toggle('rig-test-backup', backup || mouseCentering || guidedMissiles);
-	const summary = document.createElement('summary'); summary.textContent = guidedMissiles ? 'GUIDED MISSILE PLAYTEST' : mouseCentering ? 'ARCADE MOUSE PLAYTEST' : backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
+	const summary = document.createElement('summary'); summary.textContent = guidedMissiles ? 'GUIDED MISSILE PLAYTEST' : mouseCentering ? 'ARCADE FACING PLAYTEST' : backup ? 'RETREAT & FIRE DRILL' : 'RIG HANDLING TEST';
 	const rig = document.createElement('select'); rig.id = 'test-rig'; rig.title = 'Rig';
 	for (const frame of PLAYABLE_FRAMES) rig.add(new Option(frame.name, frame.id));
 	const previewFrame = PLAYABLE_FRAMES.find(function (frame) { return frame.id === drill; });
@@ -34,17 +34,17 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const legs = document.createElement('select'); legs.id = 'test-leg-controls'; legs.title = 'Leg controls';
 	legs.add(new Option('Legs: Tank', 'tank')); legs.add(new Option('Legs: Arcade', 'arcade')); legs.value = backup || mouseCentering ? 'arcade' : settings.legControls;
 	const torso = document.createElement('select'); torso.id = 'test-torso-aim'; torso.title = 'Controller torso aim';
-	torso.add(new Option('Torso: Rotate', 'rotate')); torso.add(new Option('Torso: Point', 'point')); torso.value = backup ? 'point' : settings.torsoAim;
+	torso.add(new Option('Torso: Rotate', 'rotate')); torso.add(new Option('Torso: Point', 'point')); torso.value = backup || mouseCentering ? 'point' : settings.torsoAim;
 	const equipment = document.createElement('select'); equipment.id = 'test-equipment'; equipment.title = 'Equipment';
 	equipment.add(new Option('Starter weapon', 'starter'));
 	equipment.add(new Option('All mounts loaded', 'loaded'));
 	equipment.add(new Option('Empty mounts', 'empty'));
 	if (blackstepPreview || guidedMissiles) equipment.value = 'loaded';
-	const mouseLegs = document.createElement('select'); mouseLegs.id = 'test-mouse-legs'; mouseLegs.title = 'Arcade mouse steering';
-	mouseLegs.add(new Option('Arcade mouse: Soft centering', 'soft')); mouseLegs.add(new Option('Arcade mouse: Stock', 'stock'));
+	const facing = document.createElement('select'); facing.id = 'test-mouse-legs'; facing.title = 'Arcade leg facing';
+	facing.add(new Option('Face aim', 'aim')); facing.add(new Option('Face movement', 'movement'));
 	const reset = document.createElement('button'); reset.textContent = 'RESET RUN';
 	const controls = document.createElement('div'); controls.className = 'rig-test-options'; controls.append(rig, legs, torso, equipment);
-	if (mouseCentering) controls.append(mouseLegs);
+	if (mouseCentering) controls.append(facing);
 	controls.append(reset);
 	const finishes = document.createElement('div'); finishes.className = 'rig-test-finishes';
 	const checkbox = function (id: string, text: string, checked: boolean) {
@@ -84,7 +84,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const guide = document.createElement('p'); guide.textContent = 'On touch, point the Arcade stick to travel. In Tank, push up or down to adjust throttle and steer left or right. Release to cruise. STOP sets neutral. Tap the ground to aim. Reset restores ammo and heat. Nothing is saved.';
 	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Warden, Kestrel or Blackstep. Nothing is saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Aim with the right stick on a controller, or tap the scout on touch. Drive down and fire while backing away. Aim away or tap the scout again to disengage. RESET RUN restores the target and ammo. Nothing is saved.';
-	if (mouseCentering) guide.textContent = 'Aim at the scout with the mouse. Try turning in place, circling or retreating with WASD, and sweeping the cursor across your rig. Switch to Stock to compare. Switching resets the run. Nothing is saved.';
+	if (mouseCentering) guide.textContent = 'Aim with the mouse or hold the right stick in Point mode. Circle the scout or back away with WASD or the left stick. Choose Face movement to compare. Switching resets the run. Nothing is saved.';
 	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Group 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {
@@ -115,11 +115,11 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 			state.player.y += 200;
 			state.player.angle = state.player.turret = 0;
 		}
-		start(state, mouseCentering ? mouseLegs.value === 'soft' ? 'soft' : 'stock' : undefined); scenario = current(); applyFinish();
+		start(state, mouseCentering ? facing.value === 'movement' ? 'movement' : 'aim' : undefined); scenario = current(); applyFinish();
 	};
 	for (const select of [rig, legs, torso, equipment]) select.addEventListener('change', restart, { signal: abort.signal });
 	if (mouseCentering) {
-		mouseLegs.addEventListener('change', restart, { signal: abort.signal });
+		facing.addEventListener('change', restart, { signal: abort.signal });
 	}
 	if (mouseCentering || blackstepPreview || guidedMissiles || params.has('dash')) {
 		panel.addEventListener('toggle', function () {
