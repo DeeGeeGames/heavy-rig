@@ -125,6 +125,18 @@ describe('Heavy Rig surface contracts', function () {
 		}
 	});
 
+	test('Priority Target adds one heavy at the marked installation per tier from Heavy through Elite', function () {
+		for (const [tier, heavies] of [[7, 2], [8, 3], [9, 4]] as const) {
+			const state = createSituationMission({ kind: 'assassination', planetId: 'meridian', tier, frame: 'maul', wing: [] }, 123, 'standard');
+			const mission = missionOf(state);
+			const guards = state.enemies.filter(function (enemy) { return distance(enemy, mission.map.objective) < 500; });
+			expect(guards).toHaveLength(4);
+			expect(guards.find(function (enemy) { return enemy.id === mission.targetId; })?.kind).toBe('siege');
+			expect(guards.filter(function (enemy) { return enemy.kind === 'siege'; })).toHaveLength(heavies);
+			expect(guards.filter(function (enemy) { return enemy.kind === 'scout'; })).toHaveLength(4 - heavies);
+		}
+	});
+
 	test('the outer Acquisition beacons are reachable and required before the deadline stops', function () {
 		const state = createSituationMission({ kind: 'acquisition', planetId: 'brackwater', tier: 1, frame: 'warden', wing: [] }, 123, 'standard');
 		const mission = missionOf(state);
