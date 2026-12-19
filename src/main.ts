@@ -402,7 +402,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let confirmedAction: (() => void) | undefined;
 	let inputMode: 'keyboard' | 'gamepad' | 'touch' = primaryPointer.matches ? 'touch' : 'keyboard'; let controllerLost = false; let screenRevision = 0;
 	const defaultAimMode = function () { return inputMode === 'keyboard' ? 'pointer' : inputMode; };
-	let softCenteringYard: CombatStateView | undefined;
+	let movementFacingYard: CombatStateView | undefined;
 	let capture: Action | undefined;
 	let currentPad: PadInput | undefined;
 	let controllerFamily: ControllerFamily = 'generic';
@@ -3104,6 +3104,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const pointed = stickAim ? presentation.toGround({ x: stickOrigin.x + stickAim.x * 380, y: stickOrigin.y + stickAim.y * 380 }) : undefined;
 			const ray = aimMode === 'pointer' && pointer ? presentation.reticleRay(pointer) : undefined;
 			const pointerGround = ray && { x: ray.end.x, y: ray.end.y };
+			const arcadeMouseAim = arcade && state !== movementFacingYard ? pointerGround : undefined;
 			const canPick = pointer && isContactVisible(pointer, width, height, pointerObstructions);
 			syncFireGroups();
 			const movementHeading = function (x: number, y: number, length: number) {
@@ -3114,10 +3115,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			};
 			makeInput = function (): GroupControls {
 				let centerTorso = false;
-				let faceAim = aimMode === 'gamepad' && pointed !== undefined;
 				if (aimMode === 'pointer') {
 					// Re-evaluate moving contacts every step, even with a stationary mouse.
-					const contact = ray && canPick ? mouseAim(state, ray, inAssistRange) : undefined;
+					const contact = ray && canPick ? mouseAim(state, ray, inAssistRange, arcadeMouseAim !== undefined) : undefined;
 					acquiredTargetId = contact?.id;
 					aim = contact?.aim ?? pointerGround ?? { x: aim.x, y: aim.y };
 				} else if (aimMode === 'gamepad') {
@@ -3130,7 +3130,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					acquiredTargetId = locked?.id;
 					const trackedAim = locked?.point ?? touchFacing.resolve(state.player);
 					centerTorso = trackedAim === undefined;
-					faceAim = trackedAim !== undefined;
 					if (trackedAim) aim = { x: trackedAim.x, y: trackedAim.y };
 				}
 				if (centerTorso) {
@@ -3155,8 +3154,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				}
 				return {
 					...(arcade ? { throttleTarget: Math.min(1, length), ...(heading === undefined ? {} : { heading }) } : {}),
-					...(arcade && state === softCenteringYard && inputMode === 'keyboard' && aimMode === 'pointer' && pointerGround ? { arcadeMouseAim: pointerGround } : {}),
-					...(faceAim ? { faceAim } : {}),
+					...(arcadeMouseAim ? { arcadeMouseAim } : {}),
+					...(state !== movementFacingYard && pointed ? { faceAim: true } : {}),
 					...(aimMode === 'gamepad' && !pointed ? { turretTurn: rotateAim ? pad.aimX : 0 } : {}),
 					...(centerTorso ? { centerTorso } : {}),
 					boost, boostHeading,
@@ -3411,16 +3410,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		setStartupCovered(false);
 	}
 	if (rigTestActive) {
-		const rigTest = mountRigTest(container, profile.settings, function (initial, arcadeMouse) {
+		const rigTest = mountRigTest(container, profile.settings, function (initial, facing) {
 			training = undefined; escape = false;
 			state = combatRuntime.attach(initial); gaits = createGaits(state);
 			if (trialParams.has('dash')) state.player.dashTrial = true;
-			softCenteringYard = arcadeMouse === 'soft' ? state : undefined;
+			movementFacingYard = facing === 'movement' ? state : undefined;
 			presentation.resetZoom(); pointer = undefined; aim = { x: 900, y: 450 };
 			if (rigTrialFrame === 'guided-missiles') {
 				aim = { x: state.player.x + Math.cos(state.player.turret) * 500, y: state.player.y + Math.sin(state.player.turret) * 500 };
 			}
-			const scout = arcadeMouse ? initial.enemies[0] : undefined;
+			const scout = facing ? initial.enemies[0] : undefined;
 			if (scout) aim = { x: scout.x, y: scout.y };
 			aimMode = defaultAimMode();
 			message = ''; messageUntil = 0; terminalUntil = 0;

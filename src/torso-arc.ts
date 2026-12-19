@@ -18,7 +18,10 @@ const destination = function (legs: number, current: number, target: number, lim
 		: (Math.sign(current) || Math.sign(requested) || 1) * limit;
 };
 
-export const playerConeHeading = function (legs: number, torso: number, target: number) {
+export const playerConeHeading = function (legs: number, torso: number, target: number, steeringToAim = false) {
+	// When the legs turn toward a rear target, the torso can lag on the
+	// opposite side. Approach the stop in the direction of the pivot.
+	if (steeringToAim) return legs + clamp(delta(legs, target), PLAYER_TORSO_LIMIT);
 	return legs + destination(legs, delta(legs, torso), target, PLAYER_TORSO_LIMIT);
 };
 

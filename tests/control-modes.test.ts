@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { createState, movementStep, step, type Controls } from '../src/simulation';
-import { getFrame, type FrameId } from '../src/frames';
+import { angleDelta, coneBearing, createState, mouseAim, movementStep, step, type Controls } from '../src/simulation';
+import { getFrame, pivotRate, type FrameId } from '../src/frames';
 import { frameWeight } from '../src/combat-resources';
 import { parseProfile } from '../src/profile';
 import { inFiringArc, PLAYER_TORSO_LIMIT } from '../src/torso-arc';
@@ -104,33 +104,49 @@ describe('control modes', function () {
 		expect(p.angle).toBeCloseTo(0);
 		expect(p.arcadeBacking).toBe(true);
 	});
-	test('aiming behind the feet preserves forward Arcade travel and speed', function () {
+	test('pointing behind in Arcade turns toward the shot and backs away along the requested travel line', function () {
 		const state = createState();
 		const p = state.player;
-		p.y = 420; p.angle = Math.PI / 2; p.turret = p.angle;
-		const input: Controls = { ...idle, heading: Math.PI / 2, throttleTarget: 1, faceAim: true, aim: { x: p.x, y: 250 }, fire: [true, false, false, false] };
+		const start = Math.PI / 2 - .1;
+		p.y = 420; p.angle = p.turret = start;
+		const input: Controls = { ...idle, heading: Math.PI / 2, throttleTarget: 1, faceAim: true, aim: { x: p.x, y: 250, controller: true }, fire: [true, false, false, false] };
 		const x = p.x;
 		step(state, input, 1 / 60);
 		expect(p.y).toBeGreaterThan(420);
-		expect(Math.abs(p.angle - Math.PI / 2)).toBeLessThanOrEqual(getFrame(state.frame).turnRate / 60 + 1e-9);
-		expect(p.angle).toBe(Math.PI / 2);
+		expect(p.angle).toBeLessThan(start);
+		expect(p.turret).toBeLessThan(start);
+		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
+		expect(state.stats.shotsFired).toBe(0);
 		for (let tick = 0; tick < 300; tick++) step(state, input, 1 / 60);
 		expect(p.y).toBeGreaterThan(520);
 		expect(p.x).toBeCloseTo(x);
-		expect(p.angle).toBeCloseTo(Math.PI / 2);
-		expect(p.speed).toBeCloseTo(frameWeight(state.frame, state.loadout).speed, 0);
-		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
-		expect(state.stats.shotsFired).toBe(0);
-		movementStep(state, { ...input, heading: -Math.PI / 2 }, 1 / 60);
-		expect(p.angle).toBeCloseTo(Math.PI / 2);
+		expect(angleDelta(p.angle, -Math.PI / 2)).toBeCloseTo(0);
 		expect(p.arcadeBacking).toBe(true);
+		expect(p.speed).toBeCloseTo(getFrame(state.frame).reverseSpeed * frameWeight(state.frame, state.loadout).modifier, 0);
+		expect(inFiringArc(p, p.angle, input.aim)).toBe(true);
+		expect(state.stats.shotsFired).toBeGreaterThan(0);
+		movementStep(state, { ...input, heading: -Math.PI / 2 }, 1 / 60);
+		expect(p.arcadeBacking).toBe(false);
 		expect(p.speed).toBeGreaterThan(0);
 	});
-	test('stationary Arcade aim stops at the limit without moving the feet', function () {
+	test('Point centers the legs even inside the firing arc and hands steering back to movement on release', function () {
+		const state = createState(); const p = state.player;
+		const start = { x: p.x, y: p.y };
+		const aim = { x: p.x + 350, y: p.y, controller: true } as const;
+		for (let tick = 0; tick < 120; tick++) movementStep(state, { ...idle, aim, faceAim: true, throttleTarget: 0 }, 1 / 60);
+		expect(p.angle).toBeCloseTo(0);
+		expect(p.turret).toBeCloseTo(0);
+		expect(p).toMatchObject(start);
+		for (let tick = 0; tick < 120; tick++) movementStep(state, { ...idle, aim, turretTurn: 0, heading: -Math.PI / 2, throttleTarget: 1 }, 1 / 60);
+		expect(p.angle).toBeCloseTo(-Math.PI / 2);
+		expect(p.turret).toBeCloseTo(0);
+		expect(p.y).toBeLessThan(start.y);
+	});
+	test('stationary Arcade aim without a cursor or held stick stops at the limit without moving the feet', function () {
 		const state = createState();
 		const p = state.player;
 		const start = { x: p.x, y: p.y };
-		const input = { ...idle, faceAim: true, throttleTarget: 0, aim: { x: p.x, y: p.y + 100 } };
+		const input = { ...idle, throttleTarget: 0, aim: { x: p.x, y: p.y + 100 } };
 		const heading = p.angle;
 		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(inFiringArc(p, p.angle, input.aim)).toBe(false);
@@ -139,13 +155,29 @@ describe('control modes', function () {
 		expect(p.x).toBe(start.x);
 		expect(p.y).toBe(start.y);
 	});
-	test('Arcade mouse centering turns a stationary hull at chassis speed and holds it under the cursor', function () {
+	test('the Arcade mouse cone stays on the turning side as a rear target comes into the firing arc', function () {
+		const state = createState(); const p = state.player;
+		p.angle = p.turret = 0;
+		const cursor = { x: p.x - 380, y: p.y + 100 };
+		const ray = { start: { ...cursor, elevation: 120 }, end: { ...cursor, elevation: 0 } };
+		const { aim } = mouseAim(state, ray, function () { return true; }, true);
+		const input = { ...idle, aim, arcadeMouseAim: cursor, throttleTarget: 0 };
+		for (let tick = 0; tick < 120 && !inFiringArc(p, p.angle, cursor); tick++) {
+			movementStep(state, input, 1 / 60);
+			const bearing = coneBearing(p, aim);
+			if (bearing === undefined) throw new Error('Missing mouse cone');
+			expect(angleDelta(p.angle, bearing)).toBeCloseTo(PLAYER_TORSO_LIMIT);
+			expect(p.turret).toBeGreaterThan(0);
+		}
+		expect(inFiringArc(p, p.angle, cursor)).toBe(true);
+	});
+	test('Arcade mouse centering pivots at the chassis rate and holds leg facing under the cursor', function () {
 		const state = createState(); const p = state.player;
 		const start = { x: p.x, y: p.y }; const angle = p.angle;
 		const aim = { x: p.x + 120, y: p.y };
 		const input = { ...idle, aim, arcadeMouseAim: aim, throttleTarget: 0 };
 		movementStep(state, input, 1 / 60);
-		expect(p.angle - angle).toBeCloseTo(getFrame(state.frame).turnRate / 60);
+		expect(p.angle - angle).toBeCloseTo(pivotRate(getFrame(state.frame), 0) / 60);
 		expect(p.turret).toBeGreaterThan(angle);
 		for (let tick = 0; tick < 240; tick++) movementStep(state, input, 1 / 60);
 		expect(p.angle).toBeCloseTo(0);

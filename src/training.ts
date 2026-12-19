@@ -200,14 +200,14 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 	const arcade = mappings.touch || mappings.legControls === 'arcade';
 	const buttonLabel = mappings.buttonLabel ?? padLabel;
 	const controls = mappings.touch
-		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick toward a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with Group 1 armed', mountThree: 'FIRE with Group 3 armed', coolant: 'VENT' }
+		? { drive: 'Point the left stick toward your heading; push farther for more speed', stop: 'Hold STOP', steer: 'Point the left stick in a new direction', aim: 'Tap the target to track it, or use NEXT', cannon: 'FIRE with Group 1 armed', mountThree: 'FIRE with Group 3 armed', coolant: 'VENT' }
 		: controller
-		? { drive: 'Push the left stick up', stop: `Hold ${buttonLabel(mappings.controller.stop)}`, steer: arcade ? 'Choose a new direction with the left stick' : 'Move the left stick left/right', aim: mappings.torsoAim === 'point' ? 'Point the right stick at the target' : 'Hold the right stick left or right to rotate the torso', cannon: buttonLabel(mappings.controller['mount-0']), mountThree: buttonLabel(mappings.controller['mount-2']), coolant: buttonLabel(mappings.controller.coolant) }
-		: { drive: `Hold ${key('forward')}`, stop: `Hold ${key('stop')}`, steer: arcade ? `Use ${key('forward')} / ${key('back')} / ${key('left')} / ${key('right')} to choose a direction` : `Hold ${key('left')} / ${key('right')}`, aim: 'Point at the target', cannon: key('mount-0'), mountThree: key('mount-2'), coolant: key('coolant') };
+		? { drive: 'Push the left stick up', stop: `Hold ${buttonLabel(mappings.controller.stop)}`, steer: !arcade ? 'Move the left stick left/right' : mappings.torsoAim === 'point' ? 'Hold the right stick in a new direction' : 'Choose a new direction with the left stick', aim: mappings.torsoAim === 'point' ? 'Point the right stick at the target' : 'Hold the right stick left or right to rotate the torso', cannon: buttonLabel(mappings.controller['mount-0']), mountThree: buttonLabel(mappings.controller['mount-2']), coolant: buttonLabel(mappings.controller.coolant) }
+		: { drive: `Hold ${key('forward')}`, stop: `Hold ${key('stop')}`, steer: arcade ? 'Move the mouse cursor to one side of your rig' : `Hold ${key('left')} / ${key('right')}`, aim: 'Point at the target', cannon: key('mount-0'), mountThree: key('mount-2'), coolant: key('coolant') };
 	const copy: Record<TrainingStage, [string, string]> = {
 		drive: ['SET THE FRAME IN MOTION', `${controls.drive} to move. ${arcade ? 'Keep holding to travel; release to slow.' : 'Release it to cruise.'} Travel 100 meters.`],
 		neutral: ['BRING IT TO NEUTRAL', `${controls.stop} until the frame settles. Neutral cuts engine demand; eighty tons still need time to stop.`],
-		steer: ['TURN THE HULL', `${controls.steer}. The hull and your turret turn independently.`],
+		steer: ['TURN THE HULL', `${controls.steer} to turn the hull 60°.`],
 		cannon: ['PUT A ROUND ON TARGET', `${controls.aim}; use ${controls.cannon}. Ammunition is finite; this simulator reloads dry weapons for retries.`],
 		missiles: ['GUIDED FIRE', mappings.touch
 			? `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Track it for ${MISSILE_LOCK_SECONDS} seconds, then fire. Trident climbs and dives toward the acquired target.`
