@@ -9,18 +9,26 @@ import { stockPackage } from './hardpoints';
 import type { LegControls, TorsoAim } from './profile';
 import { createEnemyLoadout, createState, distance, type Point, type State } from './simulation';
 
-export const COLD_OPEN_LINES = [
+// The standalone escape is also the Steam demo's tutorial. Keep its original script.
+export const DEMO_INTRO_LINES = [
 	"They haven't seen me yet.",
 	'Just a little more to the Rig Bay.',
-] as const;
-export const BREAKOUT_LINES = [
 	"Then I'm finally free...",
 	"Made it. Now, let's see what my gracious hosts will be lending me.",
 ] as const;
-export const INTRO_LINES = [...COLD_OPEN_LINES, ...BREAKOUT_LINES] as const;
-export const SADDLE_LINES = [
+export const DEMO_SADDLE_LINES = [
 	"It's good to be back in the saddle.",
 	'Now, I just have to pray to God that they got my signal...',
+] as const;
+export const INTRO_LINES = [
+	'The cell door clicks open.',
+	'The last guard turns the corner.',
+	'A strip of green lights leads to the Rig Bay.',
+	'Two rigs on the lift. Both hatches open.',
+] as const;
+export const SADDLE_LINES = [
+	'HATCH SEALED  /  REACTOR ONLINE',
+	'DISTRESS SIGNAL  /  AWAITING REPLY',
 ] as const;
 export const INTRO_FRAMES = ['kestrel', 'specter'] as const satisfies readonly FrameId[];
 export type IntroFrame = typeof INTRO_FRAMES[number];
@@ -119,9 +127,9 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts, mer
 		// Measure progress along the southeast route. Both starter rigs can
 		// sprint past a timed transmission or stop to deal with a patrol.
 		const along = (player.x - 220) * .8 + (player.y - 220) * .6;
-		if (along < 540) return `Commander · Alarms. The pickup’s southeast. ${drive}`;
+		if (along < 540) return `Head southeast to the green beacon. ${drive}`;
 		if (along < 2010) {
-			if (ESCAPE_WRECKS.some(function (wreck) { return distance(wreck, player) < 380; })) return 'Commander · Those are the freight trucks. They left them here.';
+			if (ESCAPE_WRECKS.some(function (wreck) { return distance(wreck, player) < 380; })) return 'Flint · Yeah, that’s the convoy. Six weeks and they haven’t moved a single truck.';
 			return 'Security · Stolen rig leaving the bay. All patrols, seal the perimeter.';
 		}
 		if (along < 3080) return 'Unknown · Reading your transponder. Southeast perimeter. Hold inside the green beacon for three seconds.';

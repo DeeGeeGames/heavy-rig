@@ -124,7 +124,7 @@ export const isBayBriefingStage = function (stage: BayStage | undefined): stage 
 	return stage === 'arcade' || stage === 'tank' || stage === 'aim' || stage === 'rotate' || stage === 'fire' || stage === 'sprint' || stage === 'overheat';
 };
 
-export const BAY_BRIEFING_LINES = {
+export const DEMO_BAY_BRIEFING_LINES = {
 	arcade: [
 		'Borrowed rig, borrowed time.',
 		"Let's see if I can quickly remember how this goes.",
@@ -151,31 +151,37 @@ export const BAY_BRIEFING_LINES = {
 	],
 } as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
 
+export const BAY_BRIEFING_LINES = {
+	arcade: ['Cockpit · Drive online. Check leg response before leaving the bay.'],
+	tank: ['Cockpit · Arcade check complete. Switching to Tank controls.'],
+	aim: ['Cockpit · Drive check complete. Test the torso servos.'],
+	rotate: ['Cockpit · Switching to manual rotation. Check the sights again.'],
+	fire: ['Cockpit · Sights aligned. Fire a short burst, then engage the unmanned tanks.'],
+	sprint: ['Cockpit · Range clear. Try a sprint and watch the heat gauge.'],
+} as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
+
 export const ACCEPTANCE_BRIEFING_LINES = {
 	arcade: [
 		'Flint · Morning, Commander. Try to remember that one’s worth more than both our ships.',
-		'Commander · Then they should’ve hired a better pilot.',
-		'Flint · They tried.',
+		'Flint · They did ask for a better pilot. I was busy.',
 		'Flint · Blackstep B-17. New legs, new bearings. Take her off the lift and see if she walks straight.',
 	],
 	tank: [
 		'Flint · Good. Now try the old throttle setup. I need both drive modes on the sheet.',
 	],
 	aim: [
-		'Commander · Legs are good. How’s that hitch in the turret ring?',
-		'Flint · Gone, if I did my job. Swing the torso for me.',
+		'Flint · I replaced the whole turret ring. Swing the torso and tell me if it still catches.',
 	],
 	rotate: [
 		'Flint · One more pass. This time, turn the torso a little at a time.',
 	],
 	fire: [
 		'Flint · Careful with those particle cannons. Fire them together twice and you’ll be sitting still long enough for somebody to walk around behind you.',
-		'Commander · Range clear?',
-		'Flint · Clear. Give me a shot from each arm, then I’ll send out the remotes.',
+		'Flint · Range is clear. Give me a shot from each arm, then I’ll send out the remotes.',
 	],
 	sprint: [
 		'Flint · Both Tempests signed off. Give me a short sprint and bring her back to the service lift.',
-		'Commander · Tell the Combine they can come collect their rig.',
+		'Flint · I’ll tell the Combine they can come collect their rig.',
 	],
 } as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
 
