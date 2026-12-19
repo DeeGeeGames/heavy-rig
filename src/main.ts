@@ -24,7 +24,7 @@ import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
 import { createAcceptanceTest, bayTanksRemaining, createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
-import { ACCEPTANCE_BRIEFING_LINES, BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
+import { ACCEPTANCE_BRIEFING_LINES, BAY_BRIEFING_LINES, DEMO_BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
 import type { Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
 import { createFireGroups, GROUPS, type GroupControls } from './fire-groups';
@@ -1033,7 +1033,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			}}>RECOVER B-17</button>${recovered === campaign ? 'No free berth.' : 'One berth · 0% hull' + (cost ? ' · ' + cost.toLocaleString() + ' CR for full repairs.' : '.')}
 				Continue to leave the claim open in Campaign contracts.`, element('story-salvage'));
 		}
-		introDialogue = storyDialogue(narrativeLines(part, campaign), onShip ? 'manual' : 'timed');
+		introDialogue = storyDialogue(narrativeLines(part, campaign, demo), onShip ? 'manual' : 'timed');
 	};
 	const playStory = function (part: NarrativePart) {
 		escape = false; bayLesson = undefined; queueBayBriefing(undefined);
@@ -1042,8 +1042,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const queueBayBriefing = function (stage: BayStage | undefined) {
 		bayBriefing = isBayBriefingStage(stage) ? stage : undefined;
+		const lines = bayLesson?.mode === 'acceptance' ? ACCEPTANCE_BRIEFING_LINES : demo ? DEMO_BAY_BRIEFING_LINES : BAY_BRIEFING_LINES;
 		fieldDialogue = bayBriefing && bayBriefing !== 'overheat' ? {
-			sequence: storyDialogue((bayLesson?.mode === 'acceptance' ? ACCEPTANCE_BRIEFING_LINES : BAY_BRIEFING_LINES)[bayBriefing], 'manual'),
+			sequence: storyDialogue(lines[bayBriefing], 'manual'),
 			onComplete: function () { transition(navigation.showAuxiliary('rig-bay-briefing')); },
 		} : undefined;
 	};
@@ -2966,6 +2967,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const jumping = navigation.screen === 'jump' && jumpArrival !== undefined && !navigation.transitioning && !navigation.auxiliary;
 		const briefing = usesMenuScore(navigation.screen);
 		const audibleMenu = (launching && !navigation.transitioning && !navigation.auxiliary) || briefing || (result && (finishing || now < terminalUntil + 30000));
+		const narrating = navigation.screen === 'intro' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary;
+		const jogging = narrating && (narrativePart === 'before' && [1, 2].includes(introDialogue.frame().index)
+			|| narrativePart === 'cold' && introDialogue.frame().index === 1);
 		return { speed: combat ? state.player.speed : 0, laser: combat && !!state.beam, heat: state.player.heat,
 			...(combat || finishing ? { combatZoom: presentation.getZoom() } : {}),
 			theme: escape && !bayLesson ? 'pursuit' as const : 'standard' as const,
@@ -2973,12 +2977,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			extracting: state.mission?.stage === 'extract',
 			jumpTime: jumping && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			launchTime: launching && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
-			jogTime: navigation.screen === 'intro' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary
-				&& (narrativePart === 'before' && [1, 2].includes(introDialogue.frame().index) || narrativePart === 'cold' && introDialogue.frame().index === 1)
-				? introDialogue.elapsed - (INTRO_LINES[0].length / 10 + 3) : undefined,
-			jogDuration: INTRO_LINES.slice(1, 3).reduce(function (sum, line) { return sum + line.length / 10 + 3; }, 0) - 0.05,
-			hatchTime: navigation.screen === 'intro' && narrativePart === 'after' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary
-				? introDialogue.elapsed : undefined,
+			...(jogging ? {
+				jogTime: introDialogue.elapsed - introDialogue.duration(0, 1),
+				jogDuration: introDialogue.duration(1, narrativePart === 'cold' ? 2 : 3) - 0.05,
+			} : {}),
+			hatchTime: narrating && narrativePart === 'after' ? introDialogue.elapsed : undefined,
 			active: !contextLost && focused && !document.hidden && !campaignConflict && (combat || audibleMenu), uiActive: !contextLost && focused && !document.hidden,
 			phase: launching ? 'launch' as const : briefing ? 'briefing' as const : result ? 'result' as const : 'combat' as const,
 			intensity: bayLesson ? 0 : Math.min(1, state.enemies.length / 5 + (state.wave - 1) * 0.08), danger: Math.max(0, 1 - Math.min(state.player.hp, state.relay) / 50),
