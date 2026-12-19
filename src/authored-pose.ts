@@ -49,8 +49,10 @@ const prepareTrack = function (source: KeyframeTrack) {
 
 // Capture immutable source curves and rest transforms once. Sampling never reads
 // a render graph: the same numeric upper-body pose drives visuals and combat.
-export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4, { keepTorsoLevel, stepBobScale = 0 }: { keepTorsoLevel: boolean; stepBobScale?: number }) {
+export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: readonly AuthoredMotion[], basis: Matrix4, { keepTorsoLevel, height, fixedHips }: { keepTorsoLevel: boolean; height: number; fixedHips: boolean }) {
 	const nativeScale = new Vector3().setFromMatrixScale(basis).y;
+	// Stabilized gun decks carry more of the weight shift at the hips.
+	const sway = height * (keepTorsoLevel ? .46 : .32);
 	const chain: Object3D[] = []; let current: Object3D | null = torso;
 	while (current) { chain.unshift(current); current = current.parent; }
 	const rests = chain.map(function (node) {
@@ -64,16 +66,15 @@ export const prepareAuthoredTorsoSampler = function (torso: Object3D, motions: r
 			if (context?.gait) {
 				const { lift, pitch, roll } = context.gait.motion;
 				if (rest.originalName === 'rig_pelvis') {
-					// Add rise during weight transfer while keeping the torso seated
-					// on the waist. The leg solver still owns the planted contacts.
-					const [left, right] = context.gait.feet;
-					const bob = stepBobScale * Math.max(left.lift, right.lift);
-					position.y += (lift * 0.3 + bob) / nativeScale + (context.pelvisDrop ?? 0);
+					// The leg solve and every socket inherit the same loaded waist.
+					// Native -X points across the hull toward the right foot.
+					if (!fixedHips) position.x -= roll * sway / nativeScale;
+					position.y += lift / nativeScale + (context.pelvisDrop ?? 0);
 				}
 				if (rest.originalName === 'rig_torso') {
-					// The torso inherits vertical suspension from the pelvis. Shift
-					// across the hull (native -X) before applying independent aim.
-					position.x -= roll * 26 / nativeScale;
+					// Narrow, single-plane hocks cannot absorb lateral hip travel
+					// at full extension. Take that movement at the waist bearing.
+					if (fixedHips) position.x -= roll * sway / nativeScale;
 					if (!keepTorsoLevel) quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -pitch)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), roll));
 				}
 				return { name: rest.name, position, quaternion, scale };

@@ -1,8 +1,7 @@
 import { Box3, Color, Euler, FileLoader, Group, LoaderUtils, Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, SkinnedMesh, Texture, Vector2, Vector3, type BufferGeometry } from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { installMechAssetBinding, validateMechWeaponRigs, type MechAssetModel } from './mech-asset-registry';
-import type { WalkerGait } from './gait';
-import type { FieldTerrain } from './field-terrain';
+import type { GaitSurface, WalkerGait } from './gait';
 import type { MechFeedback } from './mech-3d';
 import { createMechResponseRig } from './mech-response';
 import { beginRigDefeat } from './rig-defeat-bursts';
@@ -61,13 +60,12 @@ interface AuthoredDescriptor {
 	readonly height: number;
 	readonly weapons: readonly AuthoredWeaponSpec[];
 	readonly locomotion?: AuthoredLocomotionOptions;
-	readonly stepBobScale?: number;
 	readonly tubeMapping?: readonly string[];
 	readonly launcherExitPrefix?: string;
 }
 const wardenDescriptor: AuthoredDescriptor = {
 	chassis: 'warden', height: 101.75, weapons: wardenWeaponSpecs,
-	locomotion: { walkStride: 0.5, walkExtension: 0.4, walkHipLead: 1.2, stableKneeBend: true, run: {
+	locomotion: { walkStride: 0.5, walkExtension: 0.4, walkHipLead: 1.9, stableKneeBend: true, run: {
 		...WARDEN_RUN_PROFILE, steadyPushOff: true, fullPushOffSpeed: getFrame('warden').speed * SPRINT_SPEED_MULTIPLIER,
 		stanceFraction: .29, referenceSpeed: 106, landingLead: .53, toeOffPitch: .46,
 		flightStride: { rearReach: 17, rearSweep: .34, forwardReach: 12, forwardLift: 6 },
@@ -79,7 +77,7 @@ const kestrelDescriptor: AuthoredDescriptor = {
 	chassis: 'kestrel', height: 74.82, weapons: kestrelWeaponSpecs,
 	// Kestrel's long forefoot still lands ahead of the hip with the ankle
 	// target biased back. That leaves more rearward reach on the planted toe.
-	locomotion: { walkStride: 0.6, walkExtension: 0.2, lateralSteps, sagittalKnee: true,
+	locomotion: { walkStride: 0.6, walkExtension: 0.2, walkHipLead: .55, lateralSteps, sagittalKnee: true,
 		run: { ...KESTREL_RUN_PROFILE, landingLead: -0.33, toeOffPitch: 0.64, flightStride: {
 			rearReach: 7.25, rearSweep: 1.52, forwardReach: 17, forwardLift: 4.5,
 		} },
@@ -92,9 +90,9 @@ const maulDescriptor: AuthoredDescriptor = {
 	// Procedural Maul posed on FRAME_RIGS.maul at its own scale: floor 0.
 	chassis: 'maul', height: 153.65404829172167, weapons: maulWeaponSpecs,
 	tubeMapping: MAUL_LOGICAL_TUBE_MAPPING, launcherExitPrefix: '',
-	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: 0.55, walkHipLead: .85, stableKneeBend: true, run: {
+	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: .8, walkHipLead: 1.9, stableKneeBend: true, run: {
 		cycleSeconds: 1.15, stanceFraction: 0.30, referenceSpeed: 112, enterSpeed: 42, exitSpeed: 34,
-		swingLift: 8, bodyLift: 2.4, bodyRoll: 0.025, bodyPitch: 0, footPitch: 0.1,
+		swingLift: 8, bodyLift: 5, bodyRoll: .045, bodyPitch: 0, footPitch: .1,
 		steadyPushOff: true, fullPushOffSpeed: getFrame('maul').speed * SPRINT_SPEED_MULTIPLIER,
 		landingLead: .52, toeOffPitch: .58,
 		flightStride: { rearReach: 26, rearSweep: .43, forwardReach: 16, forwardLift: 13 },
@@ -208,16 +206,15 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		return { muzzle: named(probe.scene, spec.muzzle).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso), tubes: launcherExits(spec).map(function (name) { return named(probe.scene, name).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso); }) };
 	});
 	const nativeBasis = new Matrix4().compose(new Vector3(-origin.z * scale, -sourceBounds.min.y * scale, origin.x * scale), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2), new Vector3(scale, scale, scale));
-	const blackstep = descriptor.chassis === 'blackstep';
-	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul' || blackstep;
-	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, { keepTorsoLevel, stepBobScale: descriptor.stepBobScale ?? 0 });
+	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul' || descriptor.chassis === 'blackstep';
+	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, { keepTorsoLevel, height, fixedHips: descriptor.locomotion?.sagittalKnee === true });
 	// The pixel Kestrel's reshaped shoes need a slightly shorter stance to clear
 	// the ground together for a full bound at light-load speed.
 	const profile = descriptor.locomotion;
 	const gaitOptions = hasPixelPlates && descriptor.chassis === 'kestrel' && profile
 		? { ...profile, run: { ...profile.run, stanceFraction: 0.25 } } : profile;
 	const locomotion = prepareAuthoredLocomotion(named(probe.scene, 'rig_pelvis'), probe.legs, scale, gaitOptions);
-	const advancePose = function (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: FieldTerrain, dash?: number): AuthoredPoseContext {
+	const advancePose = function (previous: AuthoredPoseContext | undefined, body: WeaponBody, time: number, terrain?: GaitSurface, dash?: number): AuthoredPoseContext {
 		const valid = previous && time >= previous.time ? previous : undefined;
 		const dt = valid ? Math.min(time - valid.time, 0.1) : 0;
 		if (valid?.gait && dt === 0 && valid.body.x === body.x && valid.body.y === body.y && valid.body.angle === (body.angle ?? 0)) return valid;
@@ -225,8 +222,11 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		// Maul's level chassis transfers weight sideways with each step.
 		const gait = descriptor.chassis === 'maul' ? { ...advanced, motion: { ...advanced.motion, pitch: 0 } } : advanced;
 		const context = { ...advanceAuthoredPose(motions, valid, body, time), gait };
+		// A stretched leg must compress immediately to keep its tread down.
+		// Limit the release so a change of support cannot kick the hull up.
+		const rebound = dt > 0 && dash === undefined ? (valid?.pelvisDrop ?? 0) + sourceHeight * dt * .75 : 0;
 		// Measure guard clearance using the same displayed hip and foot positions as the leg solve.
-		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), gait.body.angle, terrain) };
+		return { ...context, pelvisDrop: locomotion.pelvisDrop(gait, sampler.pelvisMatrix(context), gait.body.angle, terrain, rebound) };
 	};
 	const muzzle = function (body: WeaponBody, heading: number, slot: number, tubeIndex: number | undefined, context: AuthoredPoseContext | undefined): SpatialPoint {
 		const exit = exits[slot]; if (!exit) throw new RangeError(`Missing authored muzzle ${slot}`);
@@ -350,8 +350,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 			const hullAngle = planted.body.angle;
 			hull.rotation.y = -hullAngle;
 			torso.quaternion.premultiply(yaw.setFromAxisAngle(y, hullAngle - heading));
-			const solveGait = feedback?.legGait ?? planted;
-			for (const solved of locomotion.solve(solveGait, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
+			for (const solved of locomotion.solve(planted, sampler.pelvisMatrix(context), hullAngle, feedback?.terrain)) {
 				const leg = legs[solved.index]; if (!leg) throw new Error('Missing authored leg');
 				leg.thigh.quaternion.copy(solved.thigh); leg.shin.quaternion.copy(solved.shin); leg.foot.quaternion.copy(solved.foot);
 				if (leg.toe) leg.toe.rotation.x = -solved.flex;
@@ -473,7 +472,7 @@ const isClassic = function (chassis: ChassisId): chassis is keyof typeof classic
 	return chassis === 'warden' || chassis === 'kestrel' || chassis === 'maul';
 };
 const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132 } as const;
-const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 5, bodyLift: .8, bodyPitch: .025, bodyRoll: .018 };
+const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 5, bodyLift: 4.4, bodyPitch: .025, bodyRoll: .045 };
 // Keep the longer support of the heavy reverse joints. Tune the ankle roll
 // and airborne reach to each shoe length instead of giving them Kestrel's bound.
 const heavyReverseRuns = {
@@ -482,24 +481,24 @@ const heavyReverseRuns = {
 	harrow: { ...heavyRun, steadyPushOff: true, landingLead: .16, toeOffPitch: .40,
 		flightStride: { rearReach: 4, rearSweep: .88, forwardReach: 18, forwardLift: 1.7 } },
 	blackstep: { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.06, stanceFraction: .47, referenceSpeed: 78,
-		enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: .9, bodyPitch: 0, bodyRoll: .017, footPitch: .11,
+		enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: 5.6, bodyPitch: 0, bodyRoll: .058, footPitch: .11,
 		steadyPushOff: true, landingLead: .135, toeOffPitch: .32,
 		// Hold the rear sweep as the lead boot plants farther ahead.
 		flightStride: { rearReach: 12, rearSweep: .93, forwardReach: 23, forwardLift: 1.2 } },
 } satisfies Record<'morrow' | 'harrow' | 'blackstep', AuthoredRunProfile>;
 
 const kitDescriptor = function (chassis: keyof typeof kitHeights, weapons: readonly CartridgeSocket[]): AuthoredDescriptor {
-	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], stepBobScale: .36, locomotion: {
-		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkLiftScale: .63, walkHipLead: .7,
+	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], locomotion: {
+		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkHipLead: .7,
 		run: heavyReverseRuns.blackstep,
 	} };
 	const reverse = chassis === 'harrow' || chassis === 'morrow';
 	const heavy = reverse || chassis === 'bastion';
-	const forwardRun = chassis === 'specter' ? { ...KESTREL_RUN_PROFILE, bodyLift: 2.1 }
+	const forwardRun = chassis === 'specter' ? { ...KESTREL_RUN_PROFILE, bodyLift: 4 }
 		: chassis === 'longbow' ? { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.08, referenceSpeed: 100 }
 		: WARDEN_RUN_PROFILE;
 	return { chassis, weapons, height: kitHeights[chassis], locomotion: {
-		walkStride: heavy ? .50 : .58, walkExtension: heavy ? .16 : .22, stableKneeBend: true, walkLiftScale: heavy ? .64 : .88,
+		walkStride: heavy ? .50 : .58, walkExtension: heavy ? .16 : .22, stableKneeBend: true, walkLiftScale: heavy ? .82 : .88,
 		...(reverse || chassis === 'specter' ? { lateralSteps } : {}),
 		run: reverse ? heavyReverseRuns[chassis] : chassis === 'bastion' ? { ...heavyRun, toeOffPitch: .27 }
 			: { ...forwardRun, steadyPushOff: true, toeOffPitch: .36, fullPushOffSpeed: getFrame(chassis).speed },

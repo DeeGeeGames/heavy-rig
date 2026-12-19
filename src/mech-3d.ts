@@ -1,4 +1,3 @@
-import type { AuthoredGait } from './authored-run';
 import type { AuthoredPoseContext } from './authored-pose';
 import { Box3, Group, Matrix4, Mesh, Quaternion, Vector3, type Plane } from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -6,7 +5,7 @@ import { getFrame, type FrameId } from './frames';
 import { mountInterval } from './frame-tactics';
 import { reloadingBelt } from './combat-resources';
 import { BELT_RELOAD, getWeapon, type WeaponFamily, type WeaponId, type WeaponMount } from './arsenal';
-import { ankleJoint, footPose, solveLegToAnkle, mechScale, posedLegRig, STANDARD_LEG_RIG, type WalkerGait } from './gait';
+import { ankleJoint, footPose, solveLegToAnkle, mechScale, posedLegRig, STANDARD_LEG_RIG, type GaitSurface, type WalkerGait } from './gait';
 import { FRAME_RIGS } from './frame-rig';
 import { createLowPolyParts } from './low-poly-parts';
 import { buildLowPolyChassis } from './low-poly-chassis';
@@ -22,11 +21,10 @@ import { registerProceduralRigGeometry } from './rig-collapse-geometry';
 import { camoPodPaint, SKIN_PALETTES, supportsMechSkin, type MechFinish } from './mech-skin';
 import { applyMechSkinMaterial } from './mech-skin-material';
 import { createMechResponseRig, type MechResponse } from './mech-response';
-import type { FieldTerrain } from './field-terrain';
 import { groundHeight, groundNormal } from './terrain-elevation';
 import { finishMiniature } from './painted-miniature';
 
-export interface MechFeedback { recoil: number; hit: number; heat: number; time: number; response?: MechResponse; target?: SpatialPoint; mountDirections?: MountDirections; aimSlope?: number; terrain?: FieldTerrain; authoredPose?: AuthoredPoseContext; legGait?: AuthoredGait; equippedSlots?: readonly number[]; siloDeployment?: number }
+export interface MechFeedback { recoil: number; hit: number; heat: number; time: number; response?: MechResponse; target?: SpatialPoint; mountDirections?: MountDirections; aimSlope?: number; terrain?: GaitSurface; authoredPose?: AuthoredPoseContext; equippedSlots?: readonly number[]; siloDeployment?: number }
 
 // Recover the shot envelope from simulation-owned cooldowns, so firing freezes
 // with combat and works for every equipped family, including purchased armaments.
@@ -171,29 +169,37 @@ export const createFieldMech = function (kind?: EnemyKind, commander = false, fr
 		pose: function (gait: WalkerGait, heading: number, feedback?: MechFeedback) {
 			responseRig.restore();
 			const body = gait.body;
-			const legGait = feedback?.legGait ?? gait;
 			const terrain = feedback?.terrain;
-			const base = groundHeight(terrain, body);
+			const heightAt = terrain?.heightAt;
+			const base = heightAt ? heightAt(body) : groundHeight(terrain, body);
 			const footings = legs.map(function (leg) {
-				const contact = legGait.feet[leg.index];
-				const foot = footPose(legGait, leg.index, size, rig, !kind && chassis === 'kestrel' ? -27 : -16);
+				const contact = gait.feet[leg.index];
+				const foot = footPose(gait, leg.index, size, rig, !kind && chassis === 'kestrel' ? -27 : -16);
 				const ankle = ankleJoint(foot, size);
-				const offset = groundHeight(terrain, contact) - base;
+				const offset = (heightAt ? heightAt(contact) : groundHeight(terrain, contact)) - base;
 				let tilt: Quaternion | undefined;
-				if (terrain?.elevation) {
-					const n = groundNormal(terrain, contact);
-					tilt = new Quaternion().setFromUnitVectors(axis, new Vector3(n.x, n.elevation, n.y));
+				if (heightAt || terrain?.elevation) {
+					const span = 16 * size;
+					const n = heightAt ? {
+						x: heightAt({ ...contact, x: contact.x - span }) - heightAt({ ...contact, x: contact.x + span }),
+						y: heightAt({ ...contact, y: contact.y - span }) - heightAt({ ...contact, y: contact.y + span }),
+						elevation: 2 * span,
+					} : groundNormal(terrain, contact);
+					tilt = new Quaternion().setFromUnitVectors(axis, new Vector3(n.x, n.elevation, n.y).normalize());
 					const joint = new Vector3(ankle.x - contact.x, ankle.z - contact.lift, ankle.y - contact.y).applyQuaternion(tilt);
 					ankle.x = contact.x + joint.x; ankle.y = contact.y + joint.z; ankle.z = offset + contact.lift + joint.y;
 				}
 				return { leg, contact, foot, ankle, offset, tilt };
 			});
-			const poseRig = posedLegRig(gait, size, rig, terrain?.elevation ? footings.map(function (f) { return f.ankle; }) : undefined);
 			const humanoid = rig.kneeDirection === 1;
-			hull.rotation.y = -body.angle; hull.position.y = poseRig.hipHeight - rig.hipHeight; turret.rotation.y = -heading;
 			const roll = gait.motion.roll * (humanoid ? 0.28 : 1); const pitch = gait.motion.pitch * (humanoid ? 0.5 : 1);
-			const sway = gait.motion.roll * (humanoid ? 6 : 26) * suspension; const relativeHeading = body.angle - heading;
-			turret.position.set(-Math.sin(body.angle) * sway, humanoid ? poseRig.hipHeight : rig.hipHeight + gait.motion.lift * suspension, Math.cos(body.angle) * sway);
+			const sway = gait.motion.roll * 32 * suspension; const relativeHeading = body.angle - heading;
+			const xShift = -Math.sin(body.angle) * sway, zShift = Math.cos(body.angle) * sway;
+			const hips = { x: body.x + xShift * size, y: body.y + zShift * size, angle: body.angle };
+			const poseRig = posedLegRig({ ...gait, body: hips }, size, rig, footings.map(function (f) { return f.ankle; }));
+			hull.rotation.y = -body.angle; hull.position.set(xShift, poseRig.hipHeight - rig.hipHeight, zShift);
+			turret.rotation.y = -heading;
+			turret.position.set(xShift, poseRig.hipHeight, zShift);
 			turret.rotation.x = (Math.cos(relativeHeading) * roll - Math.sin(relativeHeading) * pitch) * suspension;
 			turret.rotation.z = (Math.sin(relativeHeading) * roll + Math.cos(relativeHeading) * pitch) * suspension;
 			const recoil = feedback?.recoil ?? 0;
@@ -204,7 +210,7 @@ export const createFieldMech = function (kind?: EnemyKind, commander = false, fr
 			parts.solid.emissive.set('#ffae73'); parts.solid.emissiveIntensity = Math.max(feedback?.hit ?? 0, feedback?.response?.flash ?? 0) * 0.8;
 			parts.glass.emissiveIntensity = 0.6 + (feedback?.heat ?? 0) / 170;
 			for (const { leg, contact, foot, ankle, offset, tilt } of footings) {
-				const joints = solveLegToAnkle(body, ankle, leg.index, size, poseRig);
+				const joints = solveLegToAnkle(hips, ankle, leg.index, size, poseRig);
 				const x = body.x; const z = body.y;
 				start.set((joints.hip.x - x) / size, joints.hip.z / size, (joints.hip.y - z) / size);
 				end.set((joints.knee.x - x) / size, joints.knee.z / size, (joints.knee.y - z) / size);

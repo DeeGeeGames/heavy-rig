@@ -10,7 +10,7 @@ import { definePlugin } from 'ecspresso';
 import { createGroupComponents, createRenderer3DPlugin, type Renderer3DComponentTypes, type Renderer3DEventTypes, type Renderer3DResourceTypes } from 'ecspresso/plugins/rendering/renderer3D';
 import { clampCombatZoom, DEFAULT_COMBAT_ZOOM, MIN_COMBAT_ZOOM, zoomForController, zoomForWheel } from './shared/camera-zoom';
 import { BufferGeometry, Color, DirectionalLight, Fog, HemisphereLight, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, OrthographicCamera, RingGeometry, Scene, Vector3, WebGLRenderer, type Plane } from 'three';
-import { createGait, createEnemyGait, mechScale, type Gaits } from './gait';
+import { createGait, createEnemyGait, mechScale, type Gaits, type GaitSurface } from './gait';
 import { getFrame, type FrameId } from './frames';
 import { FRAME_RIGS } from './frame-rig';
 import { createFieldMech, weaponRecoil } from './mech-3d';
@@ -31,7 +31,6 @@ import { getLiveryPreset, missionMechFinish, type LiveryPresetId, type MechFinis
 import { createSolidInk } from './solid-ink';
 import { createPlayerCoverContour } from './player-cover-contour';
 import { battlefieldInkCells } from './solid-ink-grid';
-import type { AuthoredGait } from './authored-run';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { createAssistCone, createFiringArc } from './firing-arc-3d';
 import { createDriveVectors } from './drive-vectors-3d';
@@ -82,14 +81,13 @@ interface MechPose {
 	response?: MechResponse | undefined;
 	position?: Point | undefined;
 	heightAboveGround?: number;
-	terrain?: FieldTerrain | undefined;
+	terrain?: GaitSurface | undefined;
 	visible?: boolean;
 	heat?: number;
 	target?: SpatialPoint | undefined;
 	mountDirections?: MountDirections | undefined;
 	manualAim?: Point | undefined;
 	authoredPose?: AuthoredPoseContext | undefined;
-	legGait?: AuthoredGait | undefined;
 	defeatedAt?: number;
 	defeatElapsed?: number;
 	siloDeployment?: number;
@@ -289,7 +287,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						setVisibility(id, view, false);
 						view.damage = {};
 					},
-					pose: function (id, view, gait, heading, hp, time, { loadout, response, heat = 0, authoredPose, target, mountDirections, manualAim, legGait, position = gait.body, heightAboveGround = 0, visible = true, terrain, defeatedAt = time, defeatElapsed = 0, siloDeployment }) {
+					pose: function (id, view, gait, heading, hp, time, { loadout, response, heat = 0, authoredPose, target, mountDirections, manualAim, position = gait.body, heightAboveGround = 0, visible = true, terrain, defeatedAt = time, defeatElapsed = 0, siloDeployment }) {
 						const wasPosed = view.damage.hp !== undefined && view.model.root.visible;
 						if (view.damage.hp !== undefined && hp < view.damage.hp) {
 							view.damage.hitAt = time;
@@ -304,10 +302,10 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 							hit: Math.max(0, 1 - (time - (view.damage.genericHitAt ?? -Infinity)) / 0.16),
 							recoil: weaponRecoil(loadout, 'energy'), heat, time, ...(response ? { response } : {}),
 							...(!view.kind ? { equippedSlots: loadout.map(function (mount, index) { return mount.slot ?? index; }) } : {}),
-							...(legGait ? { legGait } : {}), ...(authoredPose ? { authoredPose } : {}),
+							...(authoredPose ? { authoredPose } : {}),
 							...(mountDirections ? { mountDirections } : {}),
 							...(siloDeployment !== undefined ? { siloDeployment } : {}),
-							...(terrain?.elevation ? { terrain } : {}), ...(target ? { target: { ...target, elevation: target.elevation - elevation } } : {}),
+							...(terrain?.elevation || terrain?.heightAt ? { terrain } : {}), ...(target ? { target: { ...target, elevation: target.elevation - elevation } } : {}),
 							...(terrain?.elevation && manualAim && !target ? { aimSlope: groundAimSlope(terrain, position, manualAim, elevation) } : {}),
 						});
 						if (hp <= 0 && visible) poseFallen(view, position, gait.body.angle, terrain, defeatedAt, time + defeatElapsed);
@@ -542,8 +540,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					const gait = arrival?.gait ?? (attract ? createGait({ ...state.player, angle: Math.PI / 4 + 0.15 }, getFrame(state.frame).size, FRAME_RIGS[state.frame]) : gaits.player);
 					views.pose(playerId, player, gait, heading, state.player.hp, state.time, {
 						loadout: state.loadout, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
-						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
-						legGait: arrival?.gait,
+						terrain: arrival?.surface ?? terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
 						target: aiming ? playerAimPoint(state, aim) : undefined,
 						mountDirections: aiming ? laserMounts.get(undefined) : undefined,
 						manualAim: aiming ? aim : undefined,
@@ -560,8 +557,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					views.pose(id, view, gait, arrival?.gait.body.angle ?? mate.turret, mate.hp, state.time, {
 						loadout: mate.loadout, heat: mate.heat, response: responses.get(mate.pilotId), authoredPose: arrival ? arrival.authored : mate.authoredPose, defeatElapsed,
 						defeatedAt: mate.defeatedAt ?? state.time - RIG_DEFEAT_SECONDS,
-						terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: !arrival || (landing?.visible ?? true),
-						legGait: arrival?.gait,
+						terrain: arrival?.surface ?? terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: !arrival || (landing?.visible ?? true),
 						target: !landing && !mate.overheated && mate.hp > 0 ? squadmateAimPoint(state, mate) : undefined,
 						mountDirections: landing ? undefined : laserMounts.get(mate.pilotId),
 					});

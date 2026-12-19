@@ -1,3 +1,4 @@
+import type { FieldTerrain } from './field-terrain';
 import { dashProgress } from './duel-maneuver';
 import { getFrame, MAX_PIVOT_RATE } from './frames';
 import { isFixedEmplacement } from './combat-spatial';
@@ -5,10 +6,17 @@ import { FRAME_RIGS, STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 import { angleDelta, distance, type EnemyKind, type Point, type Unit, type CombatStateView } from './simulation';
 export { STANDARD_LEG_RIG, type LegRig } from './frame-rig';
 
+// A boarding ramp can lie above the field. Keep its height sampler in
+// the presentation adapter, outside the fixed-step gait and combat state.
+export interface GaitSurface extends FieldTerrain { readonly heightAt?: (at: Point) => number }
+export const rampSurface = function (terrain: FieldTerrain | undefined, heightAt: (at: Point) => number): GaitSurface {
+	return { ...terrain ?? { roads: [], obstacles: [] }, heightAt };
+};
+
 interface Body extends Point { angle: number; flightBank?: number }
 export interface Foot extends Point { lift: number; angle: number }
 type FootIndex = 0 | 1;
-interface WalkStep { readonly duration: number; readonly period: number }
+interface WalkStep { readonly duration: number; readonly period: number; readonly liftScale: number }
 export interface Landing extends Point { angle: number }
 interface Swing {
 	index: FootIndex;
@@ -43,10 +51,14 @@ const mix = function (from: number, to: number, t: number) { return from + (to -
 const smooth = function (value: number) { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
 // A late turn or a blocked hull can change the predicted landing in one
 // tick. Ease the correction while leaving the planted foot in world space.
-export const retargetLanding = function (prior: Landing | undefined, desired: Landing, dt: number): Landing {
+export const retargetLanding = function (prior: Landing | undefined, desired: Landing, dt: number, progress: number): Landing {
 	if (!prior) return desired;
 	const correction = distance(prior, desired);
-	const response = Math.min(1, dt * 10, dt * 180 / Math.max(correction, 1e-8));
+	// Commit to the plant as the tread comes down. Otherwise even a small
+	// steering correction can drag a nearly grounded shoe sideways.
+	// Early in recovery the target has little influence on the boot. Let it
+	// catch up quickly after braking or reversing a long stride.
+	const response = Math.min(1, dt * 16, dt * 180 / Math.max(correction * progress ** 2, 1e-8)) * smooth((1 - progress) / .25);
 	return { x: mix(prior.x, desired.x, response), y: mix(prior.y, desired.y, response), angle: prior.angle + angleDelta(prior.angle, desired.angle) * response };
 };
 const neutralForward = function (rig: LegRig) {
@@ -97,18 +109,20 @@ export const dashGait = function (previous: WalkerGait | undefined, body: Body, 
 	return pose;
 };
 
-const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined, forwardSpeed: number, dt: number, effort = 1): BodyMotion {
+const advanceBodyMotion = function (motion: BodyMotion, swing: Swing | undefined, forwardSpeed: number, dt: number, legLength: number, effort = 0): BodyMotion {
 	const progress = swing ? swing.elapsed / swing.duration : 0;
-	const weight = Math.sin(progress * Math.PI) ** 2 * effort;
+	// Shift onto the support leg as the other shoe releases. Start lowering
+	// the hips before touchdown so the suspension takes the load smoothly.
+	const transfer = Math.sin(Math.PI * Math.min(1, progress / .88));
 	const supportSide = swing?.index === 0 ? 1 : -1;
-	// Touchdown loads the suspension; its compression outlasts the foot swing.
 	const impact = progress === 1 ? effort : motion.impact * Math.exp(-dt * 14);
+	const load = Math.max(impact, effort * smooth((progress - .55) / .45));
 	const stride = clamp(forwardSpeed / 90, -1, 1);
-	const response = 1 - Math.exp(-dt * 12);
+	const response = 1 - Math.exp(-dt * 16);
 	return {
-		lift: mix(motion.lift, weight * 2.4 - impact * 4, response),
-		roll: mix(motion.roll, supportSide * weight * 0.065, response),
-		pitch: mix(motion.pitch, -stride * (0.035 + impact * 0.025), response),
+		lift: mix(motion.lift, legLength * (effort * transfer ** 2 * .055 - load * .045), response),
+		roll: mix(motion.roll, supportSide * transfer * effort * .065, response),
+		pitch: mix(motion.pitch, -stride * (.035 + load * .025), response),
 		impact,
 	};
 };
@@ -131,6 +145,7 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 	// Above walking pace, cover more ground per step instead of only raising
 	// cadence. Scale by body size and cap the extension to keep limbs in reach.
 	const stepStride = stride * clamp(travelSpeed / (60 * size), 1, 3);
+	const legLength = rig.upper + rig.lower;
 	const humanoid = rig.kneeDirection === 1;
 	const travel = humanoid ? { travelSpeed } : {};
 	// Lift the first foot on the same tick as acceleration from rest. Requiring
@@ -138,14 +153,20 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 	const previousSpeed = gait.travelSpeed ?? 0;
 	const starting = humanoid && previousSpeed <= 0.1 && travelSpeed > previousSpeed + 0.001;
 	const settling = humanoid && !starting && speed <= 0.1;
+	const lateral = dy * Math.cos(body.angle) - dx * Math.sin(body.angle);
+	// Open a sidestep with the outside foot. Stepping across first would
+	// send the inside boot straight through the planted one.
+	const first = starting && Math.abs(lateral) > Math.abs(forwardSpeed * size) * .4
+		? lateral < 0 ? 0 : 1 : gait.nextFoot;
+	const dwell = Math.min(gait.doubleSupport ?? 0, step ? step.period - step.duration : Infinity);
 	const needsStep = function (index: FootIndex) {
-		if (step && !settling) return index === gait.nextFoot && (gait.doubleSupport ?? 0) <= dt / 2;
+		if (step && !settling) return index === first && dwell <= dt / 2;
 		return distance(gait.feet[index], restFoot(body, index, size, rig)) > (settling ? 0.05 * size : 10 * size * stepStride)
-			|| (settling && Math.abs(angleDelta(gait.feet[index].angle, body.angle)) > 0.005);
+			|| Math.abs(angleDelta(gait.feet[index].angle, body.angle)) > (settling ? .005 : .5);
 	};
 	let swing = gait.swing;
 	if (!swing && (starting || speed > 0.1 || settling)) {
-		const preferred = gait.nextFoot;
+		const preferred = first;
 		const other = preferred === 0 ? 1 : 0;
 		const index = starting || needsStep(preferred) ? preferred : other;
 		if (starting || needsStep(index)) {
@@ -158,32 +179,47 @@ export const advanceGait = function (gait: WalkerGait, actualBody: Body, dt: num
 	if (!swing) {
 		// Time the weight transfer independently of where the boots started.
 		// The neutral stance can be a full step ahead of the walking stance.
-		const support = gait.doubleSupport ? { doubleSupport: Math.max(0, gait.doubleSupport - dt) } : {};
-		return { ...gait, ...travel, ...support, body, motion: advanceBodyMotion(gait.motion, undefined, forwardSpeed, dt) };
+		const support = gait.doubleSupport ? { doubleSupport: Math.max(0, dwell - dt) } : {};
+		return { ...gait, ...travel, ...support, body, motion: advanceBodyMotion(gait.motion, undefined, forwardSpeed, dt, legLength) };
 	}
-	const elapsed = Math.min(swing.duration, swing.elapsed + dt);
-	const progress = elapsed / swing.duration;
+	// A reversal can strand the support far ahead. Hurry the airborne
+	// boot down to free its partner before that leg runs out of reach.
+	const support = swing.index === 0 ? 1 : 0;
+	const extension = distance(gait.feet[support], restFoot(body, support, size, rig)) / (legLength * size);
+	const recovery = smooth((extension - .32) / .22);
+	// A slow step can start just before a burst of speed. Shorten the
+	// remaining sweep and double support without skipping any swing phase.
+	const duration = Math.min(swing.duration, step?.duration ?? Infinity);
+	const period = Math.min(swing.period ?? duration, step?.period ?? Infinity);
+	const advance = swing.elapsed * (duration / swing.duration) + dt * (1 + recovery);
+	const elapsed = Math.min(duration, advance);
+	const progress = elapsed / duration;
 	// Predict touchdown from actual translation and turning. Re-evaluating this
 	// during swing lets reversing and braking redirect the airborne foot.
-	const lead = swing.duration - elapsed + (swing.period ? swing.period - swing.duration / 2 : swing.duration * 0.4);
+	const lead = duration - elapsed + (swing.period ? period - duration / 2 : duration * 0.4);
 	const desired = restFoot({ x: body.x + dx * lead, y: body.y + dy * lead, angle: body.angle + turn * lead }, swing.index, size, rig);
-	const target = swing.period ? retargetLanding(swing.target, desired, dt) : desired;
+	const target = retargetLanding(swing.target, desired, dt, progress);
 	// Scale both clearance and suspension to the actual step length. This
 	// also keeps the last small adjustments under braking close to the floor.
-	const effort = swing.period ? clamp(distance(swing.from, target) / ((rig.upper + rig.lower) * size * .64), .02, 1) : 1;
-	const eased = smooth(progress);
+	const travelArc = Math.abs(angleDelta(swing.from.angle, target.angle)) * rig.hipWidth * size;
+	const reach = Math.hypot(distance(swing.from, target), travelArc) / (legLength * size);
+	const effort = clamp(reach / .38, .02, 1);
+	// Clear the ground before sweeping forward, then finish the reach
+	// before lowering the tread. Zero velocity and acceleration at each end.
+	const eased = progress ** 3 * (10 + progress * (6 * progress - 15));
+	const clearance = (4 * progress * (1 - progress)) ** 2;
 	const foot: Foot = {
 		x: mix(swing.from.x, target.x, eased), y: mix(swing.from.y, target.y, eased),
 		angle: swing.from.angle + angleDelta(swing.from.angle, target.angle) * eased,
-		lift: progress === 1 ? 0 : Math.sin(progress * Math.PI) ** 2 * (humanoid ? 6 : 10) * size * effort,
+		lift: clearance * (humanoid ? 6 : 10) * size * effort * (step?.liftScale ?? 1),
 	};
 	return {
 		...travel,
-		body, motion: advanceBodyMotion(gait.motion, { ...swing, elapsed }, forwardSpeed, dt, effort),
+		body, motion: advanceBodyMotion(gait.motion, { ...swing, duration, elapsed }, forwardSpeed, dt, legLength, effort),
 		feet: swing.index === 0 ? [foot, gait.feet[1]] : [gait.feet[0], foot],
-		swing: progress === 1 ? undefined : { ...swing, elapsed, ...(swing.period ? { target } : {}) },
+		swing: progress === 1 ? undefined : { ...swing, duration, elapsed, target, ...(swing.period ? { period } : {}) },
 		nextFoot: swing.index === 0 ? 1 : 0,
-		...(progress === 1 && swing.period ? { doubleSupport: Math.max(0, swing.period - swing.elapsed - dt) } : {}),
+		...(progress === 1 && swing.period ? { doubleSupport: Math.max(0, period - advance) * (1 - recovery) } : {}),
 	};
 };
 
@@ -204,7 +240,7 @@ export const footPose = function (gait: WalkerGait, index: FootIndex, size = 1, 
 	const curledToe = Math.max(0, -pitch) * (swing ? 1 - smooth((progress - 0.25) / 0.4) : 1)
 		- direction * 0.12 * Math.sin(progress * Math.PI) ** 2;
 	// Uncurl as clearance runs out, including a toe-first reverse landing.
-	const toePitch = pitch < 0 ? Math.max(curledToe, -pitch - Math.atan(foot.lift / (18 * size))) : curledToe;
+	const toePitch = Math.max(curledToe, -pitch - Math.atan(foot.lift / (18 * size)));
 	const pivotX = pitch < 0 ? 8 : heel; const pivotY = pitch < 0 ? 3 : 0;
 	const forward = (pivotX * (1 - Math.cos(pitch)) + pivotY * Math.sin(pitch)) * size;
 	const lift = (pivotY * (1 - Math.cos(pitch)) - pivotX * Math.sin(pitch)) * size;
@@ -214,8 +250,7 @@ export const footPose = function (gait: WalkerGait, index: FootIndex, size = 1, 
 // Retain a 30-degree knee bend, with extra compression on touchdown. Solve the
 // shared pelvis above the rolled ankles so neither fixed-length leg locks out.
 export const posedLegRig = function (gait: WalkerGait, size: number, rig: LegRig, ankles?: readonly Joint[]): LegRig {
-	if (rig.kneeDirection !== 1) return rig;
-	const bend = (30 + gait.motion.impact * 7) * Math.PI / 180;
+	const bend = (30 + Math.max(0, -gait.motion.lift) * 3) * Math.PI / 180;
 	const reach = Math.sqrt(rig.upper ** 2 + rig.lower ** 2 + 2 * rig.upper * rig.lower * Math.cos(bend)) * size;
 	const hipHeight = ([0, 1] as const).reduce(function (height, index) {
 		const side = index === 0 ? -1 : 1;
@@ -224,7 +259,7 @@ export const posedLegRig = function (gait: WalkerGait, size: number, rig: LegRig
 		const ankle = ankles?.[index] ?? ankleJoint(footPose(gait, index, size, rig), size);
 		const dx = ankle.x - hipX, dy = ankle.y - hipY;
 		return Math.min(height, (ankle.z + Math.sqrt(Math.max(0, reach ** 2 - dx ** 2 - dy ** 2))) / size);
-	}, rig.hipHeight - Math.max(0, gait.motion.lift) * 0.15);
+	}, rig.hipHeight + gait.motion.lift);
 	return { ...rig, hipHeight };
 };
 

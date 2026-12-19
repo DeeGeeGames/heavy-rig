@@ -10,7 +10,7 @@ import { createMech } from '../src/mech-3d';
 import { getMechAssetBinding } from '../src/mech-asset-registry';
 import { createRigHeadlights } from '../src/rig-headlights';
 import { getPlayerWeaponRig } from '../src/weapon-rig';
-import { CHASSIS_IDS, getFrame, PLAYABLE_FRAMES } from '../src/frames';
+import { CHASSIS_IDS, getFrame, pivotRate, PLAYABLE_FRAMES, type ChassisId } from '../src/frames';
 import { frameWeight, loadedMounts } from '../src/combat-resources';
 import type { FieldTerrain } from '../src/field-terrain';
 import type { Contract, MissionMap } from '../src/campaign-types';
@@ -276,12 +276,20 @@ test('Blackstep bobs through walking, running and reverse without sliding its fe
 	} finally { for (const factory of factories) factory.dispose(); }
 });
 
-test.each(CHASSIS_IDS)('%s transfers weight to a stationary forefoot before each walking step', async function (chassis) {
+const loadChassis = async function (chassis: ChassisId) {
 	const load = loadLocalMechs();
 	const [factory] = await loadPlayableMechFamily(chassis, playableMechUrl(chassis), null).finally(function () { load.mockRestore(); });
 	if (!factory) throw new Error('Missing playable rig');
+	return factory;
+};
+
+test.each(CHASSIS_IDS)('%s transfers weight to a stationary forefoot before each walking step', async function (chassis) {
+	const factory = await loadChassis(chassis);
 	const model = factory.create();
 	try {
+		const torso = model.root.getObjectByName('rig_torso');
+		if (!torso) throw new Error('Missing torso');
+		const heights: number[] = [];
 		const feet = (['left', 'right'] as const).map(function (side) {
 			const shoe = model.root.getObjectByName(`rig_leg_${side}_foot`);
 			const toe = shoe?.getObjectByName('toe-hinge');
@@ -297,6 +305,14 @@ test.each(CHASSIS_IDS)('%s transfers weight to a stationary forefoot before each
 			if (!gait) throw new Error('Missing walking pose');
 			model.root.position.x = x;
 			model.pose(gait, 0, { time: pose.time, authoredPose: pose, recoil: 0, heat: 0, hit: 0 });
+			if (tick > 60 && tick <= 180) {
+				const center = torso.getWorldPosition(direction);
+				heights.push(center.y);
+				const swing = gait.swing;
+				if (swing && Math.abs(swing.elapsed / swing.duration - .5) < .05) {
+					expect(swing.index === 0 ? center.z : -center.z).toBeGreaterThan(.5);
+				}
+			}
 			for (const [index, foot] of feet.entries()) {
 				const contact = foot.contact();
 				if (gait.feet[index]?.lift === 0 && tick > 60 && tick <= 180) {
@@ -311,10 +327,129 @@ test.each(CHASSIS_IDS)('%s transfers weight to a stationary forefoot before each
 				foot.planted.copy(contact);
 			}
 		}
+		expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(factory.height * .015);
 		for (const foot of feet) {
 			expect(foot.loaded).toBeGreaterThan(5);
 			expect(foot.toe.getWorldDirection(direction).y).toBeCloseTo(0, 6);
 			expect(foot.shoe.getWorldDirection(direction).y).toBeCloseTo(0, 6);
+		}
+	} finally { model.dispose(); factory.dispose(); }
+});
+
+test('Blackstep carries its weight from side to side at sustained cruising speed', async function () {
+	const factory = await loadChassis('blackstep');
+	const model = factory.create();
+	try {
+		const torso = model.root.getObjectByName('rig_torso');
+		if (!torso) throw new Error('Missing Blackstep torso');
+		const speed = getFrame('blackstep').speed * .65;
+		let pose = factory.advancePose(undefined, { x: 0, y: 0, angle: 0 }, 0);
+		const heights: number[] = [], shifts: number[] = [];
+		for (let tick = 1; tick <= 240; tick++) {
+			pose = factory.advancePose(pose, { x: tick * speed / 60, y: 0, angle: 0 }, tick / 60);
+			if (tick <= 120) continue; // Exclude the initial rise out of the standing pose.
+			if (!pose.gait) throw new Error('Missing cruising pose');
+			model.pose(pose.gait, .7, { time: pose.time, authoredPose: pose, recoil: 0, heat: 0, hit: 0 });
+			const center = torso.getWorldPosition(new Vector3());
+			heights.push(center.y); shifts.push(center.z);
+		}
+		expect(Math.max(...heights) - Math.min(...heights)).toBeGreaterThan(3);
+		expect(Math.min(...shifts)).toBeLessThan(-2);
+		expect(Math.max(...shifts)).toBeGreaterThan(2);
+	} finally { model.dispose(); factory.dispose(); }
+});
+
+test('Kestrel picks up the inside foot on a tight curve even when that ankle barely changes position', async function () {
+	const factory = await loadChassis('kestrel');
+	try {
+		const speed = 30, turn = pivotRate(getFrame('kestrel'), speed);
+		let body = { x: 0, y: 0, angle: 0 };
+		let pose = factory.advancePose(undefined, body, 0);
+		const landings: number[] = [];
+		for (let tick = 1; tick <= 180; tick++) {
+			const angle = body.angle + turn / 60;
+			body = { x: body.x + speed * Math.cos(angle) / 60, y: body.y + speed * Math.sin(angle) / 60, angle };
+			const before = pose.gait;
+			pose = factory.advancePose(pose, body, tick / 60);
+			if (!before || !pose.gait) throw new Error('Missing turning pose');
+			for (const side of [0, 1] as const) {
+				const foot = pose.gait.feet[side], prior = before.feet[side];
+				if (foot.lift > 0) continue;
+				if (prior.lift === 0) expect(foot).toEqual(prior);
+				else landings.push(side);
+			}
+		}
+		expect(landings.length).toBeGreaterThan(4);
+		expect(landings.every(function (side, index) { return side !== landings[index - 1]; })).toBe(true);
+	} finally { factory.dispose(); }
+});
+
+test.each(['kestrel', 'specter'] as const)('%s keeps its balance through reversals and its running cadence through sweeping turns', async function (chassis) {
+	const factory = await loadChassis(chassis);
+	const remove = factory.install(), model = factory.create();
+	try {
+		const torso = model.root.getObjectByName('rig_torso');
+		if (!torso) throw new Error('Missing torso');
+		for (const maneuver of ['pivot', 'reverse', 'curve']) {
+			const state = createState({ frame: chassis }), p = state.player;
+			Object.assign(p, { x: 650, y: 450, angle: 0, turret: 0 });
+			let height: number | undefined;
+			let landings = 0;
+			for (let tick = 0; tick < 300; tick++) {
+				const bearing = maneuver === 'curve' ? tick / (chassis === 'kestrel' ? 90 : 100) : 0;
+				const aim = { x: p.x + Math.cos(bearing) * 200, y: p.y + Math.sin(bearing) * 200 };
+				const steering = maneuver === 'pivot' ? { turn: tick % 200 > 100 ? 1 : -1 }
+					: { turn: 0, sprint: true, throttleTarget: 1, arcadeMouseAim: aim, heading: maneuver === 'reverse' && tick >= 80 ? Math.PI : bearing };
+				const controls: Controls = { ...steering, drive: 0, stop: false, aim, fire: [false, false, false, false], coolant: false };
+				const before = state.authoredPose?.gait;
+				coolingStep(state, controls, 1 / 60);
+				movementStep(state, controls, 1 / 60);
+				const pose = state.authoredPose, gait = pose?.gait;
+				if (!gait) throw new Error('Missing maneuver pose');
+				model.pose(gait, p.turret, { time: state.time, hit: 0, heat: 0, recoil: 0, authoredPose: pose });
+				const current = torso.getWorldPosition(new Vector3()).y;
+				// An overextended leg used to drop the chest by a third of the rig's height.
+				if (height !== undefined) expect(Math.abs(current - height)).toBeLessThan(factory.height * .04);
+				height = current;
+				if (before && tick >= 180) for (const side of [0, 1] as const) {
+					if (before.feet[side].lift > 0 && gait.feet[side].lift === 0) landings++;
+				}
+			}
+			// At speed the hull leads the travel direction by about 18 degrees.
+			// A premature sidestep here doubled the footfall rate.
+			if (maneuver === 'curve') {
+				expect(landings).toBeGreaterThan(5);
+				expect(landings).toBeLessThan(11);
+			}
+		}
+	} finally { model.dispose(); remove(); factory.dispose(); }
+});
+
+test('Maul plants its long treads across both the foot and the crest of a bank', async function () {
+	const factory = await loadChassis('maul');
+	const model = factory.create();
+	try {
+		const terrain: FieldTerrain = { roads: [], obstacles: [], elevation: { xs: [0, 450, 510, 1000], ys: [0, 1000],
+			heights: new Float32Array([0, 0, 18, 18, 0, 0, 18, 18]), minHeight: 0, maxHeight: 18 } };
+		const soles = (model.feet ?? []).map(soleVertices);
+		expect(soles).toHaveLength(2);
+		const point = new Vector3();
+		let pose = factory.advancePose(undefined, { x: 400, y: 500, angle: 0 }, 0, terrain);
+		for (let tick = 1; tick <= 300; tick++) {
+			const body = { x: 400 + tick / 2, y: 500, angle: 0 };
+			pose = factory.advancePose(pose, body, tick / 60, terrain);
+			if (!pose.gait) throw new Error('Missing Maul bank pose');
+			model.root.position.set(body.x, groundHeight(terrain, body), body.y);
+			model.pose(pose.gait, 0, { time: pose.time, authoredPose: pose, terrain, recoil: 0, heat: 0, hit: 0 });
+			for (const [side, vertices] of soles.entries()) {
+				let gap = Infinity;
+				for (const { mesh, point: vertex } of vertices) {
+					point.copy(vertex).applyMatrix4(mesh.matrixWorld);
+					gap = Math.min(gap, point.y - groundHeight(terrain, { x: point.x, y: point.z }));
+				}
+				expect(gap).toBeGreaterThan(-.01);
+				if (pose.gait.feet[side]?.lift === 0) expect(gap).toBeLessThan(.01);
+			}
 		}
 	} finally { model.dispose(); factory.dispose(); }
 });
@@ -488,12 +623,13 @@ test.each(['maul', 'warden'] as const)('%s variants roll off the planted toe int
 	} finally { for (const factory of factories) factory.dispose(); }
 });
 
-test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a nearly sideways Arcade strafe', async function (chassis) {
-	const load = loadLocalMechs();
-	const [factory] = await loadPlayableMechFamily(chassis, playableMechUrl(chassis), null).finally(function () { load.mockRestore(); });
-	if (!factory) throw new Error('Missing playable rig');
-	const remove = factory.install();
+test.each(['maul', 'warden'] as const)('%s keeps its boots apart and within reach during a nearly sideways Arcade strafe', async function (chassis) {
+	const factory = await loadChassis(chassis);
+	const remove = factory.install(), model = factory.create();
 	try {
+		const left = model.root.getObjectByName('rig_leg_left_foot'), right = model.root.getObjectByName('rig_leg_right_foot');
+		if (!left || !right) throw new Error('Missing boots');
+		const a = new Box3(), b = new Box3();
 		const state = createState({ frame: chassis });
 		const player = state.player;
 		Object.assign(player, { x: 650, y: 100, angle: 0, turret: 0 });
@@ -503,14 +639,16 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 			const aim = { x: player.x + 10, y: player.y };
 			state.time = tick / 60;
 			movementStep(state, { drive: 1, turn: 0, stop: false, aim, arcadeMouseAim: aim, heading: 89 * Math.PI / 180, throttleTarget: 1, fire: [false, false, false, false], coolant: false }, 1 / 60);
-			const gait = state.authoredPose?.gait;
+			const pose = state.authoredPose, gait = pose?.gait;
 			if (!gait) throw new Error('Missing strafe gait');
+			model.pose(gait, player.turret, { time: state.time, hit: 0, heat: 0, recoil: 0, authoredPose: pose });
+			expect(a.setFromObject(left, true).max.z).toBeLessThan(b.setFromObject(right, true).min.z);
 			for (const foot of gait.feet) maxLateralReach = Math.max(maxLateralReach, Math.abs(foot.y - player.y));
 		}
 		expect(player.y).toBeGreaterThan(300);
 		expect(player.angle).toBeCloseTo(0);
 		expect(maxLateralReach).toBeLessThan(factory.height / 2);
-	} finally { remove(); factory.dispose(); }
+	} finally { model.dispose(); remove(); factory.dispose(); }
 });
 
 test('Kestrel takes even, low steps at a crawl and keeps its forward reach as it starts running', async function () {
