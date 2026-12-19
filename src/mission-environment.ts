@@ -22,7 +22,8 @@ import { PERIMETER_RIDGE_HEIGHT } from './scenery-flight';
 import { createMissionPerimeter } from './mission-perimeter';
 import { createOreCrane } from './ore-crane';
 import { commanderRouteTime } from './commander-transfer';
-import { createEscapeBayExterior, createEscapeBayInterior } from './escape-bay-3d';
+import { createEscapeBayExterior, createEscapeBayInterior, createPerimeterLights, createServiceLift } from './escape-bay-3d';
+import { ESCAPE_WRECKS } from './intro';
 import type { Point } from './simulation';
 import { finishMiniature } from './painted-miniature';
 
@@ -52,6 +53,13 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const staticArt = new Group(); staticArt.name = 'mission-static-terrain'; root.add(staticArt);
 	const bayExterior = map.rigBay && createEscapeBayExterior(map.rigBay);
 	if (bayExterior) staticArt.add(bayExterior.root);
+	const operation = initial.meridian?.operation;
+	const yard = initial.contract.id === 'intro-acceptance' || operation === 'deed' || operation === 'title';
+	const breakout = initial.contract.id === 'intro-escape' && map.timeOfDay === 'night';
+	const lift = yard ? createServiceLift(map) : undefined;
+	const perimeterLights = breakout ? createPerimeterLights() : undefined;
+	if (lift) { staticArt.add(lift.root); root.add(lift.lights); }
+	if (perimeterLights) { staticArt.add(perimeterLights.root); root.add(perimeterLights.lights); }
 	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>();
 	const batches: InstancedMesh[] = [];
 	const geometry = function <T extends BufferGeometry>(value: T) { geometries.add(value); return value; };
@@ -163,7 +171,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		return { value, markings, outline, ticks };
 	};
 	const dropPaint = material(new MeshBasicMaterial({ color: paint.color, transparent: true, opacity: .62, depthWrite: false }));
-	pad('drop-zone', map.drop, dropPaint, 110);
+	if (!lift) pad('drop-zone', map.drop, dropPaint, 110);
 	const extraction = pad('extraction-zone', map.extraction, green, EXTRACTION_RADIUS);
 	const progress = new Mesh(geometry(new RingGeometry(EXTRACTION_RADIUS - 12, EXTRACTION_RADIUS - 7, 64)), green); progress.rotation.x = -Math.PI / 2; progress.position.y = 0.16; extraction.markings.add(progress);
 	let renderedPickup = map.extraction;
@@ -280,21 +288,36 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const convoy = initial.convoy;
 	const dispatchPoint = map.convoyRoute?.[0];
 	const dispatchPad = dispatchPoint && pad('convoy-dispatch', dispatchPoint, green, CONVOY_RELEASE_RADIUS).value;
-	const trucks = (convoy?.haulers ?? []).map(function (_, index) {
-		const body = new Group(); body.name = `freight-hauler-${index + 1}`; root.add(body);
+	const freightHauler = function (name: string, scorched = false) {
+		const body = new Group(); body.name = name;
+		const stripe = scorched ? steel : paint;
 		box(body, dark, 0, 5, 0, 64, 7, 24);
 		const cargo = new Group(); body.add(cargo);
-		box(cargo, steel, -9, 12, 0, 40, 23, 28);
-		for (const x of [-23, -8, 5]) box(cargo, paint, x, 12, 0, 2, 24, 29);
-		box(cargo, paint, 22, 12, 0, 17, 19, 25);
+		box(cargo, scorched ? dark : steel, -9, 12, 0, 40, 23, 28);
+		for (const x of [-23, -8, 5]) box(cargo, stripe, x, 12, 0, 2, 24, 29);
+		box(cargo, stripe, 22, 12, 0, 17, 19, 25);
 		box(cargo, dark, 30, 21, 0, 2, 7, 23);
-		for (const z of [-9, 9]) box(cargo, green, 31, 15, z, 2, 3, 4);
+		if (!scorched) for (const z of [-9, 9]) box(cargo, green, 31, 15, z, 2, 3, 4);
 		const wheel = geometry(new CylinderGeometry(6, 6, 4, 10));
 		for (const x of [-22, -8, 19]) for (const z of [-13, 13]) {
 			const tyre = new Mesh(wheel, dark); tyre.rotation.x = Math.PI / 2; tyre.position.set(x, 6, z); body.add(tyre);
 		}
 		return { body, cargo };
+	};
+	const trucks = (convoy?.haulers ?? []).map(function (_, index) {
+		const truck = freightHauler(`freight-hauler-${index + 1}`);
+		root.add(truck.body); return truck;
 	});
+	const wrecks = breakout ? ESCAPE_WRECKS : operation === 'freight'
+		? [{ x: 2470, y: 1550, angle: .26 }, { x: 2660, y: 1800, angle: -.19 }] : [];
+	for (const [index, point] of wrecks.entries()) {
+		const { body, cargo } = freightHauler(`freight-wreck-${index + 1}`, true);
+		body.position.set(point.x, groundHeight(map.terrain, point), point.y); body.rotation.y = point.angle;
+		cargo.position.set(-3, -10, 4); cargo.rotation.set(.35, -.2, .17);
+		box(body, dark, 36, .2, -15, 18, 4, 13).rotation.y = .42;
+		box(body, steel, -38, .2, 22, 13, 2, 8).rotation.y = -.5;
+		staticArt.add(body);
+	}
 	const capturePads = (initial.captureSites ?? []).map(function (site, index) {
 		const { value, markings } = pad(`capture-site-${index + 1}`, site, orange, CAPTURE_RADIUS);
 		const filled = new Mesh(geometry(new RingGeometry(CAPTURE_RADIUS - 12, CAPTURE_RADIUS - 7, 64)), green);
@@ -316,6 +339,8 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		root, bakeSource, buildingCover, owner: initial,
 		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }, observer: Point = map.drop) {
 			if (disposed) return;
+			if (lift) lift.lights.visible = Boolean(mission.bayReturnToPad);
+			perimeterLights?.update(time);
 			field?.rotors?.update(time, inSight);
 			life?.update(time, observer, inSight);
 			const ready = mission.stage === 'extract';
@@ -368,6 +393,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		dispose: function () {
 			if (disposed) return; disposed = true;
 			cutDetails.dispose(); perimeter.dispose(); crane?.dispose(); bayExterior?.dispose();
+			lift?.dispose(); perimeterLights?.dispose();
 			life?.dispose(); field?.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); markings?.dispose();

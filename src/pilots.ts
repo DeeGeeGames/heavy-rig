@@ -1,5 +1,6 @@
 import { postLocalExpense } from './ship-finances';
 import type { Campaign } from './campaign';
+import { MERIDIAN_RESCUE } from './contract-chains';
 import type { PlanetId } from './campaign-types';
 import { localApplicants, readRegistration, registeredPilot, type LocalPilotId } from './local-pilots';
 import { retiredPilots } from './pilot-relationships';
@@ -125,7 +126,8 @@ export const getRecruitOffers = function (campaign: Campaign): readonly Pilot[] 
 	if (campaign.transit) return [];
 	const retired = retiredPilots(campaign);
 	const veterans = RECRUIT_IDS.filter(function (id) {
-		return campaign.pilotWins?.[id] !== undefined && pilots[id].home === campaign.planetId && !retired.has(id);
+		const rescued = id === 'flint' && campaign.story?.completed.includes(MERIDIAN_RESCUE);
+		return (rescued || campaign.pilotWins?.[id] !== undefined) && pilots[id].home === campaign.planetId && !retired.has(id);
 	});
 	const assigned = new Set([...campaign.pilots, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.pilots; })]);
 	const known = new Set([...assigned, ...retired, ...Object.keys(campaign.pilotWins ?? {})]);

@@ -1,3 +1,4 @@
+import type { MeridianSortie } from './meridian-field';
 import type { ConvoyState } from './convoy';
 import type { MissionTier } from './reputation';
 import type { StrategicTerms } from './strategic-impact';
@@ -79,6 +80,7 @@ export interface MissionStructure extends Point { hp: number; maxHp: number }
 export interface CaptureSite extends Point { holdTime: number; complete: boolean }
 
 export interface MissionRuntime {
+	meridian?: MeridianSortie;
 	contract: Contract;
 	map: MissionMap;
 	stage: 'active' | 'extract';

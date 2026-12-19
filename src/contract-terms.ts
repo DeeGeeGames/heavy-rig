@@ -1,6 +1,7 @@
 import { getWeapon, weaponIdForTier, type WeaponId, type WeaponTier } from './arsenal';
 import type { Campaign, PlannedOperation } from './campaign';
 import type { Contract } from './campaign-types';
+import { MERIDIAN_FREIGHT } from './contract-chains';
 import { updateCarrier, type CarrierId } from './carriers';
 import { includeLoadout, isSortieSquad, nextRigId, type DeployedPilot } from './company';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
@@ -21,7 +22,7 @@ export type TermsReceipt =
 	| { kind: 'full' };
 
 export const validContractTerms = function (value: unknown, contract: Contract): value is ContractTerms | undefined {
-	return value === undefined || (value === 'salvage' || value === 'cover') && contract.id.startsWith('mission:');
+	return value === undefined || (value === 'salvage' || value === 'cover') && (contract.id.startsWith('mission:') || contract.id === MERIDIAN_FREIGHT);
 };
 
 export const setContractTerms = function (campaign: Campaign, contractId: string, terms: ContractTerms | undefined): Campaign {
@@ -48,6 +49,9 @@ export const addRecoveredRig = function (campaign: Campaign, shipId: CarrierId, 
 // Pick a valuable mount the contract can actually pay for. A whole chassis is
 // in the pool only when victory requires clearing its unit from the field.
 const salvageQuote = function (contract: Contract) {
+	if (contract.id === MERIDIAN_FREIGHT) {
+		return { weapon: weaponIdForTier('machine-gun', 1), frame: undefined, tier: 1 as const, base: contract.reward - 350 };
+	}
 	const { frameId, kind } = mobileOpposition(contract, 0);
 	const tier = getContractTier(contract).weaponTier;
 	const vehicleGear = weaponIdForTier(kind === 'tank' ? 'autocannon' : 'machine-gun', tier);
@@ -116,7 +120,7 @@ export const settleTerms = function (campaign: Campaign, shipId: CarrierId, cont
 
 export const validTermsReceipt = function (value: unknown, contract: Contract, won: boolean, squad: unknown): value is TermsReceipt | undefined {
 	if (value === undefined) return true;
-	if (!won || !isSortieSquad(squad) || !value || typeof value !== 'object' || !('kind' in value) || !contract.id.startsWith('mission:')) return false;
+	if (!won || !isSortieSquad(squad) || !value || typeof value !== 'object' || !('kind' in value) || !validContractTerms('salvage', contract)) return false;
 	if (value.kind === 'cover') return 'reimbursement' in value && value.reimbursement === coverPayment(contract, squad);
 	if (value.kind === 'full') return true;
 	const item = recovery(contract);

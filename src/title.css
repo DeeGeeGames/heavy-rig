@@ -90,39 +90,12 @@
 .title-start-choice small { color: var(--hangar-ui-muted); }
 .title-start-choice:is(:hover, :focus) small { color: inherit; }
 .title-deck:not(:focus-within, :has(button:hover)) .title-primary:not(#title-campaign),
-.title-screen :is(.title-primary, .title-start-choice:not(.title-upcoming, :disabled), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
+.title-screen :is(.title-primary, .title-start-choice:not(:disabled), .title-links button, .title-tools button, .title-options button):is(:hover, :focus) {
 	color: var(--hangar-ui-ink);
 	background: var(--hangar-ui-amber);
 	border-color: var(--hangar-ui-amber);
 	border-inline-start-color: #ffe3ac;
 	box-shadow: inset 0 2px #fff5dc9e, inset 0 -2px #85442275;
-}
-.title-upcoming {
-	position: relative;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 6px;
-	color: var(--hangar-ui-muted);
-	cursor: default;
-}
-.title-upcoming::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(90deg, #0e182426, #0e182480);
-	pointer-events: none;
-}
-.title-upcoming-stamp {
-	z-index: 1;
-	flex: none;
-	padding: 3px 5px;
-	border: 1px solid #ffb45166;
-	color: var(--hangar-ui-amber);
-	background: #ffb45117;
-	font: 700 11px/1.2 var(--mono);
-	text-transform: uppercase;
-	white-space: nowrap;
 }
 .title-start-choice.title-demo-locked {
 	display: flex;

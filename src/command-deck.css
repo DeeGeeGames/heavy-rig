@@ -36,7 +36,7 @@
 	border-color: #f3b35b64;
 }
 .command-deck-identity .ship-game-menu:hover { background: #f3b35b28; }
-.command-deck-identity .eyebrow { color: var(--amber); font: 9px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.command-deck-identity .eyebrow { overflow-wrap: anywhere; max-width: 32ch; color: var(--amber); font: 9px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .command-deck-identity h1 {
 	margin: 3px 0 0;
 	font: clamp(19px, 3.6vw, 37px)/.96 var(--display);

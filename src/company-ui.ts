@@ -1,6 +1,6 @@
 import { carrierName, type CarrierId } from './carriers';
 import { getFleetOrder } from './fleet-orders';
-import { rigFrameId, rigName, type RigId } from './rigs';
+import { B17_RIG_ID, rigFrameId, rigName, type RigId } from './rigs';
 import { getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } from './market';
 import { localCommerce } from './faction-standing';
 import { companyRank, reputationProgress } from './reputation';
@@ -79,7 +79,11 @@ const daysLabel = function (days: number) { return `${days} ${days === 1 ? 'DAY'
 const creditsLabel = function (credits: number) { return `${credits.toLocaleString()} CR`; };
 const integrityLabel = function (integrity: number) { return `${Math.ceil(integrity)}%`; };
 
-export const localCommerceText = function ({ faction, label, pricePercent }: ReturnType<typeof localCommerce>): string {
+export const localCommerceText = function ({ faction, label, pricePercent, repairPercent }: ReturnType<typeof localCommerce>): string {
+	if (pricePercent !== repairPercent) {
+		const port = faction ? getFaction(faction).name + ' · ' + label : 'Unclaimed port';
+		return `${port} · Purchases ${pricePercent}% · Repairs ${repairPercent}% of standard prices with the yard discount.`;
+	}
 	if (!faction) return 'Unclaimed port · standard prices.';
 	const name = getFaction(faction).name;
 	return pricePercent === null ? `${name} · ${label} · refuses trade and repairs.`
@@ -282,7 +286,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves)}`),
 			...textItems(hardpointSummary(frame.id)), ...textItems(frame.tradeoff),
 		] },
-		...(supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Company livery', items: liveryItems(actions, Boolean(campaign.deployed)), scrollable: true }] : []),
+		...(mech.frameId !== B17_RIG_ID && supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Company livery', items: liveryItems(actions, Boolean(campaign.deployed)), scrollable: true }] : []),
 		{ id: 'loadout', label: equipment ? `Weapon ${weaponNumber(frame.id, slot)}` : 'Loadout', scrollable: equipment, items: equipment ? choices : [
 			...mounts,
 			...(story ? [html`<span class="eyebrow">CAMPAIGN / ${story.contract.title}</span>`, ...textItems(story.contract.briefing), ...textItems(status)] : []),
@@ -417,7 +421,6 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	const { frame, offer } = rig;
 	view.weapon = weapon.modelId;
 	view.frame = frame.id;
-	const quality = getWeaponTier(weapon.tier);
 	const stock = offer.loadout; const stockReserves = offer.reserves;
 	const price = weaponMarket ? weaponOfferPrice(weapon.id, pricePercent) : offer.price;
 	const owned = campaign.fleet.filter(function (mech) { return rigFrameId(mech.frameId) === frame.id; }).length;
@@ -426,7 +429,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 	return [
 		{ id: 'catalogue', label: catalogueLabel, scrollable: true, items: [
 			...textItems(localCommerceText(terms)),
-			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${quality.color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(weaponOfferPrice(item.id, pricePercent))}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
+			...(weaponMarket ? weapons.map(function (item) { return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${getWeaponTier(item.tier).color}" aria-pressed=${item.id === weapon.id} @click=${function (event: Event) { view.weapon = item.modelId; select(event); }}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(weaponOfferPrice(item.id, pricePercent))}</span></button>`; }) : rigs.map(function ({ frame: item, offer: listing }) { return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @click=${function (event: Event) { view.frame = item.id; select(event); }}><span><b>${item.chassisName} ${item.variant}</b><small>${item.mass}T · ${integrityLabel(listing.integrity)} hull</small></span><span>${creditsLabel(listing.price)}</span></button>`; })),
 			...textItems(weaponMarket ? 'Stock changes after a jump or contract settlement. Purchases arrive in stores for a Rig Bay refit.' : 'Stock changes after a jump or contract settlement. Higher company ranks unlock pricier rigs. Purchase prices reflect hull damage.'),
 		] },
 		{ id: 'details', label: 'Item details', items: weaponMarket ? [
@@ -533,7 +536,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const repairRefused = screen === 'mechbay' && mech && mech.integrity < 100 && localCommerce(campaign).pricePercent === null;
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`
-		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${assignedPilot(campaign, mech.frameId) ?? 'UNASSIGNED'}</span>`}</div>
+		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${mech.frameId === B17_RIG_ID ? html`<span class="eyebrow">PROVING GROUND</span>` : supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${assignedPilot(campaign, mech.frameId) ?? 'UNASSIGNED'}</span>`}</div>
 		<div class="hangar-model">${renderHangarStage(frame, true)}</div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}
@@ -555,7 +558,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		...(compact ? [{ id: 'details', label: 'Details', parentTab: view.kind, panes: ['details'] }] : []),
 	] : screen === 'mechbay' ? [
 		{ id: 'fleet', label: 'Rigs', panes: ['fleet'] }, { id: 'loadout', label: 'Loadout', panes: ['loadout'] }, { id: 'condition', label: 'Condition', panes: ['condition'] },
-		...(frame && supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Livery', panes: ['livery'] }] : []),
+		...(frame && mech?.frameId !== B17_RIG_ID && supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Livery', panes: ['livery'] }] : []),
 	] : screen === 'engineering' ? [
 		{ id: 'orders', label: 'Work orders', panes: ['orders'] }, { id: 'condition', label: 'Condition', panes: ['condition'] }, { id: 'calendar', label: 'Upkeep & log', panes: ['calendar'] },
 	] : panes.map(function (pane) {

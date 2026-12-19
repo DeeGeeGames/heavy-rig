@@ -14,10 +14,8 @@ lighting picks out road markings, terrain and industrial roofs. The Wayfarer,
 shuttles, dropships and pods use stacked hulls. The hatches and ramps move
 independently. Depth outlines separate ships from the planet below.
 
-A new company starts on **day 1 at Meridian with 750 credits and one Kestrel**,
-with a Rattler machine gun fitted to each of its two mounts.
-**New Career** starts on the Wayfarer. **Campaign** is marked
-coming soon. Existing Campaign saves can be continued after unlocking Campaign.
+**New Career** starts aboard the Wayfarer on **day 1 at Meridian with
+750 credits and one Kestrel**, with a Rattler machine gun on each mount.
 
 On the command deck, **Company log** shows your next opportunity, the ship's
 next bill, progress toward a second carrier and dated company firsts. The
@@ -30,30 +28,43 @@ Two offers then compete for the yard. Protect its witnesses for Freeholds
 standing or destroy the registry for a larger Accord payment. The first
 successful extraction closes the other bid. Neither consumes ordinary work.
 
-The Campaign opening uses a black-screen prologue, a choice of Kestrel A
-Skirmisher or Specter A Pathfinder, and a short escape from the northwest Rig
-Bay to a southeast evacuation point.
-Each narrative line types at ten characters per second with terminal chirps, holds
-for two seconds, and fades over one second. A first-input prompt enables browser
-audio before typing begins. The selection cards preview each actual rig model.
-Controls appear during live play; alarms sound through the escape, whose map now
-covers three times the original area with six guards along the route. Hold the
-green evacuation zone for three seconds to finish.
-The borrowed rig, combat damage, and kills do not carry into the company.
-Completion is saved per company. **Training Mission** in the title screen's
-Training menu repeats the full sequence without changing company progress.
+**New Campaign** opens Chapter One, **Stolen Freedom**. Six weeks before
+the breakout, test Blackstep B-17 on Meridian's proving ground. Try the
+drive and turret controls, fire both Tempests, destroy the remote tanks,
+sprint and park on the service lift. **Pause → Skip test** lets you
+return the rig early. After the ambush, steal a Kestrel A or Specter A,
+walk out of the Rig Bay and head southeast under searchlights. You can
+avoid all six guards. Hold the green evacuation zone for three seconds.
 
-Completing a new Campaign escape opens a Bridge transmission. Its optional
-contract chain, **The Cinder Signal**, offers a recorder recovery on Cinder.
-Extract with the recorder to receive competing defense and demolition offers.
-Accepting one commits the company to that contact. You can repair, take ordinary
-contracts, and return to the signal later. A failed or aborted story sortie
-leaves the same job available to retry. New Career opens on the ship bridge.
+The Wayfarer repairs your chosen rig. Name your company or leave the
+field blank. Start with 750 CR and open **Campaign** on the command deck
+or **Contracts → Campaign contracts**. Ordinary contracts stay available.
+
+- **A Debt Owed** pays 1,200 CR plus a 300 CR lead fee. Destroy the scout,
+  recover Flint and extract. The yard covers new damage even if you fail
+  or withdraw. With room aboard, you also get the other starter rig at
+  65% integrity and a drop pod. Hire Flint for 500 CR in Recruitment.
+- **Freight Run** asks you to deliver at least two of three haulers.
+  Bring a wing in Pilots → Squad and use Guard Convoy or Move to Position.
+  Negotiate for cash, damage cover or a T1 Rattler before departure.
+- Choose **Hold the Deed** or **Clear the Title**. Launching one closes the
+  other. Defend the uplink for 30 seconds to secure a 20% Meridian repair
+  discount, or destroy the registry for Accord access to energy weapons
+  one tier ahead on Meridian. Either route allows you to bypass B-17.
+  Destroy it and extract to claim the unarmed wreck. You can defer the
+  decision and return to Campaign contracts when a berth is free.
+
+Chapter Two, **The Cinder Signal**, opens with a lead on a courier recorder.
+The chart highlights Cinder and leaves departure up to you. Extract with
+the recorder to receive competing defense and demolition offers. Failed
+story sorties stay open for retry. Older Campaign saves keep their existing
+opening and Cinder progress. **Training Mission** repeats the standalone
+Rig Bay tutorial and escape without changing either company save.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
 and explosions play out in the pixel-art Meridian Dusk loop. Choose **Career**
 to start a new company aboard the Wayfarer or continue an existing one.
-Once unlocked, **Campaign** opens its own menu. Each mode has its own save and backup actions.
+**Campaign** opens its own menu in the full game. Each mode has its own save and backup actions.
 **Instant Action** is a separate title-screen option
 for a one-off sortie. **Training** contains **Training Mission** and **Test a
 loadout**. Guided drills are available from the firing range setup. The arrow

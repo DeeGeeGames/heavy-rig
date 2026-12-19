@@ -26,7 +26,7 @@ const RECORDER = 'story:cinder-signal:recorder';
 const RELAY = 'story:cinder-signal:relay';
 const FUEL_WORKS = 'story:cinder-signal:fuel-works';
 
-// Placeholder writing and terms for the Campaign opening. Keep published contract IDs stable.
+// Older Campaigns start here. Keep their published contract IDs and terms stable.
 const openingChain: ContractChain = {
 	id: 'cinder-signal',
 	title: 'The Cinder Signal',
@@ -71,7 +71,73 @@ const openingChain: ContractChain = {
 	],
 };
 
-const chains: readonly ContractChain[] = [openingChain];
+export const MERIDIAN_RESCUE = 'story:meridian:rescue';
+export const MERIDIAN_FREIGHT = 'story:meridian:freight';
+export const MERIDIAN_DEED = 'story:meridian:deed';
+export const MERIDIAN_TITLE = 'story:meridian:title';
+const meridian = { planetId: 'meridian', tier: 1, requiredReputation: -100, opponent: 'combine' } as const;
+const meridianChain: ContractChain = {
+	id: 'meridian',
+	title: 'Stolen Freedom',
+	opening: MERIDIAN_RESCUE,
+	steps: [
+		{
+			contract: {
+				...meridian, id: MERIDIAN_RESCUE, seed: 816742, kind: 'recovery', employer: 'freeholds',
+				title: 'A Debt Owed', reward: 1200, favor: 6, hostility: 3,
+				briefing: 'Destroy the damaged Kestrel hunting Flint. Hold at her beacon for five seconds, then extract. The yard covers all new damage, even on a failed run. Keep a rig berth and a pod bay free for her salvage.',
+			},
+			contact: 'Iona Vale · Wayfarer Signals',
+			label: 'Rescue',
+			pitch: 'Mara Venn opened your cell. She took the other rig and drew the patrol away from you. Her beacon just went stationary at the freight terminal.',
+			success: 'Flint made it aboard. She saw the Blackstep fire on the convoy. The rig carried your test credentials, but someone else was in the seat.',
+			next: [MERIDIAN_FREIGHT],
+		},
+		{
+			contract: {
+				...meridian, id: MERIDIAN_FREIGHT, seed: 212583, kind: 'escort', fieldLayout: 'spread-sites', employer: 'freeholds',
+				title: 'Freight Run', reward: 1800, favor: 8, hostility: 6,
+				briefing: 'Reach dispatch to release three haulers. Escort at least two to the landing yard and extract. Expect light rigs, armor and aircraft. Negotiate salvage for a T1 Rattler that fits either escape rig.',
+			},
+			contact: 'Mara “Flint” Venn · Test Pilot',
+			label: 'Escort',
+			pitch: 'Voss has the yard locked down. These drivers know a way through. Get them to the landing yard and they’ll tell us what happened to my recording.',
+			success: 'The drivers got Flint’s recording onto a courier bound for Cinder. Back on Meridian, the yard crews have one chance to file their deed before Voss seizes the registry.',
+			next: [MERIDIAN_DEED, MERIDIAN_TITLE],
+		},
+		{
+			contract: {
+				...meridian, id: MERIDIAN_DEED, seed: 419619, kind: 'defend', employer: 'freeholds',
+				title: 'Hold the Deed', reward: 1650, favor: 14, hostility: 8,
+				briefing: 'Reach the uplink to start the filing. Keep it intact for 30 seconds, then extract. The yard grants 20% off repairs on Meridian. Warden’s Blackstep B-17 is optional. Destroy it to claim the wreck.',
+			},
+			contact: 'Tamsin Roe · Freeholds Dispatch',
+			label: 'Hold the Deed',
+			pitch: 'That deed has every shift worker’s name on it. Give us thirty seconds on the air and this yard belongs to the people who built it.',
+			success: 'The registry accepted the deed. The crews own their yard and will repair your rigs at a discount on Meridian. Vale just picked up a distress call from Cinder.',
+			next: [RECORDER],
+		},
+		{
+			contract: {
+				...meridian, id: MERIDIAN_TITLE, seed: 739513, kind: 'demolition', employer: 'accord',
+				title: 'Clear the Title', reward: 2700, favor: 8, hostility: 12,
+				briefing: 'Destroy the registry and extract. Warden’s Blackstep B-17 is an optional target. Bring it down to recover the wreck. The Accord opens its specialist energy stock on Meridian.',
+			},
+			contact: 'Marek Sen · Accord Field Office',
+			label: 'Clear the Title',
+			pitch: 'The Accord needs that yard for a relay. Erase the workers’ claim and we’ll bury your warrant. Our weapons desk can supply energy arms a tier ahead of the local market.',
+			success: 'The crews lost the yard. Sen suppressed the warrant and opened the Accord weapons desk on Meridian. Vale just picked up a distress call from Cinder.',
+			next: [RECORDER],
+		},
+		...openingChain.steps,
+	],
+};
+
+const chains: readonly ContractChain[] = [openingChain, meridianChain];
+
+export const createMeridianProgress = function (): ChainProgress {
+	return { id: meridianChain.id, completed: [] };
+};
 
 export const createOpeningProgress = function (): ChainProgress {
 	return { id: openingChain.id, completed: [] };
@@ -101,7 +167,8 @@ export const getChainStatus = function (progress: ChainProgress | undefined) {
 	const offers = chain.steps.filter(function (step) {
 		return next.includes(step.contract.id) && (!progress.committed || progress.committed === step.contract.id);
 	});
-	return { title: chain.title, last, offers, committed: progress.committed };
+	const title = next.includes(RECORDER) || progress.completed.includes(RECORDER) ? openingChain.title : chain.title;
+	return { title, last, offers, committed: progress.committed };
 };
 
 export const parseChainProgress = function (value: unknown): ChainProgress | undefined {

@@ -724,6 +724,19 @@ export const createAudio = function () {
 		}
 	};
 
+	const particleCannon = function (at: number) {
+		tone({ at, frequency: 720, endFrequency: 110, duration: 0.36, volume: 0.21, type: 'sawtooth', cutoff: 2600, endCutoff: 500 });
+		tone({ at, frequency: 147, endFrequency: 42, duration: 0.5, volume: 0.3, type: 'triangle' });
+		noise({ at: at + 0.015, duration: 0.18, volume: 0.17, frequency: 4200, type: 'bandpass' });
+	};
+	const ambush = function () {
+		if (!synth || disposed || !uiActive || muted || !mix.master || !mix.effects || synth.context.state !== 'running') return;
+		const at = synth.context.currentTime;
+		particleCannon(at);
+		particleCannon(at + .19);
+		explosion(at + .66, true);
+	};
+
 	const play = function (events: readonly CombatEvent[], cues: readonly WeaponCue[] = []) {
 		if (!synth || disposed || muted || !active || mix.master === 0 || synth.context.state !== 'running') return;
 		if (events.length === 0 && cues.length === 0) return;
@@ -800,9 +813,7 @@ export const createAudio = function () {
 					noise({ at: at + .255, frequency: 3200, duration: .05, volume: .31, type: 'bandpass' });
 					break;
 				case 'ppc':
-					tone({ at, frequency: 720, endFrequency: 110, duration: 0.36, volume: 0.21, type: 'sawtooth', cutoff: 2600, endCutoff: 500 });
-					tone({ at, frequency: 147, endFrequency: 42, duration: 0.5, volume: 0.3, type: 'triangle' });
-					noise({ at: at + 0.015, duration: 0.18, volume: 0.17, frequency: 4200, type: 'bandpass' });
+					particleCannon(at);
 					break;
 				case 'cannon':
 					// Let the short crack clear before the bass and reflections arrive.
@@ -894,5 +905,5 @@ export const createAudio = function () {
 		for (const node of current.nodes) node.disconnect();
 		if (current.context.state !== 'closed') await current.context.close();
 	};
-	return { unlock, status, cue, launchCue, footstep, typeText, setMuted, setMix, reset, beginSortie, update, play, armorBurst, dispose };
+	return { unlock, status, cue, launchCue, footstep, typeText, ambush, setMuted, setMix, reset, beginSortie, update, play, armorBurst, dispose };
 };

@@ -4,6 +4,7 @@ import { acceptContract, createCampaign, getContracts, getTransmission, parseCam
 import { createCombatRuntime } from '../src/combat-runtime';
 import { beginDeployment } from '../src/company';
 import { createDialogue, narrativeFrame } from '../src/dialogue';
+import { createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
 import { stockPackage } from '../src/hardpoints';
 import { completeEscape, createEscape, INTRO_FRAMES, INTRO_LINES } from '../src/intro';
 import { distance } from '../src/simulation';
@@ -58,12 +59,32 @@ test('the escaped rig survives save and reload and leads the first company deplo
 	}
 });
 
-for (const frame of INTRO_FRAMES) test(`${frame} can escape through real ECS combat without killing the guards`, async function () {
+for (const meridian of [false, true]) for (const frame of INTRO_FRAMES) test(`${frame} can escape ${meridian ? 'Meridian at night' : 'the practice bay'} without killing the guards`, async function () {
 	const combat = createCombatRuntime();
 	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
 	await world.initialize();
 	try {
-		const state = combat.attach(createEscape(frame));
+		if (meridian) {
+			const bay = combat.attach(createEscapeBay(frame, true));
+			const lesson = createBayLesson('breakout');
+			const gate = bay.mission?.map.extraction;
+			if (!gate || !bay.mission?.bayExitOpen) throw new Error('The stolen rig must have a clear exit');
+			let crossed = false, before: BayStep | undefined;
+			combat.setEnabled(true);
+			combat.setControls(function () {
+				const drive = { drive: 1, turn: 0, stop: false };
+				before = { time: bay.time, turret: bay.player.turret, fire: [], sprint: false, drive, aimX: 0, manualAim: false, device: 'keyboard' };
+				return lesson.prepare({ ...drive, aim: gate, fire: [], coolant: false });
+			});
+			combat.setHooks({ afterStep: function () {
+				if (before && lesson.finishStep(bay, before) === 'leave-bay') crossed = true;
+			} });
+			for (let tick = 0; tick < 60 * 10 && !crossed; tick++) world.update(1 / 60);
+			expect(crossed).toBe(true);
+			combat.setHooks({});
+		}
+		const state = combat.attach(createEscape(frame, meridian));
+		expect(state.player.headlightsOn).toBe(meridian);
 		expect(state.enemies.every(function (guard) { return guard.crew && guard.crew.rank !== 'veteran'; })).toBe(true);
 		const mission = state.mission;
 		if (!mission) throw new Error('Escape must have an evacuation point');

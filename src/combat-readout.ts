@@ -77,7 +77,7 @@ const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateR
 export const targetReadout = function (state: CombatStateView, target: CombatTarget, stop: TemplateResult | string, solutions: readonly MountSolution[]) {
 	const enemy = target.kind === 'enemy' ? target.body : undefined;
 	const frame = enemy?.catalog && getFrame(enemy.catalog.frameId);
-	const title = frame ? `${frame.chassisName} ${frame.variant}` : enemy ? enemy.brood ?? enemy.kind.replace('-', ' ') : missionFacilityName(state.mission, target.id) ?? 'Facility';
+	const title = enemy && state.mission?.meridian?.b17Id === enemy.id ? 'Blackstep B-17' : frame ? `${frame.chassisName} ${frame.variant}` : enemy ? enemy.brood ?? enemy.kind.replace('-', ' ') : missionFacilityName(state.mission, target.id) ?? 'Facility';
 	const integrity = Math.ceil(100 * target.body.hp / target.body.maxHp);
 	return html`<div class="scope-title"><strong>${title}</strong><span>${integrity}%</span><b>${Math.round(distance(target.body, state.player))} m</b></div>
 		${enemy ? rigDetail(state, enemy, stop, solutions) : nothing}`;

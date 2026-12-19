@@ -9,6 +9,7 @@ import { BROOD_VOLUMES, EMPLACEMENT_RADIUS, ENEMY_RADIUS, isFixedEmplacement, RI
 import { SILO_TRIGGER_RADIUS } from './silo-turret';
 import { SQUAD_SIZE } from './pilots';
 import { isAuthoredContract } from './contract-chains';
+import { huntingFlint, meridianGarrison, meridianMap, meridianOperation, meridianOpposition, meridianReinforcement } from './meridian-field';
 import { isContainment } from './infestation';
 import { PLAYABLE_FRAMES, type FrameId } from './frames';
 import { createBiomeLayout, type TerrainMap } from './biome-layout';
@@ -306,7 +307,7 @@ const deploymentMap = function (map: MissionMap) {
 	return field;
 };
 export const missionArtilleryCount = function (contract: Contract, map?: MissionMap): number {
-	if (!artilleryPosting(contract)) return 0;
+	if (meridianOperation(contract) || !artilleryPosting(contract)) return 0;
 	const roll = randomSource(mixSeed(contract.seed, 0x47554e53));
 	const minimum = 1 + Math.floor(missionTierPressure(contract));
 	const count = contract.fieldLayout === 'spread-sites' && contract.tier <= 2 ? 1 : minimum + Math.floor(roll() * (minimum + 1));
@@ -315,11 +316,15 @@ export const missionArtilleryCount = function (contract: Contract, map?: Mission
 	return placeArtillery(contract, field, mobileSpawns(contract, field), count).length;
 };
 export const missionHostileCount = function (contract: Contract, map?: MissionMap) {
+	const operation = meridianOperation(contract);
+	if (operation) return meridianGarrison(operation).length + Number(operation === 'deed' || operation === 'title');
 	// Indexed deployment needs the actual final slot, even on a generated field too crowded for a silo.
 	if (hasSiloPosting(contract)) return generateMissionField(contract, map).garrison.length;
 	return mobileHostileCount(contract) + missionArtilleryCount(contract, map);
 };
 export const missionOpposition = function (contract: Contract, map?: MissionMap) {
+	const operation = meridianOperation(contract);
+	if (operation) return meridianOpposition(operation);
 	if (contract.duel) return `One ${duelRival(contract.tier).name} with no escorts or fixed defenses.`;
 	if (isContainment(contract)) return `One matriarch and ${mobileHostileCount(contract) - 1} drones. Keep moving to evade acid spit and stay clear of the drones’ jaws.`;
 	const mobile = contract.id === 'charter:freeholds' || contract.id === 'charter:accord'
@@ -460,6 +465,13 @@ const missionGarrison = function (contract: Contract, field: MissionMap): Missio
 	return [...posted, ...guns.map(function (at): MissionSpawn { return { ...at, kind: 'artillery' }; }), ...(silo ? [silo] : [])];
 };
 export const missionSpawn = function (contract: Contract, map: MissionMap, index: number): MissionSpawn {
+	const operation = meridianOperation(contract);
+	if (operation) {
+		const garrison = meridianGarrison(operation);
+		const spawn = index === garrison.length ? meridianReinforcement(operation, map) : garrison[index];
+		if (!spawn) throw new RangeError(`No hostile at deployment slot ${index} on this field`);
+		return spawn;
+	}
 	if (!isContainment(contract) && !contract.reserveFlight && (contract.kind === 'defend' || !hasBuiltGarrison(map)) && Number.isInteger(index) && index >= 0 && index < mobileHostileCount(contract)) return mobileSpawn(contract, deploymentMap(map), index);
 	const garrison = missionGarrison(contract, map);
 	const spawn = garrison[index];
@@ -587,6 +599,8 @@ const finishMissionField = function (contract: Contract, base: TerrainMap, obsta
 };
 
 export const generateMissionField = function (contract: Contract, suppliedMap?: MissionMap): { map: MissionMap; garrison: MissionSpawn[] } {
+	const operation = meridianOperation(contract);
+	if (operation) return { map: suppliedMap ?? meridianMap(operation, contract.seed), garrison: meridianGarrison(operation) };
 	if (suppliedMap) return { map: suppliedMap, garrison: missionGarrison(contract, suppliedMap) };
 	const dimensions = randomSource(contract.seed);
 	const width = 4200 + Math.floor(dimensions() * 3) * 300;
@@ -710,7 +724,12 @@ export const missionObjective = function (state: CombatStateView): string {
 			? `Extraction ${Math.ceil(EXTRACTION_SECONDS - mission.extractTime)}s · hold the landing zone${flight}`
 			: `Squad holding pickup · ${Math.round(range)} m to extraction${flight}`;
 		if (mission.warzone) return `Evac open · ${Math.round(range)} m to pickup · stay for bounties`;
-		return `Reach extraction · ${Math.round(range)} m${flight}`;
+		const optional = mission.meridian?.b17Id !== undefined && !mission.meridian.b17Destroyed ? ' · B-17 optional' : '';
+		return `Reach extraction · ${Math.round(range)} m${flight}${optional}`;
+	}
+	if (mission.meridian?.operation === 'deed') {
+		if (mission.defenseArrivalRadius !== undefined) return `Reach the deed uplink · ${Math.round(separation(state.player, mission.map.objective))} m`;
+		return `Defend uplink · ${Math.ceil(mission.required - mission.progress)}s to file · ${Math.ceil(state.relay)}% integrity`;
 	}
 	if (mission.contract.duel) return `Duel · Destroy the ${duelRival(mission.contract.tier).name}`;
 	if (mission.warzone) return `Warzone ${mission.progress}/${mission.required} · destroy hostiles to open evac`;
@@ -727,6 +746,10 @@ export const missionObjective = function (state: CombatStateView): string {
 		const holding = mission.captureSites?.find(function (site) { return !site.complete && site.holdTime > 0; });
 		const duration = mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
 		const action = holding ? ` · ${separation(state.player, holding) <= CAPTURE_RADIUS ? 'hold' : 'squad holding'} ${(duration - holding.holdTime).toFixed(1)}s` : ' · enter a marked zone';
+		if (mission.meridian?.operation === 'rescue') {
+			if (huntingFlint(state)) return 'Protect Flint · Destroy the marked Kestrel';
+			return holding ? `Recover Flint${action}` : `Reach Flint’s beacon · ${Math.round(separation(state.player, mission.map.objective))} m`;
+		}
 		return mission.contract.kind === 'recovery' ? `Recover the data${action}${flight}`
 			: (mission.acquisitionTime ?? 0) <= 0 ? 'Target acquisition failed · deadline expired'
 			: `Beacons ${mission.progress}/${mission.required} · ${Math.ceil(mission.acquisitionTime ?? 0)}s remaining${action}`;
@@ -743,8 +766,9 @@ export const missionObjective = function (state: CombatStateView): string {
 	}
 	if (mission.contract.kind === 'demolition') {
 		const facility = mission.structure;
-		if (!facility || !pointInSquadSight(state, facility)) return 'Destroy the facility';
-		return `Destroy the facility · ${Math.ceil(Math.max(0, facility.hp) / facility.maxHp * 100)}% integrity`;
+		const target = mission.meridian?.operation === 'title' ? 'Destroy the registry' : 'Destroy the facility';
+		if (!facility || !pointInSquadSight(state, facility)) return target;
+		return `${target} · ${Math.ceil(Math.max(0, facility.hp) / facility.maxHp * 100)}% integrity`;
 	}
 	if (mission.map.commanderRoute) {
 		const commander = state.enemies.find(function (enemy) { return enemy.id === mission.targetId; });

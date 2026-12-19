@@ -51,8 +51,9 @@ export const applySolidPlatePaint = function (material: MeshStandardMaterial, me
 	const fixed = zone !== 'hull' ? undefined : masked && (mesh.name.startsWith('plates_rig_torso') || mesh.parent?.name === 'plates_rig_torso') ? 'kit'
 		: chassis === 'kestrel' || chassis === 'maul' || chassis === 'warden' && emptyShoulders ? chassis : undefined;
 	const pigment = function (area: PaintZone, flank: PaintSide) { return { value: new Color(paintColorForZone(paint, area, flank)) }; };
+	const stripe = paint.serial === 'B-17' && zone === 'hull';
 	material.userData['mechSkin'] = 'solid';
-	material.customProgramCacheKey = function () { return `solid-plates:${fixed ?? 'part'}:${masked}`; };
+	material.customProgramCacheKey = function () { return `solid-plates:${fixed ?? 'part'}:${masked}:${stripe}`; };
 	const uniforms: Record<string, IUniform> = {};
 	uniforms['partPaint'] = pigment(zone, side);
 	let fixedZones = '';
@@ -89,6 +90,7 @@ vec3 solidArmorColor(vec2 plate, vec3 position) {
 			vec3 stackCoat(vec3 paint, vec3 local) {
 				vec2 plate = mechPlate(sourceColor);
 				if (plate.x < .5) return paint;
+				${stripe ? 'if (abs(local.x + .5 * local.z) < .042) return vec3(.98, .97, .94);' : ''}
 				return sRGBTransferOETF(vec4(solidArmorColor(plate, plateCorner) * ${shade}, 1.)).rgb;
 			}`,
 	});
@@ -97,6 +99,7 @@ vec3 solidArmorColor(vec2 plate, vec3 position) {
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${coat}`)
 			.replace('#include <color_vertex>', `#include <color_vertex>
 vec2 plate = mechPlate(color.rgb);
-if (plate.x > .5) vColor.rgb = solidArmorColor(plate, position) * ${shade};`);
+if (plate.x > .5) vColor.rgb = solidArmorColor(plate, position) * ${shade};
+${stripe ? 'if (plate.x > .5 && abs(position.x + .5 * position.z) < .042) vColor.rgb = vec3(.96, .94, .9);' : ''}`);
 	};
 };

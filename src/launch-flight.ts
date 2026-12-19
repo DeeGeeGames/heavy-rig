@@ -1,3 +1,4 @@
+import { B17_PAINT } from './mech-paint';
 import {
 	Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
 	PerspectiveCamera, PlaneGeometry, Scene, Vector3, type WebGLRenderer,
@@ -23,11 +24,12 @@ const ease = function (value: number) { const t = clamp(value); return t * t * (
 const rampAt = function (time: number) { return 1 - ease((time - .875) / 1.125); };
 
 export interface LaunchTransports {
+	readonly b17Pilot?: string | undefined;
 	readonly aboard: readonly OwnedTransport[];
 	readonly assigned: readonly OwnedTransport[];
 }
 
-export const createLaunchFlight = function (berths: readonly LaunchBerth[], { aboard, assigned }: LaunchTransports) {
+export const createLaunchFlight = function (berths: readonly LaunchBerth[], { aboard, assigned, b17Pilot }: LaunchTransports) {
 	const commander = berths[0];
 	if (!commander) throw new Error('Missing commander berth');
 	const carrier = createWayfarer();
@@ -76,13 +78,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 	const embark = function (state: CombatStateView, skin: MechFinish) {
 		if (state === manifest && skin === livery) return;
 		emptyBerths(); shoulderHeight = 0;
-		const entries = [{ frame: state.frame, loadout: state.loadout }, ...state.squadmates.map(function (mate) {
-			return { frame: mate.frameId, loadout: mate.loadout };
+		const entries = [{ pilotId: 'player', frame: state.frame, loadout: state.loadout }, ...state.squadmates.map(function (mate) {
+			return { pilotId: mate.pilotId, frame: mate.frameId, loadout: mate.loadout };
 		})];
 		for (const [i, entry] of entries.slice(0, berths.length).entries()) {
 			const berth = berths[i];
 			if (!berth) throw new Error('Missing deployment berth');
-			const rig = createFieldMech(undefined, false, entry.frame, skin);
+			const rig = createFieldMech(undefined, false, entry.frame, b17Pilot && b17Pilot === entry.pilotId ? B17_PAINT : skin);
 			rigs.push(rig);
 			const heading = Math.PI / 2;
 			const gait = createGait({ x: 0, y: 0, angle: heading }, getFrame(entry.frame).size, FRAME_RIGS[entry.frame]);

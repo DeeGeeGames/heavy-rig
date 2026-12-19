@@ -91,7 +91,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 			render(html`
 				<header class="command-deck-header">
 					<div class="command-deck-identity">${renderShipMenuButton(actions.openGameMenu)}
-						<div><div class="eyebrow">Command deck</div><h1>${carrierName(shipId)}</h1></div>
+						<div><div class="eyebrow">${ship.companyName ?? 'Command deck'}</div><h1>${carrierName(shipId)}</h1></div>
 					</div>
 					<dl class="command-deck-status">
 						<div><dt>${ship.transit ? 'In transit' : 'In orbit'}</dt><dd>${location}</dd></div>

@@ -16,7 +16,9 @@ interface TaskContext {
 
 export const combatTask = function (state: CombatStateView, { pickupTime, escapeGuide, drill, practice }: TaskContext): CombatTask {
 	if (pickupTime !== undefined) {
-		const detail = pickupTime < PICKUP_BOARD_AT ? 'Dropship inbound' : pickupTime < PICKUP_LIFT_AT ? 'Squad boarding' : 'Dropship departing';
+		const escape = state.mission?.contract.id === 'intro-escape';
+		const craft = escape ? 'Shuttle' : 'Dropship';
+		const detail = pickupTime < PICKUP_BOARD_AT ? craft + ' inbound' : pickupTime < PICKUP_LIFT_AT ? escape ? 'Boarding' : 'Squad boarding' : craft + ' departing';
 		return { title: 'Extraction', detail };
 	}
 	if (escapeGuide !== undefined) {

@@ -8,7 +8,7 @@ import { setFleetOrder } from './fleet-orders';
 import { carrierCompany, carrierIds, carrierName, commissionCarrier, mergeCarrier, transferAsset, type CarrierId } from './carriers';
 import { PICKUP_DURATION, PICKUP_LAND_AT, PICKUP_LIFT_AT } from './launch-surface';
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile, mountInterval } from './frame-tactics';
-import { rigFrameId, rigName } from './rigs';
+import { B17_RIG_ID, rigFrameId, rigName } from './rigs';
 import { getFrameOffer } from './market';
 import { TRANSPORTS, TRANSPORT_MONTHLY_UPKEEP, getTransportsById, transportName } from './transports';
 import { companyRank } from './reputation';
@@ -23,9 +23,9 @@ import { detectControllerFamily, controllerButtonLabel, renderControllerButton, 
 import { refreshNavigationGlyphs } from './menu-prompts';
 import { transform3DSystems } from 'ecspresso/plugins/spatial/transform3D';
 import { createCombatRuntime } from './combat-runtime';
-import { bayTanksRemaining, createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
-import { BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
-import { createDialogue, type Dialogue } from './dialogue';
+import { createAcceptanceTest, bayTanksRemaining, createBayLesson, createEscapeBay, isBayHeatStage, type BayBriefingStage, type BayStage, type BayStep } from './escape-bay';
+import { ACCEPTANCE_BRIEFING_LINES, BAY_BRIEFING_LINES, bayBriefingCopy, bayPrompt, isBayBriefingStage } from './escape-bay-copy';
+import type { Dialogue } from './dialogue';
 import { mountSquadOrders } from './squad-orders-ui';
 import { createFireGroups, GROUPS, type GroupControls } from './fire-groups';
 import { renderFireGroups } from './fire-groups-ui';
@@ -64,7 +64,7 @@ import { mountTrainingSetup } from './training-ui';
 import { createSituationMission, type SituationSetup } from './situation-sim';
 import { mountSituationSetup } from './situation-sim-ui';
 import { isDifficulty, readProfile, saveProfile, type Settings } from './profile';
-import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, createCampaign, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, settleContract, stageOperation, type Campaign, type CampaignResult } from './campaign';
+import { abandonContract, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, createCampaign, createMeridianCampaign, recordMeridianEscape, resolveBlackstepSalvage, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, settleContract, stageOperation, type Campaign, type CampaignResult } from './campaign';
 import { companySlots, createCompanySession, slotName } from './company-session';
 import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
@@ -81,12 +81,12 @@ import { renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, t
 import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { tripDays } from './universe';
-import { getAuthoredStep } from './contract-chains';
+import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts } from './tactical-radar';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
-import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
+import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, quoteRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, renderShipHeader, SHIP_SECTIONS, type CompanyEditor, type ShipDepartment, type ShipScreen } from './company-ui';
@@ -97,7 +97,9 @@ import { renderCompanyEvent } from './company-event-ui';
 import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focusWorkspace, rememberWorkspaceFocus, moveWorkspaceFocus, cycleWorkspaceView, inspectWorkspacePane, workspaceBackTarget, workspaceControls, workspaceNavigationLocked } from './workspace';
 import { disconnectPilotPortraits } from './pilot-portraits/portrait';
 import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
-import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, SADDLE_LINES, type IntroFrame } from './intro';
+import { isAmbush, isRegistration, isSalvageLine, narrativeLines, renderContact, storyDialogue, storySpeaker, type NarrativePart } from './meridian-story';
+import { meridianRadio } from './meridian-field';
+import { completeEscape, createEscape, escapeMessage, INTRO_FRAMES, INTRO_LINES, type IntroFrame } from './intro';
 
 type DebriefMode = 'settlement' | 'review';
 type EscapeOrigin = 'campaign' | 'training' | 'instant-action';
@@ -257,6 +259,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const dashStatus = element('touch-dash-status');
 	const bayHoldProgress = container.querySelector<HTMLProgressElement>('#bay-hold-progress');
 	const touchTargetStatus = element('touch-target-status');
+	const radio = element('chapter-radio');
 	const cockpitElements = [...container.querySelectorAll<HTMLElement>('.strip-vitals, .strip-task, .strip-actions, #tactical-radar, #touch-target-status, .weapon-console, #zoom-hold, #zoom-panel, #zoom-value')];
 	const touchClusters = [...container.querySelectorAll<HTMLElement>('.touch-drive-cluster, .touch-fire-cluster')];
 	const touchControls = [...touchDock.querySelectorAll<HTMLElement>('button')];
@@ -264,7 +267,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let pointerObstructions: ScreenRect[] = [];
 	const refreshHudObstructions = function () {
 		const field = canvas.getBoundingClientRect();
-		if (!ui.scope.hidden || container.classList.contains('bay-objective-focus')) {
+		if (!ui.scope.hidden || !radio.hidden || container.classList.contains('bay-objective-focus')) {
 			const bottom = Math.max(ui.strip.getBoundingClientRect().bottom, stripTask?.getBoundingClientRect().bottom ?? 0);
 			ui.scope.style.setProperty('--task-bottom', `${bottom - field.top}px`);
 			container.style.setProperty('--bay-objective-bottom', `${bottom - container.getBoundingClientRect().top}px`);
@@ -315,13 +318,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let introFrame: IntroFrame = 'kestrel';
 	let bayLesson: ReturnType<typeof createBayLesson> | undefined;
 	let bayBriefing: BayBriefingStage | undefined;
-	let fieldDialogue: { sequence: Dialogue; onComplete: () => void } | undefined;
+	let fieldDialogue: { sequence: ReturnType<typeof storyDialogue>; onComplete: () => void } | undefined;
 	let bayCleared = false;
 	let escapeFade: { elapsed: number; switched: boolean } | undefined;
 	const fadeMask = element('escape-fade');
 	const clearEscapeFade = function () { escapeFade = undefined; fadeMask.hidden = true; };
-	let narrativePart: 'before' | 'after' = 'before';
-	let introDialogue = createDialogue(INTRO_LINES, 'timed');
+	let narrativePart: NarrativePart = 'before';
+	const meridianOpening = function () { return escapeOrigin === 'campaign' && campaign.story?.id === 'meridian'; };
+	const companyName = inputElement('company-name');
+	let introDialogue = storyDialogue(INTRO_LINES, 'timed');
 	let narrativeWaiting = false;
 	let cinematicElapsed = 0;
 	let cinematicStartedAt: number | undefined;
@@ -543,13 +548,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			render(html`<span>${label}</span><span class="title-demo-stamp"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg>Full version</span>`, choice);
 		}
 	}
+	if (!demo) {
+		element('handbook-first-crew').textContent = 'Check Company log on the command deck. In Career, Second Seat on Meridian offers a damaged Specter A and a drop pod. In Stolen Freedom, open Campaign contracts and rescue Flint in A Debt Owed for the other starter rig and a pod. Leave room for both. Hire a pilot in Recruitment, then choose Bring wing when preparing a squad.';
+		element('handbook-weapon-tiers').textContent += ' In Stolen Freedom, Meridian also stocks ARC and STROBE after Flint’s rescue. The Accord’s yard deal offers all energy models one tier ahead, up to tier 5.';
+	}
 	const startupCover = element('startup-cover');
 	const startupLoader = element('startup-loader');
 	let alphaNoticePending = !sessionOnly;
 	type TitleGroup = CompanySlot | 'simulator';
 	let titleGroup: TitleGroup | undefined;
-	let campaignTaps = 0;
-	let campaignUnlocked = false;
 	const titleFileStatus = function (message: string) {
 		const status = element('title-file-status');
 		status.textContent = message;
@@ -571,13 +578,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (company) {
 			const deployment = company.deployed && company.active ? ` · ${company.active.title} · Restart sortie` : '';
 			const storage = !companies.isSaved(titleGroup) ? ' · Session only · storage unavailable' : save.recovered ? ' · Backup recovered' : '';
-			element('title-summary').textContent = `Day ${company.day} · ${savedLocation(company)}${deployment}${storage}`;
+			element('title-summary').textContent = `${company.companyName ? company.companyName + ' · ' : ''}Day ${company.day} · ${savedLocation(company)}${deployment}${storage}`;
 		}
 		const start = element('title-new');
 		start.classList.toggle('title-primary', !company);
 		start.classList.toggle('title-start-choice', Boolean(company));
 		element('title-new-label').textContent = `New ${mode}`;
-		element('title-new-detail').textContent = save.rejectedRevision ? 'Steam save unsupported or unreadable. Start again to replace it.' : steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : titleGroup === 'career' ? 'Start aboard the Wayfarer.' : 'Begin with the escape.');
+		element('title-new-detail').textContent = save.rejectedRevision ? 'Steam save unsupported or unreadable. Start again to replace it.' : steamSaveIssue(save) ?? (unreadableSlot(save) ? 'Local save unreadable. Restore a backup or start again.' : titleGroup === 'career' ? 'Start aboard the Wayfarer.' : 'Chapter One · Stolen Freedom');
 	};
 	const setTitleGroup = function (group: TitleGroup | undefined) {
 		if (demo && group && group !== 'simulator') return;
@@ -731,20 +738,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const ordersWasOpen = !squadOrdersRoot.hidden;
 		const practice = training?.stage === 'range';
 		const finishingSortie = sortieEnding?.owner === state && sortieEnding.reveal !== undefined;
+		element('skip-rig-bay').textContent = bayLesson?.mode === 'acceptance' ? 'SKIP TEST' : 'SKIP TUTORIAL';
 		element('skip-rig-bay').hidden = !bayLesson || bayLesson.stage === 'exit';
 		element('reset').hidden = finishingSortie || !training && !escape && !situationSim;
-		element('reset').textContent = bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART INSTANT ACTION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
+		element('reset').textContent = bayLesson?.mode === 'breakout' ? 'RESTART BREAKOUT' : bayLesson?.mode === 'acceptance' ? 'RESTART TEST' : bayLesson ? 'RESTART TUTORIAL' : situationSim ? 'RESTART INSTANT ACTION' : escape ? 'RESTART ESCAPE' : practice ? 'RESET RANGE' : 'RESTART DRILLS';
 		element('pause-training-loadout').hidden = !training;
 		element('pause-squad-orders').hidden = !canIssueSquadOrders();
 		element('pause-fire-groups').hidden = finishingSortie || Boolean(bayLesson || training && !practice) || state.loadout.length === 0;
 		element('leave').hidden = finishingSortie;
-		element('leave').textContent = situationSim ? 'LEAVE INSTANT ACTION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
+		element('leave').textContent = bayLesson?.mode === 'acceptance' ? 'LEAVE TEST…' : situationSim ? 'LEAVE INSTANT ACTION…' : trialSeed !== undefined ? 'FIELD BRIEFING' : escape ? 'LEAVE ESCAPE…' : training ? 'LEAVE TRAINING…' : 'LEAVE SORTIE…';
 		element('training-deploy').hidden = !companies.openForPlay || !campaign.active && !campaign.operations?.length;
 		element('training-briefing').textContent = trainingOrigin === 'title' ? 'RETURN TO TITLE' : 'RETURN TO SHIP';
 		if (navigation.screen === 'pause-panel') {
 			updateHud();
 			const contract = state.mission?.contract;
-			const operation = bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}` : 'Relay 09';
+			const operation = bayLesson?.mode === 'acceptance' ? 'Acceptance test · B-17' : bayLesson?.mode === 'breakout' ? 'Breakout' : bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}` : 'Relay 09';
 			const detail = state.player.overheated ? `Shutdown / Restart at ${HEAT_RECOVERY}% heat`
 				: training && training.stage !== 'range' && inputMode === 'touch'
 					? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
@@ -875,6 +883,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		state = combatRuntime.attach(initial);
 		presentation.setSortieTransports(state, {
 			aboard: next.transports,
+			b17Pilot: mech.frameId === B17_RIG_ID ? 'player' : next.deployed.wing.find(function (member) { return member.frameId === B17_RIG_ID; })?.pilotId,
 			assigned: getTransportsById(next.transports, next.liveTransportIds ?? []),
 		});
 		gaits = createGaits(state); aimMode = defaultAimMode();
@@ -965,11 +974,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'intro' && !navigation.auxiliary) return introDialogue;
 		return undefined;
 	};
-	const renderDialogue = function (view: ReturnType<Dialogue['frame']>, intro: boolean) {
+	const renderDialogue = function (view: ReturnType<Dialogue['frame']>, intro: boolean, source = '') {
 		const line = element('intro-line');
-		const emphasis = intro ? view.fullText.indexOf('gracious') : -1;
+		const speaker = storySpeaker(source);
+		const text = view.fullText;
+		const emphasis = intro ? text.indexOf('gracious') : -1;
+		const contact = element('story-contact');
+		if (contact.dataset['speaker'] !== speaker) {
+			contact.dataset['speaker'] = speaker;
+			contact.hidden = !speaker;
+			if (speaker) renderContact(contact, speaker);
+		}
+		element('story-registration').hidden = !isRegistration(source) || view.action === 'REVEAL TEXT';
+		element('story-salvage').hidden = !isSalvageLine(source) || view.action === 'REVEAL TEXT';
+		line.classList.toggle('story-slate', view.fullText.includes('  /  '));
 		// Invisible characters reserve the wrapping and height while the line types.
-		if (line.textContent !== view.fullText) line.replaceChildren(...Array.from(view.fullText, function (character, index) {
+		if (line.textContent !== text) line.replaceChildren(...Array.from(text, function (character, index) {
 			const span = document.createElement(emphasis >= 0 && index >= emphasis && index < emphasis + 'gracious'.length ? 'em' : 'span');
 			span.textContent = character;
 			return span;
@@ -985,25 +1005,45 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (label.textContent !== view.action) label.textContent = view.action;
 	};
 	const syncDialogueSurface = function () {
-		const dialogue = currentDialogue();
-		if (!dialogue) return;
+		const sequence = currentDialogue();
+		if (!sequence) return;
 		const intro = navigation.auxiliary !== 'dialogue';
 		const waiting = intro && narrativeWaiting;
 		element('intro-begin').hidden = !waiting;
-		element('intro-line').hidden = waiting;
+		element('story-stage').hidden = waiting;
 		element('intro-advance').hidden = waiting;
 		element('intro-menu').textContent = intro ? 'MENU' : 'PAUSE';
-		renderDialogue(dialogue.frame(), intro);
+		const view = sequence.frame();
+		renderDialogue(view, intro, sequence.lines[view.index]);
 	};
 	const prepareNarrative = function (part: typeof narrativePart, waiting: boolean) {
 		narrativePart = part;
 		narrativeWaiting = waiting;
-		introDialogue = createDialogue(part === 'before' ? INTRO_LINES : SADDLE_LINES, 'timed');
+		const onShip = campaign.meridian?.scene === part;
+		element('intro').classList.toggle('on-bridge', onShip);
+		if (part === 'home') companyName.value = campaign.companyName ?? '';
+		if (part === 'epilogue' && campaign.meridian?.b17 === 'pending') {
+			const recovered = resolveBlackstepSalvage(campaign, true);
+			const cost = quoteRepair(recovered, B17_RIG_ID)?.cost;
+			render(html`<button class="primary" ?disabled=${recovered === campaign} @click=${function () {
+				if (replaceCampaign(recovered)) {
+					render('B-17 aboard. Rebuild in Engineering, then fit weapons in the Rig Bay.', element('story-salvage'));
+					focusMenuControl(element('intro-advance'));
+				}
+			}}>RECOVER B-17</button>${recovered === campaign ? 'No free berth.' : 'One berth · 0% hull' + (cost ? ' · ' + cost.toLocaleString() + ' CR for full repairs.' : '.')}
+				Continue to leave the claim open in Campaign contracts.`, element('story-salvage'));
+		}
+		introDialogue = storyDialogue(narrativeLines(part, campaign), onShip ? 'manual' : 'timed');
+	};
+	const playStory = function (part: NarrativePart) {
+		escape = false; bayLesson = undefined; queueBayBriefing(undefined);
+		prepareNarrative(part, false);
+		audio.reset(); transition(navigation.setScreen('intro'));
 	};
 	const queueBayBriefing = function (stage: BayStage | undefined) {
 		bayBriefing = isBayBriefingStage(stage) ? stage : undefined;
 		fieldDialogue = bayBriefing && bayBriefing !== 'overheat' ? {
-			sequence: createDialogue(BAY_BRIEFING_LINES[bayBriefing], 'manual'),
+			sequence: storyDialogue((bayLesson?.mode === 'acceptance' ? ACCEPTANCE_BRIEFING_LINES : BAY_BRIEFING_LINES)[bayBriefing], 'manual'),
 			onComplete: function () { transition(navigation.showAuxiliary('rig-bay-briefing')); },
 		} : undefined;
 	};
@@ -1011,15 +1051,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		escapeOrigin = origin;
 		bayLesson = undefined; queueBayBriefing(undefined); bayCleared = false; clearEscapeFade();
 		training = undefined; escape = false;
-		prepareNarrative('before', audio.status() === 'locked' || audio.status() === 'unavailable');
+		prepareNarrative(meridianOpening() ? 'cold' : 'before', audio.status() === 'locked' || audio.status() === 'unavailable');
 		audio.reset(); transition(navigation.setScreen('intro'));
 	};
 	const loadEscapeScene = function (insideBay: boolean) {
 		training = undefined; escape = true;
-		bayLesson = insideBay ? createBayLesson() : undefined;
+		const acceptance = insideBay && narrativePart === 'cold';
+		bayLesson = insideBay ? createBayLesson(acceptance ? 'acceptance' : meridianOpening() ? 'breakout' : 'training') : undefined;
 		queueBayBriefing(bayLesson?.stage);
 		presentation.resetZoom();
-		state = combatRuntime.attach(insideBay ? createEscapeBay(introFrame) : createEscape(introFrame));
+		state = combatRuntime.attach(acceptance ? createAcceptanceTest()
+			: insideBay ? createEscapeBay(introFrame, meridianOpening()) : createEscape(introFrame, meridianOpening()));
 		gaits = createGaits(state);
 		aimMode = defaultAimMode(); pointer = undefined;
 		aim = touchAimPoint(state.player, state.player.turret);
@@ -1046,6 +1088,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const beginEscapeFade = function () {
 		if (escapeFade) return;
+		if (bayLesson?.mode === 'acceptance') { playStory('incident'); return; }
 		escapeFade = { elapsed: 0, switched: false };
 		resetInput();
 		fadeMask.style.opacity = '0'; fadeMask.hidden = false;
@@ -1101,7 +1144,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!canOpenGameMenu()) return;
 		const screen = navigation.screen;
 		const department = screen === 'command-deck' ? 'Bridge' : SHIP_SECTIONS.find(function (section) { return section.id === screen; })?.label;
-		element('game-menu-return').textContent = department ? `RETURN TO ${department.toUpperCase()}` : 'CONTINUE ESCAPE';
+		element('game-menu-return').textContent = department ? `RETURN TO ${department.toUpperCase()}` : meridianOpening() ? 'CONTINUE CAMPAIGN' : 'CONTINUE ESCAPE';
 		element('game-menu-title-exit').textContent = !department && escapeOrigin === 'instant-action' ? 'CONTINUE TO INSTANT ACTION…' : 'RETURN TO TITLE…';
 		element('game-menu-training').hidden = !isShipScreen(screen) || workspaceNavigationLocked(element(screen));
 		element('game-menu-storage').hidden = campaignSaved || !companies.openForPlay;
@@ -1128,7 +1171,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const briefing = navigation.auxiliary === 'rig-bay-briefing' ? bayBriefing : undefined;
 		container.classList.toggle('bay-objective-focus', briefing === 'arcade');
 		if (!briefing) return;
-		const copy = bayBriefingCopy(briefing, escapePrompts(), bayLesson?.overheatSeen ?? false);
+		const copy = bayBriefingCopy(briefing, escapePrompts(), bayLesson?.overheatSeen ?? false, bayLesson?.mode);
 		element('bay-briefing-title').textContent = copy.title;
 		element('bay-briefing-next').textContent = briefing === 'overheat' ? 'Resume' : 'Take controls';
 		render(html`
@@ -1570,6 +1613,13 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const refreshCampaign = function () {
 		const actions: BridgeActions = {
+			salvageBlackstep: function (recover) {
+				const resolve = function () {
+					updateCompany(resolveBlackstepSalvage(campaign, recover), recover ? 'B-17 aboard. Repairs available in Engineering.' : 'Salvage claim released.');
+				};
+				if (recover) resolve();
+				else confirm(resolve, 'RELEASE CLAIM', 'The yard will break down B-17 for parts. This cannot be undone.', 'RELEASE B-17?');
+			},
 			setTerms: function (id, terms) {
 				const next = setContractTerms(campaign, id, terms);
 				if (next !== campaign && replaceCampaign(next)) refreshCampaign();
@@ -1716,7 +1766,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const resetForMenu = function () {
 		clearShipToast(); resetClock();
-		campaignTaps = 0;
 		companies.close();
 		editor = { ...editor, slot: null };
 		clearAssignmentPicker(element('pilots'));
@@ -1748,11 +1797,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const copy = demo ? 'You can play the Training Mission again from the title screen.'
 			: fromSetup ? 'The escape will restart from the beginning when you return. Company progress is untouched.'
 			: 'The escape can be restarted from the title screen. Company progress is untouched.';
-		confirm(leaveEscape, 'RETURN TO TITLE', copy, 'LEAVE THE ESCAPE?');
+		confirm(leaveEscape, 'RETURN TO TITLE', meridianOpening() ? 'Continue will restart the opening from the beginning.' : copy, meridianOpening() ? 'LEAVE THE OPENING?' : 'LEAVE THE ESCAPE?');
 	};
 	const confirmReturnToTitle = function () {
 		if (navigation.auxiliary !== 'game-menu') return;
-		if (isEscapeSetup(navigation.screen)) {
+		if (isEscapeSetup(navigation.screen) && !(meridianOpening() && campaign.meridian?.scene)) {
 			confirmLeaveEscape(true);
 			return;
 		}
@@ -1863,6 +1912,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		void selectCompany(save, function () {
 			if (campaign.deployed) launchLive(campaign, true);
 			else if (!campaign.introComplete) startIntro();
+			else if (campaign.meridian?.scene) playStory(campaign.meridian.scene);
 			else if (campaign.active) navigateShip('pilots', 'squad');
 			else if (campaign.transit) { destination = campaign.transit.destination; navigateShip('calendar'); }
 			else if (campaign.operations?.length) openOperations();
@@ -1875,7 +1925,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!save.rejectedRevision && showSteamSaveIssue(save)) return;
 		const start = function () {
 			void selectCompany(save, function () {
-				if (!replaceCampaign(createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
+				if (!replaceCampaign(slot === 'campaign' ? createMeridianCampaign() : createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
 				destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined;
 				lastBridgeStation = 'starmap';
 				resetEditor();
@@ -1889,18 +1939,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: save.company ? `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up to keep a copy first.` : `The local ${mode} save is damaged. Replace it with a fresh company?`;
 		confirm(start, `START NEW ${mode.toUpperCase()}`, copy, `REPLACE ${mode.toUpperCase()} COMPANY?`);
 	};
-	const campaignGate = element('title-campaign');
-	titleDeck.addEventListener('click', function (event) {
-		if (event.target instanceof Node && !campaignGate.contains(event.target)) campaignTaps = 0;
-	}, listenerOptions);
-	listen('title-campaign', function () {
-		if (demo) return;
-		if (!campaignUnlocked && ++campaignTaps < 5) return;
-		campaignUnlocked = true;
-		campaignGate.className = 'title-primary';
-		campaignGate.textContent = 'Campaign';
-		openTitleGroup('campaign');
-	});
+	listen('title-campaign', function () { if (!demo) openTitleGroup('campaign'); });
 	listen('title-career', function () { openTitleGroup('career'); });
 	listen('title-new', function () {
 		if (titleGroup && titleGroup !== 'simulator') startCompany(titleGroup);
@@ -2018,6 +2057,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('training-deploy', function () { if (companies.openForPlay && (campaign.active || campaign.operations?.length)) navigateShip('pilots', 'squad'); });
 	listen('training-briefing', leaveTraining);
 	listen('restart', function () {
+		if (campaign.meridian?.scene) { playStory(campaign.meridian.scene); return; }
 		const contract = campaign.lastResult?.contract;
 		if (contract && getAuthoredStep(campaign.story, contract)) toTransmission();
 		else if (contract && isCharter(contract)) { destination = aboard().planetId; navigateShip('bridge', 'journal'); }
@@ -2040,7 +2080,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	listen('leave-sortie-back', closeAuxiliary);
 	const confirmAbortSortie = function () {
-		confirm(abortSortie, 'ABORT & RETURN TO SHIP', `The squad returns with its current damage. The aborted mission earns no payment or favor. The day advances once.${campaign.active && isContainment(campaign.active) ? ' Aborting lets the colony grow.' : ''}${campaign.committedCrew?.length ? ' Other crews finish their contracts.' : ''}`, 'ABORT THIS CONTRACT?');
+		confirm(abortSortie, 'ABORT & RETURN TO SHIP', `${campaign.active?.id === MERIDIAN_RESCUE ? 'The yard restores your rigs to their starting condition.' : 'The squad returns with its current damage.'} The aborted mission earns no payment or favor. The day advances once.${campaign.active && isContainment(campaign.active) ? ' Aborting lets the colony grow.' : ''}${campaign.committedCrew?.length ? ' Other crews finish their contracts.' : ''}`, 'ABORT THIS CONTRACT?');
 	};
 	listen('sortie-abort', confirmAbortSortie);
 	listen('open-squad-orders', openSquadOrders);
@@ -2065,6 +2105,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	listen('reset', function () {
 		if (situationSim) confirm(function () { startSituation(true); }, 'RESTART INSTANT ACTION', 'Start this sortie again with fresh rigs and the same terrain.', 'RESTART THIS SORTIE?');
+		else if (bayLesson?.mode === 'breakout') confirm(function () { startEscape(true); }, 'RESTART BREAKOUT', 'Start back inside the Rig Bay with this rig.', 'RESTART BREAKOUT?');
+		else if (bayLesson?.mode === 'acceptance') confirm(function () { startEscape(true); }, 'RESTART TEST', 'Return B-17 to the start of the acceptance test.', 'RESTART TEST?');
 		else if (bayLesson) confirm(function () { startEscape(true); }, 'RESTART TUTORIAL', 'Run through the Rig Bay controls again. Saved preferences stay in place.', 'RESTART THE TUTORIAL?');
 		else if (escape) confirm(startEscape, 'RESTART ESCAPE');
 		else if (training?.stage === 'range') startTraining(trainingSetup());
@@ -2080,7 +2122,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	listen('result-company', function () {
 		const reports = campaign.lastOperationDay ?? (campaign.lastResult ? [campaign.lastResult] : []);
-		if (reports.some(function (result) { return result.squad?.some(function (member) { return member.integrity < 100; }); })) navigateShip('engineering', 'condition');
+		if (reports.some(returnedDamaged)) navigateShip('engineering', 'condition');
 		else navigateShip('mechbay', 'loadout');
 	});
 	listen('result-starmap', toStarmap);
@@ -2200,6 +2242,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	element('handbook').tabIndex = -1;
 	coarsePointer.addEventListener('change', updateSettings, listenerOptions);
 	window.addEventListener('resize', function () { if (inputMode === 'touch') resetInput(); if (navigation.screen === 'bridge') refreshCampaign(); else if (navigation.screen === 'market') refreshCompany(); }, listenerOptions);
+	const returnedDamaged = function ({ squad, contract }: CampaignResult) {
+		return squad?.some(function (member) { return (contract.id === MERIDIAN_RESCUE ? member.startingIntegrity : member.integrity) < 100; });
+	};
 	const rigReport = function (member: DeployedPilot, earnedWin: boolean) {
 		const condition = member.integrity <= 0 ? 'disabled' : member.integrity < 100 ? 'damaged' : 'intact';
 		const integrity = `${Math.ceil(member.startingIntegrity)}% → ${Math.ceil(member.integrity)}%`;
@@ -2207,7 +2252,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const ship = carrierCompany(campaign, id);
 			return ship && (getOwnedMech(ship, member.frameId)?.integrity ?? 100) < 100 && !workOrderFor(ship, member.frameId);
 		});
-		const repair = condition !== 'intact' && owner;
+		const repair = !campaign.meridian?.scene && condition !== 'intact' && owner;
 		return html`<article class="sortie-rig" data-condition=${condition}>
 			<div><strong>${getPilot(member.pilotId).callsign}</strong><small>${rigName(member.frameId)} · ${condition === 'disabled' ? 'DISABLED / RECOVERED' : 'RETURNED'}</small>${earnedWin && member.pilotId !== 'player' ? html`<small>+1 successful sortie</small>` : ''}</div>
 			<output>${integrity}</output>${repair ? html`<button class="secondary" @click=${function () { shipId = repair; resetEditor(); navigateShip('engineering', 'condition', false, `[data-repair-frame="${member.frameId}"]`); }}>REPAIR →</button>` : ''}
@@ -2217,9 +2262,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const anchor = element('result-operations');
 		if (anchor.parentElement) render(content, anchor.parentElement, { renderBefore: anchor });
 	};
-	const transportReport = function ({ transportIds }: CampaignResult) {
+	const transportReport = function ({ transportIds, contract }: CampaignResult) {
 		const craft = getTransportsById([...campaign.transports, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.transports; })], transportIds ?? []);
-		return craft.length ? html`<p class="day-report-checks" data-transport-report data-dialog-text>Insertion &amp; pickup · ${craft.map(transportName).join(' + ')}</p>` : '';
+		return html`${craft.length ? html`<p class="day-report-checks" data-transport-report data-dialog-text>Insertion &amp; pickup · ${craft.map(transportName).join(' + ')}</p>` : ''}
+			${contract.id === MERIDIAN_RESCUE ? html`<p class="day-report-checks" data-dialog-text>Yard coverage · Battle damage shown below. Your rigs have been restored to their starting condition at no charge.</p>` : ''}`;
 	};
 	const fieldLeadReport = function ({ fieldLead, won }: CampaignResult) {
 		if (!fieldLead) return '';
@@ -2264,6 +2310,11 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const openReport = function (reputationEarned: number, mode: DebriefMode) {
 		// Only settled contracts earn company reputation, so the latest report also works after a reload.
+		if (campaign.meridian?.scene) {
+			element('restart').textContent = 'HEAR FROM THE CREW →';
+			element('result-company').hidden = true;
+			element('result-starmap').hidden = true;
+		}
 		const previousRank = companyRank({ companyReputation: Math.max(0, campaign.companyReputation - reputationEarned) });
 		const currentRank = companyRank(campaign);
 		const promoted = currentRank > previousRank;
@@ -2298,7 +2349,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const won = results.filter(function (mission) { return mission.won; }).length;
 		const payment = results.reduce(function (total, mission) { return total + mission.payout; }, 0);
 		const reputation = results.reduce(function (total, mission) { return total + mission.companyReputation; }, 0);
-		const damage = results.some(function (mission) { return mission.squad?.some(function (member) { return member.integrity < 100; }); });
+		const damage = results.some(returnedDamaged);
 		terminalUntil = now + 1600;
 		element('result-title').textContent = `DAY ${first.day} DEBRIEF`;
 		element('result-story').hidden = !step;
@@ -2353,7 +2404,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const { contract, won, aborted, payout, favor, companyReputation } = result;
 		const step = getAuthoredStep(campaign.story, contract);
 		const squad = result.squad ?? [];
-		const damage = squad.some(function (member) { return member.integrity < 100; });
+		const damage = returnedDamaged(result);
 		terminalUntil = now + 1600;
 		element('result-title').textContent = won ? 'CONTRACT COMPLETE.' : aborted ? 'CONTRACT ABORTED.' : 'CONTRACT FAILED.';
 		element('result-story').hidden = !step;
@@ -2386,7 +2437,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const showResult = function (now: number) {
 		if (situationSim || training || escape || !state.mission) return;
 		const claim = state.mission.warzone && { contractId: state.mission.contract.id, kills: state.mission.warzone.extraKills };
-		const next = settleContract(fieldCondition(), state.outcome === 'won', claim);
+		const next = settleContract(fieldCondition(), state.outcome === 'won', claim, state.mission?.meridian?.b17Destroyed === true);
 		if (next === campaign || !next.lastResult || !replaceCampaign(next)) return;
 		const report = getOperationReport(state);
 		const result = next.lastResult;
@@ -2458,6 +2509,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let rigCodeInput: string[] = [];
 	window.addEventListener('keydown', function (event) {
 		if (!startupCover.hidden) return;
+		if (event.target === companyName && event.code !== 'Escape') {
+			if (event.key === 'Enter' && !event.isComposing && !event.repeat) { event.preventDefault(); updateDialogue(0, true); }
+			return;
+		}
 		if (rigTestActive && event.target instanceof Element && event.target.closest('#rig-test-panel')) return;
 		if (event.code === 'Enter' && !event.repeat && continueBayTrial()) { event.preventDefault(); return; }
 		if (capture) rigCodeInput = [];
@@ -2726,16 +2781,24 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const touchMountReady = touchLayout && armedMounts.some(function (row) { return !closeMissileTarget || row.weapon.kind !== 'missile'; });
 		const task = bayLesson ? bayPrompt(bayLesson.stage, prompts, bayPractice, {
 			overheated: p.overheated, sprinting, sprintArmed: sprint.requested,
-			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state), touchMountReady,
-		}) : combatTask(state, {
-			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts) : undefined,
+			overheatSeen: bayLesson.overheatSeen, tanksRemaining: bayTanksRemaining(state), touchMountReady, testedCannons: bayLesson.testedCannons,
+		}, bayLesson.mode) : combatTask(state, {
+			pickupTime: pickup?.elapsed, escapeGuide: escape ? escapeMessage(state.time, prompts, meridianOpening(), state.player) : undefined,
 			drill: drillCopy, practice,
 		});
+		const escapeRadio = escape && !bayLesson && meridianOpening() && storySpeaker(task.detail);
+		const transmission = escapeRadio ? task.detail : meridianRadio(state);
+		if (transmission && radio.dataset['line'] !== transmission) {
+			const speaker = storySpeaker(transmission);
+			renderContact(radio, speaker, transmission.slice(speaker ? speaker.length + 3 : 0));
+			radio.dataset['line'] = transmission;
+		}
+		radio.hidden = !transmission;
 		ui.phase.textContent = task.title;
 		const findRival = state.mission?.contract.duel && state.mission.stage === 'active' && p.targetId === undefined;
 		const rivalCue = inputMode === 'keyboard' ? 'Aim at the rival with the mouse'
 			: inputMode === 'touch' ? 'NEAREST to track' : 'Aim at the rival with the right stick';
-		ui.status.textContent = drill && inputMode === 'touch' ? touchDrillCue[drill] : findRival ? `${task.detail} · ${rivalCue}` : task.detail;
+		ui.status.textContent = escapeRadio ? 'Head southeast to the green beacon.' : drill && inputMode === 'touch' ? touchDrillCue[drill] : findRival ? `${task.detail} · ${rivalCue}` : task.detail;
 		if (bayHoldProgress) {
 			const progress = bayPractice?.direction?.progress ?? bayLesson?.holdProgress;
 			bayHoldProgress.hidden = progress === undefined || !playing();
@@ -2910,7 +2973,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			extracting: state.mission?.stage === 'extract',
 			jumpTime: jumping && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
 			launchTime: launching && cinematicStartedAt !== undefined ? cinematicTimeNow() : undefined,
-			jogTime: navigation.screen === 'intro' && narrativePart === 'before' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary && [1, 2].includes(introDialogue.frame().index)
+			jogTime: navigation.screen === 'intro' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary
+				&& (narrativePart === 'before' && [1, 2].includes(introDialogue.frame().index) || narrativePart === 'cold' && introDialogue.frame().index === 1)
 				? introDialogue.elapsed - (INTRO_LINES[0].length / 10 + 3) : undefined,
 			jogDuration: INTRO_LINES.slice(1, 3).reduce(function (sum, line) { return sum + line.length / 10 + 3; }, 0) - 0.05,
 			hatchTime: navigation.screen === 'intro' && narrativePart === 'after' && !narrativeWaiting && !navigation.transitioning && !navigation.auxiliary
@@ -2967,19 +3031,32 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	});
 	const updateDialogue = function (dt: number, advance = false) {
 		if (navigation.transitioning || !focused || document.hidden || contextLost || campaignConflict) return;
-		const dialogue = currentDialogue();
+		const sequence = currentDialogue();
 		const intro = navigation.auxiliary !== 'dialogue';
-		if (!dialogue || intro && narrativeWaiting) return;
-		const { view, revealed } = dialogue.update(dt, advance);
-		renderDialogue(view, intro);
+		if (!sequence || intro && narrativeWaiting) return;
+		const previous = sequence.frame().index;
+		const { view, revealed } = sequence.update(dt, advance);
+		if (previous !== view.index && isAmbush(sequence.lines[view.index] ?? '')) audio.ambush();
+		renderDialogue(view, intro, sequence.lines[view.index]);
 		if (revealed) { audio.update(audioFrame(frameTime)); audio.typeText(revealed); }
 		if (!view.done) return;
 		if (!intro && fieldDialogue) {
 			const { onComplete } = fieldDialogue;
 			fieldDialogue = undefined;
 			onComplete();
-		} else if (narrativePart === 'before') transition(navigation.setScreen('rig-bay'));
-		else startEscape(!bayCleared);
+		} else if (narrativePart === 'before' || narrativePart === 'incident') transition(navigation.setScreen('rig-bay'));
+		else if (narrativePart === 'cold' || narrativePart === 'after') startEscape(!bayCleared);
+		else if (campaign.meridian?.scene) {
+			const { scene, ...meridian } = campaign.meridian;
+			const name = companyName.value.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, '').trim();
+			if (!replaceCampaign({ ...campaign, meridian, ...(scene === 'home' && name ? { companyName: name } : {}) })) return;
+			if (scene === 'rescue') navigateShip('pilots', 'recruitment');
+			else if (scene === 'epilogue') {
+				destination = 'cinder'; selectedContract = undefined;
+				navigateShip('starmap', 'route', true);
+			} else if (scene === 'home') toShip();
+			else toTransmission();
+		}
 	};
 	listen('intro-advance', function () { updateDialogue(0, true); });
 	world.addSystem('dialogue').inScreens(['intro', 'dialogue']).inPhase('preUpdate').setProcess(function ({ dt }) { updateDialogue(dt); });
@@ -3253,7 +3330,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				sortieEnding = { owner: state, kind: 'fall', startedAt: frameTime, elapsed: 0 };
 				resetInput();
 			}
-			if (!escape && !training && state.mission && state.outcome === 'won') {
+			if ((!escape || meridianOpening()) && !training && state.mission && state.outcome === 'won') {
 				sortieEnding = { owner: state, kind: 'pickup', startedAt: frameTime, elapsed: 0 };
 				resetInput();
 			}
@@ -3261,8 +3338,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				rememberInstantActionBriefing();
 				if (escapeOrigin !== 'campaign') { leaveEscape(); return; }
 				const opening = !campaign.introComplete && campaign.mode === 'campaign';
-				if (!campaign.introComplete && !replaceCampaign(completeEscape(campaign, introFrame))) return;
-				if (opening) toTransmission();
+				const escaped = completeEscape(campaign, introFrame);
+				if (!campaign.introComplete && !replaceCampaign(meridianOpening() ? recordMeridianEscape(escaped, introFrame) : escaped)) return;
+				if (opening && meridianOpening()) afterSortieEnding(now, function () { playStory('home'); });
+				else if (opening) toTransmission();
 				else toShip();
 			}
 			else if (escape && state.outcome === 'lost') afterSortieEnding(now, function () { audio.reset(); transition(navigation.setScreen('escape-result')); });
@@ -3358,7 +3437,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const bay = element('mechbay');
 				const frame = rigFrameId(aboard().selectedFrame);
 				const slot = editor.slot ?? Number(bay.dataset['inspectionSlot'] ?? weaponSlots(frame)[0]);
-				view?.setFrame(frame, editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), profile.settings.mechSkin);
+				view?.setFrame(frame, editor.loadout.flatMap(function (weapon, index) { return weapon === null ? [] : [index]; }), aboard().selectedFrame === B17_RIG_ID ? 'B-17' : profile.settings.mechSkin);
 				view?.render(bay.dataset['view'] === 'loadout' && slot < editor.loadout.length ? slot : null, hangarRotation.yaw);
 			}
 		}

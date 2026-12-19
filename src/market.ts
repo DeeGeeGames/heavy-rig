@@ -1,11 +1,12 @@
 import { getWeapon, WEAPON_MODELS, WEAPON_TIERS, weaponIdForTier, type WeaponId } from './arsenal';
 import type { Campaign } from './campaign';
+import { MERIDIAN_RESCUE } from './contract-chains';
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { getHardpoints, stockReserve } from './hardpoints';
 import { companyRank, unlockedMissionTier } from './reputation';
 import { mixSeed, randomSource } from './universe';
-import { localCommerce, priceAtPercent } from './faction-standing';
+import { localCommerce, localRepairPercent, priceAtPercent } from './faction-standing';
 
 // Group by undiscounted chassis price so condition and installed weapons never
 // move a rig into an earlier band. The most expensive band opens at rank 9 of 15.
@@ -46,8 +47,16 @@ export const getMarketWeapons = function (campaign: Campaign) {
 		return pick(WEAPON_MODELS.filter(function (model) { return model.family === family; }), 1, random);
 	});
 	const stocked = new Set([...featured, ...pick(WEAPON_MODELS.filter(function (model) { return !featured.includes(model); }), 8 - featured.length, random)]);
+	const meridian = campaign.planetId === 'meridian' && campaign.story?.completed.includes(MERIDIAN_RESCUE);
+	const specialist = meridian && campaign.meridian?.verdict === 'accord';
+	if (meridian) {
+		for (const model of WEAPON_MODELS) {
+			if (model.modelId === 'laser' || model.modelId === 'pulse-laser' || specialist && model.family === 'energy') stocked.add(model);
+		}
+	}
+	const nextGrade = WEAPON_TIERS.find(function (entry) { return entry.tier === grade + 1; })?.tier ?? grade;
 	return WEAPON_MODELS.filter(function (model) { return stocked.has(model); })
-		.map(function (model) { return getWeapon(weaponIdForTier(model.modelId, grade)); });
+		.map(function (model) { return getWeapon(weaponIdForTier(model.modelId, specialist && model.family === 'energy' ? nextGrade : grade)); });
 };
 
 export const weaponOfferPrice = function (weapon: WeaponId, pricePercent: number): number {
@@ -92,7 +101,7 @@ export const getFrameOffer = function (campaign: Campaign, frameId: FrameId, pri
 	const equipmentPrice = equipment.loadout.reduce(function (sum, id) { return sum + WEAPON_PRICES[id]; }, 0);
 	const integrity = 30 + Math.floor(marketRandom(campaign, `hull/${frameId}`)() * 66);
 	const baseRestoration = hullRepairCost(frame.price, integrity);
-	const restorationCost = priceAtPercent(baseRestoration, pricePercent);
+	const restorationCost = priceAtPercent(baseRestoration, localRepairPercent(campaign, pricePercent));
 	const price = priceAtPercent(Math.max(frame.price, BARE_HULL_VALUES[frameId] + equipmentPrice) - baseRestoration, pricePercent);
 	return { frameId, integrity, restorationCost, ...equipment, price };
 };

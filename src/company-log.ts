@@ -1,5 +1,5 @@
 import { html } from 'lit-html';
-import { getContracts, meetsContractTerms, type Campaign } from './campaign';
+import { getContracts, getTransmission, meetsContractTerms, type Campaign } from './campaign';
 import type { BridgeActions, ShipView } from './campaign-ui';
 import type { ShipScreen } from './company-ui';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierName, type CarrierId } from './carriers';
@@ -32,6 +32,12 @@ export const nextObjective = function (ship: Campaign, id: CarrierId): Objective
 	if (ship.transit) return { title: 'Inbound to ' + getPlanet(ship.transit.destination).name, detail: 'Other ships continue to travel, work and fight while you cross the system.', screen: 'calendar', view: 'calendar', action: 'Calendar' };
 	if (infestationSites(ship).length) return { screen: 'starmap', view: 'brood', title: infestationSites(ship).length === 1 ? 'Brood alert · One system' : 'Brood alert · ' + infestationSites(ship).length + ' systems', detail: invasionBulletin(ship), action: 'Containment' };
 	if (id !== 'wayfarer') return { ...fleet, title: 'Direct ' + carrierName(id), detail: 'Review orders, assign a standing priority or transfer equipment at a rendezvous.' };
+	const signal = ship.meridian && getTransmission(ship);
+	if (signal && (signal.offers.length || ship.meridian?.b17 === 'pending')) {
+		const next = signal.offers[0];
+		const title = signal.offers.length > 1 ? signal.title : next?.contract.title ?? 'Blackstep B-17 salvage';
+		return { title, detail: next ? getPlanet(next.contract.planetId).name + ' · ' + next.pitch : 'Decide what to do with the wreck.', screen: 'bridge', view: 'transmission', action: 'Campaign' };
+	}
 	if (yard && !ship.charter) return { ...board, title: 'Second Seat', detail: 'Recover the recorder on Meridian for a damaged Specter A, a drop pod and 1,200 CR.' };
 	if (ship.fleet.length > 1 && ship.pilots.length === 1 && getRecruitOffers(ship).some(function (offer) { return offer.price <= ship.credits; })) {
 		return { title: 'A pilot for the second rig', action: 'Recruitment', detail: 'Hire a pilot, then fill a second seat in your squad or give them their own contract.', screen: 'pilots', view: 'recruitment' };
@@ -65,7 +71,10 @@ export const companyLog = function (company: Campaign, ship: Campaign, actions: 
 		html`<div class="log-heading"><span class="eyebrow">Year ${serviceYear(company.day)} · Day ${company.day} · Rank ${companyRank(company)}</span><h3>${goal.title}</h3></div>`,
 		...textItems(goal.detail),
 		html`<button class="primary" data-log-action @click=${jump}>${goal.action.toUpperCase()} →</button>`,
-		html`<h3>Company record</h3>`,
+		html`<h3>${company.companyName ?? 'Company record'}</h3>`,
+		...(company.meridian?.verdict ? textItems(company.meridian.verdict === 'freeholds'
+			? 'Meridian yard · Worker-owned. Repairs here cost 20% less.'
+			: 'Meridian yard · Accord lease. Specialist energy weapons available one tier early.') : []),
 		...textItems(invasionBulletin(company)),
 		...textItems(`${company.completed} completed · ${company.failed} lost · ${company.carriers?.length ? (company.carriers.length + 1) + ' ships' : '1 ship'}. ${reputationProgress(company)}.`),
 		...(company.mode === 'career' ? textItems('Meridian yard · ' + yard) : []),

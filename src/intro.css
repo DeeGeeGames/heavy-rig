@@ -165,3 +165,57 @@
 	.rig-bay h2 { font-size: 27px; margin-block: 5px; }
 	.rig-bay header > p { font-size: 13px; }
 }
+
+#game[data-screen='intro'] .intro-screen.on-bridge {
+	background: linear-gradient(180deg, #09101d55, #090f1be8), url('../public/assets/bridge/wayfarer.webp') center / cover;
+	image-rendering: pixelated;
+}
+#story-stage { width: min(720px, 100%); }
+#story-stage .story-slate {
+	padding-inline: 0; border: 0; border-block: 1px solid #daa15480; background: #101a27e6;
+	text-align: center; font: 700 clamp(22px, 4.2vw, 42px)/1.2 var(--display); letter-spacing: .055em;
+	text-wrap: balance; color: var(--hangar-ui-amber);
+}
+#story-stage .story-slate::before { display: none; }
+#story-contact, #chapter-radio {
+	display: flex; gap: 14px; align-items: center; width: fit-content; color: var(--hangar-ui-paper);
+	background: #111e2df5; box-shadow: 0 6px 24px #060b1480; padding-right: 22px;
+	border: 1px solid var(--hangar-ui-edge); border-inline-start: 3px solid var(--hangar-ui-amber);
+}
+#story-contact { margin-bottom: 7px; }
+:is(#story-contact, #chapter-radio) img {
+	width: clamp(52px, 11dvh, 96px); aspect-ratio: 1; object-fit: cover;
+	background: #303e49; image-rendering: pixelated; border-right: 1px solid var(--hangar-ui-edge);
+}
+:is(#story-contact, #chapter-radio) b { font: 700 clamp(19px, 3vw, 27px)/1.1 var(--display); text-transform: uppercase; letter-spacing: .045em; }
+:is(#story-contact, #chapter-radio) > div { padding-block: 7px; }
+:is(#story-contact, #chapter-radio) > div:first-child { padding-left: 14px; }
+#story-contact small, #story-registration {
+	display: block; color: var(--hangar-ui-amber); margin-top: 4px;
+	letter-spacing: .1em; font: 12px/1.3 var(--mono); text-transform: uppercase;
+}
+#story-registration, #story-salvage { background: var(--hangar-ui-floor); padding: 12px; }
+#company-name {
+	display: block; width: 100%; padding: 10px; margin-top: 6px;
+	color: var(--hangar-ui-paper); background: #0c1522; border: 1px solid var(--hangar-ui-edge); font: 18px var(--mono);
+}
+#story-salvage { margin-top: 4px; font: 14px/1.4 var(--mono); }
+#story-salvage button { margin-right: 12px; }
+#chapter-radio {
+	position: absolute; top: calc(var(--bay-objective-bottom, 80px) + 9px); left: 50%; translate: -50% 0;
+	width: min(485px, 55%); padding-right: 14px; gap: 10px; pointer-events: none;
+}
+#chapter-radio img { width: 60px; }
+#chapter-radio b { display: block; font-size: 15px; color: var(--hangar-ui-amber); }
+#chapter-radio span { font: 14px/1.25 Arial, sans-serif; }
+@media (max-height: 540px), (max-width: 800px) {
+	#story-stage { max-height: calc(100dvh - 96px); overflow-y: auto; }
+	#story-stage #intro-line { padding: 12px 15px; line-height: 1.35; font-size: 17px; }
+	#chapter-radio { width: min(380px, calc(100% - 28px)); gap: 6px; top: calc(var(--bay-objective-bottom, 80px) + 4px); }
+	#chapter-radio img { width: 40px; }
+	#chapter-radio b { display: inline; font-size: 13px; margin-right: 6px; }
+	#chapter-radio span { font-size: 12px; }
+	#chapter-radio > div { padding-block: 4px; }
+	#hud:has(#target-readout:not([hidden])) #chapter-radio { left: auto; right: 6px; translate: none; width: min(380px, calc(100% - 204px)); }
+	#hud:has(#target-readout:not([hidden])) #chapter-radio img { display: none; }
+}

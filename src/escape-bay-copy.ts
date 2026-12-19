@@ -1,6 +1,6 @@
 import { combatKeyLabel, keyboardFireHint, padLabel, type Action, type ControllerBindings } from './bindings';
 import { HEAT_LOCK, HEAT_RECOVERY } from './combat-resources';
-import { BAY_FIRE_SECONDS, BAY_HOLD_SECONDS, BAY_SPRINT_SECONDS, type BayBriefingStage, type BayPractice, type BayStage, type TrialDirection } from './escape-bay';
+import { BAY_FIRE_SECONDS, BAY_HOLD_SECONDS, BAY_SPRINT_SECONDS, type BayBriefingStage, type BayMode, type BayPractice, type BayStage, type TestCannon, type TrialDirection } from './escape-bay';
 import type { EscapePrompts } from './intro';
 import type { Settings } from './profile';
 
@@ -12,6 +12,7 @@ interface BayReadout {
 	overheatSeen: boolean;
 	tanksRemaining: number;
 	touchMountReady: boolean;
+	testedCannons?: readonly TestCannon[];
 }
 
 const controlLabels = function (prompts: BayPrompts) {
@@ -28,6 +29,11 @@ const controlLabels = function (prompts: BayPrompts) {
 		return actions.map(function (action) { return key(action); }).join(' / ');
 	};
 	const fire = touch ? 'FIRE' : gamepad ? `${button('mount-0')} or ${button('mount-1')}` : keyboardFireHint(prompts.keyboard);
+	const cannon = function (side: TestCannon) {
+		const action = side === 'left' ? 'mount-0' : 'mount-1';
+		if (touch) return side === 'left' ? 'G1' : 'G2';
+		return gamepad ? button(action) : key(action);
+	};
 	const closest = 'NEAREST';
 	const next = 'NEXT';
 	const stop = touch ? 'STOP' : gamepad ? button('stop') : key('stop');
@@ -40,7 +46,7 @@ const controlLabels = function (prompts: BayPrompts) {
 	const ventKey = key('coolant', '');
 	const vent = touch ? 'VENT' : gamepad ? button('coolant') : ventKey ? `${ventKey} or VENT` : 'VENT';
 	const useVent = touch ? 'Tap VENT' : gamepad ? `Press ${vent}` : ventKey ? `Press ${ventKey} or click VENT` : 'Click VENT';
-	return { touch, gamepad, fire, closest, next, stop, key, keys, sprint, holdSprint, startSprint, vent, useVent };
+	return { touch, gamepad, fire, cannon, closest, next, stop, key, keys, sprint, holdSprint, startSprint, vent, useVent };
 };
 
 const directionName: Record<TrialDirection, string> = { forward: 'up', back: 'down', left: 'left', right: 'right' };
@@ -49,8 +55,9 @@ const driveEffect: Record<'arcade' | 'tank', Record<TrialDirection, string>> = {
 	tank: { forward: 'increase throttle', back: 'decrease throttle', left: 'steer the legs left', right: 'steer the legs right' },
 };
 
-export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practice: BayPractice | undefined, readout: BayReadout) {
-	const { touch, gamepad, fire, closest, next, stop, key, sprint, startSprint } = controlLabels(prompts);
+export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practice: BayPractice | undefined, readout: BayReadout, mode: BayMode = 'training') {
+	const { touch, gamepad, fire, cannon, closest, next, stop, key, sprint, startSprint } = controlLabels(prompts);
+	const acceptance = mode === 'acceptance';
 	const direction = practice?.direction;
 	const hold = function (stick: 'left' | 'right') {
 		if (!direction) return '';
@@ -63,12 +70,13 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 	const fireStart = touch && !readout.touchMountReady ? 'Tap a ready group chip, then hold FIRE' : `Hold ${fire}`;
 	const fireCue = `${fireStart} for at least ${BAY_FIRE_SECONDS} seconds.`;
 	const stopCue = stop === 'unbound' ? 'Bind Stop in Settings to bring the throttle to neutral.' : `Press ${stop} to bring the throttle to neutral.`;
-	const sprintGoal = readout.overheatSeen ? `Sprint for ${BAY_SPRINT_SECONDS} seconds.` : `Keep sprinting to ${HEAT_LOCK}% heat.`;
+	const sprintGoal = acceptance || readout.overheatSeen ? `Sprint for ${BAY_SPRINT_SECONDS} seconds.` : `Keep sprinting to ${HEAT_LOCK}% heat.`;
 	const sprintCue = readout.overheated ? `Cool to ${HEAT_RECOVERY}% heat before trying to sprint.`
 		: readout.sprinting ? `${sprintGoal} Weapons offline.`
 			: readout.sprintArmed ? `Drive to sprint. ${sprintGoal}`
 				: sprint ? `${startSprint} ${sprintGoal}` : startSprint;
-	const recoverCue = `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
+	const recoverCue = acceptance ? `Release fire. Restart at ${HEAT_RECOVERY}% heat. Let the sights settle before firing again.`
+		: `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
 	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
 		: 'Arm a ready group, then track a tank and hold FIRE.';
@@ -76,6 +84,11 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		: `Aim at a tank and hold ${fire}.`;
 	const turnCue = touch || prompts.legControls === 'arcade' && (!gamepad || prompts.torsoAim === 'point')
 		? 'Stop moving to face the tank while aiming.' : 'Turn your legs if the tank is out of arc.';
+	const pending = (['left', 'right'] as const).filter(function (side) { return !readout.testedCannons?.includes(side); });
+	const groups = pending.map(cannon).join(' and ');
+	const cannonCue = touch ? `Arm ${groups}, then tap FIRE to test the particle cannons.`
+		: groups.includes('unbound') ? 'Bind Fire Groups 1 and 2 in Settings to test both particle cannons.'
+			: `Fire ${groups} once to test ${pending.length === 2 ? 'both particle cannons' : `the ${pending[0]} particle cannon`}.`;
 	const copy: Record<BayStage, readonly [string, string]> = {
 		arcade: ['Arcade movement', hold('left')],
 		tank: ['Tank movement', hold('left')],
@@ -84,16 +97,17 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 			: `${touch ? 'Tap the floor off to one side' : 'Aim off to one side with the mouse'} and hold that aim for ${BAY_HOLD_SECONDS} second.`],
 		rotate: ['Rotate aim', hold('right')],
 		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
-		fire: ['Fire a weapon', fireCue],
+		fire: acceptance ? ['Test the Tempests', cannonCue] : ['Fire a weapon', fireCue],
 		nearest: ['Acquire a target', gamepad ? 'Use the right stick to aim the torso at an unmanned tank.' : prompts.device === 'keyboard' ? 'Move the mouse reticle over an unmanned tank.'
 			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
 		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
 			: `Use ${next} with two tanks in view to switch to a different one.`],
-		destroy: ['Destroy the practice tanks', `${tanksLeft} ${destroyCue} ${turnCue}`],
-		sprint: [readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
+		destroy: [acceptance ? 'Destroy the remote tanks' : 'Destroy the practice tanks', acceptance && readout.overheated ? recoverCue : `${tanksLeft} ${destroyCue} ${turnCue}`],
+		sprint: [acceptance ? 'Test the drive' : readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
 		overheat: ['Reactor shutdown', recoverCue],
 		recover: ['Reactor cooling', recoverCue],
-		exit: ['Bay door open', 'Walk through the green bay door when you’re ready.'],
+		exit: acceptance ? ['Return for handover', `Park on the green service lift. ${!touch && prompts.legControls === 'tank' ? stopCue : 'Release movement to stop.'}`]
+			: ['Bay door open', 'Walk through the green bay door when you’re ready.'],
 	};
 	const [title, detail] = copy[stage];
 	const returnCue = practice?.unavailable ? `${stage === 'tank' ? 'Tank needs a keyboard or controller.' : 'Rotate needs a controller.'} ${practice.canContinue ? 'Continue to skip this trial.' : 'Park on the lit start pad to skip.'}`
@@ -101,7 +115,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 			: stage === 'tank' && !touch ? `Return to the lit start pad. ${stopCue}`
 				: 'Return to the lit start pad and stop when you’re ready.';
 	return {
-		title: `Rig Bay · ${title}${direction ? ` · ${direction.number}/${direction.total}` : ''}`,
+		title: `${acceptance ? 'B-17' : mode === 'breakout' ? 'Breakout' : 'Rig Bay'} · ${title}${direction ? ` · ${direction.number}/${direction.total}` : ''}`,
 		detail: practice?.ready ? returnCue : detail,
 	};
 };
@@ -137,6 +151,34 @@ export const BAY_BRIEFING_LINES = {
 	],
 } as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
 
+export const ACCEPTANCE_BRIEFING_LINES = {
+	arcade: [
+		'Flint · Morning, Commander. Try to remember that one’s worth more than both our ships.',
+		'Commander · Then they should’ve hired a better pilot.',
+		'Flint · They tried.',
+		'Flint · Blackstep B-17. New legs, new bearings. Take her off the lift and see if she walks straight.',
+	],
+	tank: [
+		'Flint · Good. Now try the old throttle setup. I need both drive modes on the sheet.',
+	],
+	aim: [
+		'Commander · Legs are good. How’s that hitch in the turret ring?',
+		'Flint · Gone, if I did my job. Swing the torso for me.',
+	],
+	rotate: [
+		'Flint · One more pass. This time, turn the torso a little at a time.',
+	],
+	fire: [
+		'Flint · Careful with those particle cannons. Fire them together twice and you’ll be sitting still long enough for somebody to walk around behind you.',
+		'Commander · Range clear?',
+		'Flint · Clear. Give me a shot from each arm, then I’ll send out the remotes.',
+	],
+	sprint: [
+		'Flint · Both Tempests signed off. Give me a short sprint and bring her back to the service lift.',
+		'Commander · Tell the Combine they can come collect their rig.',
+	],
+} as const satisfies Record<Exclude<BayBriefingStage, 'overheat'>, readonly string[]>;
+
 interface ControlRow {
 	action: string;
 	input: string;
@@ -156,8 +198,9 @@ const torsoMovement = function (prompts: EscapePrompts, stage: 'aim' | 'rotate')
 	return { action: 'Movement', input: arcade ? 'Arcade Movement' : 'Tank Movement', detail };
 };
 
-export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPrompts, overheatSeen: boolean): BriefingCopy {
-	const { touch, gamepad, fire, closest, next, stop, keys, sprint, holdSprint, vent, useVent } = controlLabels(prompts);
+export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPrompts, overheatSeen: boolean, mode: BayMode = 'training'): BriefingCopy {
+	const { touch, gamepad, fire, cannon, closest, next, stop, keys, sprint, holdSprint, vent, useVent } = controlLabels(prompts);
+	const acceptance = mode === 'acceptance';
 	switch (stage) {
 		case 'arcade': return {
 			title: 'Arcade Movement',
@@ -190,9 +233,11 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			note: gamepad ? 'Follow each prompt, then park on the start pad to choose an aim mode.' : 'Rotate aim needs a controller. You can skip this trial from the start pad.',
 		};
 		case 'fire': return {
-			title: 'Weapons and targeting',
+			title: acceptance ? 'Twin Tempests' : 'Weapons and targeting',
 			controls: [
-				{ action: 'Fire', input: fire, detail: touch ? 'Your groups start armed. Hold FIRE. Tap a group chip to toggle it.' : 'Hold to fire the corresponding group.' },
+				acceptance
+					? { action: 'Fire', input: `${cannon('left')} / ${cannon('right')}`, detail: touch ? 'Groups start armed. Tap FIRE for a volley. Tap a group to toggle it.' : 'Fire each arm once. Stagger your shots to manage heat.' }
+					: { action: 'Fire', input: fire, detail: touch ? 'Your groups start armed. Hold FIRE. Tap a group chip to toggle it.' : 'Hold to fire the corresponding group.' },
 				...(gamepad ? [
 					{ action: 'Aim', input: 'Right stick', detail: 'Aim the torso at one tank, then another. Look for the reticle around each tank.' },
 				] : prompts.device === 'keyboard' ? [
@@ -202,12 +247,14 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 					{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
 				]),
 			],
-			note: `Hold one trigger for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all. If all weapons run dry, the bay reloads them.`,
+			note: acceptance ? `Destroy all three remote tanks. ${useVent} to shed heat before shutdown at ${HEAT_LOCK}%.`
+				: `Hold one trigger for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all. If all weapons run dry, the bay reloads them.`,
 		};
 		case 'sprint': return {
 			title: 'Sprint',
 			controls: [{ action: 'Sprint', input: sprint ? `${sprint} (${holdSprint ? 'hold' : 'toggle'})` : 'Unbound', detail: sprint ? 'Drive to sprint. You move faster and build heat, but cannot fire while sprinting.' : 'Bind Sprint in Settings or switch to a controller or touch.' }],
-			note: overheatSeen ? `Try a ${BAY_SPRINT_SECONDS}-second sprint before leaving the bay.` : 'Watch the heat gauge. Sprint until the reactor overheats.',
+			note: acceptance ? `Sprint for ${BAY_SPRINT_SECONDS} seconds. Return to the service lift and stop to hand over B-17.`
+				: overheatSeen ? `Try a ${BAY_SPRINT_SECONDS}-second sprint before leaving the bay.` : 'Watch the heat gauge. Sprint until the reactor overheats.',
 		};
 		case 'overheat': return {
 			title: 'Reactor shutdown',
@@ -216,7 +263,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 				{ action: 'Vent', input: vent, detail: `${useVent} before shutdown to purge 55 heat with one coolant charge.` },
 				{ action: 'Recover', input: `${HEAT_RECOVERY}% heat`, detail: 'Your rig restarts automatically. Press Stop to clear a saved Tank throttle.' },
 			],
-			note: 'Sprinting and firing build heat in the same reactor.',
+			note: acceptance ? 'Release the triggers. Let the sights settle before the next shot, then alternate the two arms.' : 'Sprinting and firing build heat in the same reactor.',
 		};
 	}
 };

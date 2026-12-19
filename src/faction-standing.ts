@@ -26,10 +26,16 @@ export const isStandingPayPercent = function (value: unknown): value is Standing
 	return STANDING_BANDS.some(function (band) { return band.payPercent === value; });
 };
 
+export const localRepairPercent = function (campaign: Campaign, pricePercent: number): number {
+	return campaign.planetId === 'meridian' && campaign.meridian?.verdict === 'freeholds' ? pricePercent * .8 : pricePercent;
+};
+
 export const localCommerce = function (campaign: Campaign) {
 	const faction = getSystemIntel(campaign, campaign.planetId).owner;
 	const score = faction ? campaign.reputation[faction] : 0;
-	return { faction, score, ...factionStanding(score) };
+	const band = factionStanding(score);
+	const repairPercent = band.pricePercent === null ? null : localRepairPercent(campaign, band.pricePercent);
+	return { faction, score, ...band, repairPercent };
 };
 
 export const priceAtPercent = function (price: number, percent: number): number {
