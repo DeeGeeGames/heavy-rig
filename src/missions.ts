@@ -197,6 +197,7 @@ const mobilePost = function (contract: Contract, index: number, authored: boolea
 		// first guard joins the receiving garrison on the far bank.
 		if (contract.commanderTransfer && index < 2) district = index === 0 ? 0 : 2;
 		let slot = Math.floor(index / count);
+		let kind = mobileRosterKind(contract, index);
 		const regular = regularMobileCount(contract);
 		if (index >= regular) {
 			// The freight depot gets the first Raid reinforcement. Single-target
@@ -206,8 +207,11 @@ const mobilePost = function (contract: Contract, index: number, authored: boolea
 			const firstDistrict = contract.kind === 'raid' ? 1 : 0;
 			district = distributed ? (reserve + firstDistrict) % count : 2;
 			slot = Math.ceil(regular / count) + (distributed ? Math.floor(reserve / count) : reserve);
+		} else if (contract.kind === 'assassination' && contract.tier === 8 && !contract.commanderTransfer && !authored
+			&& district === 2 && slot === 3) {
+			// Keep one scout with the commander between Tier 7's two heavies and Tier 9's four.
+			kind = 'scout';
 		}
-		let kind = mobileRosterKind(contract, index);
 		// Replace a supporting patrol at the first district rather than adding
 		// another contact or changing the lead unit used to quote salvage.
 		if (earlyScout(contract) && index === count) kind = 'scout';
