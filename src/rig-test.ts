@@ -20,7 +20,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const params = new URLSearchParams(location.search);
 	const drill = params.get('rig-test');
 	const backup = drill === 'backup';
-	const mouseCentering = drill === 'mouse-centering';
+	const mouseCentering = drill === 'mouse-centering' || drill === 'arcade-walk';
 	const guidedMissiles = drill === 'guided-missiles';
 	panel.id = 'rig-test-panel'; panel.open = !backup && !mouseCentering && !guidedMissiles;
 	panel.classList.toggle('rig-test-backup', backup || mouseCentering || guidedMissiles);
@@ -41,7 +41,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	equipment.add(new Option('Empty mounts', 'empty'));
 	if (blackstepPreview || guidedMissiles) equipment.value = 'loaded';
 	const facing = document.createElement('select'); facing.id = 'test-mouse-legs'; facing.title = 'Arcade leg facing';
-	facing.add(new Option('Face aim', 'aim')); facing.add(new Option('Face movement', 'movement'));
+	facing.add(new Option('Adaptive walk', 'adaptive')); facing.add(new Option('Face movement', 'movement'));
 	const reset = document.createElement('button'); reset.textContent = 'RESET RUN';
 	const controls = document.createElement('div'); controls.className = 'rig-test-options'; controls.append(rig, legs, torso, equipment);
 	if (mouseCentering) controls.append(facing);
@@ -84,7 +84,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const guide = document.createElement('p'); guide.textContent = 'On touch, point the Arcade stick to travel. In Tank, push up or down to adjust throttle and steer left or right. Release to cruise. STOP sets neutral. Tap the ground to aim. Reset restores ammo and heat. Nothing is saved.';
 	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Warden, Kestrel or Blackstep. Nothing is saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Aim with the right stick on a controller, or tap the scout on touch. Drive down and fire while backing away. Aim away or tap the scout again to disengage. RESET RUN restores the target and ammo. Nothing is saved.';
-	if (mouseCentering) guide.textContent = 'Aim with the mouse or hold the right stick in Point mode. Circle the scout or back away with WASD or the left stick. Choose Face movement to compare. Switching resets the run. Nothing is saved.';
+	if (mouseCentering) guide.textContent = 'Tap the scout or a spot on the ground to track it. You can also aim with the mouse or hold the right stick in Point mode. Move sideways briefly to sidestep, then hold to walk. Select Face movement to compare. Changes reset the run. Nothing is saved.';
 	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Group 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';
 	panel.append(summary, controls, finishes, telemetry, guide); container.append(panel);
 	const restart = function () {

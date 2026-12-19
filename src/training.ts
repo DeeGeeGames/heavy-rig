@@ -26,10 +26,16 @@ export interface TrainingSetup {
 
 const RANGE_LANE_X = 650;
 export const GUIDED_FIRE_LANE = { start: { x: 1650, y: 950 }, target: { x: 200, y: 400 } } as const;
+const resetDrive = function (state: CombatStateView, x: number, y: number, angle: number) {
+	const p = state.player;
+	p.x = x; p.y = y; p.angle = angle; p.turret = angle;
+	p.throttle = 0; p.speed = 0; p.motorSpeed = 0;
+	p.travelAngle = undefined; p.arcadeBacking = undefined; p.arcadeWalk = undefined;
+};
 const startGuidedLane = function (state: CombatStateView) {
 	const { start, target } = GUIDED_FIRE_LANE;
 	const angle = Math.atan2(target.y - start.y, target.x - start.x);
-	Object.assign(state.player, start, { angle, turret: angle, throttle: 0, speed: 0, motorSpeed: 0 });
+	resetDrive(state, start.x, start.y, angle);
 };
 
 const practiceTarget = function (state: CombatStateView, x: number, y: number) {
@@ -91,10 +97,7 @@ const advance = function (training: Training, stage: TrainingStage) {
 	if (stage === 'evade') {
 		const { state } = training;
 		// Start the committed-strike exercise with clear runway in every direction.
-		state.player.x = 900; state.player.y = 780;
-		state.player.angle = -Math.PI / 2; state.player.turret = -Math.PI / 2;
-		state.player.throttle = 0; state.player.speed = 0; state.player.motorSpeed = 0;
-		state.player.travelAngle = undefined; state.player.arcadeBacking = undefined;
+		resetDrive(state, 900, 780, -Math.PI / 2);
 		state.shots = [];
 		const x = 620, y = 630;
 		state.enemies = [{

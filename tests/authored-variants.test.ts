@@ -499,7 +499,8 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 		Object.assign(player, { x: 650, y: 100, angle: 0, turret: 0 });
 		let maxLateralReach = 0;
 		for (let tick = 1; tick <= 480; tick++) {
-			const aim = { x: player.x + 160, y: player.y };
+			// Keep the cursor over the rig so it holds the full sideways strafe.
+			const aim = { x: player.x + 10, y: player.y };
 			state.time = tick / 60;
 			movementStep(state, { drive: 1, turn: 0, stop: false, aim, arcadeMouseAim: aim, heading: 89 * Math.PI / 180, throttleTarget: 1, fire: [false, false, false, false], coolant: false }, 1 / 60);
 			const gait = state.authoredPose?.gait;
@@ -507,6 +508,7 @@ test.each(['maul', 'warden'] as const)('%s keeps its feet within reach during a 
 			for (const foot of gait.feet) maxLateralReach = Math.max(maxLateralReach, Math.abs(foot.y - player.y));
 		}
 		expect(player.y).toBeGreaterThan(300);
+		expect(player.angle).toBeCloseTo(0);
 		expect(maxLateralReach).toBeLessThan(factory.height / 2);
 	} finally { remove(); factory.dispose(); }
 });
@@ -583,16 +585,18 @@ test('Kestrel replants clear of an uphill bank during diagonal strafing and the 
 			const terrain: FieldTerrain = { roads: [], obstacles: [], elevation };
 			const map: MissionMap = { seed: 0, biome: 'badlands', width: 3600, height: 2200, drop: { x: 800, y: 650 },
 				objective: { x: 800, y: 1700 }, extraction: { x: 600, y: 650 }, sites: [], landmarks: [], terrain };
-			// Check both a diagonal and a nearly forward bank entry. On the
-			// uniform slope, turn out of a full forward bound at sprint speed.
+			// Hold the starting leg angle under the cursor for the bank entries.
+			// On the uniform slope, sweep toward the edge of the firing arc to
+			// turn the legs out of a full forward bound at sprint speed.
 			const state = createMissionState(contract, { frame: 'kestrel', map });
 			state.enemies.length = 0;
 			const p = state.player;
 			p.angle = p.turret = uphill - offset;
 			let maximumIntrusion = 0, runTicks = 0;
 			for (let tick = 1; tick <= 320; tick++) {
-				const bearing = offset ? uphill - offset : uphill + Math.max(0, Math.min(1, (tick - 110) / 90)) * Math.PI / 2;
-				const aim = { x: p.x + 500 * Math.cos(bearing), y: p.y + 500 * Math.sin(bearing) };
+				const bearing = offset ? uphill - offset : uphill + Math.max(0, Math.min(1, (tick - 110) / 90)) * 110 * Math.PI / 180;
+				const range = offset ? 10 : 500;
+				const aim = { x: p.x + range * Math.cos(bearing), y: p.y + range * Math.sin(bearing) };
 				const controls: Controls = { drive: 0, turn: 0, stop: false, heading: uphill, throttleTarget: 1, aim, arcadeMouseAim: aim,
 					sprint: true, fire: [false, false, false, false], coolant: false };
 				coolingStep(state, controls, dt);

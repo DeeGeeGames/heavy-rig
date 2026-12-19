@@ -73,7 +73,8 @@ export const touchAimPoint = function (origin: Point, heading: number): Point {
 	return { x: origin.x + Math.cos(heading) * 600, y: origin.y + Math.sin(heading) * 600 };
 };
 
-// Direct fire holds a heading. Artillery can keep an exact ground coordinate.
+// Arcade follows the marker as the rig moves. Tank holds the tapped
+// heading for direct fire, while artillery always uses the ground point.
 export const createTouchFacing = function () {
 	let heading: number | undefined;
 	let anchor: Point | undefined;
@@ -90,9 +91,9 @@ export const createTouchFacing = function () {
 				heading = Math.atan2(point.y - origin.y, point.x - origin.x);
 			}
 		},
-		resolve: function (origin: Point): Point | undefined {
+		resolve: function (origin: Point, arcade = false): Point | undefined {
 			if (heading === undefined) return undefined;
-			return fixed ? anchor : touchAimPoint(origin, heading);
+			return arcade || fixed ? anchor : touchAimPoint(origin, heading);
 		},
 	};
 };

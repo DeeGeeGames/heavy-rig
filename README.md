@@ -1018,11 +1018,13 @@ longer to accelerate and brake. Moving sideways costs speed, and pulling
 back lets you retreat without spinning the legs around. Rigs block each
 other, including during a dash. Glancing contact lets you slide past.
 
-In Arcade, your legs turn toward the mouse cursor or the direction you hold
-the right stick in **Point** mode, even at a standstill. Strafe or back away
-with the movement keys or left stick. Moving the cursor over your rig holds
-the leg heading. Release the right stick to let movement steer the legs again.
-**Rotate** and touch keep aim separate from leg steering.
+In Arcade, aim with the mouse, hold the right stick in **Point** mode, or
+tap a hostile or a spot on the ground. At rest your legs turn toward your aim.
+Tap sideways to sidestep. Hold a direction for more than a quarter second
+and the legs turn into the walk while keeping your aim in reach. Pull back
+to retreat. Moving the cursor over your rig holds the leg heading. Release
+the right stick or clear a touch lock to let movement steer the legs again.
+**Rotate** keeps aim separate from leg steering.
 
 The shaded sector between the long ticks shows where you can target, 115° to either side of
 the legs. The short tick points along the legs. The four arcs around
@@ -1076,10 +1078,11 @@ Tap a visible hostile (including aircraft or a facility) to track its position w
 NEAREST selects the contact closest to your rig in squad sight. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.
 Tracking can continue offscreen while a friendly rig has sight. Losing squad
-sight drops the live target. Tracking leaves your legs free to steer.
-Tap the same hostile again to unlock it,
-or tap empty ground to lock a heading instead. Tap its FACING marker again to
-clear it. A destroyed target drops the lock. There is no automatic retargeting,
+sight drops the live target. Tap the same hostile again to unlock it.
+Tap empty ground to place a blue **FACING** marker. In Arcade, the rig keeps
+aiming at that spot as you move. In Tank, direct fire holds the original
+heading. Mortars always use the marked spot. Tap the marker to clear it.
+A destroyed target drops the lock. There is no automatic retargeting,
 shot leading, or automatic firing.
 Portrait reserves a control dock below the battlefield; landscape puts controls
 at the lower edges. The top strip shows hull, heat and drive beside Orders and Pause.
@@ -1343,10 +1346,11 @@ input and fixed-step combat runtime, with enemy waves disabled. Ammo and heat re
 their normal behavior until reset. Campaign and preference saves are disabled in
 this mode. Physical controller/touch feel and balance need human playtesting.
 
-Open `/?rig-test=mouse-centering` to try Arcade facing with the mouse or
-right stick. Aim at the stationary scout and use WASD or the left stick to
-circle or back away. Open **Arcade Facing Playtest** and switch from **Face aim**
-to **Face movement** to compare. The setting is local to the yard.
+Open `/?rig-test=arcade-walk` or `/?rig-test=mouse-centering` to try Arcade
+facing with the mouse, right stick or touch controls. Aim at the scout or
+empty ground and use WASD or the left stick to circle or back away. Open
+**Arcade Facing Playtest** and switch from **Adaptive walk** to **Face movement**
+to compare. The setting is local to the yard.
 
 Open `/?rig-test=guided-missiles` to start with a loaded Morrow and a near and
 distant scout. Try a shot at the near scout, then zoom out to acquire and fire
