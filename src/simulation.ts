@@ -21,6 +21,7 @@ import type { TimeOfDay } from './time-of-day';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, warzoneSection, type MissionSpawn } from './missions';
 import { advanceConvoy, CONVOY_REQUIRED, convoyGuardPoint, createConvoy, liveHaulers, type Hauler } from './convoy';
 import { acquisitionSeconds } from './mission-layout-policy';
+import { huntingFlint, MERIDIAN_UPLOAD_SECONDS, meridianDispatch, meridianKill, meridianOperation, meridianPickup } from './meridian-field';
 import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
 import { clearFieldDispatch, DEFENSE_SECTION_INTERVAL } from './defense-layout';
@@ -218,7 +219,8 @@ export const createMissionState = function (contract: Contract, options: Mission
 	const { map: field, garrison } = generateMissionField(contract, options.map);
 	const map = options.timeOfDay === undefined ? field : { ...field, timeOfDay: options.timeOfDay };
 	state.player.headlightsOn = map.timeOfDay === 'night';
-	const hostileCount = contract.warzone ? warzoneQuota(contract.tier)
+	const operation = meridianOperation(contract);
+	const hostileCount = operation === 'deed' ? MERIDIAN_UPLOAD_SECONDS : contract.warzone ? warzoneQuota(contract.tier)
 		: contract.kind === 'defend' ? missionHostileCount(contract) : garrison.length;
 	const structureHp = getContractTier(contract).objectiveHp * getDifficultyDefinition(state.difficulty).enemyArmor * .5;
 	let structure: MissionRuntime['structure'];
@@ -232,7 +234,9 @@ export const createMissionState = function (contract: Contract, options: Mission
 	state.mission = {
 		fog: createBattlefieldFog(map.width, map.height, map.timeOfDay === 'night'),
 		contract, map, stage: 'active', structure,
-		...(options.map === undefined ? { fieldPickup: map.extraction } : {}),
+		...(operation ? { meridian: { operation } } : {}),
+		...(operation === 'deed' ? { defenseArrivalRadius: 230 } : {}),
+		...(options.map === undefined && !operation ? { fieldPickup: map.extraction } : {}),
 		...(contract.kind === 'escort' ? { convoy: createConvoy(map) } : {}),
 		...(contract.reserveFlight ? { reserveFlight: { status: 'standby' } } : {}),
 		...(contract.warzone ? { warzone: { extraKills: {}, sections: 0, bonusSections: 0 } } : {}),
@@ -254,12 +258,16 @@ export const createMissionState = function (contract: Contract, options: Mission
 		};
 	});
 	state.spawnIn = contract.kind === 'defend' ? map.defenseApproach?.firstWaveDelay ?? (missionSpawn(contract, map, 0).formation !== undefined ? 5 : 9) : 9;
-	if (contract.kind !== 'defend') {
+	if (contract.kind !== 'defend' || operation) {
 		for (const [index, spawn] of garrison.entries()) {
 			const enemy = createEnemy(state, spawn, index);
 			if (contract.duel) {
 				enemy.engaged = true;
 				enemy.hp *= duelIntegrity(contract) / 100;
+			}
+			if (operation === 'rescue' && spawn.commander) {
+				// Flint already hit the scout. Keep its patrol local until it sees us.
+				enemy.hp = Math.round(enemy.maxHp * .55);
 			}
 			state.enemies.push(enemy);
 			if (spawn.commander) state.mission.targetId = enemy.id;
@@ -271,7 +279,10 @@ export const createMissionState = function (contract: Contract, options: Mission
 	return state;
 };
 const relayPosition = function (state: CombatStateView): Point | undefined {
-	return state.mission ? state.mission.contract.kind === 'defend' ? state.mission.map.objective : undefined : { x: ARENA.relayX, y: ARENA.relayY };
+	const mission = state.mission;
+	if (!mission) return { x: ARENA.relayX, y: ARENA.relayY };
+	if (mission.meridian?.operation === 'deed' && (mission.defenseArrivalRadius !== undefined || mission.stage === 'extract')) return;
+	return mission.contract.kind === 'defend' ? mission.map.objective : undefined;
 };
 const createEnemy = function (state: CombatStateView, spawn: MissionSpawn, rosterIndex = state.spawned): Unit {
 	const contract = state.mission?.contract;
@@ -2047,6 +2058,17 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 		if (distance(state.player, mission.map.objective) <= mission.defenseArrivalRadius) delete mission.defenseArrivalRadius;
 		return;
 	}
+	if (mission?.meridian) {
+		const reinforcement = meridianDispatch(state, mission, mission.meridian);
+		if (reinforcement) {
+			const boss = createEnemy(state, reinforcement);
+			boss.engaged = true;
+			mission.meridian.b17Id = boss.id;
+			state.enemies.push(boss);
+			state.spawned++;
+		}
+		return;
+	}
 	const wave = getWaveDefinition(state.wave);
 	const quota = mission?.required ?? wave.enemies.length;
 	state.spawnIn = (clearFieldDispatch(state) ?? state.spawnIn) - dt;
@@ -2106,6 +2128,7 @@ const reloadingAllBelts = function (loadout: readonly WeaponMount[]) {
 
 const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: RigBody, platform: WeaponPlatform, operator: SiloTurret | CatalogPilot, contacts: readonly FriendlyContact[], selected: FriendlyContact | undefined, ready: boolean, dt: number, mortarOnly = false) {
 	const loadout = enemyMounts(enemy);
+	const warden = enemy.id === state.mission?.meridian?.b17Id;
 	let fire: FireInputs = 'frameId' in operator ? getHardpoints(operator.frameId).map(function () { return ready; }) : [ready];
 	if ('frameId' in operator) {
 		const skill = enemy.crew && crewSkills[enemy.crew.rank];
@@ -2118,12 +2141,14 @@ const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: 
 		// In the last fifth of their hull, hostile pilots risk a heat lock
 		// for one more full burst. Breaking sight can leave them exposed.
 		if (state.time + 1e-9 < (operator.resumeFireAt ?? 0)) fire = [];
-		else if (enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
+		// Warden fires both Tempests as soon as they recharge, even when
+		// doing so will shut down B-17. The normal reactor still gates fire.
+		else if (warden || enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
 		else fire = pilotFire(operator, loadout, body, selected ? distance(body, selected.body) : Infinity, MISSILE_MIN_RANGE, ready, dt);
 		if (mortarOnly) fire = [Boolean(fire[0])];
 	}
 	fireMountedRig(state, {
-		...('frameId' in operator && boostProfile(state, operator.frameId) ? { duelist: enemy } : {}),
+		...('frameId' in operator && (warden || boostProfile(state, operator.frameId)) ? { duelist: enemy } : {}),
 		earlyLaserTrack: enemy.catalog && state.mission && state.mission.contract.tier < FIRST_RIG_TIER ? enemy.track : undefined,
 		body, platform, loadout, pose: enemy.catalog?.authoredPose, spread: 1, damage: getDifficultyDefinition(state.difficulty).enemyDamage,
 		source: { owner: enemy.id }, shots: function () { return operator.shotsFired; }, countShot: function () { return ++operator.shotsFired; },
@@ -2506,7 +2531,8 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const frame = enemy.catalog?.frameId;
 		const missileReach = frame ? missileLockRange(frame, enemyMounts(enemy).filter(usableMount)) : 0;
 		const awareness = Math.max(frame && mortarProfile(frame) ? HARROW_MAX_RANGE + 1 : 850, ENEMY_STATS[enemy.kind].aggro, missileReach);
-		if (withinWeaponRange(distance(enemy, nearestRig?.get(enemy.id) ?? p), awareness) || enemy !== commander && enemy.hp < enemy.maxHp) enemy.engaged = true;
+		const woundedAtDrop = mission.meridian?.operation === 'rescue' && enemy.id === mission.targetId;
+		if (withinWeaponRange(distance(enemy, nearestRig?.get(enemy.id) ?? p), awareness) || !woundedAtDrop && enemy !== commander && enemy.hp < enemy.maxHp) enemy.engaged = true;
 	}
 	if (nearestRig) for (const enemy of enemies) {
 		if (!enemy.catalog || enemy.hp <= 0 || mission && !relay && !enemy.engaged) continue;
@@ -2529,7 +2555,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 	const tactics = planGroundTactics(skirmishers.map(function (enemy) {
 		const stats = ENEMY_STATS[enemy.kind]; const order = orders.get(enemy.id);
 		const rig = nearestRig?.get(enemy.id) ?? p;
-		const target = order?.target ?? (!relay || distance(enemy, rig) < stats.aggro ? 'player' : 'relay');
+		const target = mission?.meridian?.b17Id === enemy.id ? 'player' : order?.target ?? (!relay || distance(enemy, rig) < stats.aggro ? 'player' : 'relay');
 		const approach = enemy.catalog ? pilotApproach(enemy.catalog.frameId, enemyMounts(enemy)) : { range: stats.range };
 		return { id: enemy.id, x: enemy.x, y: enemy.y, hp: enemy.hp, maxHp: enemy.maxHp, angle: enemy.hullAngle ?? enemy.angle,
 			...approach, flankSweep: enemy.crew ? crewSkills[enemy.crew.rank].flankSweep : 1, speed: (enemy.catalog ? getFrame(enemy.catalog.frameId).speed * rigDriveFactor(enemy) : stats.speed) * enemyWeight(enemy).modifier * enemyRigSpeedMultiplier(enemy), overheated: enemyReactor(enemy).overheated,
@@ -2569,7 +2595,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const sectionOrder = lead ? orders.get(lead.id) : undefined;
 		const individualTarget = !relay || enemy.commander || distance(enemy, rig) < stats.aggro ? rig : relay;
 		const shared = order ?? (lead && distance(enemy, lead) < 560 ? sectionOrder : undefined);
-		const target = shared ? shared.target === 'relay' && relay ? relay : rig : individualTarget;
+		const target = mission?.meridian?.b17Id === enemy.id ? rig : shared ? shared.target === 'relay' && relay ? relay : rig : individualTarget;
 		const followingRoute = enemy === transferring;
 		if (enemy.catalog) {
 			if (!mission || relay || enemy.engaged || followingRoute || enemy.reactor?.overheated) catalogFight(state, enemy, enemy.catalog, target, contacts, bounds, navigation, dt, followingRoute, rigs);
@@ -2940,6 +2966,7 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 	let pruneWarzone = false;
 	for (const enemy of state.enemies) if (enemy.hp <= 0) {
 		if (state.mission?.warzone) pruneWarzone = true;
+		if (state.mission?.meridian) meridianKill(state.mission, enemy.id, state.time);
 		state.kills++; state.stats.killScore += enemy.commander ? 1800 : ENEMY_STATS[enemy.kind].score;
 		if (enemy.commander) state.stats.commanderDestroyed = true;
 		const wreck: Wreck = { x: enemy.x, y: enemy.y, angle: enemy.angle, kind: enemy.kind };
@@ -3034,7 +3061,7 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 		const alliesInZone = function (site: Point, radius: number) {
 			return squadmates.some(function (mate) { return mate.hp > 0 && distance(mate, site) <= radius; });
 		};
-		if (mission.stage === 'active' && mission.captureSites) {
+		if (mission.stage === 'active' && mission.captureSites && !huntingFlint(state)) {
 			const duration = mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
 			for (const site of mission.captureSites) {
 				if (site.complete) continue;
@@ -3050,7 +3077,9 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			}
 			advanceConvoy(convoy, mission.map.convoyRoute, p, dt);
 		}
-		if (!mission.warzone) mission.progress = mission.convoy ? mission.convoy.haulers.filter(function (hauler) { return hauler.delivered; }).length
+		if (mission.meridian?.operation === 'deed') {
+			if (mission.defenseArrivalRadius === undefined) mission.progress = Math.min(mission.required, mission.progress + dt);
+		} else if (!mission.warzone) mission.progress = mission.convoy ? mission.convoy.haulers.filter(function (hauler) { return hauler.delivered; }).length
 			: mission.contract.kind === 'raid' ? mission.raidTargets?.filter(function (site) { return site.hp <= 0; }).length ?? 0
 			: mission.captureSites ? mission.captureSites.filter(function (site) { return site.complete; }).length
 			: mission.contract.kind === 'demolition' ? Number(mission.structure?.hp === 0)
@@ -3059,8 +3088,9 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			mission.acquisitionTime = Math.max(0, mission.acquisitionTime - dt);
 			if (mission.acquisitionTime === 0) { state.outcome = 'lost'; state.events.push('defeat'); return; }
 		}
-		if (mission.stage === 'active' && mission.progress >= mission.required && (mission.contract.kind !== 'defend' || state.spawned === mission.required && state.warnings.length === 0)) {
+		if (mission.stage === 'active' && mission.progress >= mission.required && (mission.contract.kind !== 'defend' || mission.meridian?.operation === 'deed' || state.spawned === mission.required && state.warnings.length === 0)) {
 			if (mission.fieldPickup) openFieldPickup(state, mission);
+			if (mission.meridian) meridianPickup(mission.meridian, state.time);
 			mission.stage = 'extract'; mission.extractTime = 0;
 			burst(state, missionPickup(mission), 180, '#93e9e1'); state.events.push('objective-complete');
 		}

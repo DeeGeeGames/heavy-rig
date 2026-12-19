@@ -4,7 +4,9 @@ import { defenseFieldsTanks } from './missions';
 import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLayout } from './mission-layout-policy';
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
-import { createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, parseChainProgress, type ChainProgress } from './contract-chains';
+import { createMeridianProgress, createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, MERIDIAN_FREIGHT, parseChainProgress, type ChainProgress } from './contract-chains';
+import { parseMeridianRecord, settleMeridian, type MeridianRecord } from './meridian-company';
+export { recordMeridianEscape, resolveBlackstepSalvage } from './meridian-company';
 import { createUniverse, dayFrontChange, FACTION_IDS, tripDays, getPlanet, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, systemIntelFromScores, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
 import { isArmoredReserveRaid, isStrategicTerms, strategicTerms } from './strategic-impact';
 import { MISSION_VARIANTS, quoteBoardVariant } from './mission-variants';
@@ -24,7 +26,7 @@ import type { CommandDecision } from './autonomous-command';
 import { contractPolicyIssue, parseFleetPolicy, type FleetPolicy } from './fleet-policy';
 import { fleetOrderIssue, getFleetOrder, parseFleetActivity, parseFleetOrders, setFleetOrder, type FleetActivity, type FleetOrder } from './fleet-orders';
 import { isTransportId, minimumTransportComplement, transportSeats, type OwnedTransport, type TransportId } from './transports';
-import { rigName, type RigId } from './rigs';
+import { B17_RIG_ID, rigName, type RigId } from './rigs';
 
 import { advanceInfestation, containmentOffer, isContainment, isInfestation, resolveContainment, signedHunt, type Infestation } from './infestation';
 import { parseDirectives, type Directives } from './command-priority';
@@ -131,6 +133,8 @@ export interface Campaign extends CompanyState {
 	introComplete: boolean;
 	mode?: 'campaign' | 'career';
 	story?: ChainProgress;
+	meridian?: MeridianRecord;
+	companyName?: string;
 	universe: UniverseState;
 	seed: number;
 	planetId: PlanetId;
@@ -198,6 +202,10 @@ export const createCampaign = function (seed?: number, mode?: Campaign['mode']):
 		...(mode ? { mode, introComplete: mode === 'career' } : {}),
 		...(mode === 'campaign' ? { story: createOpeningProgress() } : {}),
 	};
+};
+
+export const createMeridianCampaign = function (seed?: number): Campaign {
+	return { ...createCampaign(seed, 'campaign'), story: createMeridianProgress() };
 };
 
 export const CONTRACT_COPY: Readonly<Record<MissionKind, Readonly<{ title: string; briefing: string; reward: number }>>> = {
@@ -664,7 +672,7 @@ const deployedSquad = function (deployed: CompanyState['deployed']): readonly De
 	return deployed ? [{ pilotId: 'player', frameId: deployed.frameId, integrity: deployed.integrity, startingIntegrity: deployed.startingIntegrity }, ...deployed.wing] : undefined;
 };
 
-type SettlementDetails = Partial<Omit<CrewSortie, 'contract'>> & { claim?: WarzoneClaim | undefined };
+type SettlementDetails = Partial<Omit<CrewSortie, 'contract'>> & { claim?: WarzoneClaim | undefined; b17Destroyed?: boolean };
 const recordContract = function (campaign: Campaign, contract: Contract, won: boolean, aborted: boolean, details: SettlementDetails = {}): Campaign & { lastResult: CampaignResult } {
 	const { resolution, transportIds = campaign.liveTransportIds, shipId = 'wayfarer', payShipAccount, claim } = details;
 	const squad = resolution?.squad ?? deployedSquad(campaign.deployed);
@@ -675,7 +683,7 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 	const availableRoom = account ? MAX_CREDITS - account.cash + account.arrears : MAX_CREDITS - campaign.credits;
 	const terms = settleTerms(campaign, shipId, contract, resolution ? details.terms : campaign.liveTerms, won, squad);
 	const delivered = won ? settleCharter(terms.campaign, contract) : terms.campaign;
-	const paid = resolveContainment(delivered, contract, won);
+	const paid = resolveContainment(settleMeridian(delivered, contract.id, won, details.b17Destroyed === true), contract, won);
 	const basePay = won ? Math.min(terms.reward, availableRoom) : 0;
 	const fee = won && leaderId ? fieldLeadFee(contract) : 0;
 	const companyFee = leaderId === 'player' ? Math.min(fee, MAX_CREDITS - campaign.credits - basePay) : 0;
@@ -725,7 +733,7 @@ const endDay = function (departure: Campaign, campaign: Campaign, reports?: read
 	return { ...awardDistinctions(returned, settled), lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
 };
 
-const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim): Campaign {
+const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim, b17Destroyed = false): Campaign {
 	const crew = campaign.committedCrew;
 	if (!crew) return campaign;
 	const live = campaign.active;
@@ -733,7 +741,7 @@ const finishOperations = function (campaign: Campaign, won: boolean, aborted: bo
 	const damage = new Map<RigId, number>();
 	let next = campaign;
 	if (live) {
-		const recorded = recordContract(next, live, won, aborted, { claim });
+		const recorded = recordContract(next, live, won, aborted, { claim, b17Destroyed });
 		reports.push(recorded.lastResult);
 		next = recorded;
 	}
@@ -786,14 +794,16 @@ export const commitOperations = function (campaign: Campaign): Campaign {
 	return live ? next : finishOperations(next, false, false);
 };
 
-const finishContract = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim): Campaign {
+const finishContract = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim, b17Destroyed = false): Campaign {
 	const contract = campaign.active;
 	if (!contract || campaign.boardRevision >= MAX_COUNT || campaign.day >= MAX_DAY) return campaign;
-	if (campaign.committedCrew) return finishOperations(campaign, won, aborted, claim);
-	return endDay(campaign, recordContract(campaign, contract, won, aborted, { claim }));
+	if (campaign.committedCrew) return finishOperations(campaign, won, aborted, claim, b17Destroyed);
+	return endDay(campaign, recordContract(campaign, contract, won, aborted, { claim, b17Destroyed }));
 };
 
-export const settleContract = function (campaign: Campaign, won: boolean, claim?: WarzoneClaim): Campaign { return finishContract(campaign, won, false, claim); };
+export const settleContract = function (campaign: Campaign, won: boolean, claim?: WarzoneClaim, b17Destroyed = false): Campaign {
+	return finishContract(campaign, won, false, claim, b17Destroyed);
+};
 export const abandonContract = function (campaign: Campaign): Campaign { return finishContract(campaign, false, true); };
 
 const isReputation = function (value: unknown): value is Record<FactionId, number> {
@@ -807,7 +817,7 @@ const isContract = function (value: unknown): value is Contract {
 		&& typeof value['title'] === 'string' && value['title'].length <= 100 && typeof value['briefing'] === 'string' && value['briefing'].length <= 500
 		&& isInteger(value['reward'], 0, 100_000) && isInteger(value['favor'], 0, 100) && isInteger(value['hostility'], 0, 100)
 		&& isMissionTier(value['tier']) && isInteger(value['requiredReputation'], -100, 100)
-		&& (value['kind'] !== 'escort' || value['fieldLayout'] === 'spread-sites' && value['id'].startsWith(stockedPrefix))
+		&& (value['kind'] !== 'escort' || value['fieldLayout'] === 'spread-sites' && (value['id'] === MERIDIAN_FREIGHT || value['id'].startsWith(stockedPrefix)))
 		&& (value['forestApproach'] === undefined || value['forestApproach'] === true && getPlanet(value['planetId']).biome === 'forest' && value['fieldLayout'] === newFieldLayout(value['kind']))
 		&& (value['standingPayPercent'] === undefined || value['id'].startsWith(postingPrefix) && isStandingPayPercent(value['standingPayPercent']))
 		&& (value['strategy'] === undefined || value['id'].startsWith(postingPrefix) && isStrategicTerms(value['strategy'], { tier: value['tier'], kind: value['kind'] }))
@@ -818,7 +828,7 @@ const isContract = function (value: unknown): value is Contract {
 			return value[flag] === undefined || value[flag] === true && value['kind'] === kind
 				&& value['fieldLayout'] === 'spread-sites' && typeof value['id'] === 'string' && value['id'].startsWith(stockedPrefix);
 		})
-		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && value['id'].startsWith(postingPrefix));
+		&& (value['fieldLayout'] === undefined || isSavedFieldLayout(value['kind'], value['fieldLayout']) && (value['id'] === MERIDIAN_FREIGHT || value['id'].startsWith(postingPrefix)));
 };
 
 const isTerritoryResult = function (value: unknown, contract: Contract, won: boolean): value is TerritoryResult {
@@ -1096,6 +1106,11 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		if (mode === 'campaign') {
 			if (!story || story.completed.length > value['completed'] || !value['introComplete'] && (story.completed.length > 0 || story.committed)) return undefined;
 		} else if (value['story'] !== undefined) return undefined;
+		const companyName = value['companyName'];
+		if (companyName !== undefined && (typeof companyName !== 'string' || !companyName.length || companyName.length > 32
+			|| companyName !== companyName.trim() || /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(companyName))) return undefined;
+		const meridian = story?.id === 'meridian' && value['introComplete'] ? parseMeridianRecord(value['meridian'], story) : undefined;
+		if (!meridian && (value['meridian'] !== undefined || story?.id === 'meridian' && value['introComplete'])) return undefined;
 		const campaign: Campaign = {
 			...company, version: CAMPAIGN_VERSION, introComplete: value['introComplete'], universe, seed: value['seed'], planetId: value['planetId'], day: value['day'], boardRevision: value['boardRevision'],
 			credits: value['credits'], companyReputation: value['companyReputation'], completed: value['completed'], failed: value['failed'], reputation: { ...value['reputation'] },
@@ -1107,6 +1122,7 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}),
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
 			...(mode ? { mode } : {}), ...(story ? { story } : {}),
+			...(meridian ? { meridian } : {}), ...(companyName ? { companyName } : {}),
 		};
 		if (value['infestation'] !== undefined) {
 			if (!contractBoards || mode !== 'career' || !isInfestation(value['infestation'], campaign.day)) return undefined;
@@ -1125,6 +1141,9 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		}
 		const carriers = parseCarriers(value['carriers'], campaign, value['commandDecisions'] !== undefined || value['factionPolicy'] !== undefined);
 		if (!carriers) return undefined;
+		if (meridian?.b17 !== 'recovered' && [campaign, ...carriers].some(function (ship) {
+			return ship.fleet.some(function (rig) { return rig.frameId === B17_RIG_ID; });
+		})) return undefined;
 		if (value['carriers'] !== undefined) campaign.carriers = carriers;
 		if (value['directives'] !== undefined) {
 			const orders = parseDirectives(value['directives'], campaign);
@@ -1153,6 +1172,7 @@ export const parseSavedCompany = function (raw: unknown): Campaign | undefined {
 		}
 		if ((campaign.operations ?? []).some(function (op) {
 			const local = carrierCompany(campaign, op.shipId);
+			if (isAuthoredContract(op.contract) && (op.shipId !== 'wayfarer' || !getTransmission(campaign)?.offers.some(function (step) { return sameContract(op.contract, step.contract); }))) return true;
 			if (isCharter(op.contract) && (op.shipId !== 'wayfarer' || !charterOffers(campaign, op.contract.planetId).some(function (offer) { return sameContract(op.contract, offer); }))) return true;
 			return !local || carrierInTransit(campaign, op.shipId) || getFleetOrder(campaign, op.shipId) !== undefined || local.planetId !== op.contract.planetId
 				|| op.lineup.some(function (seat) { return seat.pilotId !== null && !local.pilots.includes(seat.pilotId)

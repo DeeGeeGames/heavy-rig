@@ -2,9 +2,84 @@ import { expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
 import { HEAT_LOCK, HEAT_RECOVERY, usableMount } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
-import { BAY_PARKING, bayTanksRemaining, createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
+import { BAY_PARKING, bayTanksRemaining, createAcceptanceTest, createBayLesson, createEscapeBay, type BayStep } from '../src/escape-bay';
+import { createFireGroups, type GroupControls } from '../src/fire-groups';
 import { createEscape } from '../src/intro';
-import { angleDelta, distance, playerCombatTargets, type Controls } from '../src/simulation';
+import { angleDelta, distance, playerCombatTargets, playerFiringSolution, type Controls } from '../src/simulation';
+
+test('B-17 requires both firing circuits, live target practice and a stopped handover on the service lift', async function () {
+	const combat = createCombatRuntime();
+	const world = ECSpresso.create().withPlugin(combat.plugin).withFixedTimestep(1 / 60).build();
+	await world.initialize();
+	try {
+		const state = combat.attach(createAcceptanceTest());
+		const mission = state.mission;
+		if (!mission) throw new Error('The proving ground needs a lift');
+		const lift = mission.map.drop, range = mission.map.objective;
+		const lesson = createBayLesson('acceptance');
+		const groups = createFireGroups(state.frame, state.loadout);
+		const neutral: GroupControls = { aim: range, drive: 0, turn: 0, stop: false, throttleTarget: 0, fire: [false, false, false, false], coolant: false };
+		let raw = neutral, before: BayStep | undefined, handedOver = false;
+		combat.setControls(function () {
+			const input = groups.resolve(state, raw, playerFiringSolution);
+			before = { time: state.time, turret: state.player.turret, fire: input.fire, sprint: Boolean(input.sprint), drive: input, aimX: 0, manualAim: true, device: 'touch' };
+			return lesson.prepare(input);
+		});
+		combat.setHooks({ afterStep: function () {
+			if (!before) return;
+			const result = lesson.finishStep(state, before);
+			if (result === 'overheat') lesson.resumeAfterOverheat();
+			if (result === 'leave-bay') handedOver = true;
+		} });
+		combat.setEnabled(true);
+		const hold = function (input: Partial<GroupControls>, ticks = 1) {
+			raw = { ...neutral, ...input };
+			for (let i = 0; i < ticks; i++) world.update(1 / 60);
+		};
+		for (const [drive, turn] of [[1, 0], [-1, 0], [0, -1], [0, 1]] as const) {
+			hold({ drive, turn, throttleTarget: .65, heading: Math.atan2(-drive, turn) }, 60);
+		}
+		hold({ stop: true }, 120);
+		expect(lesson.continueTrial(state, 'touch')).toBe(true);
+		hold({ aim: { x: lift.x - 230, y: lift.y } }, 240);
+		expect(lesson.continueTrial(state, 'touch')).toBe(true);
+		expect(lesson.stage).toBe('fire');
+		hold({ aim: range, faceAim: true }, 180);
+		hold({ fire: [false, false, true, true] }, 125);
+		expect(lesson.stage).toBe('fire');
+		hold({ fire: [true, false, false, false] });
+		expect(lesson.testedCannons).toEqual(['left']);
+		expect(state.enemies).toHaveLength(0);
+		hold({ fire: [false, true, false, false], coolant: true });
+		expect(lesson.stage).toBe('nearest');
+		expect(bayTanksRemaining(state)).toBe(3);
+		const [first, second] = state.enemies;
+		lesson.target('nearest', first?.id); lesson.target('cycle', second?.id);
+		expect(lesson.stage).toBe('destroy');
+		for (let tick = 0; tick < 60 * 40 && bayTanksRemaining(state); tick++) {
+			const tank = state.enemies[0];
+			if (!tank) break;
+			const bearing = Math.atan2(tank.y - state.player.y, tank.x - state.player.x);
+			const linedUp = Math.abs(angleDelta(state.player.turret, bearing)) < .05;
+			hold({ aim: tank, faceAim: true, targetId: tank.id, fire: [linedUp, linedUp, false, false] });
+		}
+		hold({ stop: true }, 180);
+		expect(bayTanksRemaining(state)).toBe(0);
+		expect(lesson.stage).toBe('sprint');
+		hold({ sprint: true, heading: 0, throttleTarget: 1 }, 135);
+		expect(lesson.stage).toBe('exit');
+		expect(mission.bayReturnToPad).toBe(true);
+		hold({ stop: true }, 120);
+		expect(handedOver).toBe(false);
+		for (let tick = 0; tick < 60 * 12 && !handedOver; tick++) {
+			const heading = Math.atan2(lift.y - state.player.y, lift.x - state.player.x);
+			hold({ heading, throttleTarget: 1, stop: distance(lift, state.player) < 45 });
+		}
+		expect(handedOver).toBe(true);
+		expect(state.player.speed).toBeLessThan(5);
+		expect(state.outcome).toBe('playing');
+	} finally { await world.dispose(); }
+});
 
 const scenarios = [
 	{ frame: 'kestrel', weaponOverheat: false, hasCoolant: true, targeting: 'gamepad' },

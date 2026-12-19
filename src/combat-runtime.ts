@@ -188,6 +188,7 @@ export const createCombatRuntime = function () {
 			};
 			attach = function (initial, training) {
 				const mission = initial.mission && { ...initial.mission };
+				if (mission?.meridian) mission.meridian = { ...mission.meridian };
 				if (mission?.fog) mission.fog = { ...mission.fog, lastSeen: mission.fog.lastSeen.slice(),
 					...(mission.fog.nightLit ? { nightLit: mission.fog.nightLit.slice() } : {}) };
 				const snapshot = { ...initial, mission, player: { ...initial.player }, enemies: initial.enemies.map(function (enemy) { return { ...enemy }; }), shots: [...initial.shots], effects: [...initial.effects], warnings: initial.warnings.map(function (warning) { return { ...warning }; }), strikes: [...initial.strikes], wrecks: [...initial.wrecks] };

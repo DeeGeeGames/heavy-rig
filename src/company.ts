@@ -356,14 +356,14 @@ export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetI
 	if (campaign.transit) return undefined;
 	const mech = getOwnedMech(campaign, frameId);
 	if (!mech || !isInteger(targetIntegrity, 1, 100) || targetIntegrity <= mech.integrity || workOrderFor(campaign, frameId)) return undefined;
-	const { pricePercent } = localCommerce(campaign);
-	if (pricePercent === null) return undefined;
+	const { repairPercent } = localCommerce(campaign);
+	if (repairPercent === null) return undefined;
 	const days = repairDays(mech.integrity, targetIntegrity);
 	const readyDay = campaign.day + days;
 	const chassisPrice = getFrame(rigFrameId(mech.frameId)).price;
 	// Price the reduction in outstanding work so staged repairs sum to a full repair, including wreck recovery and rounding.
-	const cost = priceAtPercent(hullRepairCost(chassisPrice, mech.integrity), pricePercent)
-		- priceAtPercent(hullRepairCost(chassisPrice, targetIntegrity), pricePercent);
+	const cost = priceAtPercent(hullRepairCost(chassisPrice, mech.integrity), repairPercent)
+		- priceAtPercent(hullRepairCost(chassisPrice, targetIntegrity), repairPercent);
 	const paid = Math.min(cost, spendableMaintenanceFunds(campaign, campaign.day), spendableMaintenanceFunds(campaign, readyDay));
 	const shortfall = cost - paid;
 	// A single recovery order can restore an armed rig when nothing else can

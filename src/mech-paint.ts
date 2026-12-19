@@ -1,5 +1,6 @@
 import type { FactionId } from './campaign-types';
 
+export const B17_PAINT = { layout: 'caps', primary: '#943932', secondary: '#353c42', serial: 'B-17' } as const;
 export const FREEHOLDS_SHOULDER_CAPS = { layout: 'caps', primary: '#2B6046', secondary: '#DEBF72' } as const;
 
 export const PAINT_LAYOUTS = [
@@ -14,6 +15,7 @@ export type PaintLayoutId = typeof PAINT_LAYOUTS[number]['id'];
 export type PaintZone = 'hull' | 'shoulder' | 'arm' | 'leg' | 'pelvis';
 export type PaintSide = 'left' | 'right' | 'center';
 export interface SolidMechPaint {
+	readonly serial?: 'B-17';
 	readonly layout: PaintLayoutId;
 	readonly primary: string;
 	readonly secondary: string;

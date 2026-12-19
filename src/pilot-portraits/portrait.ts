@@ -1,18 +1,18 @@
-import type { Pilot, PilotId } from '../pilots';
+import type { Pilot } from '../pilots';
 import { ref } from 'lit-html/directives/ref.js';
 import { composePortrait } from './compose';
 import { renderFemalePortrait } from './female';
 import { loadFemalePortraitLibrary } from './female-library';
-import { femalePortraitRecipe, portraitRecipe } from './identity';
+import { femalePortraitRecipe, portraitRecipe, type PortraitId } from './identity';
 import { loadPortraitLibrary } from './library';
 import { portraitHeight, portraitWidth } from './model';
 import { finishMalePortrait } from './finish';
 
 export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
-type PortraitPilot = Pick<Pilot, 'id' | 'gender'>;
-type GeneratedPortraitPilot = Pick<Pilot, 'id'> & { readonly gender: Exclude<Pilot['gender'], 'unspecified'> };
-const portraits = new Map<PilotId, string>();
-const pending = new Map<PilotId, Promise<string>>();
+type PortraitPilot = { readonly id: PortraitId; readonly gender: Pilot['gender'] };
+type GeneratedPortraitPilot = { readonly id: PortraitId; readonly gender: Exclude<Pilot['gender'], 'unspecified'> };
+const portraits = new Map<PortraitId, string>();
+const pending = new Map<PortraitId, Promise<string>>();
 
 const waitForPaint = function (): Promise<void> {
 	// Let input and painting run between the first few visible portraits.

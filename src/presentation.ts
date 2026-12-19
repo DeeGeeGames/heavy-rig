@@ -1,3 +1,4 @@
+import { B17_PAINT } from './mech-paint';
 import { createStackRenderer } from './stack-renderer';
 import { isVehicleKind } from './enemy-vehicles';
 import { enemySpotted } from './battlefield-intel';
@@ -49,6 +50,7 @@ import { isFixedEmplacement } from './combat-spatial';
 import { configureMiniatureRenderer } from './painted-miniature';
 
 // Instant Action and field trials use the same four-rig lift as their surface landing.
+const escapeShuttle: readonly OwnedTransport[] = [{ id: 'transport-1', kind: 'shuttle' }];
 const simulationLift: readonly OwnedTransport[] = [{ id: 'transport-1', kind: 'dropship' }];
 const simulationTransports: LaunchTransports = { aboard: simulationLift, assigned: simulationLift };
 
@@ -470,12 +472,14 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					if (flight) { flight.dispose(); flight = undefined; }
 					surface ??= createFleetLanding(scene, state, state.mission.map, launchPlan, stacks);
 				}
-				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, complements.get(state)?.assigned, stacks) };
+				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, state.mission.contract.id === 'intro-escape' ? escapeShuttle : complements.get(state)?.assigned, stacks) };
 				const extraction = pickupElapsed === undefined ? undefined : pickup?.view.update(pickupElapsed, width, height);
 				const landing = extraction ?? (launchTime !== undefined ? surface?.update(launchTime, width, height) : undefined);
 				if (comparison && comparison.state !== state) comparison = undefined;
+				const b17Pilot = complements.get(state)?.b17Pilot;
+				const trial = state.mission?.contract.id === 'intro-acceptance';
 				const playerId = combat.entityForPlayer();
-				const player = playerId === undefined ? undefined : views.ensure(playerId, undefined, false, state.frame, comparison?.enabled ? 'accord' : playerSkin);
+				const player = playerId === undefined ? undefined : views.ensure(playerId, undefined, false, state.frame, comparison?.enabled ? 'accord' : trial || b17Pilot === 'player' ? B17_PAINT : playerSkin);
 				const offline = state.player.overheated;
 				const lightsOn = state.player.headlightsOn && !offline && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup;
 				if (player) {
@@ -550,7 +554,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				for (const [index, mate] of state.squadmates.entries()) {
 					const id = combat.entityForSquadmate(mate.pilotId);
 					if (id === undefined) continue;
-					const view = views.ensure(id, undefined, false, mate.frameId, playerSkin);
+					const view = views.ensure(id, undefined, false, mate.frameId, b17Pilot && b17Pilot === mate.pilotId ? B17_PAINT : playerSkin);
 					const arrival = landing?.poses[index + 1];
 					const gait = arrival?.gait ?? gaits.squadmates.get(mate.pilotId) ?? createGait(mate, getFrame(mate.frameId).size, FRAME_RIGS[mate.frameId]);
 					views.pose(id, view, gait, arrival?.gait.body.angle ?? mate.turret, mate.hp, state.time, {
@@ -573,7 +577,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						if (enemy.catalog) stacks.preload(enemy.catalog.frameId);
 						views.hide(id); continue;
 					}
-					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', opponentFinish,
+					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', state.mission?.meridian?.b17Id === enemy.id ? B17_PAINT : opponentFinish,
 						enemy.entry ? fieldClippingPlanes(state.mission?.map ?? ARENA) : undefined, enemy.kind === 'silo-turret' ? enemy.loadout?.[0]?.weapon : undefined);
 					const gait = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);
 					views.pose(id, view, gait, enemy.angle, enemy.hp, state.time, {

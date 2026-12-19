@@ -1,6 +1,6 @@
-import { BoxGeometry, CanvasTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
+import { BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { MissionMap, MissionRuntime } from './campaign-types';
-import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE } from './escape-bay';
+import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE, rangeTargets } from './escape-bay';
 import type { TerrainBakeSource } from './terrain-bake';
 
 type BayGate = NonNullable<MissionMap['rigBay']>;
@@ -68,6 +68,79 @@ export const createEscapeBayExterior = function (bay: BayGate) {
 	return { root: gate.root, dispose: kit.dispose };
 };
 
+const createPadLights = function (kit: ReturnType<typeof makeBayKit>, map: MissionMap) {
+	const pad = new Group();
+	pad.name = 'start-pad-lights'; pad.userData['nativeEffects'] = true;
+	pad.position.set(map.drop.x, 0, map.drop.y); pad.visible = false;
+	const edge = BAY_START_PAD_EDGE;
+	for (const x of [-1, 1]) for (const y of [-1, 1]) {
+		kit.box(pad, kit.green, x * (edge - 13), .6, y * edge, 28, .5, 4);
+		kit.box(pad, kit.green, x * edge, .6, y * (edge - 13), 4, .5, 28);
+	}
+	return pad;
+};
+
+// The same lift, safety stripes and three firing positions survive the return to the yard.
+export const createServiceLift = function (map: MissionMap) {
+	const kit = makeBayKit();
+	const { box, dark, steel, brass, panel, white } = kit;
+	const root = new Group(); root.name = 'service-lift';
+	root.position.set(map.drop.x, 0, map.drop.y);
+	box(root, dark, 0, 0, 0, BAY_START_PAD_SIZE, .2, BAY_START_PAD_SIZE);
+	for (const side of [-1, 1]) {
+		box(root, steel, side * 30, .2, 0, 58, .25, 118);
+		for (let x = -55; x <= 55; x += 11) box(root, brass, x, .2, side * 66, 6, .25, 10).rotation.y = .52;
+		for (const z of [-39, 0, 39]) box(root, panel, side * 66, .2, z, 9, .25, 26);
+		box(root, white, 102, .2, 12 * side, 30, .25, 5).rotation.y = side * .84;
+	}
+	for (const target of rangeTargets(map.drop)) {
+		const x = target.x - map.drop.x, z = target.y - map.drop.y;
+		box(root, dark, x, 0, z, 74, .24, 52);
+		for (const side of [-1, 1]) {
+			box(root, panel, x, .24, z + 19 * side, 68, .3, 4);
+			box(root, brass, x + 33 * side, .24, z, 4, .3, 28);
+		}
+	}
+	return { root, lights: createPadLights(kit, map), dispose: kit.dispose };
+};
+
+// The beams are moving scenery. They have no effect on guard detection or fog of war.
+export const createPerimeterLights = function () {
+	const kit = makeBayKit();
+	const { box, dark, steel, brass, lamp } = kit;
+	const root = new Group(); root.name = 'perimeter-towers';
+	const lights = new Group(); lights.name = 'perimeter-searchlights'; lights.userData['nativeEffects'] = true;
+	const shaft = new CylinderGeometry(3, 61, 104, 18, 1, true);
+	const footprint = new CircleGeometry(61, 18);
+	const haze = new MeshBasicMaterial({ color: '#ffe9bd', transparent: true, opacity: .12, depthWrite: false });
+	const light = new MeshBasicMaterial({ color: '#fff4cf', transparent: true, opacity: .25, depthWrite: false });
+	// Shear the cone so its footprint stays flush with the ground as it pans.
+	const vertices = shaft.getAttribute('position');
+	for (let i = 0; i < vertices.count; i++) vertices.setZ(i, vertices.getZ(i) + 210 * (52 - vertices.getY(i)) / 104);
+	const towers = [
+		{ x: 382, y: 144, side: 1 }, { x: 810, y: 853, side: -1 },
+		{ x: 1720, y: 1130, side: 1 }, { x: 2330, y: 1990, side: -1 },
+		{ x: 3230, y: 2260, side: 1 }, { x: 3710, y: 3030, side: -1 },
+	].map(function ({ x, y, side }) {
+		box(root, dark, x, 0, y, 26, 12, 26);
+		box(root, steel, x, 12, y, 9, 86, 9);
+		box(root, brass, x, 85, y, 12, 10, 12);
+		box(root, dark, x, 98, y, 22, 14, 22);
+		const sweep = new Group(); sweep.position.set(x, 0, y); lights.add(sweep);
+		box(sweep, lamp, 0, 101, 12, 16, 8, 4);
+		const beam = new Mesh(shaft, haze); beam.position.y = 53; sweep.add(beam);
+		const pool = new Mesh(footprint, light); pool.rotation.x = -Math.PI / 2; pool.position.set(0, 1, 210); sweep.add(pool);
+		return { sweep, angle: side === 1 ? -.64 : Math.PI - .64 };
+	});
+	return {
+		root, lights,
+		update: function (time: number) {
+			for (const [i, { sweep, angle }] of towers.entries()) sweep.rotation.y = angle + Math.sin(time * .82 + i * 3) * .91;
+		},
+		dispose: function () { kit.dispose(); shaft.dispose(); footprint.dispose(); haze.dispose(); light.dispose(); },
+	};
+};
+
 const paintBayFloor = function (map: MissionMap) {
 	if (typeof document === 'undefined') return undefined;
 	const canvas = document.createElement('canvas');
@@ -119,14 +192,7 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	slab.position.set(map.width / 2, -.03, map.height / 2); slab.rotation.x = -Math.PI / 2;
 	slab.receiveShadow = true; slab.userData['inkGround'] = true; art.add(slab);
 	const gate = buildGate(kit, bay); root.add(gate.root);
-	const padLights = new Group();
-	padLights.name = 'start-pad-lights'; padLights.userData['nativeEffects'] = true;
-	padLights.position.set(map.drop.x, 0, map.drop.y); padLights.visible = false; root.add(padLights);
-	const edge = BAY_START_PAD_EDGE;
-	for (const x of [-1, 1]) for (const y of [-1, 1]) {
-		box(padLights, kit.green, x * (edge - 13), .6, y * edge, 28, .5, 4);
-		box(padLights, kit.green, x * edge, .6, y * (edge - 13), 4, .5, 28);
-	}
+	const padLights = createPadLights(kit, map); root.add(padLights);
 	// Cut the near walls down to curbs to keep the feet and exit aisle visible.
 	const addWall = function (alongX: boolean, center: number, length: number) {
 		box(art, panel, alongX ? center : 9, 0, alongX ? 9 : center, alongX ? length : 18, 114, alongX ? 18 : length);

@@ -1,3 +1,4 @@
+import { B17_PAINT } from './mech-paint';
 import { Box3, DirectionalLight, Group, HemisphereLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
@@ -67,12 +68,12 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 		renderer.forceContextLoss();
 		canvas.dataset['hangarState'] = 'disposed';
 	};
-	let selectedSkin: LiveryPresetId = 'original';
-	const setFrame = function (frameId: FrameId, equippedSlots?: readonly number[], skin: LiveryPresetId = 'original') {
+	let selectedSkin: LiveryPresetId | 'B-17' = 'original';
+	const setFrame = function (frameId: FrameId, equippedSlots?: readonly number[], skin: LiveryPresetId | 'B-17' = 'original') {
 		const slots = equippedSlots?.join(',') ?? 'all';
 		const finish = supportsMechSkin(frameId) ? skin : 'original';
 		if (disposed || frameId === selectedFrame && slots === selectedSlots && finish === selectedSkin) return;
-		const next = createFieldMech(undefined, false, frameId, getLiveryPreset(finish).finish);
+		const next = createFieldMech(undefined, false, frameId, finish === 'B-17' ? B17_PAINT : getLiveryPreset(finish).finish);
 		try {
 			next.pose(createGait({ x: 0, y: 0, angle: 0 }, getFrame(frameId).size, FRAME_RIGS[frameId]), 0,
 				{ recoil: 0, hit: 0, heat: 0, time: 0, ...(equippedSlots ? { equippedSlots } : {}) });

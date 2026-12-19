@@ -7,20 +7,27 @@ import { assignCrew } from './enemy-aim';
 import type { FrameId } from './frames';
 import { stockPackage } from './hardpoints';
 import type { LegControls, TorsoAim } from './profile';
-import { createEnemyLoadout, createState, type State } from './simulation';
+import { createEnemyLoadout, createState, distance, type Point, type State } from './simulation';
 
-export const INTRO_LINES = [
+export const COLD_OPEN_LINES = [
 	"They haven't seen me yet.",
 	'Just a little more to the Rig Bay.',
+] as const;
+export const BREAKOUT_LINES = [
 	"Then I'm finally free...",
 	"Made it. Now, let's see what my gracious hosts will be lending me.",
 ] as const;
+export const INTRO_LINES = [...COLD_OPEN_LINES, ...BREAKOUT_LINES] as const;
 export const SADDLE_LINES = [
 	"It's good to be back in the saddle.",
 	'Now, I just have to pray to God that they got my signal...',
 ] as const;
 export const INTRO_FRAMES = ['kestrel', 'specter'] as const satisfies readonly FrameId[];
 export type IntroFrame = typeof INTRO_FRAMES[number];
+export const ESCAPE_WRECKS = [
+	{ x: 1370, y: 1140, angle: -.5 }, { x: 1510, y: 1070, angle: -1.1 },
+	{ x: 1640, y: 1360, angle: -.44 }, { x: 2540, y: 2050, angle: -.88 },
+] as const;
 
 export const completeEscape = function (campaign: Campaign, frame: IntroFrame): Campaign {
 	if (campaign.introComplete) return campaign;
@@ -29,7 +36,7 @@ export const completeEscape = function (campaign: Campaign, frame: IntroFrame): 
 	return { ...campaign, ...createCompany(frame), introComplete: true };
 };
 
-export const createBorrowedRig = function (frame: IntroFrame): State {
+export const createBorrowedRig = function (frame: IntroFrame | 'blackstep'): State {
 	const state = createState({ frame, difficulty: 'story', seed: 74156863 });
 	const equipment = stockPackage(frame);
 	state.loadout = loadedMounts(equipment.loadout, equipment.reserves);
@@ -37,21 +44,22 @@ export const createBorrowedRig = function (frame: IntroFrame): State {
 	return state;
 };
 
-export const createEscape = function (frame: IntroFrame): State {
+export const createEscape = function (frame: IntroFrame, meridian = false): State {
 	const state = createBorrowedRig(frame);
 	const scale = Math.sqrt(3);
 	const width = 2600 * scale; const height = 2000 * scale;
 	const drop = { x: 220, y: 220 };
 	const extraction = { x: width - 220, y: height - 220 };
 	const heading = Math.atan2(extraction.y - drop.y, extraction.x - drop.x);
-	state.player = { ...state.player, ...drop, angle: heading, turret: heading };
+	state.player = { ...state.player, ...drop, angle: heading, turret: heading, headlightsOn: meridian };
 	// The escape uses the existing extraction, navigation marker, minimap, and
 	// enemy rules. It has no company contract and never settles campaign rewards.
 	state.mission = {
-		fog: createBattlefieldFog(width, height),
+		fog: createBattlefieldFog(width, height, meridian),
 		contract: { id: 'intro-escape', seed: state.seed, planetId: 'meridian', kind: 'clearance', employer: 'freeholds', opponent: 'combine', title: 'Stolen freedom', briefing: 'Reach the evacuation point.', reward: 0, favor: 0, hostility: 0, tier: 1, requiredReputation: 0 },
 		map: {
 			seed: state.seed, biome: 'badlands', width, height, drop, objective: extraction, extraction,
+			...(meridian ? { timeOfDay: 'night' as const } : {}),
 			rigBay: { kind: 'exterior', gate: { x: drop.x - Math.cos(heading) * 108, y: drop.y - Math.sin(heading) * 108 }, heading },
 			sites: [], landmarks: [
 				{ x: 160, y: 400, radius: 90, rotation: 0, kind: 'depot' },
@@ -93,7 +101,7 @@ export interface EscapePrompts {
 	torsoAim: TorsoAim;
 	buttonLabel?: (index: number) => string;
 }
-export const escapeMessage = function (time: number, prompts: EscapePrompts): string {
+export const escapeMessage = function (time: number, prompts: EscapePrompts, meridian = false, player?: Point): string {
 	const key = function (action: keyof KeyboardBindings) { return prompts.keyboard[action].map(keyLabel).join(' / ') || 'the on-screen control'; };
 	const button = prompts.buttonLabel ?? padLabel;
 	const arcade = prompts.legControls === 'arcade';
@@ -107,6 +115,19 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts): st
 		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'rotate' ? 'Right stick left/right turns your torso.' : 'Point the right stick to aim.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
 			: `${arcade ? 'Aim with the mouse. Stop moving to face the cursor.' : 'Mouse aim turns your torso independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
 	const coolant = prompts.device === 'touch' ? 'VENT' : prompts.device === 'gamepad' ? button(prompts.controller.coolant) : key('coolant');
+	if (meridian && player) {
+		// Measure progress along the southeast route. Both starter rigs can
+		// sprint past a timed transmission or stop to deal with a patrol.
+		const along = (player.x - 220) * .8 + (player.y - 220) * .6;
+		if (along < 540) return `Commander · Alarms. The pickup’s southeast. ${drive}`;
+		if (along < 2010) {
+			if (ESCAPE_WRECKS.some(function (wreck) { return distance(wreck, player) < 380; })) return 'Commander · Those are the freight trucks. They left them here.';
+			return 'Security · Stolen rig leaving the bay. All patrols, seal the perimeter.';
+		}
+		if (along < 3080) return 'Unknown · Reading your transponder. Southeast perimeter. Hold inside the green beacon for three seconds.';
+		if (along < 3970) return `Security ahead. Keep moving or fight. ${aim}`;
+		return 'Reach the green evacuation point to the southeast. Hold inside it for 3 seconds.';
+	}
 	if (time < 7) return `ALARMS ARE UP. Head southeast to the green evacuation point. ${drive}`;
 	if (time < 9) return '';
 	if (time < 16) return steer;

@@ -1,3 +1,4 @@
+import { CARRIER_RIG_BERTHS } from './transports';
 import { rigName } from './rigs';
 import { getPilot } from './pilots';
 import { fleetOrderIssue, getFleetOrder } from './fleet-orders';
@@ -21,7 +22,7 @@ import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, 
 import { boundedReputation, canStageOperation, FACTIONS, getContracts, getFaction, getPlanet, getPlannedOperation, getTransmission, meetsContractTerms, nextContractPostingDay, type Campaign, type FactionDefinition } from './campaign';
 import { factionStanding, localCommerce } from './faction-standing';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
-import { getAuthoredStep, isAuthoredContract } from './contract-chains';
+import { getAuthoredStep, isAuthoredContract, MERIDIAN_FREIGHT, MERIDIAN_RESCUE } from './contract-chains';
 import { getOwnedMech, workOrderFor } from './company';
 import { renderShipHeader, type ShipScreen } from './company-ui';
 import { MissionSurvey } from './mission-survey';
@@ -76,6 +77,7 @@ const briefingFaction = function (id: FactionId, role: 'Employer' | 'Opposition'
 };
 
 export interface BridgeActions extends OperationsActions, FleetActions {
+	salvageBlackstep: (recover: boolean) => void;
 	picker: ChoicePicker;
 	previewContract: (id: string) => void;
 	selectPlanet: (planetId: PlanetId) => void;
@@ -107,8 +109,10 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const count = eligiblePostings(company, destination).filter(function (posting) { return (actions.shipId === 'wayfarer' || !isCharter(posting)) && !contractPolicyIssue(company, actions.shipId, posting); }).length;
 	const postingIntel = count ? `${count} eligible ${count === 1 ? 'posting' : 'postings'} on today’s board.`
 		: `No eligible postings. ${postingEta(company, destination)}`.trim();
-	const { pricePercent } = localCommerce({ ...company, planetId: destination });
-	const commerceIntel = pricePercent === null ? 'Local trade and repairs refused.' : `Local purchases and repairs · ${pricePercent}% of standard prices.`;
+	const { pricePercent, repairPercent } = localCommerce({ ...company, planetId: destination });
+	const commerceIntel = pricePercent === null ? 'Local trade and repairs refused.'
+		: pricePercent !== repairPercent ? `Meridian yard · Purchases ${pricePercent}% · Repairs ${repairPercent}% of standard prices.`
+		: `Local purchases and repairs · ${pricePercent}% of standard prices.`;
 	const { distanceLy, fare } = getJumpRoute(campaign.planetId, destination);
 	const duration = tripDays(campaign.planetId, destination);
 	const route = { kind: 'travel', destination } as const;
@@ -186,6 +190,8 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 	const playerFrame = campaign.lineup[0]?.frameId;
 	const damaged = playerFrame ? (getOwnedMech(campaign, playerFrame)?.integrity ?? 100) < 100 : false;
 	const choice = offers.length > 1;
+	const towPending = campaign.meridian?.b17 === 'pending';
+	const fullBay = campaign.fleet.length >= CARRIER_RIG_BERTHS;
 	const opening = !last && !committed ? offers[0] : undefined;
 	const board = function () { selectWorkspacePane(root, 'board', true); };
 	return {
@@ -193,12 +199,19 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 		items: [
 			html`<div class="signal-heading"><span class="eyebrow">${offers.length ? 'WAYFARER / CAMPAIGN SIGNAL' : 'WAYFARER / SIGNAL CLOSED'}</span><h2>${title}</h2>${opening ? html`<p class="workspace-copy">${opening.pitch}</p>` : ''}</div>`,
 			...(retry ? textItems(`The contact is holding the job for you. Retry when ready.${damaged ? ' Check the repair quote in Engineering.' : ''}`) : last ? textItems(last.success) : []),
+			...(towPending && !active ? [html`<article class="signal-contact">
+				<div><h3>Blackstep A · B-17</h3>
+					<p class="workspace-copy">0% hull · No weapons. Recovery takes one rig berth. ${fullBay ? 'Free a berth to claim the wreck.' : 'Queue repairs in Engineering and fit weapons in the Rig Bay.'}</p>
+					<button class="primary" ?disabled=${fullBay} @click=${function () { actions.salvageBlackstep(true); }}>RECOVER B-17</button>
+					<button class="text-button" @click=${function () { actions.salvageBlackstep(false); }}>RELEASE CLAIM</button>
+				</div></article>`] : []),
+			...(offers[0]?.contract.id === MERIDIAN_FREIGHT ? textItems('Prepare a wing in Pilots → Squad. Check repairs in Engineering and fit guns in the Rig Bay. STROBE fires three-shot bursts. Hold ARC on target for a continuous beam.') : []),
 			...(choice ? textItems('Both offers stay open until you launch one from Calendar.') : []),
 			...offers.map(function ({ contract, contact, label, pitch }) {
 				const employer = getFaction(contract.employer);
 				return html`<article class="signal-contact">
 					${factionEmblem(employer)}
-					<div><span class="eyebrow">${contact}</span>${choice ? html`<h3>${label}</h3>` : ''}
+					<div><span class="eyebrow">${contact}</span>${campaign.meridian ? html`<h3>${contract.title}</h3>` : choice ? html`<h3>${label}</h3>` : ''}
 						${opening?.contract.id === contract.id ? '' : html`<p class="workspace-copy">${pitch}</p>`}
 						<span class="contract-employer">For ${employer.name}</span><small>${getPlanet(contract.planetId).name} · ${contract.reward.toLocaleString()} CR</small>
 					</div>
@@ -335,7 +348,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...(storyStep ? [] : [html`<span class="eyebrow">SURFACE OBJECTIVE</span>`, ...textItems(surfaceObjective(selected))]),
 			...(storyOffer && transmission && transmission.offers.length > 1 ? textItems('Launching this offer from Calendar closes the other campaign offer.') : []),
 			...(selected.strategy ? [] : [html`<p class="stake-line"><small>PAYMENT AFTER EXTRACTION</small>${selected.reward.toLocaleString()} CR</p>`]),
-			...textItems(isContainment(selected) ? 'Relief work has no impact on borders and costs no faction standing.' : 'Rig damage carries over. Failure or abort keeps the standing penalty and strengthens the opposition.'),
+			...textItems(isContainment(selected) ? 'Relief work has no impact on borders and costs no faction standing.' : `${selected.id === MERIDIAN_RESCUE ? 'The yard covers new damage.' : 'Rig damage carries over.'} Failure or abort keeps the standing penalty and strengthens the opposition.`),
 		] : [], actions: selected ? html`${active ? html`<button id="bridge-deploy" class="primary" @click=${actions.deploy}>PREPARE SQUAD ↘</button><button class="text-button" @click=${actions.abandon}>ABORT</button>`
 			: planned ? html`<button class="primary" @click=${function () { actions.editOperation(selected.id); }}>EDIT LINEUP ↗</button>`
 				: local ? html`<button id="bridge-accept" class="primary" ?disabled=${!canStageOperation(company, selected, actions.shipId)} @click=${function () { actions.stage(selected); }}>${policyIssue ?? 'PREPARE SQUAD →'}</button>${orderBlocker ? html`<p class="workspace-copy" data-staging-blocker>${orderBlocker}</p><button class="secondary" @click=${function () { actions.navigate('bridge', 'fleet'); }}>REVIEW CARRIER ORDERS →</button>` : nothing}`
