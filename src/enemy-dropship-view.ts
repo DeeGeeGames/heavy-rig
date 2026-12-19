@@ -5,7 +5,7 @@ import { dropRigPose, dropShipPose, dropSurfaceHeight, type DropFlight, type Dro
 import type { FieldTerrain } from './field-terrain';
 import { FRAME_RIGS, STANDARD_LEG_RIG } from './frame-rig';
 import { getFrame } from './frames';
-import { advanceGait, createGait, mechScale, type Foot } from './gait';
+import { advanceGait, createGait, mechScale, rampSurface } from './gait';
 import { createStarterLoadout } from './hardpoints';
 import { createDropship } from './launch-ships';
 import type { StackViews } from './stack-renderer';
@@ -54,6 +54,7 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 	const advancePose = frame && getMechAssetBinding(frame.id)?.advancePose;
 	const slots = frame && createStarterLoadout(frame.id).map(function (_, slot) { return slot; });
 	const angle = drop.flight.heading;
+	const terrain = rampSurface(drop.flight.field.terrain, function (at) { return dropSurfaceHeight(drop, at); });
 	let previousTime = time;
 	const initial = dropRigPose(drop, time);
 	let gait = createGait({ x: initial.x, y: initial.y, angle }, size, rig);
@@ -69,7 +70,7 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 				const sample = dropRigPose(drop, at);
 				const body = { x: sample.x, y: sample.y, angle };
 				if (sample.walking) {
-					authored = advancePose?.(authored, body, at);
+					authored = advancePose?.(authored, body, at, terrain);
 					gait = authored?.gait ?? advanceGait(gait, body, at - previousTime, size, frame?.stride ?? 1, rig);
 				} else {
 					authored = undefined;
@@ -77,11 +78,9 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 				}
 				previousTime = at;
 			}
-			const sole = function (foot: Foot) { return { ...foot, lift: foot.lift + dropSurfaceHeight(drop, foot) - pose.elevation }; };
-			const legGait = { ...gait, feet: [sole(gait.feet[0]), sole(gait.feet[1])] as const };
 			model.root.position.set(pose.x, pose.elevation, pose.y);
 			model.root.visible = visible;
-			model.pose(gait, angle, { time, recoil: 0, heat: 0, hit: 0, legGait,
+			model.pose(gait, angle, { time, recoil: 0, heat: 0, hit: 0, terrain,
 				...(authored ? { authoredPose: authored } : {}), ...(slots ? { equippedSlots: slots } : {}) });
 		},
 		dispose: function () { stacks?.remove(model.root); model.dispose(); },

@@ -7,7 +7,7 @@ import { groundHeight } from './terrain-elevation';
 import { createDropshipShadow } from './dropship-shadow';
 import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
-import { advanceGait, advanceGaitHeading, createGait, type Foot, type WalkerGait } from './gait';
+import { advanceGait, advanceGaitHeading, createGait, rampSurface, type GaitSurface, type WalkerGait } from './gait';
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { SURFACE_PALETTES } from './mission-environment';
@@ -39,12 +39,10 @@ const landingField = function (map: MissionMap, state: CombatStateView, reserves
 	] };
 };
 
-interface LandingPose {
+interface LandingRig {
+	surface: GaitSurface;
 	gait: WalkerGait;
 	authored: AuthoredPoseContext | undefined;
-}
-
-interface LandingRig extends LandingPose {
 	position: Point;
 	elevation: number;
 }
@@ -286,32 +284,26 @@ export const planLaunchLanding = function (state: CombatStateView, map: MissionM
 const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPath, terrain: FieldTerrain | undefined, padHeight: number, start: number = touchdown) {
 	const frame = getFrame(frameId), rig = FRAME_RIGS[frameId];
 	const advancePose = getMechAssetBinding(frameId)?.advancePose;
-	const deckAboveGround = function (at: Point) {
+	const heightAt = function (at: Point) {
 		const aft = site.aftAt(at);
-		return aft < DROPSHIP_DECK.toe ? padHeight + deckHeight(aft) - groundHeight(terrain, at) : 0;
+		return aft < DROPSHIP_DECK.toe ? padHeight + deckHeight(aft) : groundHeight(terrain, at);
 	};
+	const surface = rampSurface(terrain, heightAt);
 	let tick = 0;
 	let gait = createGait(bodyAt(start), frame.size, rig);
-	let authored = advancePose?.(undefined, gait.body, 0, terrain);
-	const capturePose = function (): LandingPose {
-		const base = deckAboveGround(gait.body);
-		const sole = function (foot: Foot) { return { ...foot, lift: foot.lift + deckAboveGround(foot) - base }; };
-		return { gait: { ...gait, feet: [sole(gait.feet[0]), sole(gait.feet[1])] }, authored };
-	};
-	let pose = capturePose();
+	let authored = advancePose?.(undefined, gait.body, 0, surface);
 	return function (time: number): LandingRig {
 		const until = Math.floor((time - start) * 60 + 1e-8);
-		if (tick < until) {
-			while (tick < until) {
-				tick++;
-				const body = bodyAt(start + tick / 60);
-				authored = advancePose?.(authored, body, tick / 60, terrain);
-				gait = authored?.gait ?? advanceGait(gait, body, 1 / 60, frame.size, frame.stride, rig);
-			}
-			pose = capturePose();
+		while (tick < until) {
+			tick++;
+			const body = bodyAt(start + tick / 60);
+			authored = advancePose?.(authored, body, tick / 60, surface);
+			gait = authored?.gait ?? advanceGait(gait, body, 1 / 60, frame.size, frame.stride, rig);
 		}
-		const position = bodyAt(Math.max(time, start));
-		return { ...pose, position, elevation: deckAboveGround(position) };
+		// Advance the root and its planted contacts on the same tick, even
+		// when a render frame falls between two samples of the path.
+		const position = gait.body;
+		return { gait, authored, surface, position, elevation: heightAt(position) - groundHeight(terrain, position) };
 	};
 };
 
