@@ -1,4 +1,5 @@
 import { FIRST_CONTACT, invasionBulletin, isContainment, nextHatching, WARNING_DAY } from './infestation';
+import { isCivilRelief, isLifeline } from './lifeline';
 import { frontNews, fleetOutlook } from './front-intel';
 import { offensives } from './fronts';
 import { termsSummary } from './contract-terms';
@@ -8,7 +9,7 @@ import { fleetUpkeepBreakdown, MAX_DAY, nextUpkeepDay } from './company';
 import { advanceFleetDays, canAdvanceFleet, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
 import { getFleetOrder, prepareFleetDepartures } from './fleet-orders';
 import { rigName } from './rigs';
-import { getPlanet, tripDays } from './universe';
+import { getPlanet, JUMP_FARE_PER_LEG, tripDays } from './universe';
 
 export interface ShipClockTarget {
 	readonly id: string;
@@ -70,7 +71,8 @@ const scheduledOrders = function (before: Campaign, prepared: Campaign) {
 			fares += leg.fare;
 			const payer = id === 'wayfarer' ? 'Company funds' : `${name} funds`;
 			departures.push({ day: before.day, text: `${name} departs ${getPlanet(local.planetId).name} for ${destination}`,
-				detail: `Pay ${credits(leg.fare)} at departure. ${payer} go from ${credits(local.credits)} to ${credits(ship.credits)}.` });
+				detail: `Pay ${credits(leg.fare)} at departure. ${payer} go from ${credits(local.credits)} to ${credits(ship.credits)}.`
+					+ (id === 'wayfarer' && ship.credits < JUMP_FARE_PER_LEG ? ' No fare left for another jump. Postings may close en route. Check the local board for relief work if stranded.' : '') });
 		}
 		const order = getFleetOrder(before, id);
 		const posting = order?.kind === 'travel' ? order.postingTitle : undefined;
@@ -90,13 +92,14 @@ const operationEvents = function (plan: FleetPlan): ShipClockEvent[] {
 	const { day } = plan.projected, standing = { ...plan.projected.reputation };
 	const events = plan.entries.map(function ({ operation, live }) {
 		const { contract, shipId } = operation;
+		if (isLifeline(contract)) return { day, text: 'Launch “Lifeline”', detail: 'Recover the convoy data and extract. No faction penalties.' };
 		if (isContainment(contract)) return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`, detail: carrierName(shipId) + ' · Eliminate one nest on extraction. No faction penalties.' };
 		const current = standing[contract.opponent], next = boundedReputation(current - contract.hostility);
 		standing[contract.opponent] = next;
 		return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`,
 			detail: `${live ? 'Player-led sortie' : 'Crew-led sortie'} · ${carrierName(shipId)}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
 	});
-	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !isContainment(contract); });
+	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !isCivilRelief(contract); });
 	return [...events, ...fleetOutlook(plan.projected, contracts).map(function (detail) { return { day, text: 'If all teams succeed', detail }; })];
 };
 

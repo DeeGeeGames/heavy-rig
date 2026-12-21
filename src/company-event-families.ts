@@ -1,6 +1,7 @@
 import { getFaction, MAX_CREDITS, type Campaign, type CampaignResult } from './campaign';
 import type { FactionId, PlanetId } from './campaign-types';
 import { carrierName, type CarrierId } from './carriers';
+import { isLifeline } from './lifeline';
 import type { EventScript } from './company-event-catalog';
 import { MAX_DAY, type OwnedMech } from './company';
 import { isAuthoredContract } from './contract-chains';
@@ -123,7 +124,7 @@ const debriefScene = function (report: CampaignResult): DebriefScene | undefined
 export const drawDebrief = function (campaign: Campaign, ship: CarrierId, seed: number): Debrief | undefined {
 	const candidates: Debrief[] = [];
 	for (const report of operationReports(campaign)) {
-		if (!localReport(report, ship) || report.day > campaign.day || campaign.day - report.day > debriefDays || !report.squad) continue;
+		if (isLifeline(report.contract) || !localReport(report, ship) || report.day > campaign.day || campaign.day - report.day > debriefDays || !report.squad) continue;
 		const variant = debriefScene(report);
 		if (!variant) continue;
 		const { planetId, employer } = report.contract;

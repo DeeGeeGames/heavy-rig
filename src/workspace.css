@@ -195,7 +195,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 	background: #483722;
 }
 .workspace :is(.catalogue-item, .equipment-choice, .squad-seat-choice):not(:disabled):focus,
-.workspace :is(.catalogue-item, .equipment-choice)[aria-pressed='true']:not(:disabled):not(.paged-content:has(button:focus) button) {
+.workspace :is(.catalogue-item, .equipment-choice)[aria-pressed='true']:not([data-assign-transport]):not(:disabled):not(.paged-content:has(button:focus) button) {
 	border-color: var(--amber);
 	background: var(--amber);
 	color: var(--console-ink);
@@ -204,7 +204,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
 }
 .workspace :is(.catalogue-item, .equipment-choice, .squad-seat-choice):not(:disabled):focus :is(small, b, span),
-.workspace :is(.catalogue-item, .equipment-choice)[aria-pressed='true']:not(:disabled):not(.paged-content:has(button:focus) button) :is(small, b, span) { color: inherit; }
+.workspace :is(.catalogue-item, .equipment-choice)[aria-pressed='true']:not([data-assign-transport]):not(:disabled):not(.paged-content:has(button:focus) button) :is(small, b, span) { color: inherit; }
 #market.paired-workspace .workspace-body { grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); }
 #market.paired-workspace [data-pane='details'] { padding-inline-start: clamp(14px, 3vw, 48px); border-inline-start: 1px solid var(--border); }
 .market-rig-heading { display: grid; grid-template-columns: minmax(0, 1fr) min(42%, 260px); align-items: center; gap: 12px; }

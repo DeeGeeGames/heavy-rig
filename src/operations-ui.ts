@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit-html';
-import { fieldLeadFee, getPlanet, type Campaign } from './campaign';
+import { fieldLeadFee, getPlanet, requiresCommander, type Campaign } from './campaign';
 import { MISSION_NAMES, type Contract, type MissionKind } from './campaign-types';
 import { isCharter } from './charter';
 import { isAuthoredContract } from './contract-chains';
@@ -48,7 +48,7 @@ const operationCard = function (campaign: Campaign, entry: OperationEntry, actio
 	const readyRigs = assigned.filter(function (slot) { return slot.frameId !== null; }).length;
 	const story = isAuthoredContract(contract);
 	const charter = isCharter(contract);
-	const mode = live ? 'Player-led' : story || charter ? 'Commander required' : assigned.length ? 'Crew-only' : '';
+	const mode = live ? 'Player-led' : requiresCommander(contract) ? 'Commander required' : assigned.length ? 'Crew-only' : '';
 	const risk = contractRiskSummary(contract);
 	return html`<article class="operation-entry" data-operation=${contract.id} data-live=${String(live)} data-blocked=${String(issues.length > 0)}>
 		<button type="button" class="operation-card" ?disabled=${!manual} data-projected=${!manual} data-edit-operation=${manual ? contract.id : nothing} @click=${function () { actions.editOperation(contract.id); }}>

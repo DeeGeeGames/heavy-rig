@@ -78,12 +78,11 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 	const recoverCue = acceptance ? `Release fire. Restart at ${HEAT_RECOVERY}% heat. Let the sights settle before firing again.`
 		: `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
-	const touchDestroyCue = readout.touchMountReady ? 'Tap a tank or use NEXT to track it, then hold FIRE.'
-		: 'Arm a ready group, then track a tank and hold FIRE.';
-	const destroyCue = touch ? touchDestroyCue
-		: `Aim at a tank and hold ${fire}.`;
-	const turnCue = touch || prompts.legControls === 'arcade' && (!gamepad || prompts.torsoAim === 'point')
+	const turnCue = prompts.legControls === 'arcade' && (!gamepad || prompts.torsoAim === 'point')
 		? 'Stop moving to face the tank while aiming.' : 'Turn your legs if the tank is out of arc.';
+	const destroyCue = touch
+		? readout.touchMountReady ? 'Tap a tank or NEXT. Stop to face it, then hold FIRE.' : 'Arm a group, tap NEXT, then hold FIRE.'
+		: `Aim at a tank and hold ${fire}. ${turnCue}`;
 	const pending = (['left', 'right'] as const).filter(function (side) { return !readout.testedCannons?.includes(side); });
 	const groups = pending.map(cannon).join(' and ');
 	const cannonCue = touch ? `Arm ${groups}, then tap FIRE to test the particle cannons.`
@@ -99,10 +98,10 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 		'torso-choice': ['Torso preference', 'Choose which right-stick aim style to keep.'],
 		fire: acceptance ? ['Test the Tempests', cannonCue] : ['Fire a weapon', fireCue],
 		nearest: ['Acquire a target', gamepad ? 'Use the right stick to aim the torso at an unmanned tank.' : prompts.device === 'keyboard' ? 'Move the mouse reticle over an unmanned tank.'
-			: `The parked tanks are unmanned. Use ${closest} to track the closest one in view.`],
+			: `Tap ${closest} to track the closest unmanned tank.`],
 		next: ['Switch targets', gamepad ? 'Aim the torso at a different tank with the right stick.' : prompts.device === 'keyboard' ? 'Move the reticle to a different tank.'
-			: `Use ${next} with two tanks in view to switch to a different one.`],
-		destroy: [acceptance ? 'Destroy the remote tanks' : 'Destroy the practice tanks', acceptance && readout.overheated ? recoverCue : `${tanksLeft} ${destroyCue} ${turnCue}`],
+			: `Tap ${next} to track another tank, even off screen.`],
+		destroy: [acceptance ? 'Destroy the remote tanks' : 'Destroy the practice tanks', acceptance && readout.overheated ? recoverCue : `${tanksLeft} ${destroyCue}`],
 		sprint: [acceptance ? 'Test the drive' : readout.overheatSeen ? 'Sprint practice' : 'Sprint to shutdown', sprintCue],
 		overheat: ['Reactor shutdown', recoverCue],
 		recover: ['Reactor cooling', recoverCue],
@@ -249,8 +248,8 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 				] : prompts.device === 'keyboard' ? [
 					{ action: 'Aim', input: 'Mouse', detail: 'Keep the reticle on a tank. Move it to another tank to switch targets.' },
 				] : [
-					{ action: 'Closest', input: closest, detail: 'Acquire the nearest target in view.' },
-					{ action: 'Next', input: next, detail: 'Switch to another target in view.' },
+					{ action: 'Closest', input: closest, detail: 'Track the nearest contact in squad sight.' },
+					{ action: 'Next', input: next, detail: 'Cycle contacts, including those off screen.' },
 				]),
 			],
 			note: acceptance ? `Destroy all three remote tanks. ${useVent} to shed heat before shutdown at ${HEAT_LOCK}%.`

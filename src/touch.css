@@ -164,7 +164,7 @@
 	.touch-enabled .weapon { width: 52px; }
 }
 
-/* The magnifier and held rail share a center. Only the button captures the drag. */
+/* Only the magnifier captures the drag. The held rail stays centered. */
 #touch-zoom { --zoom-button-size: 60px; display: none; position: absolute; z-index: 3; }
 .touch-enabled #touch-zoom { display: block; }
 #zoom-hold { width: var(--zoom-button-size); height: var(--zoom-button-size); padding: 0; border: 1px solid var(--rig-edge); border-radius: 50%; background: var(--rig-panel); color: var(--rig-ivory); display: grid; align-content: center; justify-items: center; gap: 3px; touch-action: none; transition-property: background-color, border-color; }
@@ -185,6 +185,14 @@
 	.zoom-plus { top: 3px; }.zoom-minus { bottom: 3px; }
 	#zoom-track { left: 50%; top: 27px; bottom: 27px; translate: -50% 0; width: 2px; }
 	#zoom-knob { left: 50%; top: calc(100% - var(--zoom-position, 50%)); }
+}
+@media (orientation: portrait) and (max-height: 680px) {
+	/* Leave the center of the firing lane open for the tracked contact. */
+	#touch-zoom {
+		--dock-shift: max(0px, var(--touch-zoom-room, 88px) / 2 - 44px);
+		top: calc(var(--touch-zoom-center, 50%) + var(--dock-shift));
+	}
+	.zoom-panel { top: calc(50% - var(--dock-shift)); }
 }
 @media (orientation: landscape) {
 	#touch-zoom { left: var(--touch-zoom-center, 50%); bottom: max(10px, env(safe-area-inset-bottom)); translate: -50% 0; }
@@ -278,5 +286,9 @@
 	.touch-enabled .weapon-console { left: 50%; right: auto; transform: translateX(-50%); width: max-content; }
 	.touch-enabled .weapon { width: 46px; }
 	.touch-enabled .weapon-bank { gap: 3px; }
+	/* The B-17 range sits directly behind the center row on short phones. */
+	.touch-enabled.acceptance-test .weapon-console { left: max(8px, env(safe-area-inset-left)); transform: none; }
+	.touch-enabled.acceptance-test .weapon-bank { display: grid; grid-template-columns: repeat(2, 54px); }
+	.touch-enabled.acceptance-test .weapon { width: 54px; padding-block: 3px; }
 	.touch-enabled #mobile-fullscreen { top: max(4px,env(safe-area-inset-top)); right: 6px; }
 }

@@ -3,6 +3,7 @@ import type { Biome, Contract } from './campaign-types';
 import type { TerrainObstacle } from './field-terrain';
 import { getFrame, type FrameId } from './frames';
 import type { MissionTier } from './reputation';
+import { ARM_TRACK_RANGE } from './rig-armor';
 import { mixSeed, randomSource } from './universe';
 
 // Give the first two tiers a known matchup. Higher tiers let the simulator
@@ -26,7 +27,8 @@ export const duelIntegrity = function (contract: Contract) {
 
 export const duelBriefing = function (tier: MissionTier, contract: Contract) {
 	const rival = duelRival(tier);
-	if (rival.frame.chassisId === 'morrow') return `The ${rival.name} covers the straight road with guided missiles. Use the sheds to break its lock, or rush inside its 1,000 m minimum range. Destroy the rig and reach pickup.`;
+	if (rival.frame.chassisId === 'morrow') return `Sheds break the ${rival.name}’s lock. Below 1,000 m neither side can fire guided missiles, but its Rattler still works. Destroy it and extract.`;
+	if (contract.id === 'situation-sim') return `Flank the ${rival.name}, or hold Stop within ${ARM_TRACK_RANGE} m of its front and track it with a gun or beam to disable a mount. Destroy it and extract.`;
 	const integrity = duelIntegrity(contract);
 	const condition = integrity < 100 ? ` at ${integrity}% integrity` : '';
 	return `One ${rival.name}${condition} holds the crossroads. Use the buildings to break sight and flank it, or stop and track it up close to disable a mount. Destroy the rig and reach pickup.`;

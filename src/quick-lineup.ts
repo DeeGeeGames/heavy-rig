@@ -1,8 +1,7 @@
-import { canStageOperation, getContracts, type Campaign, type PlannedOperation } from './campaign';
+import { canStageOperation, getContracts, requiresCommander, type Campaign, type PlannedOperation } from './campaign';
 import { carrierCompany } from './carriers';
-import { charterOffers, isCharter } from './charter';
+import { charterOffers } from './charter';
 import { deploymentIssue } from './company';
-import { isAuthoredContract } from './contract-chains';
 import { SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
 import { minimumTransportComplement, transportSeats } from './transports';
 
@@ -58,7 +57,7 @@ export const quickLineups = function (company: Campaign, op: PlannedOperation): 
 		add('solo', 'Fly solo', ['player']);
 		add('wing', 'Bring wing', ['player', ...hires]);
 	}
-	if (!isCharter(op.contract) && !isAuthoredContract(op.contract)) add('crew', 'Send crew', hires);
+	if (!requiresCommander(op.contract)) add('crew', 'Send crew', hires);
 	return options;
 };
 

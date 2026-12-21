@@ -1,12 +1,16 @@
 import { html, nothing, render } from 'lit-html';
+import { getWeapon } from './arsenal';
 import { MISSION_KINDS, PLANETS } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type MissionKind } from './campaign-types';
 import { STAGED_DEFENSE_BRIEFING } from './defense-layout';
 import type { ChoicePicker } from './choice-picker';
 import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
+import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile } from './frame-tactics';
 import { renderHangarStage } from './hangar-stage-ui';
+import { createStarterLoadout } from './hardpoints';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
+import { MISSILE_MIN_RANGE } from './simulation';
 import { situationContract, type SituationSetup } from './situation-sim';
 import { DEFAULT_TIME_OF_DAY, TIME_OF_DAY_NAMES, type TimeOfDay } from './time-of-day';
 import { variantsForKind, type MissionChoice, type VariantFlags } from './mission-variants';
@@ -30,7 +34,26 @@ const tiers = MISSION_TIERS.map(function ({ tier, name }) { return { value: tier
 const times = (['dawn', 'day', 'dusk', 'night'] as const).map(function (value) {
 	return { value, label: TIME_OF_DAY_NAMES[value], ...(value === 'night' ? { detail: 'Shorter shared sight. Use headlights to reveal the road ahead.' } : {}) };
 });
-const frames = PLAYABLE_FRAMES.map(function ({ id, name }) { return { value: id, label: name }; });
+const stockWeapons = function (frame: FrameId) {
+	const weapons = new Map<string, { count: number; range: string }>();
+	for (const [slot, id] of createStarterLoadout(frame).entries()) {
+		const weapon = getWeapon(id);
+		const mortar = mortarProfile(frame, slot);
+		const name = mortar?.name ?? weapon.name.split(' · ')[0] ?? weapon.name;
+		const minimum = mortar ? HARROW_MIN_RANGE : weapon.kind === 'missile' ? MISSILE_MIN_RANGE : 0;
+		const maximum = mortar ? HARROW_MAX_RANGE : weapon.range;
+		const range = `${minimum ? minimum.toLocaleString() + '–' : ''}${maximum.toLocaleString()} m`;
+		weapons.set(name, { count: (weapons.get(name)?.count ?? 0) + 1, range });
+	}
+	return Array.from(weapons, function ([name, { count, range }]) {
+		return { label: count > 1 ? `${count}× ${name}` : name, range };
+	});
+};
+const frames = PLAYABLE_FRAMES.map(function ({ id, name }) {
+	const weapons = stockWeapons(id);
+	const detail = weapons.map(function (weapon) { return `${weapon.label} ${weapon.range}`.replaceAll(' ', '\u00a0'); }).join(' · ');
+	return { value: id, label: name, detail, weapons };
+});
 
 export const mountSituationSetup = function (root: HTMLElement, team: HTMLElement, picker: ChoicePicker, trialSeed?: number) {
 	let fieldSeed = trialSeed ?? 0;
@@ -89,6 +112,7 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 		const selected = roster[activeSlot] ?? roster[0];
 		if (!selected) return;
 		const frame = selected.frameId && getFrame(selected.frameId);
+		const weapons = frames.find(function (option) { return option.value === selected.frameId; })?.weapons;
 		const wingSlot = activeSlot - 1;
 		const member = setup.wing[wingSlot];
 		const pilots = [{ value: null, label: 'Empty slot' }, ...RECRUIT_IDS.map(function (id) {
@@ -120,7 +144,10 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 							</button>`;
 						})}
 					</div>
-					<small class="instant-stock">Rigs deploy with stock loadouts.</small>
+					${weapons ? html`<div class="instant-stock">
+						<div><strong>Stock weapons</strong><span>Range</span></div>
+						${weapons.map(function (weapon) { return html`<div><span>${weapon.label}</span><b>${weapon.range}</b></div>`; })}
+					</div>` : nothing}
 				</div>
 				<div class="instant-inspection">
 					<div class="hangar-model">${inspectionVisible ? renderHangarStage(frame) : nothing}</div>

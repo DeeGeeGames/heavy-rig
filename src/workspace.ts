@@ -62,7 +62,8 @@ export const focusWorkspace = function (root: HTMLElement) {
 	const controls = workspaceControls(root);
 	const previous = remembered && (controls.includes(remembered.node) ? remembered.node : controls[Math.min(remembered.index, controls.length - 1)]);
 	const target = controls.find(function (item) { return item.matches('[data-clock-target][aria-pressed="true"]'); }) ?? previous
-		?? controls.find(function (item) { return item.matches('.system-marker[aria-pressed="true"], .equipment-choice[aria-pressed="true"]'); })
+		?? controls.find(function (item) { return item.hasAttribute('data-menu-initial'); })
+		?? controls.find(function (item) { return item.matches('.system-marker[aria-pressed="true"], .equipment-choice[aria-pressed="true"]:not([data-assign-transport])'); })
 		?? controls.find(function (item) { return item.closest('.workspace-pane'); })
 		?? controls.find(function (item) { return item.matches('[data-pane-target][aria-pressed="true"]'); })
 		?? controls.find(function (item) { return item.matches('.ship-bridge-return'); })

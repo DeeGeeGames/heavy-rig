@@ -65,6 +65,7 @@ const screens: ScreenConfiguratorFn<RuntimeScreens> = function (configurator) {
 export const createRuntimeNavigation = function () {
 	let world: NavigationWorld | undefined;
 	let closed = false;
+	let pauseOnLanding = false;
 	let queued = 0;
 	let tail = Promise.resolve();
 	const listeners = new Set<() => void>();
@@ -108,6 +109,7 @@ export const createRuntimeNavigation = function () {
 		return enqueue(async function (owner) {
 			await popAuxiliary(owner);
 			const current = owner.getCurrentScreen();
+			if (current === 'launch') pauseOnLanding = true;
 			if (!closed && (current === 'playing' || current === 'training')) await owner.pushScreen('pause-panel', {});
 		});
 	};
@@ -145,7 +147,13 @@ export const createRuntimeNavigation = function () {
 		get transitioning() { return queued > 0; },
 		setScreen: function (screen: RuntimeBaseScreen, training = false) {
 			if (screen === 'pause-panel') return pause();
-			return enqueue(function (owner) { return owner.setScreen(screen === 'playing' && training ? 'training' : screen, {}); });
+			return enqueue(async function (owner) {
+				// Keep combat gated throughout touchdown, including a skipped cinematic.
+				const interrupted = pauseOnLanding && owner.getCurrentScreen() === 'launch' && screen === 'playing';
+				pauseOnLanding = false;
+				await owner.setScreen(screen === 'playing' && training ? 'training' : screen, {});
+				if (!closed && interrupted) await owner.pushScreen('pause-panel', {});
+			});
 		},
 		showAuxiliary: function (screen: RuntimeAuxiliary) {
 			return enqueue(async function (owner) {

@@ -12,7 +12,7 @@ import { mechScale, type Gaits } from './gait';
 import { toScreen } from './projection-3d';
 import { groundHeight } from './terrain-elevation';
 import { ARENA, isEnemyMech, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type AimPoint, type Point, type CombatStateView, type Unit } from './simulation';
-import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
+import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { huntingFlint } from './meridian-field';
 import { drawTacticalRadar, fieldContacts } from './tactical-radar';
@@ -88,35 +88,39 @@ export const edgeMarker = function (point: Point, width: number, height: number,
 	return { point: { x: origin.x + dx * factor, y: origin.y + dy * factor }, angle: Math.atan2(dy, dx) };
 };
 
-// Sites in similar directions can land on the same edge pixel. Keep their
-// bearings but make room for both the arrow and its detail label.
-const placeObjectiveMarker = function (anchor: Point, width: number, height: number, halfLabel: number, obstructions: readonly ScreenRect[], placed: ScreenRect[]) {
-	const halfWidth = Math.max(14, halfLabel + 5);
-	const bottom = halfLabel ? 33 : 14;
-	const rectAt = function ({ x, y }: Point): ScreenRect {
-		return { left: x - halfWidth, right: x + halfWidth, top: y - 14, bottom: y + bottom };
-	};
-	const available = function (rect: ScreenRect) {
-		const overlaps = function (other: ScreenRect) {
-			return rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top;
+// Keep the pin and its range together. Fit either side of the bearing into
+// the open stretches of each row, preserving the arrow's original heading.
+const placeObjectiveMarker = function (anchor: Point, width: number, height: number, halfLabel: number, blocked: ScreenRect[]) {
+	const span = halfLabel ? 2 * halfLabel + 40 : 28;
+	const side = anchor.x < width / 2 ? 1 : -1;
+	let nearest: { pin: Point; labelX: number; bounds: ScreenRect } | undefined;
+	let best = Infinity;
+	blocked.sort(function (a, b) { return a.left - b.left; });
+	for (const row of [0, -1, 1, -2, 2, -3, 3]) {
+		const y = anchor.y + row * 28;
+		if (y < 60 || y > height - 18 || Math.abs(y - anchor.y) >= best) continue;
+		let left = 4;
+		const fit = function (right: number) {
+			if (right - left < span) return;
+			for (const direction of [side, -side]) {
+				const offset = direction > 0 ? 14 : span - 14;
+				const x = Math.max(left, Math.min(right - span, anchor.x - offset));
+				const pin = { x: x + offset, y };
+				const shift = distance(pin, anchor);
+				if (shift >= best) continue;
+				best = shift;
+				nearest = { pin, labelX: pin.x + direction * (19 + halfLabel), bounds: { left: x, right: x + span, top: y - 14, bottom: y + 14 } };
+			}
 		};
-		return rect.left >= 4 && rect.right <= width - 4 && rect.top >= 4 && rect.bottom <= height - 4
-			&& !obstructions.some(overlaps) && !placed.some(overlaps);
-	};
-	const original = rectAt(anchor);
-	if (available(original)) { placed.push(original); return anchor; }
-	let nearest: Point | undefined;
-	let distanceSquared = Infinity;
-	const offsets = [0, -1, 1, -2, 2];
-	for (const row of offsets) for (const column of offsets) {
-		const x = Math.max(halfWidth + 4, Math.min(width - halfWidth - 4, anchor.x + column * halfWidth * 2));
-		const y = anchor.y + row * (14 + bottom);
-		const shift = (x - anchor.x) ** 2 + (y - anchor.y) ** 2;
-		if (shift >= distanceSquared || !available(rectAt({ x, y }))) continue;
-		nearest = { x, y }; distanceSquared = shift;
+		for (const rect of blocked) {
+			if (y - 14 >= rect.bottom || y + 14 <= rect.top) continue;
+			fit(Math.min(rect.left, width - 4));
+			left = Math.max(rect.right, left);
+		}
+		fit(width - 4);
 	}
-	placed.push(nearest ? rectAt(nearest) : original);
-	return nearest ?? anchor;
+	if (nearest) blocked.push(nearest.bounds);
+	return nearest;
 };
 
 // Keep the existing presentation helper signature for callers. Guidance follows selection.
@@ -155,7 +159,7 @@ const getWeaponFeedback = function (state: CombatStateView, target: Point, id: n
 	return status ?? 'NO WEAPONS';
 };
 
-interface MissionNavigation { point: Point; label: string; color: string; search?: true; showInView?: boolean }
+interface MissionNavigation { point: Point; label: string; color: string; search?: true; showInView?: boolean; status?: string }
 const closestPoint = function <T>(player: Point, values: readonly T[], pointOf: (entry: T) => Point): T | undefined {
 	return values.reduce<T | undefined>(function (nearest, value) {
 		return !nearest || distance(pointOf(value), player) < distance(pointOf(nearest), player) ? value : nearest;
@@ -170,37 +174,43 @@ const searchNavigation = function (waypoint: SearchWaypoint): MissionNavigation 
 export const missionNavigations = function (state: CombatStateView, enemies = fieldContacts(state), search = pendingSearchWaypoints(state)): MissionNavigation[] {
 	const mission = state.mission; if (!mission) return [];
 	if (mission.contract.id === 'intro-acceptance') {
-		if (mission.bayReturnToPad) return [{ point: mission.map.drop, label: 'SERVICE LIFT', color: '#b9f5ca' }];
+		if (mission.bayReturnToPad) return [{ point: mission.map.drop, label: 'SERVICE LIFT', color: '#b9f5ca', showInView: true }];
 		return enemies.length ? [{ point: mission.map.objective, label: 'RANGE', color: '#ffd199' }] : [];
 	}
 	if (mission.map.rigBay?.kind === 'interior') {
-		if (mission.bayExitOpen) return [{ point: mission.map.extraction, label: 'BAY EXIT', color: '#b9f5ca' }];
-		if (mission.bayReturnToPad) return [{ point: mission.map.drop, label: 'START PAD', color: '#b9f5ca' }];
+		if (mission.bayExitOpen) return [{ point: mission.map.extraction, label: 'BAY EXIT', color: '#b9f5ca', showInView: true }];
+		if (mission.bayReturnToPad) return [{ point: mission.map.drop, label: 'START PAD', color: '#b9f5ca', showInView: true }];
 		if (enemies.length) return [{ point: mission.map.objective, label: 'MOTOR POOL', color: '#ffd199' }];
 		return [];
 	}
-	if (mission.stage === 'extract') return [{ point: missionPickup(mission), label: 'EXTRACT', color: '#b9f5ca' }];
+	const zone = function (point: Point, label: string, color: string, held: number, duration: number, radius: number): MissionNavigation {
+		if (!held) return { point, label, color, showInView: true };
+		const action = distance(state.player, point) <= radius ? 'HOLD' : 'SQUAD';
+		const status = held >= duration ? 'READY' : `${action} ${Math.max(.1, duration - held).toFixed(1)}s`;
+		return { point, label, color, showInView: true, status };
+	};
+	if (mission.stage === 'extract') return [zone(missionPickup(mission), 'EXTRACT', '#b9f5ca', mission.extractTime, EXTRACTION_SECONDS, EXTRACTION_RADIUS)];
 	if (mission.convoy) {
 		const dispatch = mission.map.convoyRoute?.[0] ?? mission.map.drop;
 		const truck = mission.convoy.haulers.find(function (hauler) { return hauler.hp > 0 && !hauler.delivered; });
 		return [mission.convoy.released ? { point: truck ?? mission.map.objective, label: 'CONVOY', color: '#82e6c9' }
-			: { point: dispatch, label: 'DISPATCH', color: '#82e6c9' }];
+			: { point: dispatch, label: 'DISPATCH', color: '#82e6c9', showInView: true }];
 	}
 	if (mission.meridian?.operation === 'rescue') {
 		const hunter = huntingFlint(state);
-		if (!hunter) return [{ point: mission.map.objective, label: 'FLINT', color: '#82e6c9' }];
+		if (!hunter) return [zone(mission.map.objective, 'FLINT', '#82e6c9', mission.captureSites?.[0]?.holdTime ?? 0, RECOVERY_SECONDS, CAPTURE_RADIUS)];
 		const waypoint = search.find(function (entry) { return entry.enemyIds.includes(hunter.id); });
 		const point = enemies.find(function (enemy) { return enemy.id === hunter.id; }) ?? waypoint?.point ?? mission.map.objective;
 		return [{ point, label: 'KESTREL', color: '#ffd199' }];
 	}
-	if (mission.meridian?.operation === 'deed') return [{ point: mission.map.objective, label: 'DEED UPLINK', color: '#a3ddd0' }];
+	if (mission.meridian?.operation === 'deed') return [{ point: mission.map.objective, label: 'DEED UPLINK', color: '#a3ddd0', showInView: mission.defenseArrivalRadius !== undefined }];
 	if (mission.meridian?.operation === 'title') return [{ point: mission.map.objective, label: 'REGISTRY', color: '#ffd199' }];
 	const kind = mission.contract.kind;
 	if (mission.raidTargets) return mission.raidTargets.flatMap(function (site, index) {
 		return site.hp > 0 ? [{ point: site, label: `RAID ${index + 1}`, color: '#ffd199', showInView: !pointInSquadSight(state, site) }] : [];
 	});
 	if (mission.captureSites) return mission.captureSites.flatMap(function (site, index) {
-		return site.complete ? [] : [{ point: site, label: kind === 'recovery' ? 'RECOVER' : `BEACON ${index + 1}`, color: '#ffd199' }];
+		return site.complete ? [] : [zone(site, kind === 'recovery' ? 'CACHE' : `BEACON ${index + 1}`, '#ffd199', site.holdTime, kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS, CAPTURE_RADIUS)];
 	});
 	if (kind === 'clearance' && !mission.warzone) {
 		const entries = search.map(searchNavigation);
@@ -232,9 +242,9 @@ export const missionNavigations = function (state: CombatStateView, enemies = fi
 	const waypoint = kind === 'assassination' ? search.find(function (entry) { return entry.enemyIds.some(function (id) { return id === mission.targetId; }); })
 		: mission.warzone ? nearestSearch(state.player, search) : undefined;
 	if (waypoint && (!target || mission.warzone && distance(waypoint.point, state.player) < distance(target, state.player))) return [searchNavigation(waypoint)];
-	if (mission.fog && !target && (kind === 'assassination' || kind === 'clearance')) return [{ point: mission.map.objective, label: 'SEARCH AREA', color: SEARCH_COLOR }];
+	if (mission.fog && !target && (kind === 'assassination' || kind === 'clearance')) return [{ point: mission.map.objective, label: 'SEARCH AREA', color: SEARCH_COLOR, showInView: true }];
 	if (target?.brood === 'matriarch') return [{ point: target, label: 'MATRIARCH', color: '#cdff9a' }];
-	return [{ point: target ?? mission.structure ?? mission.map.objective, label: kind === 'defend' ? 'DEFEND' : kind === 'demolition' ? 'FACILITY' : kind === 'assassination' ? 'PRIORITY' : 'HOSTILE', color: kind === 'defend' ? '#a3ddd0' : '#ffd199' }];
+	return [{ point: target ?? mission.structure ?? mission.map.objective, label: kind === 'defend' ? 'DEFEND' : kind === 'demolition' ? 'FACILITY' : kind === 'assassination' ? 'PRIORITY' : 'HOSTILE', color: kind === 'defend' ? '#a3ddd0' : '#ffd199', showInView: mission.defenseArrivalRadius !== undefined }];
 };
 
 export const missionNavigation = function (state: CombatStateView) {
@@ -291,6 +301,7 @@ const drawArtilleryTargeting = function (ctx: CanvasRenderingContext2D, enemies:
 	ctx.fillStyle = '#ffc574';
 	ctx.fillRect(left, top + barHeight - 2, Math.round(barWidth * (1 - Math.min(1, remaining / ARTILLERY_TARGETING_SECONDS))), 2);
 	ctx.restore();
+	return { left, top, right: left + barWidth, bottom: top + barHeight };
 };
 
 const drawStatusStrip = function (ctx: CanvasRenderingContext2D, position: Point, font: number, warning: boolean, label: string, progress: number) {
@@ -325,13 +336,15 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		for (const x of [0, width - 32]) for (const y of [4, height - 7]) ctx.fillRect(x, y, 32, 3);
 		ctx.restore();
 	}
+	const objectiveMarkerBounds: ScreenRect[] = [...(options.obstructions ?? [])];
 	const text = function (content: string, point: Point, elevation: number, color: string, size = 10, offsetY = 0) {
 		if (!showInfo) return;
 		const anchor = at(point, elevation);
 		// Row spacing is screen-relative, including when a close-up fills the view.
 		const fontSize = minimumText + Math.max(0, size - 10);
 		ctx.font = `600 ${fontSize}px monospace`;
-		fieldTag(ctx, content, anchor.x, anchor.y + offsetY * scale, ctx.measureText(content).width / 2, fontSize, color);
+		const bounds = fieldTag(ctx, content, anchor.x, anchor.y + offsetY * scale, ctx.measureText(content).width / 2, fontSize, color);
+		if (bounds.right > 0 && bounds.left < width && bounds.bottom > 0 && bounds.top < height) objectiveMarkerBounds.push(bounds);
 	};
 	const mission = state.mission;
 	const enemies = fieldContacts(state);
@@ -383,6 +396,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		return { locked, guided, labelOffset: radius + minimumText + 6 };
 	};
 	const structures = missionStructures(mission);
+	const facilityPins = new Map<Point, Point>();
 	const selectedStructure = structures.find(function (target) { return target.id === state.player.targetId && target.body.hp > 0 && pointInSquadSight(state, target.body); });
 	const selectedFacility = selectedStructure?.body;
 	const selected = enemies.find(function (enemy) { return enemy.hp > 0 && enemy.id === state.player.targetId; });
@@ -398,25 +412,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const standing = sent ? 'TRANSMITTER / SIGNAL SENT' : siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
 		const destroyed = siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED';
 		text(facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
-		fieldBar(ctx, at(facility, labelHeight - 10), 84, facility.hp / facility.maxHp, '#e5a778', 4);
-	}
-	for (const [index, site] of (showInfo ? mission?.captureSites ?? [] : []).entries()) {
-		const duration = mission?.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
-		if (huntingFlint(state)) {
-			text('FLINT / DESTROY SCOUT', site, 90, '#ffd199', 11);
-			continue;
-		}
-		const label = mission?.meridian?.operation === 'rescue' ? 'FLINT' : mission?.contract.kind === 'recovery' ? 'DATA CACHE' : `BEACON ${index + 1}`;
-		text(site.complete ? `${label} / ${mission?.contract.kind === 'recovery' ? 'RECOVERED' : 'ACTIVE'}` : `${label} / ${site.holdTime > 0 ? `HOLD ${(duration - site.holdTime).toFixed(1)}s` : 'ENTER ZONE'}`, site, 90, site.complete ? '#b9f5ca' : '#ffd199', 11);
-	}
-	if (showInfo && mission?.stage === 'extract') {
-		const remaining = Math.max(0, EXTRACTION_SECONDS - mission.extractTime);
-		const pickup = missionPickup(mission);
-		const outside = distance(state.player, pickup) > EXTRACTION_RADIUS;
-		const label = mission.extractTime === 0 ? 'EXTRACTION / ENTER THE GREEN ZONE'
-			: outside ? remaining === 0 ? 'PICKUP READY / ENTER THE ZONE' : `SQUAD HOLDING ${remaining.toFixed(1)}s / ENTER THE ZONE`
-				: `SECURING PICKUP ${remaining.toFixed(1)}s · HOLD POSITION`;
-		text(label, pickup, 40, '#b9f5ca', 12);
+		const bar = at(facility, labelHeight - 10);
+		fieldBar(ctx, bar, 84, facility.hp / facility.maxHp, '#e5a778', 4);
+		if (!showInfo && facility !== selectedFacility) facilityPins.set(facility, { x: bar.x, y: bar.y - 18 });
 	}
 	const inbound = state.warnings.filter(function (warning) { return pointInSquadSight(state, warning); });
 	for (const warning of showInfo ? inbound : []) {
@@ -634,31 +632,45 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	fieldBracket(ctx, cursor, 16, 16, selected || selectedFacility ? '#ffc36d' : '#e0fff4', 1);
 	ctx.fillStyle = symbolInk; ctx.fillRect(Math.round(cursor.x) - 2, Math.round(cursor.y) - 2, 4, 4);
 	ctx.fillStyle = '#fffada'; ctx.fillRect(Math.round(cursor.x) - 1, Math.round(cursor.y) - 1, 2, 2);
-	const objectiveMarkerBounds: ScreenRect[] = [];
-	const marker = function (point: Point, color: string, label?: string, flags: { scouting?: boolean; labelAbove?: boolean; alwaysLabel?: boolean; showInView?: boolean; pack?: boolean } = {}) {
-		const { scouting, labelAbove, alwaysLabel, showInView, pack } = flags;
+	const reserve = function ({ x, y }: Point, radius: number) {
+		objectiveMarkerBounds.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
+	};
+	reserve(cursor, 12);
+	reserve(at(state.player, 40), Math.max(20, 42 * scale));
+	if (selected && selectedReticle) reserve(at(selected, indicatorElevation(selected)), selectedReticle.labelOffset);
+	if (selectedFacility && facilityReticle) reserve(at(selectedFacility, 45), facilityReticle.labelOffset);
+	const marker = function (point: Point, color: string, label?: string, flags: { labelAbove?: boolean; objective?: boolean; showInView?: boolean } = {}) {
+		const { labelAbove, objective, showInView } = flags;
 		const anchor = at(point, 40);
 		const edge = edgeMarker(anchor, width, height, options.obstructions);
-		if (!edge && !scouting && !showInView) return;
+		const facility = objective ? facilityPins.get(point) : undefined;
+		if (!edge && !showInView && !facility) return;
 		// A target just inside the HUD margin already has a visible reticle.
-		if (point === selected && edge && distance(anchor, edge.point) < 30 && !scouting && !showInView) return;
-		const content = showInfo || scouting || alwaysLabel ? label : undefined;
-		if (content) ctx.font = `${minimumText}px monospace`;
+		if (point === selected && edge && distance(anchor, edge.point) < 30 && !showInView) return;
+		const content = showInfo || objective ? label : undefined;
+		if (content) ctx.font = `${objective ? '600 ' : ''}${minimumText}px monospace`;
 		const half = content ? Math.ceil(ctx.measureText(content).width / 2) : 0;
-		const position = pack && edge ? placeObjectiveMarker(edge.point, width, height, half, options.obstructions ?? [], objectiveMarkerBounds) : edge?.point ?? anchor;
+		const pin = edge?.point ?? facility ?? anchor;
+		const placed = objective ? placeObjectiveMarker(pin, width, height, half, objectiveMarkerBounds) : undefined;
+		const compact = objective && !placed && half ? placeObjectiveMarker(pin, width, height, 0, objectiveMarkerBounds) : undefined;
+		if (objective && !placed && !compact) return;
+		const position = placed?.pin ?? compact?.pin ?? pin;
+		if (!objective) reserve(position, 13);
+		const ink = objective ? symbolInk : color;
 		fieldDisc(ctx, position, 12, '#0e1824ed');
+		if (objective) fieldDisc(ctx, position, 10, color);
 		ctx.save(); ctx.translate(Math.round(position.x), Math.round(position.y));
-		if (scouting || !edge) {
-			fieldDiamond(ctx, { x: 0, y: 0 }, 6, color, 2);
-			ctx.strokeStyle = color; ctx.lineWidth = 2;
-			if (edge) {
-				ctx.rotate(edge.angle); ctx.beginPath(); ctx.moveTo(8, -4); ctx.lineTo(12, 0); ctx.lineTo(8, 4); ctx.stroke();
-			}
-		} else if (edge) {
-			ctx.rotate(edge.angle); ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
+		if (!edge) fieldDiamond(ctx, { x: 0, y: 0 }, 6, ink, 2);
+		else {
+			ctx.rotate(edge.angle); ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-4, -4); ctx.lineTo(-2, 0); ctx.lineTo(-4, 4); ctx.closePath(); ctx.fill();
 		}
 		ctx.restore();
 		if (content) {
+			if (placed) {
+				fieldTag(ctx, content, placed.labelX, position.y + minimumText / 2 - 1, half, minimumText, color);
+				return;
+			}
+			if (objective) return;
 			const labelY = position.y + (labelAbove ? -16 : 26);
 			const candidates = [position.x, ...(options.obstructions ?? []).flatMap(function (rect) { return [rect.left - half - 8, rect.right + half + 8]; })];
 			const labelX = candidates.map(function (x) { return Math.max(half + 8, Math.min(width - half - 8, x)); }).find(function (x) {
@@ -669,28 +681,47 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		}
 	};
 	const survey = enemies.filter(function (enemy) { return surveyed(state, enemy) && edgeMarker(at(enemy, 40), width, height, options.obstructions); })
-		.sort(function (a, b) { return distance(a, state.player) - distance(b, state.player) || a.id - b.id; });
+		.sort(function (a, b) { return distance(a, state.player) - distance(b, state.player) || a.id - b.id; }).slice(0, 2);
+	const category = function (enemy: Unit) {
+		return (enemy.catalog ? getFrame(enemy.catalog.frameId).chassisName : enemy.silo ? 'silo turret' : enemy.brood ?? enemy.kind).toUpperCase();
+	};
 	for (const enemy of enemies) {
-		const detailed = survey.indexOf(enemy) >= 0 && survey.indexOf(enemy) < 2;
-		const category = enemy.catalog ? getFrame(enemy.catalog.frameId).chassisName : enemy.silo ? 'silo turret' : enemy.brood ?? enemy.kind;
+		if (navigation.some(function (entry) { return entry.point === enemy; })) continue;
+		const detailed = survey.includes(enemy);
 		marker(enemy, detailed ? '#94ebe4' : isPriorityTarget(state, enemy) ? '#ffd3a3' : '#eead7c',
-			detailed ? `${category.toUpperCase()} ${Math.round(distance(enemy, state.player))} M` : undefined);
+			detailed ? `${category(enemy)} ${Math.round(distance(enemy, state.player))} M` : undefined);
 	}
 	for (const warning of inbound) marker(warning, '#d29b66');
+	const artillery = drawArtilleryTargeting(ctx, state.enemies, { x: ground.x, y: ground.y + Math.max(24, 32 * scale) }, width, height, minimumText, options);
+	if (artillery) objectiveMarkerBounds.push(artillery);
+	const primary = closestPoint(state.player, navigation, function (entry) { return entry.point; });
 	const drawNavigation = function (entry: MissionNavigation) {
-		marker(entry.point, entry.color, `${entry.label} ${Math.round(distance(entry.point, state.player))} M`, {
-			scouting: Boolean(entry.search), alwaysLabel: Boolean(mission?.meridian || mission?.map.commanderRoute || mission?.map.rigBay?.kind === 'interior' || mission?.contract.id === 'intro-acceptance'),
-			showInView: Boolean(entry.showInView), pack: navigation.length > 1,
+		const detail = entry.status ?? `${Math.round(distance(entry.point, state.player))} M`;
+		const contact = showInfo && survey.find(function (enemy) { return enemy === entry.point; });
+		const label = contact ? `${entry.label} · ${category(contact)}` : entry.label;
+		const showLabel = showInfo || entry === primary || entry.status !== undefined || width >= 720 && height >= 460;
+		marker(entry.point, entry.color, showLabel ? `${label} ${detail}` : undefined, {
+			objective: true, showInView: Boolean(entry.search || entry.showInView),
 		});
 	};
+	if (primary) drawNavigation(primary);
+	for (const entry of navigation) if (entry !== primary) drawNavigation(entry);
+	// Completed sites are local context only. Leave the route, warnings and
+	// targeting readouts in place, and never point back to a completed site.
+	for (const [index, site] of (showInfo ? mission?.captureSites ?? [] : []).entries()) {
+		const hunter = huntingFlint(state);
+		if ((!hunter && !site.complete) || edgeMarker(at(site, 40), width, height, options.obstructions)) continue;
+		const label = mission?.meridian?.operation === 'rescue' ? 'FLINT' : mission?.contract.kind === 'recovery' ? 'DATA CACHE' : `BEACON ${index + 1}`;
+		const status = mission?.contract.kind === 'recovery' ? 'RECOVERED' : 'ACTIVE';
+		marker(site, hunter ? '#ffd199' : '#b9f5ca', hunter ? 'FLINT / DESTROY SCOUT' : `${label} / ${status}`, { objective: true, showInView: true });
+	}
 	const crossing = mission?.map.commanderRoute?.crossing;
 	if (mission?.stage === 'active' && crossing && crossing.time > commanderRouteTime(mission, state.time) && !navigation.some(function (entry) { return entry.point === crossing; })) {
-		marker(crossing, '#d4c49b', `CROSSING ${Math.round(distance(crossing, state.player))} M`, { labelAbove: true, alwaysLabel: true });
+		marker(crossing, '#d4c49b', `CROSSING ${Math.round(distance(crossing, state.player))} M`, { objective: true });
 	}
 	const transmitter = mission?.reserveFlight?.status === 'standby' ? mission.structure : undefined;
 	if (transmitter) marker(transmitter, '#f1b398', `TRANSMITTER ${Math.round(distance(transmitter, state.player))} M`, { labelAbove: true });
-	if (navigation.length) navigation.forEach(drawNavigation);
-	else if (showRelay) marker(relay, '#a3ddd0', 'UPLINK');
+	if (!navigation.length && showRelay) marker(relay, '#a3ddd0', 'UPLINK');
 	if (!transmitter && mission && mission.meridian?.operation !== 'rescue' && mission.contract.kind !== 'assassination' && mission.contract.kind !== 'clearance') {
 		const waypoint = nearestSearch(state.player, search);
 		if (waypoint) drawNavigation(searchNavigation(waypoint));
@@ -704,7 +735,6 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 			text(`IMPACT ${artilleryClock(strike.life)}`, { x: strike.x - inset, y: strike.y - inset }, 0, '#ffcfb4', 11, -7 / scale);
 		}
 	}
-	drawArtilleryTargeting(ctx, state.enemies, { x: ground.x, y: ground.y + Math.max(24, 32 * scale) }, width, height, minimumText, options);
 	if (options.radar && !options.radar.canvas.hidden) {
 		drawTacticalRadar(options.radar, state, aim, Boolean(options.couchMode), { enemies, structures, search, navigation: navigation.filter(function (entry) { return !entry.search; }), relay: showRelay ? relay : undefined, warnings: inbound, strikes });
 	}
