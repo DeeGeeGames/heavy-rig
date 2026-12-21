@@ -392,6 +392,13 @@ the arriving ship reports the missed order and holds. A confirmed jump follows t
 four-drive afterburn over the departure world to orbit at the destination.
 **Skip Jump** goes straight to the arrival Starmap or the plotted story signal.
 
+If the Wayfarer has no eligible local work, the command deck points out when
+a withdrawal from carrier accounts can cover the fare to work elsewhere.
+If the company cannot afford passage, look for **Lifeline** on the local board. Preparing the squad
+clears Hold. Lead the recovery yourself, collect the convoy data and extract
+for 800 CR plus the 200 CR lead fee. The job costs no faction standing and has
+no effect on borders. If the sortie fails, you can retry while stranded.
+
 The Frontier Freeholds, Ferric Combine, and Signal Accord post work against
 one another. The briefing shows both sides, payment, and reputation changes
 before deployment. Committing the day charges 6–16 opposition standing per contract.
@@ -601,7 +608,9 @@ within 850 m. The Specter Pathfinder scouts out to 1,100 m. When the last rig
 leaves an area, its terrain holds its colour for three seconds, then fades to
 grey over two seconds. It stays mapped for the rest of the sortie. Hostile
 contacts disappear as soon as the whole squad loses sight. Briefed objectives
-and search areas remain available for navigation.
+and search areas remain available for navigation. Objective markers show the
+site and distance by default. On small screens the occupied or nearest site
+gets the label. Use **Info** to see more labels.
 The radar and squad orders map show terrain contours at 40-metre intervals
 alongside obstacles and routes. On larger keyboard and controller layouts, select
 the contact count or choose **Show tactical map** in Pause to open the radar.
@@ -1063,8 +1072,8 @@ moving or firing with a controller.
 
 Pause preserves Tank throttle and clears held inputs. Deployment starts in neutral.
 Focus loss, hidden pages, controller disconnection, and WebGL context loss pause
-and silence combat.
-Recovery requires explicit resume.
+and silence combat. If interrupted during launch, you land on Pause even if
+you skip the cinematic. Resuming takes a separate input.
 
 Keyboard/mouse and controller share a direct-fire cockpit. The top strip shows
 hull, heat, drive, and remaining coolant on the VENT button. The lower-right
@@ -1088,6 +1097,7 @@ Releasing FIRE ceases new shots.
 Tap a visible hostile (including aircraft or a facility) to track its position with the existing turret turn rate.
 NEAREST selects the contact closest to your rig in squad sight. NEXT cycles
 those contacts in increasing distance from the rig, wrapping to the nearest.
+Both controls include offscreen contacts during training and field missions.
 Tracking can continue offscreen while a friendly rig has sight. Losing squad
 sight drops the live target. Tap the same hostile again to unlock it.
 Tap empty ground to place a blue **FACING** marker. In Arcade, the rig keeps

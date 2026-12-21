@@ -3,6 +3,22 @@ import ECSpresso from 'ecspresso';
 import { createRuntimeNavigation } from '../src/runtime-navigation';
 
 describe('authoritative runtime navigation', function () {
+	test('a pause requested during launch lands suspended until an explicit resume and does not carry into the next sortie', async function () {
+		const navigation = createRuntimeNavigation();
+		const world = ECSpresso.create().withPlugin(navigation.plugin).withScreens(navigation.screens).build();
+		await world.initialize();
+		try {
+			await navigation.setScreen('launch');
+			await Promise.all([navigation.pause(), navigation.setScreen('playing')]);
+			expect(world.getCurrentScreen()).toBe('pause-panel');
+			await navigation.resume();
+			expect(world.getCurrentScreen()).toBe('playing');
+			await navigation.setScreen('launch');
+			await navigation.setScreen('playing');
+			expect(world.getCurrentScreen()).toBe('playing');
+		} finally { await world.dispose(); }
+	});
+
 	test('pause and settings preserve training entities and resume the same screen', async function () {
 		const navigation = createRuntimeNavigation();
 		const world = ECSpresso.create()

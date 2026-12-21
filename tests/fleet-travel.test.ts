@@ -1,14 +1,14 @@
 import { shipAccount, transferShipFunds } from '../src/ship-finances';
 import { expect, test } from 'bun:test';
-import { acceptContract, abandonContract, createCampaign, enableContractBoards, getContracts, parseSavedCompany, stageOperation, type Campaign } from '../src/campaign';
+import { acceptContract, abandonContract, createCampaign, enableContractBoards, getContracts, lifelineOffer, parseSavedCompany, settleContract, stageOperation, type Campaign } from '../src/campaign';
 import { commissionCarrier, transferAsset } from '../src/carriers';
 import { advanceFleetDays, commitFleetDay } from '../src/fleet-day';
 import { getFleetOrder, prepareFleetDepartures, setFleetOrder } from '../src/fleet-orders';
 import { getJumpRoute, tripDays } from '../src/universe';
-import { withPilots, withPods, withRigs } from './company-fixture';
+import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
-const fleet = function (): Campaign {
-	const funded = { ...createCampaign(318, 'career'), credits: 99_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } };
+const fleet = function (start = createCampaign(318, 'career')): Campaign {
+	const funded = { ...start, credits: 99_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } };
 	const ship = commissionCarrier(withPilots(withPods(withRigs(funded, 'warden'), 2), 'kite'), 'kite');
 	const equipped = transferAsset(transferAsset(ship, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }),
 		'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
@@ -19,6 +19,45 @@ const restore = function (company: Campaign): Campaign {
 	if (!saved) throw new Error('Fleet failed to reload');
 	return saved;
 };
+
+test('a missed booking with no onward fare can be recovered locally through reload, failure and a paid return to work', function () {
+	const fresh = enableContractBoards(createCampaign(40, 'career'));
+	expect(lifelineOffer({ ...fresh, credits: 0 })).toBeUndefined();
+	const destination = 'system-58';
+	const target = getContracts(fresh, destination)[0];
+	if (!target) throw new Error('Expected the Talus Station booking');
+	const booked = setFleetOrder(fresh, 'wayfarer', { kind: 'travel', destination, postingId: target.id });
+	const arrived = restore(answerDecision(advanceFleetDays(booked)));
+	expect(arrived.planetId).toBe(destination);
+	expect(arrived.credits).toBe(0);
+	expect(getFleetOrder(arrived, 'wayfarer')).toEqual({ kind: 'hold' });
+	expect(lifelineOffer({ ...arrived, credits: 250 })).toBeUndefined();
+	const relief = lifelineOffer(arrived);
+	if (!relief) throw new Error('Stranded with no local work');
+	const funded = fleet(arrived);
+	const transferred = restore(transferShipFunds(funded, 'carrier-1', 'grant', funded.credits));
+	expect(transferred.credits).toBe(0);
+	expect(stageOperation(transferred, relief.id)).toBe(transferred);
+	const staged = restore(stageOperation(arrived, relief.id));
+	expect(getFleetOrder(staged, 'wayfarer')).toBeUndefined();
+	const live = restore(commitFleetDay(staged));
+	expect(live.active).toEqual(relief);
+	expect(parseSavedCompany({ ...live, active: { ...relief, reward: 90_000 } })).toBeUndefined();
+	const failed = restore(settleContract(live, false));
+	expect(failed.credits).toBe(0);
+	expect(lifelineOffer(failed)).toEqual(relief);
+	const retry = restore(commitFleetDay(stageOperation(failed, relief.id)));
+	const paid = restore(settleContract(retry, true));
+	expect(paid.reputation).toEqual(arrived.reputation);
+	expect(paid.lastResult?.territory).toBeUndefined();
+	expect(lifelineOffer(paid)).toBeUndefined();
+	expect(settleContract(paid, true)).toBe(paid);
+	const work = getContracts(paid, 'system-44')[0];
+	if (!work) throw new Error('Expected paid work at Ember Deep');
+	const back = advanceFleetDays(setFleetOrder(paid, 'wayfarer', { kind: 'travel', destination: work.planetId, postingId: work.id }));
+	expect(back.operations?.[0]?.contract.id).toBe(work.id);
+	expect(back.fleet[0]?.loadout).toEqual(fresh.fleet[0]?.loadout);
+});
 
 test('departures charge once across a mixed live restart, and a named posting remains unclaimed until arrival', function () {
 	expect(tripDays('meridian', 'cinder')).toBe(7);

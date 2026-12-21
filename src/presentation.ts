@@ -387,8 +387,12 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		};
 		const updateCamera = function (state: CombatStateView, pointer: Point | undefined, obstructions: readonly ScreenRect[], dt: number, tracked?: Point) {
 			const terrain = state.mission?.map.terrain;
+			// Keep the B-17's three practice targets clear of the zoom button
+			// and the instruction strip when tracking on a small playfield.
+			const maxZoom = state.mission?.contract.id === 'intro-acceptance'
+				? Math.min(DEFAULT_COMBAT_ZOOM, width / 500, height / 500) : DEFAULT_COMBAT_ZOOM;
 			const view = tracked && width > 0 && height > 0 ? engagementView(width, height, viewScale(width, height),
-				{ x: tracked.x - state.player.x, y: tracked.y - state.player.y }, groundHeight(terrain, tracked) - groundHeight(terrain, state.player)) : undefined;
+				{ x: tracked.x - state.player.x, y: tracked.y - state.player.y }, groundHeight(terrain, tracked) - groundHeight(terrain, state.player), maxZoom) : undefined;
 			if (!manualZoom) targetZoom = view?.zoom ?? DEFAULT_COMBAT_ZOOM;
 			if (zoom !== targetZoom) {
 				zoom += (targetZoom - zoom) * -Math.expm1(-dt / (manualZoom ? zoomResponseSeconds : .28));

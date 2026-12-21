@@ -1,5 +1,5 @@
 import { html } from 'lit-html';
-import { getContracts, getTransmission, meetsContractTerms, type Campaign } from './campaign';
+import { getContracts, getTransmission, localRecovery, meetsContractTerms, type Campaign } from './campaign';
 import type { BridgeActions, ShipView } from './campaign-ui';
 import type { ShipScreen } from './company-ui';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierName, type CarrierId } from './carriers';
@@ -30,6 +30,11 @@ export const nextObjective = function (ship: Campaign, id: CarrierId): Objective
 	if (ship.active) return { ...board, title: ship.active.title, detail: 'Review the signed contract before deployment.' };
 	if (orders) return { title: orders === 1 ? 'One sortie staged' : orders + ' sorties staged', detail: 'Review teams and orders before advancing the fleet clock.', screen: 'bridge', view: 'operations', action: 'Operations' };
 	if (ship.transit) return { title: 'Inbound to ' + getPlanet(ship.transit.destination).name, detail: 'Other ships continue to travel, work and fight while you cross the system.', screen: 'calendar', view: 'calendar', action: 'Calendar' };
+	const recovery = id === 'wayfarer' ? localRecovery(ship) : undefined;
+	if (recovery?.kind === 'withdraw') return { ...fleet, title: 'Fund the next jump',
+		detail: `Work is available at ${getPlanet(recovery.destination).name}. Select a carrier in Fleet and open its finances. Withdraw ${recovery.amount.toLocaleString()} CR to cover the fare.` };
+	if (recovery?.kind === 'job') return { ...board, title: 'Lifeline · Local recovery', action: 'Review local job',
+		detail: `No paying work within jump range. Local dispatch offers ${recovery.contract.reward.toLocaleString()} CR plus your lead fee for recovering convoy data. Open the board to prepare your squad.` };
 	if (infestationSites(ship).length) return { screen: 'starmap', view: 'brood', title: infestationSites(ship).length === 1 ? 'Brood alert · One system' : 'Brood alert · ' + infestationSites(ship).length + ' systems', detail: invasionBulletin(ship), action: 'Containment' };
 	if (id !== 'wayfarer') return { ...fleet, title: 'Direct ' + carrierName(id), detail: 'Review orders, assign a standing priority or transfer equipment at a rendezvous.' };
 	const signal = ship.meridian && getTransmission(ship);

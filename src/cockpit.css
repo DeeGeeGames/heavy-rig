@@ -257,3 +257,12 @@
 	.scope-detail .armor-gauge { width: 30px; height: 26px; }
 	.scope-cue { min-height: 16px; }
 }
+/* The portrait touch dock leaves little room between the task and the rig.
+   Keep range and counterplay in view. Info expands the armor and crew data. */
+@media (orientation: portrait) and (max-height: 680px) {
+	#game.touch-enabled:not(.show-indicator-info) #target-readout {
+		width: auto;
+		right: max(var(--cockpit-edge, 12px), env(safe-area-inset-right));
+	}
+	.touch-enabled:not(.show-indicator-info) #target-readout .scope-detail { display: none; }
+}

@@ -14,6 +14,7 @@ export const fieldTag = function (ctx: CanvasRenderingContext2D, text: string, x
 	ctx.fillRect(left, top + 2, 2, size - 1);
 	ctx.textAlign = 'center';
 	ctx.fillText(text, center, y);
+	return { left, right: center + half + 5, top, bottom: y + 5 };
 };
 
 export const fieldBar = function (ctx: CanvasRenderingContext2D, anchor: Point, width: number, progress: number, color: string, height = 3) {

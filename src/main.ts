@@ -73,6 +73,7 @@ import { infestationIntel, invasionBulletin, isContainment, nextHatching, WARNIN
 import { setPriority } from './command-priority';
 import { formSquad } from './quick-lineup';
 import { distinctions } from './company-records';
+import { isLifeline } from './lifeline';
 import { charterReport, isCharter } from './charter';
 import { receiptText, setContractTerms } from './contract-terms';
 import { frontNews } from './front-intel';
@@ -82,7 +83,7 @@ import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { tripDays } from './universe';
 import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
-import { combatTask } from './combat-task';
+import { combatTask, compactWeaponName, duelCue } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts } from './tactical-radar';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
@@ -298,7 +299,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		};
 		// The readout appears on acquisition. It must not block the pointer that revealed it.
 		pointerObstructions = [...cockpitElements, ...touchObstructions].filter(function (node) { return node.offsetWidth > 0; }).map(bounds);
-		hudObstructions = ui.scope.offsetWidth ? [...pointerObstructions, bounds(ui.scope)] : pointerObstructions;
+		hudObstructions = [...pointerObstructions];
+		if (ui.scope.offsetWidth) hudObstructions.push(bounds(ui.scope));
+		if (radio.offsetWidth) hudObstructions.push(bounds(radio));
 	};
 	const weaponButtons = FIRE_BINDINGS.map(function (binding) {
 		const button = document.createElement('button'); button.className = 'weapon'; button.dataset['control'] = binding.action;
@@ -485,7 +488,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (!playing()) return;
 		setInputMode('touch'); clearTouchFacing();
 		aimMode = 'touch'; pointer = undefined;
-		const contacts: readonly { id: number; point: Point }[] = bayLesson || training ? touchContacts() : sensorContacts();
+		const contacts = sensorContacts();
 		touchTargeting[action](contacts, state.player);
 		if (bayLesson) {
 			bayLesson.target(action, touchTargeting.resolve(contacts)?.id);
@@ -752,7 +755,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.screen === 'pause-panel') {
 			updateHud();
 			const contract = state.mission?.contract;
-			const operation = bayLesson?.mode === 'acceptance' ? 'Acceptance test · B-17' : bayLesson?.mode === 'breakout' ? 'Breakout' : bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}` : 'Relay 09';
+			const operation = bayLesson?.mode === 'acceptance' ? 'Acceptance test · B-17' : bayLesson?.mode === 'breakout' ? 'Breakout' : bayLesson ? 'Control check' : escape ? 'Stolen Freedom' : training ? 'Wayfarer training' : contract ? `${getPlanet(contract.planetId).name} / ${isLifeline(contract) ? 'Local dispatch' : getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Containment' : MISSION_NAMES[contract.kind]}` : 'Relay 09';
 			const detail = state.player.overheated ? `Shutdown / Restart at ${HEAT_RECOVERY}% heat`
 				: training && training.stage !== 'range' && inputMode === 'touch'
 					? trainingCopy(training.stage, false, { ...profile.settings, touch: true }).instruction : ui.status.textContent;
@@ -1112,7 +1115,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const setPaused = function (paused: boolean) {
 		if (campaignConflict) return;
 		if (paused) silenceAudio();
-		if (paused && navigation.screen === 'playing') {
+		if (paused && (navigation.screen === 'playing' || navigation.screen === 'launch')) {
 			// Only touch may resume following a moving contact.
 			pausedTargetId = aimMode === 'touch' ? state.player.targetId : undefined;
 			element('pause-mission').hidden = true;
@@ -1718,7 +1721,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				navigateShip('pilots', 'squad');
 			},
 			deploy: function () { navigateShip('pilots', 'squad'); },
-			abandon: function () { confirm(abortSortie, 'ABORT & RETURN TO SHIP', campaign.active && isContainment(campaign.active) ? 'No payment or favor. Aborting lets the colony grow.' : 'No payment, employer favor, or company reputation will be earned. The opposition reputation penalty from acceptance remains, and the opposition gains local influence.', 'ABORT THIS CONTRACT?'); },
+			abandon: function () { confirm(abortSortie, 'ABORT & RETURN TO SHIP', campaign.active && isLifeline(campaign.active) ? 'No payment or reputation. Check the local board to try again.' : campaign.active && isContainment(campaign.active) ? 'No payment or favor. Aborting lets the colony grow.' : 'No payment, employer favor, or company reputation will be earned. The opposition reputation penalty from acceptance remains, and the opposition gains local influence.', 'ABORT THIS CONTRACT?'); },
 			openGameMenu,
 		};
 		renderBridge(element('bridge'), campaign, destination, selectedContract, actions, briefingOrigin);
@@ -2062,6 +2065,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const contract = campaign.lastResult?.contract;
 		if (contract && getAuthoredStep(campaign.story, contract)) toTransmission();
 		else if (contract && isCharter(contract)) { destination = aboard().planetId; navigateShip('bridge', 'journal'); }
+		else if (contract && isLifeline(contract)) toShip();
 		else if (campaign.lastOperationDay) openOperations();
 		else toShip();
 	});
@@ -2346,6 +2350,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const showDayDebrief = function (results: readonly CampaignResult[], now: number, mode: DebriefMode, fieldReport?: ReturnType<typeof getOperationReport>) {
 		const first = results[0];
 		if (!first) return;
+		const relief = isLifeline(first.contract);
 		const step = getAuthoredStep(campaign.story, first.contract);
 		const won = results.filter(function (mission) { return mission.won; }).length;
 		const payment = results.reduce(function (total, mission) { return total + mission.payout; }, 0);
@@ -2364,14 +2369,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').replaceChildren();
 		reportContent(html`${results.map(function (mission) {
 			const { contract, crew, squad } = mission;
+			const cost = isContainment(contract) ? 'Civil relief' : `${getFaction(contract.opponent).shortName} standing cost at signing: ${contract.hostility}`;
+			const standing = isLifeline(contract) ? 'Local relief · No standing cost' : `+${mission.favor} favor with ${getFaction(contract.employer).shortName} · ${cost}`;
 			const rollText = function (check: NonNullable<CampaignResult['crew']>['objective']) { return `${check.passed ? 'passed' : 'failed'} · rolled ${check.roll} / needed ${check.chance} or less`; };
 			return html`<article class="day-report-line" data-operation-result=${contract.id} data-outcome=${mission.won ? 'won' : 'lost'}>
 				<div><span class="eyebrow">${carrierName(mission.shipId ?? 'wayfarer')} · ${crew ? 'Crew only' : 'Player-led'} · ${getPlanet(contract.planetId).name}</span><h3>${contract.title}</h3></div>
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>
-				<small>${mission.payout.toLocaleString()} CR · +${mission.favor} favor with ${getFaction(contract.employer).shortName} · ${isContainment(contract) ? 'Civil relief' : getFaction(contract.opponent).shortName + ' standing cost at signing: ' + contract.hostility} · +${mission.companyReputation} company reputation</small>
+				<small>${mission.payout.toLocaleString()} CR · ${standing} · +${mission.companyReputation} company reputation</small>
 			</article>
 			${isContainment(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'One nest eliminated.' : 'The brood held the site.'} ${campaign.day === mission.day ? infestationIntel(campaign, contract.planetId) || 'System cleared.' : ''}</p>` : ''}
 			${isCharter(contract) ? html`<p class="day-report-checks" data-dialog-text>${charterReport(campaign, mission)}</p>` : ''}
+			${isLifeline(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'Outstanding bills are paid from company funds at day’s end.' : 'Check the local board for another job. Lifeline stays available while stranded.'}</p>` : ''}
 			${mission.termsReceipt ? html`<p class="day-report-checks" data-dialog-text>${receiptText(mission.termsReceipt)}</p>` : ''}
 			${territoryReport(mission)}
 			${frontReport(mission)}
@@ -2394,8 +2402,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		})}${campaign.commandDecisions?.filter(function (entry) { return entry.day === first.day; }).map(function (entry) {
 			return html`<p class="day-report-checks" data-dialog-text>${carrierName(entry.shipId)} · ${entry.message}</p>`;
 		})}`);
-		element('result-upgrades').textContent = `+${reputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15`;
-		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : isCharter(first.contract) ? 'COMPANY LOG →' : 'OPERATIONS →';
+		const funds = relief ? `CURRENT COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
+		element('result-upgrades').textContent = `${funds}+${reputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15`;
+		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : isCharter(first.contract) ? 'COMPANY LOG →' : relief ? 'RETURN TO SHIP →' : 'OPERATIONS →';
 		element('result-company').hidden = !damage;
 		element('result-company').textContent = 'ENGINEERING →';
 		element('result-starmap').hidden = true;
@@ -2423,8 +2432,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').replaceChildren(...stats.map(function ([value, label]) { const node = document.createElement('div'); const strong = document.createElement('b'); const small = document.createElement('small'); strong.textContent = value ?? ''; small.textContent = label ?? ''; node.append(strong, small); return node; }));
 		const upgrades = element('result-upgrades');
 		reportContent(html`${frontReport(result)}${territoryReport(result)}${fieldLeadReport(result)}${transportReport(result)}${repairRepaymentReport(result)}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
-		const funds = step ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
-		upgrades.textContent = isContainment(contract) ? invasionBulletin(campaign) : `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
+		const funds = step || isLifeline(contract) ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
+		const consequence = isLifeline(contract) ? 'Local relief · No standing cost.' : `${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
+		upgrades.textContent = isContainment(contract) ? invasionBulletin(campaign) : `${funds}DAY ${result.day} · +${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${consequence}`;
 		element('restart').textContent = step ? 'CAMPAIGN CONTRACTS →' : 'RETURN TO SHIP →';
 		element('result-company').hidden = !step && !damage;
 		element('result-company').textContent = damage ? 'ENGINEERING →' : 'RIG BAY →';
@@ -2756,6 +2766,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const updateHud = function () {
 		const p = state.player;
 		const touchLayout = container.classList.contains('touch-enabled');
+		container.classList.toggle('acceptance-test', bayLesson?.mode === 'acceptance');
 		touchDecay.hidden = touchTank();
 		touchHeadlights.hidden = !touchLayout || state.mission?.map.timeOfDay !== 'night' || !playing() || p.hp <= 0;
 		touchHeadlights.toggleAttribute('disabled', p.overheated);
@@ -2796,10 +2807,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		radio.hidden = !transmission;
 		ui.phase.textContent = task.title;
-		const findRival = state.mission?.contract.duel && state.mission.stage === 'active' && p.targetId === undefined;
-		const rivalCue = inputMode === 'keyboard' ? 'Aim at the rival with the mouse'
-			: inputMode === 'touch' ? 'NEAREST to track' : 'Aim at the rival with the right stick';
-		ui.status.textContent = escapeRadio ? 'Head southeast to the green beacon.' : drill && inputMode === 'touch' ? touchDrillCue[drill] : findRival ? `${task.detail} · ${rivalCue}` : task.detail;
+		const rivalCue = duelCue(state, inputMode);
+		ui.status.textContent = escapeRadio ? 'Head southeast to the green beacon.' : drill && inputMode === 'touch' ? touchDrillCue[drill] : rivalCue ? `${task.detail} · ${rivalCue}` : task.detail;
 		if (bayHoldProgress) {
 			const progress = bayPractice?.direction?.progress ?? bayLesson?.holdProgress;
 			bayHoldProgress.hidden = progress === undefined || !playing();
@@ -2815,7 +2824,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			render(extraKills ? html`<strong>Bonus ${warzoneBonus(extraKills).toLocaleString()} CR</strong>${warzoneBreakdown(extraKills).map(function (line) { return html`<span>${line}</span>`; })}` : null, ui.warzoneTally);
 		}
 		const target = drill || bayLesson || pickup ? undefined : contact;
-		const solutions = target || aimMode === 'pointer' ? playerFiringSolution(state, p.targetId, aim) : [];
+		const solutions = target || aimMode === 'pointer' || state.mission?.contract.duel ? playerFiringSolution(state, p.targetId, aim) : [];
 		ui.scope.hidden = !target;
 		render(target ? targetReadout(state, target, touchLayout ? 'STOP' : combatPrompt('stop'), solutions) : nothing, ui.scope);
 		render(armorGauge(p.armor, state.time), ui.armor);
@@ -2908,8 +2917,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			button.title = `Group ${index + 1}${multiple ? ' · ' + group.mode.toUpperCase() : ''}\n${description}`;
 			button.setAttribute('aria-label', `${touchLayout ? 'Arm' : 'Fire'} ${button.title}${mapped}`);
 			const same = members.every(function (member) { return member.name === row.name; });
-			const compact = mortar ? 'MORTAR' : weapon.modelId === 'machine-gun' ? 'MG' : weapon.modelId === 'ppc' ? 'PPC' : row.name.replace('HAILSTORM/', 'HAIL/').replace('TRIDENT/', 'TRI/');
-			const model = touchLayout ? compact : row.name;
+			const model = touchLayout ? mortar ? 'MORTAR' : compactWeaponName(weapon) : row.name;
 			const showCount = multiple && (!touchLayout || model.length <= 4);
 			const name = !same ? 'MIXED' : showCount ? `${members.length}×${model}` : touchLayout ? model : `${row.name} · T${weapon.tier}`;
 			const title = button.querySelector('b');
@@ -2948,7 +2956,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
 			: p.overheated && !bayHeatDrill ? `SHUTDOWN / RESTART AT ${HEAT_RECOVERY}%` : breachWarning(state) || (showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
-				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '');
+				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? rivalCue.toUpperCase() || `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '');
 		const coolantPrompt = element('coolant').querySelector<HTMLElement>('.combat-prompt');
 		if (coolantPrompt) render(touchLayout ? nothing : combatPrompt('coolant'), coolantPrompt);
 		updateRadar();
@@ -3151,7 +3159,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			lastHud = 0;
 		}
 		// Apply zoom and drift before all mouse, touch and controller ground picking.
-		const framing = !bayLesson && !training && !escape && aimMode === 'touch'
+		const framing = (!escape || bayLesson) && aimMode === 'touch'
 			? touchTargeting.resolveCombat(state)?.point : undefined;
 		presentation.updateCamera(state, aimMode === 'pointer' ? pointer : undefined, hudObstructions, dt, framing);
 		if (combatInput) {
@@ -3408,7 +3416,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			touchTargetStatus.textContent = state.player.overheated ? 'WEAPONS OFFLINE'
 				: locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
 				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE';
-			const noContacts = !contacts.length && Boolean(training || bayLesson || !playerCombatTargets(state).length);
+			const noContacts = !contacts.length && !playerCombatTargets(state).length;
 			for (const action of ['touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', noContacts);
 		} else world.disableSystemGroup('renderer3d');
 	});

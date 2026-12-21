@@ -11,6 +11,7 @@ import { SQUAD_SIZE } from './pilots';
 import { isAuthoredContract } from './contract-chains';
 import { huntingFlint, meridianGarrison, meridianMap, meridianOperation, meridianOpposition, meridianReinforcement } from './meridian-field';
 import { isContainment } from './infestation';
+import { isLifeline } from './lifeline';
 import { PLAYABLE_FRAMES, type FrameId } from './frames';
 import { createBiomeLayout, type TerrainMap } from './biome-layout';
 import { createSpreadField } from './spread-field';
@@ -79,6 +80,7 @@ export type MissionSpawn = Point & (
 );
 const regularMobileCount = function (contract: Contract): number {
 	if (contract.duel) return 1;
+	if (isLifeline(contract)) return 2;
 	if (isContainment(contract)) return 4 + contract.tier;
 	const level = getContractTier(contract);
 	const roster = contract.kind === 'defend' || contract.kind === 'clearance' ? level.assault : level.patrol;
@@ -749,7 +751,8 @@ export const missionObjective = function (state: CombatStateView): string {
 	if (mission.contract.kind === 'recovery' || mission.contract.kind === 'acquisition') {
 		const holding = mission.captureSites?.find(function (site) { return !site.complete && site.holdTime > 0; });
 		const duration = mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;
-		const action = holding ? ` · ${separation(state.player, holding) <= CAPTURE_RADIUS ? 'hold' : 'squad holding'} ${(duration - holding.holdTime).toFixed(1)}s` : ' · enter a marked zone';
+		const action = holding ? ` · ${separation(state.player, holding) <= CAPTURE_RADIUS ? 'hold' : 'squad holding'} ${(duration - holding.holdTime).toFixed(1)}s`
+			: mission.contract.kind === 'recovery' ? ` · hold the cache for ${duration}s` : ` · hold each beacon for ${duration}s`;
 		if (mission.meridian?.operation === 'rescue') {
 			if (huntingFlint(state)) return 'Protect Flint · Destroy the marked Kestrel';
 			return holding ? `Recover Flint${action}` : `Reach Flint’s beacon · ${Math.round(separation(state.player, mission.map.objective))} m`;

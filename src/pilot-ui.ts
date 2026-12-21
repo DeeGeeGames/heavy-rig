@@ -209,7 +209,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			<strong>${contract?.title ?? 'No contract staged'}</strong>
 			<span>${count} / ${lineup.length} RIGS ASSIGNED</span>
 		</div>`,
-		...(options.length > 1 || options.length && !count || split ? [html`<div class="squad-options">
+		...(options.length > 1 || options.length && (!count || review?.issues.length) || split ? [html`<div class="squad-options">
 			${options.map(function (option) {
 				const assigned = option.operation.lineup.filter(function (seat) { return seat.pilotId; }).length;
 				return html`<button type="button" data-form-squad=${option.formation} @click=${function () { actions.formSquad(option.formation); }}>${option.label} · ${assigned}</button>`;
@@ -238,7 +238,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
 		actions: html`
-			${operation ? html`<button class="primary" id="company-deploy" @click=${actions.reviewDayOrders}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
+			${operation ? html`<button class="primary" id="company-deploy" ?data-menu-initial=${review?.issues.length === 0} @click=${actions.reviewDayOrders}>REVIEW DAY ORDERS →</button>` : campaign.active ? html`<button class="primary" id="company-deploy" ?disabled=${!ready} @click=${actions.deploy}>${count > 1 ? 'DEPLOY SQUAD' : 'DEPLOY SOLO'} ↘</button>` : html`<button class="primary" @click=${function () { actions.navigate('bridge'); }}>FIND CONTRACT →</button>`}
 			${operation ? html`<button class="text-button" data-remove-operation @click=${actions.removeOperation}>REMOVE FROM DAY ORDERS</button>` : ''}
 			<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RIG BAY →</button>
 		`,

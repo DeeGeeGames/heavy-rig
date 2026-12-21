@@ -65,7 +65,7 @@ const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateR
 	const offline = enemy.loadout?.find(function (mount) { return mount.offline; });
 	const facing = enemy.armor?.[side] === 0 ? side + ' breach' : plate ? 'Front plate' : side + ' armor';
 	const hint = offline ? `${shortName(offline)} offline · ${Math.ceil(offline.cooldown)}s`
-		: opening ? html`${progress >= 1 ? 'Aimed' : progress > 0 ? `Aiming ${Math.floor(progress * 100)}%` : html`Hold <span class="combat-prompt">${stop}</span> + fire`} · ${shortName(opening.mount)}`
+		: opening ? html`${progress >= 1 ? 'Aimed' : progress > 0 ? `Aiming ${Math.floor(progress * 100)}%` : html`Hold <span class="combat-prompt">${stop}</span> + fire`} → disable ${shortName(opening.mount)}`
 		: enemy.armor?.front === 0 ? 'Drive impaired' : enemy.armor?.rear === 0 ? 'Cooling impaired' : nothing;
 	return html`<div class="scope-detail">
 		${armorGauge(enemy.armor, state.time, progress >= 1 ? p.armTrack?.arm : side)}

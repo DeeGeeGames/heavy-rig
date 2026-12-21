@@ -1,4 +1,5 @@
 import { isContainment } from './infestation';
+import { isLifeline } from './lifeline';
 import { getFaction, type Campaign } from './campaign';
 import type { Contract, FactionId } from './campaign-types';
 import { carrierIds, isCarrierId, type CarrierId } from './carriers';
@@ -15,6 +16,7 @@ export const permitsFaction = function (campaign: Campaign, id: CarrierId, axis:
 	return ruleValue(campaign, id, axis, faction) ?? ruleValue(campaign, 'company', axis, faction) ?? true;
 };
 export const contractPolicyIssue = function (campaign: Campaign, id: CarrierId, contract: Contract): string | undefined {
+	if (isLifeline(contract)) return id === 'wayfarer' ? undefined : 'Local relief requires the Wayfarer.';
 	if (!permitsFaction(campaign, id, 'employer', contract.employer)) return `Faction policy bars work for the ${getFaction(contract.employer).name}.`;
 	if (!isContainment(contract) && !permitsFaction(campaign, id, 'opponent', contract.opponent)) return `Faction policy protects the ${getFaction(contract.opponent).name} from attack.`;
 	return undefined;
