@@ -1,6 +1,3 @@
-// ECSpresso needs these methods during startup on older browsers.
-import 'core-js/modules/es.map.get-or-insert.js';
-import 'core-js/modules/es.map.get-or-insert-computed.js';
 import { armorGauge, breachWarning, solutionWarning, targetReadout } from './combat-readout';
 import { reviewFleetDay } from './fleet-day';
 import { executeShipClock, reviewShipClock, shipClockLog, shipClockOutcome, shipClockStopReason } from './ship-clock';

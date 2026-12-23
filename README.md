@@ -80,6 +80,9 @@ that opened it.
 
 ## Install the web game
 
+Use Chrome or Edge 145+, Firefox 144+, or Safari 26.2+. The game requires
+native support for `Map.prototype.getOrInsert` and `Map.prototype.getOrInsertComputed`.
+
 Open **Heavy Rig** online and wait for **Ready for offline play** on the title
 screen. Select **Install game** when offered, or use your browser’s install
 command. On iPhone and iPad, use Safari’s **Share → Add to Home Screen**.

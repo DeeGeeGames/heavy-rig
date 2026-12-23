@@ -27,7 +27,6 @@
 		"mech:builder": "bun run scripts/mech-design/builder.ts"
 	},
 	"dependencies": {
-		"core-js": "3.52.0",
 		"d3-contour": "4.0.3",
 		"ecspresso": "0.29.0",
 		"lit-html": "3.3.3",
