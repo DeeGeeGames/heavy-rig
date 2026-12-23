@@ -17,14 +17,34 @@ test('female portrait recipes stay fixed for authored pilots and both saved recr
 	expect(femalePortraitRecipe('recruit-v2:0:meridian:1')).toEqual({ head: 'F03', eyes: 'F05', nose: 'F12', mouth: 'F06', hair: 'F12', hairColor: 'blond' });
 });
 
-test('a new hair color reaches the brows and moustache without tinting the eyes or recovered forehead', function () {
-	const emptyLayers = function (): Layers {
-		return {
-			base: new Uint8ClampedArray(width * height * 4), eyes: new Uint8ClampedArray(width * height * 4),
-			nose: new Uint8ClampedArray(width * height * 4), mouth: new Uint8ClampedArray(width * height * 4),
-			hair: new Uint8ClampedArray(width * height * 4), facial: new Uint8ClampedArray(width * height * 4),
-		};
+const emptyLayers = function (): Layers {
+	return {
+		base: new Uint8ClampedArray(width * height * 4), eyes: new Uint8ClampedArray(width * height * 4),
+		nose: new Uint8ClampedArray(width * height * 4), mouth: new Uint8ClampedArray(width * height * 4),
+		hair: new Uint8ClampedArray(width * height * 4), facial: new Uint8ClampedArray(width * height * 4),
 	};
+};
+
+test('one-bit canvas noise on portrait ownership leaves skin and intentional transparent cutouts intact', function () {
+	const art = emptyLayers();
+	const masks = emptyLayers();
+	const skin = [219, 138, 111, 255];
+	const cheek = (65 * width + 35) * 4;
+	const hairEdge = (28 * width + 24) * 4;
+	art.base.set(skin, cheek);
+	art.base.set(skin, hairEdge);
+	// Both source hair pixels are transparent, but only the edge is owned by the hair layer.
+	masks.hair.set([1, 0, 0, 0], cheek);
+	masks.hair.set([254, 0, 0, 255], hairEdge);
+	const tone: readonly RGB[] = [[70, 30, 35], [219, 138, 111]];
+	const portrait = composePortrait({ art: [art], masks: [masks], ramps: [tone] }, {
+		base: 0, eyes: 0, nose: 0, mouth: 0, hair: 0, facial: -1, hairColor: 'brown',
+	});
+	expect([...portrait.subarray(cheek, cheek + 4)]).toEqual(skin);
+	expect(at(portrait, hairEdge + 3)).toBe(0);
+});
+
+test('a new hair color reaches the brows and moustache without tinting the eyes or recovered forehead', function () {
 	const art = emptyLayers();
 	const masks = emptyLayers();
 	const brow = (44 * width + 35) * 4;

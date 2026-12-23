@@ -101,13 +101,17 @@ const eyePigment = function (x: number, y: number, group: EyeGroup, rgb: RGB, un
 	return Math.max(opening, brow * Math.max(dark, smooth((chroma - 18) / 32)));
 };
 
+const ownsFeaturePixel = function (mask: Pixels, offset: number): boolean {
+	// Red stores binary ownership. Canvas privacy noise can turn an unowned 0 into 1.
+	return at(mask, offset) >= 128;
+};
+
 const restoreNative = function (
 	output: Pixels, source: Pixels, mask: Pixels, tint: Tint | undefined,
 	editedFeatures: Uint8Array | null = null, underlyingBrows?: Tint,
 ): void {
 	for (let offset = 0; offset < output.length; offset += 4) {
-		const ownsPixel = at(mask, offset);
-		if (!ownsPixel) continue;
+		if (!ownsFeaturePixel(mask, offset)) continue;
 		const coverage = at(mask, offset + 1);
 		const opaque = Boolean(at(source, offset + 3));
 		const rgb = pixel(source, offset);
@@ -336,7 +340,7 @@ const compose = function (lib: PortraitLibrary, recipe: Omit<PortraitRecipe, 'ha
 				if (sx < 0 || sx >= width) continue;
 				const from = (sy * width + sx) * 4;
 				const to = (y * width + x) * 4;
-				if (!at(mask, from) || !at(source, from + 3)) continue;
+				if (!ownsFeaturePixel(mask, from) || !at(source, from + 3)) continue;
 				const amount = at(mask, from + 1) / 255;
 				if (!amount) continue;
 				const occupied = Boolean(at(output, to + 3));
