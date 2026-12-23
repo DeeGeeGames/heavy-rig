@@ -1,3 +1,6 @@
+// ECSpresso needs these methods during startup on older browsers.
+import 'core-js/modules/es.map.get-or-insert.js';
+import 'core-js/modules/es.map.get-or-insert-computed.js';
 import { armorGauge, breachWarning, solutionWarning, targetReadout } from './combat-readout';
 import { reviewFleetDay } from './fleet-day';
 import { executeShipClock, reviewShipClock, shipClockLog, shipClockOutcome, shipClockStopReason } from './ship-clock';
@@ -3391,7 +3394,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	world.addSystem('battlefield-presentation').inPhase('postUpdate').before(transform3DSystems.propagate).setProcess(function ({ dt }) {
 		if (battlefieldVisible()) {
-			world.enableSystemGroup('renderer3d');
+			world.enableSystemGroup(presentation.rendererGroup);
 			const elapsed = advanceSortieEnding(dt);
 			const pickupElapsed = sortieEnding?.kind === 'pickup' ? elapsed : undefined;
 			const defeatElapsed = sortieEnding?.kind === 'fall' ? elapsed : 0;
@@ -3418,7 +3421,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE';
 			const noContacts = !contacts.length && !playerCombatTargets(state).length;
 			for (const action of ['touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', noContacts);
-		} else world.disableSystemGroup('renderer3d');
+		} else world.disableSystemGroup(presentation.rendererGroup);
 	});
 	world.addSystem('browser-feedback').inPhase('render').setPriority(-100).setProcess(function () {
 		const now = frameTime;

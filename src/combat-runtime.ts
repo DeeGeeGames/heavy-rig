@@ -82,12 +82,27 @@ export const createCombatRuntime = function () {
 	let enemyId: ((id: number) => number | undefined) | undefined;
 	let controls = function (): Controls { return { drive: 0, turn: 0, stop: false, aim: { x: 900, y: 450 }, fire: [false, false, false, false], coolant: false }; };
 	let hooks: CombatHooks = {};
-	const refs = { begin: defineSystemRef('combat:begin'), cooling: defineSystemRef('combat:cooling'), movement: defineSystemRef('combat:movement'), weapons: defineSystemRef('combat:weapons'), squadmates: defineSystemRef('combat:squadmates'), spawning: defineSystemRef('combat:spawning'), enemies: defineSystemRef('combat:enemies'), intel: defineSystemRef('combat:intel'), artillery: defineSystemRef('combat:artillery'), projectiles: defineSystemRef('combat:projectiles'), deaths: defineSystemRef('combat:deaths'), effects: defineSystemRef('combat:effects'), outcome: defineSystemRef('combat:outcome') };
+	const combatGroup = 'combat';
+	const refs = {
+		begin: defineSystemRef('combat:begin'),
+		cooling: defineSystemRef('combat:cooling'),
+		movement: defineSystemRef('combat:movement'),
+		weapons: defineSystemRef('combat:weapons'),
+		squadmates: defineSystemRef('combat:squadmates'),
+		spawning: defineSystemRef('combat:spawning'),
+		enemies: defineSystemRef('combat:enemies'),
+		intel: defineSystemRef('combat:intel'),
+		artillery: defineSystemRef('combat:artillery'),
+		projectiles: defineSystemRef('combat:projectiles'),
+		deaths: defineSystemRef('combat:deaths'),
+		effects: defineSystemRef('combat:effects'),
+		outcome: defineSystemRef('combat:outcome'),
+	};
 	const plugin = definePlugin('heavy-rig:combat')
 		.withComponentTypes<CombatComponents>()
 		.withResourceTypes<CombatResources>()
 		.withEventTypes<{ combatEvent: { event: CombatEvent; time: number }; combatStepFinished: { events: readonly CombatEvent[]; weaponCues: readonly WeaponCue[]; time: number } }>()
-		.withGroups<'combat'>()
+		.withGroups(combatGroup)
 		.install(function (world, onCleanup) {
 			const empty = createState();
 			world.addResource('combatOrdering', { next: 0 });
@@ -304,7 +319,7 @@ export const createCombatRuntime = function () {
 					if (enemy && enemy.armor?.breach !== before.breach) world.markChanged(before.id, 'enemyWeapons');
 				}
 			};
-			world.addSystem('combat:begin').withRef(refs.begin).inPhase('fixedUpdate').inGroup('combat').withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatConfig', 'combatProgress', 'combatStats', 'combatMission'])
+			world.addSystem(refs.begin).inPhase('fixedUpdate').inGroup(combatGroup).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatConfig', 'combatProgress', 'combatStats', 'combatMission'])
 				.setProcess(function ({ resources }) {
 					const session = resources.combatSession;
 					session.active = session.enabled && Boolean(state) && state?.outcome === 'playing' && session.training?.stage !== 'complete';
@@ -317,26 +332,26 @@ export const createCombatRuntime = function () {
 					session.before = { x: state.player.x, y: state.player.y, angle: state.player.angle, hits: state.stats.shotsHit };
 					resources.combatControls.current = session.training ? prepareTraining(session.training, resources.combatControls.raw) : resources.combatControls.raw;
 				});
-			world.addSystem('combat:cooling').withRef(refs.cooling).inPhase('fixedUpdate').inGroup('combat').after(refs.begin).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatProgress', 'combatFeedback', 'combatStats'])
+			world.addSystem(refs.cooling).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.begin).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatProgress', 'combatFeedback', 'combatStats'])
 				.addQuery('reactors', { with: ['player', 'reactor', 'weaponBank'] }).setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; coolingStep(state, resources.combatControls.current, dt); markAll('weaponBank'); });
-			world.addSystem('combat:movement').withRef(refs.movement).inPhase('fixedUpdate').inGroup('combat').after(refs.cooling).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatMission', 'combatFeedback', 'combatStats'])
+			world.addSystem(refs.movement).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.cooling).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatMission', 'combatFeedback', 'combatStats'])
 				.addQuery('pilots', { with: ['player', 'position', 'heading', 'drive', 'aim', 'reactor'] }).addQuery('squadmates', { with: ['squadmate'] }).addQuery('enemies', { with: ['enemy', 'health'] }).setProcess(function ({ resources, dt }) { if (resources.combatSession.active && state) movementStep(state, resources.combatControls.current, dt); });
-			world.addSystem('combat:weapons').withRef(refs.weapons).inPhase('fixedUpdate').inGroup('combat').after(refs.movement).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatFeedback', 'combatStats', 'combatMission', 'combatProgress'])
+			world.addSystem(refs.weapons).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.movement).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatConfig', 'combatFeedback', 'combatStats', 'combatMission', 'combatProgress'])
 				.addQuery('structures', { with: ['structure'] }).addQuery('targets', { with: ['enemy', 'health'] }).addQuery('weapons', { with: ['player', 'weaponBank', 'reactor', 'drive'] }).setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackDamageTargets(function () { weaponsStep(current, resources.combatControls.current, dt); }); markAll('weaponBank'); });
-			world.addSystem('combat:squadmates').withRef(refs.squadmates).inPhase('fixedUpdate').inGroup('combat').after(refs.weapons).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatFeedback', 'combatStats', 'combatMission', 'combatProgress'])
+			world.addSystem(refs.squadmates).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.weapons).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatFeedback', 'combatStats', 'combatMission', 'combatProgress'])
 				.addQuery('squadmates', { with: ['squadmate'] }).setProcess(function ({ queries, resources, dt }) {
 					if (!resources.combatSession.active || !state) return;
 					const current = state;
 					trackDamageTargets(function () { squadmatesStep(current, dt); });
 					for (const mate of queries.squadmates) if (mate.components.squadmate.hp > 0) world.markChanged(mate.id, 'squadmate');
 				});
-			world.addSystem('combat:spawning').withRef(refs.spawning).inPhase('fixedUpdate').inGroup('combat').after(refs.squadmates).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatConfig', 'combatFeedback'])
+			world.addSystem(refs.spawning).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.squadmates).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatConfig', 'combatFeedback'])
 				.setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; spawningStep(state, dt); markAll('warning'); });
-			world.addSystem('combat:enemies').withRef(refs.enemies).inPhase('fixedUpdate').inGroup('combat').after(refs.spawning).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatFeedback', 'combatProgress'])
+			world.addSystem(refs.enemies).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.spawning).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatFeedback', 'combatProgress'])
 				.addQuery('enemies', { with: ['enemy', 'position', 'heading', 'health', 'enemyWeapons', 'enemyReactor'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackSquadmateDamage(function () { enemiesStep(current, dt); }); markAll('enemy'); markAll('enemyWeapons'); markAll('enemyReactor'); });
-			world.addSystem('combat:intel').withRef(refs.intel).inPhase('fixedUpdate').inGroup('combat').after(refs.enemies).withResources(['combatSession', 'combatMission', 'combatProgress', 'combatConfig'])
+			world.addSystem(refs.intel).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.enemies).withResources(['combatSession', 'combatMission', 'combatProgress', 'combatConfig'])
 				.setProcess(function ({ resources }) { if (resources.combatSession.active && state) updateBattlefieldIntel(state); });
-			world.addSystem('combat:artillery').withRef(refs.artillery).inPhase('fixedUpdate').inGroup('combat').after(refs.intel).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
+			world.addSystem(refs.artillery).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.intel).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
 				.addQuery('strikes', { with: ['artillery'] }).setProcess(function ({ queries, resources, dt }) {
 					if (!resources.combatSession.active || !state) return;
 					const current = state;
@@ -345,9 +360,9 @@ export const createCombatRuntime = function () {
 					} else artilleryStep(current, dt, current.time);
 					markAll('artillery');
 				});
-			world.addSystem('combat:projectiles').withRef(refs.projectiles).inPhase('fixedUpdate').inGroup('combat').after(refs.artillery).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
+			world.addSystem(refs.projectiles).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.artillery).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatStats', 'combatFeedback', 'combatProgress'])
 				.addQuery('structures', { with: ['structure'] }).addQuery('targets', { with: ['enemy', 'health'] }).addQuery('projectiles', { with: ['projectile'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackDamageTargets(function () { projectilesStep(current, dt); }, true); markAll('projectile'); });
-			world.addSystem('combat:deaths').withRef(refs.deaths).inPhase('fixedUpdate').inGroup('combat').after(refs.projectiles).withResources(['combatSession', 'combatOrdering', 'combatStats', 'combatProgress', 'combatFeedback', 'combatMission'])
+			world.addSystem(refs.deaths).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.projectiles).withResources(['combatSession', 'combatOrdering', 'combatStats', 'combatProgress', 'combatFeedback', 'combatMission'])
 				.addQuery('damaged', { with: ['enemy', 'health'], mutates: [] }).runWhenEmpty().setProcess(function ({ queries, resources }) {
 					if (!resources.combatSession.active || !state) return;
 					const current = state;
@@ -360,11 +375,11 @@ export const createCombatRuntime = function () {
 						world.addComponents(source.id, { wreck, combatOrder: nextOrder() });
 					});
 				});
-			world.addSystem('combat:effects').withRef(refs.effects).inPhase('fixedUpdate').inGroup('combat').after(refs.deaths).withResources(['combatSession'])
+			world.addSystem(refs.effects).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.deaths).withResources(['combatSession'])
 				.addQuery('effects', { with: ['effect'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; effectsStep(state, dt); markAll('effect'); });
-			world.addSystem('combat:outcome').withRef(refs.outcome).inPhase('fixedUpdate').inGroup('combat').after(refs.effects).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatFeedback', 'combatConfig'])
+			world.addSystem(refs.outcome).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.effects).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatFeedback', 'combatConfig'])
 				.setProcess(function ({ resources, dt }) { if (resources.combatSession.active && state) outcomeStep(state, dt); });
-			world.addSystem('combat:finish').inPhase('fixedUpdate').inGroup('combat').after(refs.outcome).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatProgress', 'combatMission', 'combatConfig', 'combatStats'])
+			world.addSystem('combat:finish').inPhase('fixedUpdate').inGroup(combatGroup).after(refs.outcome).withResources(['combatSession', 'combatOrdering', 'combatControls', 'combatFeedback', 'combatProgress', 'combatMission', 'combatConfig', 'combatStats'])
 				.setProcess(function ({ resources, dt }) {
 					const session = resources.combatSession; if (!session.active || !state) return;
 					if (session.training && session.before) finishTraining(session.training, resources.combatControls.raw, dt, session.before);
