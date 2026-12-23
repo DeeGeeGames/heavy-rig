@@ -244,14 +244,15 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			battlefieldFog.draw(fieldView ? overlay.state.mission?.fog : undefined, overlay.state.time, camera, scene, legacy?.frameDepth,
 				lighting, lamps);
 		};
+		const rendererGroup = 'renderer3d' as const;
 		const plugin = definePlugin('heavy-rig-presentation')
 			.withComponentTypes<Renderer3DComponentTypes & { mechView: MechView; enemy: Unit; wreck: Wreck; combatOrder: number }>()
 			.withEventTypes<Renderer3DEventTypes>()
 			.withResourceTypes<Renderer3DResourceTypes>()
-			.withGroups<'renderer3d'>()
+			.withGroups(rendererGroup)
 			.install(function (world, onCleanup) {
 				if (views) throw new Error('Presentation is already attached to a world');
-				world.installPlugin(createRenderer3DPlugin({ renderer, scene, camera, startLoop: false, renderFrame }));
+				world.installPlugin(createRenderer3DPlugin({ systemGroup: rendererGroup, renderer, scene, camera, startLoop: false, renderFrame }));
 				world.registerDispose('mechView', function ({ value }) { stacks.remove(value.model.root); value.headlights?.dispose(); value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
 				const ensure: ViewBindings['ensure'] = function (id, kind, commander = false, frame = 'warden', skin = 'original', entryPlanes, siloWeapon) {
@@ -413,7 +414,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			resize(state, width, height);
 		};
 		return {
-			plugin,
+			plugin, rendererGroup,
 			footfall: objects.footfall,
 			updateCamera,
 			bind: function (entities: CombatEntities) { combat = entities; },

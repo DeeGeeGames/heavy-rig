@@ -80,6 +80,9 @@ that opened it.
 
 ## Install the web game
 
+Use Chrome or Edge 145+, Firefox 144+, or Safari 26.2+. The game requires
+native support for `Map.prototype.getOrInsert` and `Map.prototype.getOrInsertComputed`.
+
 Open **Heavy Rig** online and wait for **Ready for offline play** on the title
 screen. Select **Install game** when offered, or use your browser’s install
 command. On iPhone and iPad, use Safari’s **Share → Add to Home Screen**.
@@ -1227,6 +1230,10 @@ bun run dev
 
 This fetches the shipped models and audio plus the design references used by
 the tests. For all authoring assets, run `git lfs pull` without an include filter.
+
+Use `bun run typecheck` to run the native TypeScript 7 compiler installed as
+`@typescript/native`. The separate `typescript` package stays on 6 for
+`typescript-eslint` until its peer range supports 7.
 
 Bun's native HTML development server bundles TypeScript, CSS, and fonts with
 hot reload. To inspect model animations without starting a campaign:
