@@ -3,11 +3,12 @@ import { isCivilRelief, isLifeline } from './lifeline';
 import { frontNews, fleetOutlook } from './front-intel';
 import { offensives } from './fronts';
 import { termsSummary } from './contract-terms';
-import { boundedReputation, getFaction, type Campaign } from './campaign';
+import { boundedReputation, getFaction, getPlannedOperation, type Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
 import { fleetUpkeepBreakdown, MAX_DAY, nextUpkeepDay } from './company';
 import { advanceFleetDays, canAdvanceFleet, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
 import { getFleetOrder, prepareFleetDepartures } from './fleet-orders';
+import { squadNames } from './contract-assignments';
 import { rigName } from './rigs';
 import { getPlanet, JUMP_FARE_PER_LEG, tripDays } from './universe';
 
@@ -23,6 +24,7 @@ export interface ShipClockEvent {
 	readonly day: number;
 	readonly text: string;
 	readonly detail?: string;
+	readonly editOperationId?: string;
 }
 export interface ShipClockReview {
 	readonly targets: readonly ShipClockTarget[];
@@ -88,16 +90,33 @@ const scheduledOrders = function (before: Campaign, prepared: Campaign) {
 
 type FleetPlan = ReturnType<typeof reviewFleetDay>;
 
+const heldOrderEvents = function (campaign: Campaign, plan: FleetPlan): ShipClockEvent[] {
+	const { day } = campaign;
+	const blocked = plan.entries.filter(function (entry) { return entry.issues.length; });
+	const events = blocked.map(function ({ operation: { contract, shipId }, issues }): ShipClockEvent {
+		const manual = getPlannedOperation(campaign, contract.id);
+		return {
+			day, text: `“${contract.title}” · ${carrierName(shipId)}${manual ? '' : ' · Commander’s plan'}`,
+			detail: issues.join(' '),
+			...(manual ? { editOperationId: manual.contract.id } : {}),
+		};
+	});
+	const other = plan.issues.filter(function (issue) { return !blocked.some(function (entry) { return entry.issues.includes(issue); }); });
+	if (other.length) events.push({ day, text: 'New day orders stay on hold', detail: other.join(' ') });
+	return events;
+};
+
 const operationEvents = function (plan: FleetPlan): ShipClockEvent[] {
 	const { day } = plan.projected, standing = { ...plan.projected.reputation };
 	const events = plan.entries.map(function ({ operation, live }) {
-		const { contract, shipId } = operation;
-		if (isLifeline(contract)) return { day, text: 'Launch “Lifeline”', detail: 'Recover the convoy data and extract. No faction penalties.' };
-		if (isContainment(contract)) return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`, detail: carrierName(shipId) + ' · Eliminate one nest on extraction. No faction penalties.' };
+		const { contract, shipId, lineup } = operation;
+		const squad = `${carrierName(shipId)} · ${squadNames(lineup)}`;
+		const text = `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`;
+		if (isLifeline(contract)) return { day, text, detail: `${squad}. Recover the convoy data and extract. No faction penalties.` };
+		if (isContainment(contract)) return { day, text, detail: `${squad}. Eliminate one nest on extraction. No faction penalties.` };
 		const current = standing[contract.opponent], next = boundedReputation(current - contract.hostility);
 		standing[contract.opponent] = next;
-		return { day, text: `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`,
-			detail: `${live ? 'Player-led sortie' : 'Crew-led sortie'} · ${carrierName(shipId)}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
+		return { day, text, detail: `${squad}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
 	});
 	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !isCivilRelief(contract); });
 	return [...events, ...fleetOutlook(plan.projected, contracts).map(function (detail) { return { day, text: 'If all teams succeed', detail }; })];
@@ -157,7 +176,7 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 	const events: ShipClockEvent[] = [...departures], pauses = new Set<ShipClockEvent>();
 	if (waiting) {
 		if (campaign.active) events.push({ day, text: `“${campaign.active.title}” stays signed`, detail: 'Engineering and paid travel progress before deployment.' });
-		else events.push({ day, text: 'New day orders stay on hold', detail: plan.issues.join(' ') });
+		else events.push(...heldOrderEvents(campaign, plan));
 	} else {
 		events.push(...operationEvents(plan));
 		if (plan.entries.length) {
@@ -210,6 +229,7 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 	if (early) summary = `Selected target ${dayLabel(selected.day)} · first stop ${dayLabel(firstStopDay)}`;
 	if (early && advance > 1 && runOrders) summary += ' · new orders can stop the advance sooner';
 	if (waiting) summary += ' · new orders stay on hold';
+	if (waiting && campaign.operations?.length) summary += '. Squads stay assigned and won’t launch.';
 	if (live) summary = `${dayLabel(tomorrow)} settles when your squad returns.`;
 	let command = waiting ? 'Wait 1 day' : 'Advance 1 day';
 	if (selected.id === 'event') command = 'Advance to next fleet event';

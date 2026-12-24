@@ -1,3 +1,4 @@
+import { squadAssignment, type AssignmentChange } from './contract-assignments';
 import { carrierName, type CarrierId } from './carriers';
 import { getFleetOrder } from './fleet-orders';
 import { B17_RIG_ID, rigFrameId, rigName, type RigId } from './rigs';
@@ -12,7 +13,7 @@ import { canEquipWeapon, getHardpoints, numberedHardpoints, weaponNumber, type H
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
 import { getAuthoredStep } from './contract-chains';
-import { availableMountWeapons, availableWeapons, canRefit, getOwnedMech, getRigSaleOffers, fleetUpkeepBreakdown, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
+import { availableMountWeapons, availableWeapons, canRefit, deploymentIssue, getOwnedMech, getRigSaleOffers, fleetUpkeepBreakdown, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
 import { frameWeight, loadedMounts, usableMount } from './combat-resources';
@@ -37,6 +38,8 @@ export interface CompanyActions {
 	picker: ChoicePicker;
 	skin: LiveryPresetId;
 	operation?: PlannedOperation | undefined;
+	editOperation: (id: string) => void;
+	changeAssignment: (change: AssignmentChange) => void;
 	reviewDayOrders: () => void;
 	removeOperation: () => void;
 	selectSkin: (skin: LiveryPresetId, focusFaction?: FactionId) => void;
@@ -165,10 +168,12 @@ export const clearAssignmentPicker = function (root: HTMLElement) {
 	const view = views.get(root);
 	if (view) delete view.assignment;
 };
-const assignedPilot = function (campaign: Campaign, frame: RigId) {
-	const lineup = campaign.operations?.length ? campaign.operations.flatMap(function (operation) { return operation.lineup; }) : campaign.preferredLineup ?? campaign.lineup;
-	const pilotId = lineup.find(function (entry) { return entry.frameId === frame; })?.pilotId;
-	return pilotId ? getPilot(pilotId).callsign : undefined;
+const rigAssignment = function (campaign: Campaign, shipId: CarrierId, frame: RigId) {
+	const { seat, operation, contract } = squadAssignment(campaign, shipId, function (entry) { return entry.frameId === frame; });
+	const callsign = seat?.pilotId ? getPilot(seat.pilotId).callsign : undefined;
+	const pilot = callsign && !contract ? `Preferred · ${callsign}` : callsign;
+	const reservation = contract ? `${operation ? 'Reserved' : 'Accepted'} · ${contract.title}` : undefined;
+	return { pilot, reservation, operation, summary: [pilot, reservation].filter(Boolean).join(' · ') };
 };
 
 const liveryItems = function (actions: CompanyActions, deployed: boolean) {
@@ -256,8 +261,14 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 	const slot = editor.slot;
 	const selectedHardpoint = slot === null ? undefined : hardpoints[slot];
 	const equipment = slot !== null && selectedHardpoint !== undefined && !order;
-	const story = campaign.active && getAuthoredStep(campaign.story, campaign.active);
-	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild in Engineering, then use Calendar to finish it.' : !loadedMounts(mech.loadout, mech.reserves).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : 'Assign this rig to a pilot in Pilots → Squad.';
+	const selected = rigAssignment(campaign, actions.shipId, mech.frameId);
+	const squadButton = html`<button class="secondary" @click=${function () {
+		if (selected.operation) actions.editOperation(selected.operation.contract.id);
+		else actions.navigate('pilots', 'squad');
+	}}>SQUAD LINEUP →</button>`;
+	const active = actions.shipId === 'wayfarer' ? campaign.active : undefined;
+	const story = active && getAuthoredStep(campaign.story, active);
+	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild in Engineering, then use Calendar to finish it.' : !loadedMounts(mech.loadout, mech.reserves).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : selected.reservation ? '' : 'Assign this rig to a pilot in Pilots → Squad.';
 	const mounts = numberedHardpoints(frame.id).map(function ({ hardpoint, slot: index, number }) {
 		const weaponId = editor.loadout[index]; const weapon = weaponId ? getWeapon(weaponId) : undefined;
 		const different = weaponId !== mech.loadout[index] || editor.reserves[index] !== mech.reserves[index];
@@ -276,11 +287,21 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 		{ id: 'fleet', label: 'Rigs', items: [
 			html`<span class="eyebrow">${campaign.fleet.length} RIGS OWNED</span>`,
 			...(campaign.transit ? textItems('Rig selection is available on arrival.') : []),
-			...campaign.fleet.map(function (owned) { const definition = getFrame(rigFrameId(owned.frameId)); const job = workOrderFor(campaign, owned.frameId); const pilot = assignedPilot(campaign, owned.frameId); return html`<button class="fleet-frame" data-owned-frame=${owned.frameId} aria-pressed=${owned.frameId === campaign.selectedFrame} ?disabled=${Boolean(campaign.transit)} @click=${function () { actions.selectFrame(owned.frameId); }} style="--frame-color:${definition.color}"><span>${definition.mass}T / ${definition.role}</span><b>${rigName(owned.frameId)}</b><small>${definition.variantName}${pilot ? ` · ${pilot}` : ''}</small>${renderHullIntegrity(owned.integrity)}<small>${job ? `READY DAY ${job.readyDay}` : owned.integrity <= 0 ? 'REPAIR REQUIRED' : 'AVAILABLE'}</small></button>`; }),
+			...campaign.fleet.map(function (owned) {
+				const definition = getFrame(rigFrameId(owned.frameId));
+				const job = workOrderFor(campaign, owned.frameId);
+				const { pilot, reservation } = rigAssignment(campaign, actions.shipId, owned.frameId);
+				const issue = job ? `READY DAY ${job.readyDay}` : owned.integrity <= 0 ? 'REPAIR REQUIRED' : deploymentIssue(campaign, owned.frameId) ? 'CHECK LOADOUT' : undefined;
+				return html`<button class="fleet-frame" data-owned-frame=${owned.frameId} aria-pressed=${owned.frameId === campaign.selectedFrame} ?disabled=${Boolean(campaign.transit)} @click=${function () { actions.selectFrame(owned.frameId); }} style="--frame-color:${definition.color}">
+					<span>${definition.mass}T / ${definition.role}</span><b>${rigName(owned.frameId)}</b><small>${definition.variantName}${pilot ? ` · ${pilot}` : ''}</small>
+					${renderHullIntegrity(owned.integrity)}
+					<small class=${reservation ? 'rig-reserved' : nothing}>${[reservation, issue].filter(Boolean).join(' · ') || 'AVAILABLE'}</small>
+				</button>`;
+			}),
 			...textItems('Each rig has its own equipment, condition, ammunition settings, and workshop crew. Market rigs arrive with complete compatible weapon packages scaled to company reputation and standard ammunition.'),
-		], actions: html`<button class="secondary" @click=${function () { actions.navigate('market', 'rigs'); }}>ACQUIRE RIG →</button><button class="secondary" @click=${function () { actions.navigate('pilots', 'squad'); }}>SQUAD LINEUP →</button>` },
+		], actions: html`<button class="secondary" @click=${function () { actions.navigate('market', 'rigs'); }}>ACQUIRE RIG →</button>${squadButton}` },
 		{ id: 'condition', label: 'Condition', items: [
-			html`<div style="--frame-color:${frame.color}"><span class="eyebrow">${frame.role.toUpperCase()} / FRAME ${frame.designation}</span><h2>${rigName(mech.frameId)}</h2><p class="workspace-copy">${frame.variantName} · ${assignedPilot(campaign, mech.frameId) ?? 'Unassigned'}</p></div>`,
+			html`<div style="--frame-color:${frame.color}"><span class="eyebrow">${frame.role.toUpperCase()} / FRAME ${frame.designation}</span><h2>${rigName(mech.frameId)}</h2><p class="workspace-copy">${frame.variantName} · ${selected.summary || 'Unassigned'}</p></div>`,
 			renderHullIntegrity(mech.integrity),
 			html`<dl class="frame-specifications"><dt>CRUISE</dt><dd>${frame.speed} m/s</dd><dt>COOLING</dt><dd>${frame.cooling} heat/s</dd><dt>BASE MASS</dt><dd>${massLabel(frame.mass)} incl. fixed equipment</dd><dt>RECOMMENDED</dt><dd>${massLabel(frame.recommendedMass)}</dd></dl>`,
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves)}`),
@@ -288,6 +309,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 		] },
 		...(mech.frameId !== B17_RIG_ID && supportsMechSkin(frame.id) ? [{ id: 'livery', label: 'Company livery', items: liveryItems(actions, Boolean(campaign.deployed)), scrollable: true }] : []),
 		{ id: 'loadout', label: equipment ? `Weapon ${weaponNumber(frame.id, slot)}` : 'Loadout', scrollable: equipment, items: equipment ? choices : [
+			...(selected.reservation ? [html`<span class="rig-reserved">${selected.summary}</span>`] : []),
 			...mounts,
 			...(story ? [html`<span class="eyebrow">CAMPAIGN / ${story.contract.title}</span>`, ...textItems(story.contract.briefing), ...textItems(status)] : []),
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves)}`),
@@ -298,8 +320,9 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 			...textItems('Ammunition refills free before each sortie. Reserve changes alone cost 0 CR and no workshop time. Extra rounds add weight; firing sheds it.'),
 			...textItems(order ? `${order.kind === 'repair' ? 'Repairs' : 'Refit'} underway. Ready day ${order.readyDay} · ${daysLabel(order.readyDay - campaign.day)} remaining.` : changed > 0 ? `Fitting estimate: ${daysLabel(changed)}. Ready day ${campaign.day + changed}. Parts are reserved when queued. Installed weapons stay in place until work finishes.` : `${hardpointSummary(frame.id)} Select a mount to fit or buy a compatible weapon. Each changed mount takes one calendar day.`),
 			...(changed > 0 && !editor.loadout.some(function (weapon) { return weapon !== null; }) ? textItems('An unarmed frame cannot deploy. Removed equipment returns to stores when the refit finishes.') : []),
-			...(story ? [] : [html`<span class="eyebrow">${campaign.active ? `ACCEPTED / ${campaign.active.title}` : 'NO CONTRACT ACCEPTED'}</span>`, ...textItems(status)]),
-		], actions: equipment ? html`<button class="secondary" data-close-mount-picker @click=${actions.closePicker}>← BACK TO MOUNTS</button><button class="text-button" data-equip-weapon="empty" ?disabled=${editor.loadout[slot] === null || Boolean(campaign.deployed) || Boolean(campaign.transit)} @click=${function () { actions.setWeapon(null); }}>REMOVE FROM LOADOUT</button>` : draft ? html`<button id="queue-refit" class="primary" ?disabled=${Boolean(campaign.transit) || !canRefit(campaign, mech.frameId, editor.loadout, editor.reserves)} @click=${actions.queueRefit}>${changed > 0 ? `QUEUE REFIT · ${daysLabel(changed)} →` : 'APPLY AMMUNITION · FREE'}</button><button class="text-button" data-discard-refit @click=${actions.discardRefit}>DISCARD DRAFT</button>` : order ? html`<button class="secondary" @click=${function () { actions.navigate('engineering'); }}>VIEW ENGINEERING →</button>` : html`<button class="secondary" @click=${function () { actions.navigate('pilots', 'squad'); }}>SQUAD LINEUP →</button>` },
+			...(!story && !selected.reservation ? [html`<span class="eyebrow">${active ? `ACCEPTED / ${active.title}` : 'NO CONTRACT ASSIGNED'}</span>`] : []),
+			...(story ? [] : textItems(status)),
+		], actions: equipment ? html`<button class="secondary" data-close-mount-picker @click=${actions.closePicker}>← BACK TO MOUNTS</button><button class="text-button" data-equip-weapon="empty" ?disabled=${editor.loadout[slot] === null || Boolean(campaign.deployed) || Boolean(campaign.transit)} @click=${function () { actions.setWeapon(null); }}>REMOVE FROM LOADOUT</button>` : draft ? html`<button id="queue-refit" class="primary" ?disabled=${Boolean(campaign.transit) || !canRefit(campaign, mech.frameId, editor.loadout, editor.reserves)} @click=${actions.queueRefit}>${changed > 0 ? `QUEUE REFIT · ${daysLabel(changed)} →` : 'APPLY AMMUNITION · FREE'}</button><button class="text-button" data-discard-refit @click=${actions.discardRefit}>DISCARD DRAFT</button>` : order ? html`<button class="secondary" @click=${function () { actions.navigate('engineering'); }}>VIEW ENGINEERING →</button>` : squadButton },
 	];
 };
 
@@ -520,7 +543,8 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 		refresh();
 		selectWorkspacePane(root, picker ? 'assignment' : 'squad', true);
 		const target = picker ? root.querySelector<HTMLElement>('[data-pane="assignment"] .equipment-choice[aria-pressed="true"]:not(:disabled)')
-			?? root.querySelector<HTMLElement>('[data-pane="assignment"] button:not(:disabled)')
+			?? root.querySelector<HTMLElement>('[data-pane="assignment"] .equipment-choice:enabled:not([data-reserved])')
+			?? root.querySelector<HTMLElement>('[data-pane="assignment"] button:enabled')
 			: previous && root.querySelector<HTMLElement>(`[data-choose-${previous.kind}="${previous.slot}"]`);
 		if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); }
 	};
@@ -536,7 +560,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const repairRefused = screen === 'mechbay' && mech && mech.integrity < 100 && localCommerce(campaign).pricePercent === null;
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`
-		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${mech.frameId === B17_RIG_ID ? html`<span class="eyebrow">PROVING GROUND</span>` : supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${assignedPilot(campaign, mech.frameId) ?? 'UNASSIGNED'}</span>`}</div>
+		<div class="hangar-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${mech.frameId === B17_RIG_ID ? html`<span class="eyebrow">PROVING GROUND</span>` : supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${rigAssignment(campaign, actions.shipId, mech.frameId).pilot ?? 'UNASSIGNED'}</span>`}</div>
 		<div class="hangar-model">${renderHangarStage(frame, true)}</div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}

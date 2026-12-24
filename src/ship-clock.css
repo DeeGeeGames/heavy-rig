@@ -53,6 +53,12 @@
 	width: 6px; height: 6px; background: var(--cyan); transform: rotate(45deg);
 }
 .ship-clock-events li:not(:last-child)::after { content: ''; position: absolute; inset: 8px auto -14px 3px; width: 1px; background: #59675d; }
+.ship-clock-events [data-clock-edit] {
+	padding: 6px 10px; border: 1px solid var(--border); border-inline-start: 2px solid var(--danger);
+	background: var(--console-row); color: var(--paper); font: inherit; text-align: start; overflow-wrap: anywhere;
+}
+.ship-clock-events [data-clock-edit] small { color: var(--danger); }
+.ship-clock-events [data-clock-edit] strong { display: block; margin-top: 4px; color: var(--cyan); font: 17px/1 var(--display); }
 .ship-clock-order { margin-top: auto; padding-top: 12px; }
 .workspace .ship-clock-commit {
 	display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 38px;
@@ -76,6 +82,7 @@
 	.ship-clock-layout { min-height: 0; grid-template-rows: minmax(0, 1fr); }
 	.ship-clock-stops, .ship-clock-preview { overflow-y: auto; overscroll-behavior: contain; }
 	.ship-clock-order { position: sticky; bottom: 0; background: var(--console-steel); }
+	.ship-clock-preview:has([data-clock-edit]) .ship-clock-order { position: static; }
 }
 @media (max-width: 560px) {
 	.ship-clock-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
