@@ -87,7 +87,7 @@ test('stocked fronts offer a small eligible selection, with lower-tier work alon
 	expect(easier.tier).toBeLessThan(tougher.tier);
 });
 
-test('opening clearance work fields a scout, with the battered Duel bounty distinct from a full-strength Instant Action rival', function () {
+test('opening clearance work reserves rigs for Duels, with the battered Duel bounty distinct from a full-strength Instant Action rival', function () {
 	for (const seed of [1, 4, 47324]) {
 		const company = enableContractBoards(createCampaign(seed, 'career'));
 		const offer = getContracts(company).find(function (contract) { return contract.kind === 'clearance'; });
@@ -95,7 +95,7 @@ test('opening clearance work fields a scout, with the battered Duel bounty disti
 		const launched = reload(commitOperations(reload(stageOperation(company, offer.id))));
 		if (!launched.active) throw new Error('Missing live clearance job');
 		const field = createMissionState(launched.active);
-		expect(field.enemies.filter(function (enemy) { return enemy.catalog; })).toHaveLength(1);
+		expect(field.enemies.filter(function (enemy) { return enemy.catalog; })).toHaveLength(offer.duel ? 1 : 0);
 		if (seed !== 1) continue;
 		expect(offer.duel).toBe(true);
 		expect(field.enemies).toHaveLength(1);

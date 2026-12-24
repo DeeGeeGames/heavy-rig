@@ -296,7 +296,8 @@ const createEnemy = function (state: CombatStateView, spawn: MissionSpawn, roste
 	}
 	const commander = Boolean(spawn.commander && (!contract || contract.tier >= firstHeavyRigTier(contract)));
 	const frameId = spawn.frameId;
-	const vehicleArmor = ENEMY_STATS[spawn.kind].hp * (level?.armor ?? 1);
+	const armor = spawn.kind === 'tank' ? level?.tankArmor ?? level?.armor : level?.armor;
+	const vehicleArmor = ENEMY_STATS[spawn.kind].hp * (armor ?? 1);
 	const baseHp = frameId ? 100 : !spawn.commander ? vehicleArmor : isEnemyMech(spawn) ? level?.commanderHp ?? 4200 : vehicleArmor * 1.25;
 	const hp = Math.round(baseHp * getDifficultyDefinition(state.difficulty).enemyArmor);
 	const target = relayPosition(state) ?? state.player;

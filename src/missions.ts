@@ -78,14 +78,43 @@ export type MissionSpawn = Point & (
 	| UnassignedSpawn & { kind: PresetEnemyKind; siloWeapon?: never }
 	| UnassignedSpawn & { kind: 'silo-turret'; siloWeapon: WeaponId }
 );
+// Introduce armor late in the approach, then mix it into earlier sections.
+const flight = ['helicopter', 'helicopter', 'helicopter'] as const;
+const defenseWaves: Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>> = {
+	1: [...flight, ...flight, ...flight],
+	2: [...flight, ...flight, ...flight, 'tank'],
+	3: [...flight, ...flight, 'scout'],
+	4: [...flight, 'tank', 'helicopter', 'helicopter', ...flight, 'scout'],
+	5: ['tank', 'helicopter', 'helicopter', 'scout', 'helicopter', 'helicopter',
+		'tank', 'helicopter', 'helicopter', 'scout', 'helicopter', 'helicopter', 'striker'],
+};
+const defenseWave = function (contract: Contract) {
+	return contract.fieldLayout === 'staged-defense' && !usesLegacyMissionTiers(contract) ? defenseWaves[contract.tier] : undefined;
+};
+const openingPatrol = function (contract: Contract) {
+	if (contract.fieldLayout !== 'spread-sites' || contract.tier > 3 || contract.duel || isAuthoredContract(contract)
+		|| isContainment(contract) || isLifeline(contract) || usesLegacyMissionTiers(contract)) return undefined;
+	const base = contract.kind === 'clearance' || contract.kind === 'acquisition' ? 8
+		: contract.kind === 'raid' ? 6 : contract.kind === 'demolition' || contract.kind === 'assassination' ? 5 : 7;
+	// Keep the contract desk and deployment in sync without consuming terrain rolls.
+	const variation = Math.floor(randomSource(mixSeed(contract.seed, 41657))() * 3);
+	const count = base + variation - 1;
+	const posted = count - (contract.reserveFlight ? RESERVE_HELICOPTERS : 0);
+	// Priority Target already has its own command vehicle or rig.
+	const specialist = contract.tier === 1 || contract.kind === 'assassination' ? undefined
+		: variation === 0 ? posted - 1 : variation === 1 ? Math.floor(posted / 2) : 1;
+	return { count, specialist };
+};
 const regularMobileCount = function (contract: Contract): number {
 	if (contract.duel) return 1;
 	if (isLifeline(contract)) return 2;
 	if (isContainment(contract)) return 4 + contract.tier;
 	const level = getContractTier(contract);
 	const roster = contract.kind === 'defend' || contract.kind === 'clearance' ? level.assault : level.patrol;
-	if (contract.fieldLayout === 'staged-defense') return level.assault + 9;
+	if (contract.fieldLayout === 'staged-defense') return defenseWave(contract)?.length ?? level.assault + 9;
 	if (contract.fieldLayout === 'spread-sites') {
+		const patrol = openingPatrol(contract);
+		if (patrol) return patrol.count;
 		// Distribute local detachments over the bases. A direct strike only
 		// needs to engage the one defending the marked asset.
 		return roster + (hasMultipleSites(contract.kind) ? spreadDistrictCount(contract.kind) * 2 - 1 : 3);
@@ -104,10 +133,6 @@ export const territorialReinforcements = function (contract: Contract): number {
 };
 const mobileHostileCount = function (contract: Contract): number {
 	return regularMobileCount(contract) + territorialReinforcements(contract);
-};
-const earlyScout = function (contract: Contract) {
-	return contract.kind === 'clearance' && !contract.duel && contract.fieldLayout === 'spread-sites'
-		&& contract.tier < FIRST_RIG_TIER && !usesLegacyMissionTiers(contract);
 };
 const legacyFormations: Readonly<Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>>> = {
 	1: ['scout', 'scout', 'helicopter'],
@@ -131,7 +156,7 @@ const formations: Readonly<Record<Contract['tier'], readonly MobileEnemyKind[]>>
 	9: ['siege', 'striker', 'tank', 'siege', 'striker', 'vtol'],
 	10: ['siege', 'striker', 'vtol', 'siege', 'scout', 'tank'],
 };
-const mobileRosterKind = function (contract: Contract, index: number): MobileEnemyKind {
+const formationKind = function (contract: Contract, index: number): MobileEnemyKind {
 	if (contract.id === 'charter:accord' && index === 0) return 'scout';
 	// Additional approach sections bring supporting vehicles. Higher-tier
 	// assaults keep their tier's rig formations in the other sections.
@@ -144,6 +169,13 @@ const mobileRosterKind = function (contract: Contract, index: number): MobileEne
 	}
 	const roster = (usesLegacyMissionTiers(contract) ? legacyFormations[contract.tier] : undefined) ?? formations[contract.tier];
 	return roster[rosterIndex % roster.length] ?? 'helicopter';
+};
+const mobileRosterKind = function (contract: Contract, index: number): MobileEnemyKind {
+	const wave = defenseWave(contract);
+	if (wave) return wave[index] ?? 'helicopter';
+	const patrol = openingPatrol(contract);
+	if (patrol) return index !== patrol.specialist ? 'helicopter' : contract.tier === 2 ? 'tank' : 'scout';
+	return formationKind(contract, index);
 };
 export const defenseFieldsTanks = function (contract: Contract): boolean {
 	if (contract.kind !== 'defend') return false;
@@ -181,7 +213,7 @@ export const warzoneSection = function (mission: MissionRuntime, player: Point, 
 	const bearing = random() * 2 * Math.PI + Math.floor(time / 3) * .22;
 	const first = mission.stage === 'extract' ? warzone.bonusSections : warzone.sections;
 	return Array.from({ length: count }, function (_, slot) {
-		const kind = mobileRosterKind(contract, first * 2 + slot);
+		const kind = formationKind(contract, first * 2 + slot);
 		const frameId = catalogFrame(contract, kind, random);
 		const angle = bearing + slot * .14;
 		return { x: player.x + Math.cos(angle) * 1400, y: player.y + Math.sin(angle) * 1400,
@@ -214,10 +246,7 @@ const mobilePost = function (contract: Contract, index: number, authored: boolea
 			// Keep one scout with the commander between Tier 7's two heavies and Tier 9's four.
 			kind = 'scout';
 		}
-		// Replace a supporting patrol at the first district rather than adding
-		// another contact or changing the lead unit used to quote salvage.
-		if (earlyScout(contract) && index === count) kind = 'scout';
-		if (contract.kind === 'raid' && contract.tier === 2) {
+		if (contract.kind === 'raid' && contract.tier === 2 && !openingPatrol(contract)) {
 			kind = district === 1 || district === 2 && slot === 0 ? 'tank' : 'helicopter';
 		}
 		return { kind, formation: district + count * Math.floor(slot / 3), district, bearing: slot * 2.399963 + district };
@@ -227,7 +256,14 @@ const mobilePost = function (contract: Contract, index: number, authored: boolea
 	const bearing = authored ? index * 2.399963 : formation * 2.399963 + (wingOffsets[index % 3] ?? 0);
 	return { kind: mobileRosterKind(contract, index), formation, siteIndex, bearing };
 };
-// The contract desk can quote the same opposition as combat without generating terrain.
+// Receipts replay the original lead unit even when that unit now arrives later.
+const originalLead = function (contract: Contract) {
+	const kind = contract.kind === 'raid' && contract.tier === 2 ? 'helicopter' : formationKind(contract, 0);
+	const random = randomSource((contract.seed + 104729) >>> 0);
+	random(); // bearing
+	random(); // radius
+	return { kind, frameId: catalogFrame(contract, kind, random) };
+};
 export const mobileOpposition = function (contract: Contract, index: number) {
 	const random = randomSource((contract.seed + Math.imul(index + 1, 104729)) >>> 0);
 	const commander = (contract.kind === 'assassination' || contract.duel === true) && index === 0;
@@ -246,8 +282,14 @@ export const mobileOpposition = function (contract: Contract, index: number) {
 		: contract.tier >= firstHeavyRigTier(contract) ? 'siege' : contract.tier <= (legacy ? 1 : 4) ? 'scout' : 'striker';
 	const rival = contract.duel && commander ? duelRival(contract.tier) : undefined;
 	const kind: MobileEnemyKind = rival ? rival.kind : commander ? commandKind : patrolKind;
-	const frameId = authored ? undefined : rival?.frame.id ?? catalogFrame(contract, kind, random);
+	const lead = !commander && (kind === 'scout' || kind === 'striker') && (defenseWave(contract) || openingPatrol(contract))
+		? originalLead(contract) : undefined;
+	const frameId = authored ? undefined : rival?.frame.id ?? (lead?.kind === kind ? lead.frameId : catalogFrame(contract, kind, random));
 	return { ...post, angle, radius, kind, commander, authored, frameId };
+};
+export const salvageLead = function (contract: Contract) {
+	if (contract.kind !== 'assassination' && (defenseWave(contract) || openingPatrol(contract))) return originalLead(contract);
+	return mobileOpposition(contract, 0);
 };
 const mobileSpawn = function (contract: Contract, map: MissionMap, index: number, navigation: ObstacleField | undefined = map.terrain, posted?: readonly Point[]): MissionSpawn {
 	const post = mobileOpposition(contract, index);
@@ -288,7 +330,7 @@ const mobileSpawn = function (contract: Contract, map: MissionMap, index: number
 };
 
 const artilleryPosting = function (contract: Contract) {
-	if (contract.duel || isAuthoredContract(contract)) return undefined;
+	if (contract.duel || isAuthoredContract(contract) || openingPatrol(contract)) return undefined;
 	switch (contract.kind) {
 		case 'demolition': return 'on the facility perimeter';
 		case 'raid': return contract.fieldLayout === 'spread-sites' && contract.tier <= 2 ? 'at the transfer station' : 'at the supply installations';
@@ -298,7 +340,7 @@ const artilleryPosting = function (contract: Contract) {
 };
 const hasSiloPosting = function (contract: Contract) {
 	return (contract.kind === 'demolition' || contract.kind === 'raid')
-		&& !isAuthoredContract(contract) && !usesLegacyMissionTiers(contract);
+		&& !isAuthoredContract(contract) && !usesLegacyMissionTiers(contract) && !openingPatrol(contract);
 };
 // The deployment survey reserves both banks even where a weathered tip has
 // opened up. Replaying a supplied field must reproduce the initial garrison.
@@ -335,7 +377,6 @@ export const missionOpposition = function (contract: Contract, map?: MissionMap)
 	if (isContainment(contract)) return `One matriarch and ${mobileHostileCount(contract) - 1} drones. Keep moving to evade acid spit and stay clear of the drones’ jaws.`;
 	const mobile = contract.id === 'charter:freeholds' || contract.id === 'charter:accord'
 		? 'One light scout rig with helicopter support.'
-		: earlyScout(contract) ? `One scout rig at the road outpost, backed by ${contract.tier === 1 ? 'helicopters' : 'tanks and helicopters'}.`
 		: getContractTier(contract).opposition;
 	const posting = artilleryPosting(contract);
 	const siloPosting = hasSiloPosting(contract);

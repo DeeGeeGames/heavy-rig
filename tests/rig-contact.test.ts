@@ -94,7 +94,7 @@ test('switching drives preserves reverse through a dash, accepts forward, and ke
 });
 
 test('a rig occupying a reinforcement landing spot stays clear of the incoming rig', function () {
-	const state = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 3, frame: 'warden', wing: [] }, 123, 'story');
+	const state = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 6, frame: 'warden', wing: [] }, 123, 'story');
 	const map = state.mission?.map;
 	if (!map?.terrain) throw new Error('Missing defense field');
 	Object.assign(state.player, map.objective);

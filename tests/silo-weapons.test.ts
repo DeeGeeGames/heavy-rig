@@ -36,7 +36,7 @@ test('every mech weapon fires its own beam or ammunition from a deployed silo', 
 			expect(state.shots).toHaveLength(weapon.projectiles);
 			const origins = new Set<string>();
 			for (const shot of state.shots) {
-				expect(shot).toMatchObject({ kind: weapon.kind, weapon: weapon.id, owner: gun.id, damage: weapon.damage, target: weapon.kind === 'missile' ? 0 : undefined });
+				expect(shot).toMatchObject({ kind: weapon.kind, weapon: weapon.id, owner: gun.id, damage: weapon.damage * .8, target: weapon.kind === 'missile' ? 0 : undefined });
 				origins.add(JSON.stringify(shot.origin));
 			}
 			expect(rounds - mount.rounds).toBe(weapon.ammunition ? weapon.projectiles : 0);

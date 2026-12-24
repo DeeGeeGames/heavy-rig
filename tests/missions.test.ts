@@ -79,9 +79,8 @@ describe('Heavy Rig surface contracts', function () {
 		const mission = missionOf(state);
 		const structures = missionStructures(mission);
 		expect(structures).toHaveLength(4);
-		const gun = state.enemies.find(function (enemy) { return enemy.kind === 'artillery'; });
-		if (!gun) throw new Error('Missing transfer station gun');
-		expect(distance(gun, mission.map.objective)).toBeLessThan(1000);
+		expect(state.enemies.some(function (enemy) { return enemy.kind === 'artillery' || enemy.kind === 'silo-turret'; })).toBe(false);
+		expect(state.enemies.filter(function (enemy) { return enemy.kind === 'tank'; })).toHaveLength(1);
 		for (const site of mission.map.sites.slice(0, 3)) {
 			expect(state.enemies.filter(function (enemy) { return !enemy.stationary && distance(site, enemy) < 850; }).length).toBeGreaterThanOrEqual(2);
 		}
@@ -197,7 +196,7 @@ describe('Heavy Rig surface contracts', function () {
 	});
 
 	test('clearing a section brings forward the next Defense dispatch only after delayed armor is accounted for', function () {
-		const state = createMissionState({ ...contract('defend'), tier: 2, fieldLayout: 'staged-defense', delayedTanks: true });
+		const state = createMissionState({ ...contract('defend'), tier: 5, fieldLayout: 'staged-defense', delayedTanks: true });
 		Object.assign(state.player, missionOf(state).map.objective);
 		run(state, 20);
 		expect(state.enemies.map(function (unit) { return unit.kind; })).toEqual(['helicopter', 'helicopter']);

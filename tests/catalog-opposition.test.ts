@@ -43,13 +43,13 @@ test('a stock enemy rig shares its player counterpart’s weight, PPC behavior, 
 	state.player.angle = Math.PI; state.player.turret = Math.PI;
 	weaponsStep(state, { ...idle, aim: enemy, targetId: enemy.id, fire: [false, false, false, true] }, dt);
 	const friendly = state.shots.find(function (shot) { return shot.owner === undefined; });
-	expect(friendly?.damage).toBe(hostile?.damage);
+	expect(hostile?.damage).toBeCloseTo((friendly?.damage ?? 0) * .8);
 	expect(friendly?.life).toBe(hostile?.life);
 	expect(Math.hypot(friendly?.vx ?? 0, friendly?.vy ?? 0, friendly?.vElevation ?? 0)).toBeCloseTo(getWeapon(ppc.weapon).speed);
 	projectilesStep(state, 0.5);
 	expect(state.player.hp).toBeGreaterThan(80);
 	expect(state.player.hp).toBeLessThan(100);
-	expect(enemy.hp).toBeCloseTo(state.player.hp);
+	expect(100 - state.player.hp).toBeCloseTo((100 - enemy.hp) * .8);
 });
 
 test('catalog missiles must acquire lock and can hit past the old enemy firing range', function () {
@@ -62,7 +62,7 @@ test('catalog missiles must acquire lock and can hit past the old enemy firing r
 	if (!shot?.weapon) throw new Error('Catalog rig never launched its missile');
 	expect(shot).toMatchObject({ owner: enemy.id, kind: 'missile', target: 0 });
 	for (let tick = 0; tick < 150 && state.shots.length; tick++) projectilesStep(state, dt);
-	expect(state.player.hp).toBeCloseTo(100 - rigIntegrityDamage(state.frame, getWeapon(shot.weapon).damage));
+	expect(state.player.hp).toBeCloseTo(100 - rigIntegrityDamage(state.frame, getWeapon(shot.weapon).damage * .8));
 	expect(enemy.hp).toBe(100);
 });
 

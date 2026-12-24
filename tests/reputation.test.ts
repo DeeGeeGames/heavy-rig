@@ -187,9 +187,15 @@ test('mission tiers increase pressure and replace marked vehicles with rigs at t
 		expect(visibleTouchContacts(assassination, function () { return { x: 100, y: 100 }; }, 400, 400, []).find(function (contact) { return contact.id === commander.id; })?.label).toBe('PRIORITY TARGET');
 		expect(state.enemies.every(function (enemy) { return enemy.loadout?.every(function (mount) { return getWeapon(mount.weapon).tier === level.weaponTier; }); })).toBe(true);
 		const mobile = state.enemies.filter(function (enemy) { return !isFixedEmplacement(enemy.kind); });
-		// New single-target postings include the extra patrol staffing their outposts.
-		expect(mobile).toHaveLength(level.patrol + 3);
-		expect(assassination.enemies).toHaveLength(level.patrol + 3);
+		if (level.tier <= 3) {
+			expect(mobile.length).toBeGreaterThanOrEqual(4);
+			expect(mobile.length).toBeLessThanOrEqual(6);
+			expect(state.enemies).toHaveLength(mobile.length);
+			expect(assassination.enemies).toHaveLength(mobile.length);
+		} else {
+			expect(mobile).toHaveLength(level.patrol + 3);
+			expect(assassination.enemies).toHaveLength(level.patrol + 3);
+		}
 		const restored = parseCampaign(JSON.stringify(acceptContract(company, contract.id))).active;
 		if (!restored) throw new Error('Missing saved contract');
 		const map = generateMissionMap(restored);

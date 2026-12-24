@@ -7,7 +7,7 @@ import { includeLoadout, isSortieSquad, nextRigId, type DeployedPilot } from './
 import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 import { getFrame, type FrameId } from './frames';
 import { baseMountCount, stockPackage } from './hardpoints';
-import { mobileOpposition } from './missions';
+import { salvageLead } from './missions';
 import { getContractTier } from './reputation';
 import { isRigId, rigFrameId, rigName, type RigId } from './rigs';
 import { CARRIER_RIG_BERTHS } from './transports';
@@ -52,7 +52,7 @@ const salvageQuote = function (contract: Contract) {
 	if (contract.id === MERIDIAN_FREIGHT) {
 		return { weapon: weaponIdForTier('machine-gun', 1), frame: undefined, tier: 1 as const, base: contract.reward - 350 };
 	}
-	const { frameId, kind } = mobileOpposition(contract, 0);
+	const { frameId, kind } = salvageLead(contract);
 	const tier = getContractTier(contract).weaponTier;
 	const vehicleGear = weaponIdForTier(kind === 'tank' ? 'autocannon' : 'machine-gun', tier);
 	// Base the quote and single-weapon award on the original battery. Saved
