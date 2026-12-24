@@ -3288,6 +3288,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return bayLesson.prepare(input);
 	});
 	combatRuntime.setHooks({
+		outsideView: presentation.outsideView,
 		beforeStep: function () {
 			if (rigTestActive) { state.spawnIn = Infinity; state.intermission = 0; }
 			previousStage = training?.stage;

@@ -440,6 +440,14 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			},
 			toGround: function (point: Point) { return toGround(point, camera, width, height, cameraTerrain); },
 			reticleRay: function (point: Point) { return reticleRay(point, camera, width, height, cameraTerrain); },
+			outsideView: function (point: Point, elevation: number) {
+				const ground = toScreen(point, camera, width, height, groundHeight(cameraTerrain, point));
+				// Cover the whole model and its ground shadow, including rotor tips.
+				const scale = height * camera.zoom / (camera.top - camera.bottom);
+				const margin = 80 * scale;
+				return ground.x < -margin || ground.x > width + margin
+					|| ground.y < -margin || ground.y > height + margin + elevation * scale;
+			},
 			toScreen: function (point: Point, heightAboveGround = 0) { return toScreen(point, camera, width, height, groundHeight(cameraTerrain, point) + heightAboveGround); },
 			canCompareKestrel: function () { return (ink ??= createSolidInk(renderer)).available && !!getMechAssetBinding('kestrel'); },
 			canBakeYard: objects.canBakeTerrain,

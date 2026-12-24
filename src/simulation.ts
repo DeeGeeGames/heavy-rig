@@ -39,7 +39,7 @@ import { aimSkill, assignCrew, crewSkills, earlyLaserAim, observeTarget, type En
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
 import { pilotApproach, pilotFire, type PilotDiscipline, type PilotIntent } from './pilot-tactics';
 import { dropRigPose, planRigDrop, rigReleaseTime, type DropPassenger } from './enemy-deployment';
-import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, type PerimeterEntry } from './enemy-perimeter';
+import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, vehicleNavigation, viewEdgeSpawn, type OutsideView, type PerimeterEntry } from './enemy-perimeter';
 import { SQUAD_SIZE, type Pilot, type PilotExperienceBonus } from './pilots';
 import { pilotCombatMultiplier, type PilotCoordination } from './pilot-relationships';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
@@ -2051,7 +2051,7 @@ const dispatchWarzoneSection = function (state: CombatStateView, mission: Missio
 	state.spawnIn = 32;
 };
 
-export const spawningStep = function (state: CombatStateView, dt: number) {
+export const spawningStep = function (state: CombatStateView, dt: number, outsideView?: OutsideView) {
 	const mission = state.mission;
 	if (mission?.defenseArrivalRadius !== undefined) {
 		// Arrival is a one-way gate. Keep the full countdown on the arrival tick.
@@ -2099,8 +2099,14 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 	for (const warning of state.warnings) {
 		warning.life -= dt;
 		if (warning.life > 0) continue;
-		const entry = warning.perimeter;
-		let spawn = entry ? { ...warning, ...entry.start } : warning;
+		const nearby = warning.perimeter && outsideView && isVehicleKind(warning.kind)
+			? viewEdgeSpawn(state.player, warning.perimeter.end, mission?.map ?? ARENA,
+				warning.kind === 'tank' ? groundNavigation(state) : vehicleNavigation(mission?.map.terrain, false),
+				relayPosition(state) ?? state.player, [...state.squadmates, ...state.enemies], warning.kind, outsideView)
+			: undefined;
+		// Wide zoom can reveal the entire field. Keep the surveyed crossing as a fallback.
+		const entry = nearby ? undefined : warning.perimeter;
+		let spawn = { ...warning, ...(nearby ?? entry?.start) };
 		if (warning.drop) {
 			const rigs = groundRigs(state.player, state.squadmates, state.enemies);
 			const ground = groundNavigation(state);
