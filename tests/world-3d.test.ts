@@ -111,7 +111,7 @@ test('a fallen rig casts its widening shadow onto both sides of a ridge', functi
 });
 
 test('one transport unloads two rigs, stays for departure, and clears on mission replacement', function () {
-	const state = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 3, frame: 'warden', wing: [] }, 123, 'story');
+	const state = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 6, frame: 'warden', wing: [] }, 123, 'story');
 	const scene = new Scene(); const world = createWorldObjects(scene);
 	const advanceTo = function (time: number) {
 		const dt = time - state.time; state.time = time;

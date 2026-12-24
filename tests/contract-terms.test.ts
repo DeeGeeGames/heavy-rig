@@ -3,7 +3,7 @@ import { abandonContract, commitOperations, createCampaign, fieldLeadFee, getCon
 import { commissionCarrier, transferAsset } from '../src/carriers';
 import { availableWeapons, checkpointDeployment, deploymentIssue, MAX_INVENTORY } from '../src/company';
 import { addRecoveredRig, setContractTerms } from '../src/contract-terms';
-import { generateMissionField } from '../src/missions';
+import { generateMissionField, missionHostileCount, mobileOpposition } from '../src/missions';
 import { rigFrameId } from '../src/rigs';
 import { shipAccount } from '../src/ship-finances';
 import { CARRIER_RIG_BERTHS } from '../src/transports';
@@ -103,4 +103,16 @@ test('full stores never lose cash or duplicate gear, and choosing cash restores 
 	expect(result.lastResult?.termsReceipt).toEqual({ kind: 'full' });
 	expect(result.credits).toBe(expected.credits);
 	expect(result.inventory).toEqual(start.inventory);
+});
+
+test('a pre-rebalance Defense salvage receipt still matches the scout arriving after the helicopters', function () {
+	const start = { ...createCampaign(9, 'career'), companyReputation: 1200 };
+	const defense = getContracts(start).find(function (job) { return job.kind === 'defend' && job.tier === 3; });
+	if (!defense) throw new Error('Missing Defense contract');
+	const staged = setContractTerms(stageOperation(start, defense.id), defense.id, 'salvage');
+	const returned = reload(settleContract(commitOperations(staged), true));
+	expect(returned.lastResult?.termsReceipt).toEqual({ kind: 'rig', rigId: 'kestrel#2', integrity: 35 });
+	const wave = Array.from({ length: missionHostileCount(defense) }, function (_, index) { return mobileOpposition(defense, index); });
+	expect(wave[0]?.kind).toBe('helicopter');
+	expect(wave.some(function (unit) { return unit.frameId === 'kestrel'; })).toBe(true);
 });

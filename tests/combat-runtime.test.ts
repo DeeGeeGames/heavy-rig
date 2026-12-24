@@ -167,7 +167,7 @@ test('defense shares and remembers each living rig’s sight until the last obse
 });
 
 test('a squadmate uncovers a silo and its exposed head can be destroyed before it fires', async function () {
-	const initial = createSituationMission({ kind: 'demolition', planetId: 'meridian', tier: 3, frame: 'warden', wing: [{ pilotId: 'kite', frame: 'kestrel' }] }, 123, 'standard');
+	const initial = createSituationMission({ kind: 'demolition', planetId: 'meridian', tier: 4, frame: 'warden', wing: [{ pilotId: 'kite', frame: 'kestrel' }] }, 123, 'standard');
 	const map = initial.mission?.map;
 	const post = initial.enemies.find(function (enemy) { return enemy.kind === 'silo-turret'; });
 	if (!map || !post) throw new Error('Missing silo encounter');
@@ -327,7 +327,7 @@ test('a defeated rig keeps its entity for the fall and immediately leaves combat
 });
 
 test('a live defense section survives pause and releases its two rigs and perimeter escort once each', async function () {
-	const initial = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 5, frame: 'warden', wing: [] }, 25, 'standard');
+	const initial = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 6, frame: 'warden', wing: [] }, 25, 'standard');
 	const relay = initial.mission?.map.objective;
 	if (!relay) throw new Error('Expected a defense relay');
 	const { world, combat, state } = await harness(initial);

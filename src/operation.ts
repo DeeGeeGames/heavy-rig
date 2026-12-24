@@ -11,7 +11,7 @@ export interface DifficultyDefinition {
 }
 export const DIFFICULTIES: readonly DifficultyDefinition[] = [
 	{ id: 'story', name: 'Field recruit', description: 'Lighter enemy armor and damage. Learn the frame, finish the operation.', enemyArmor: 0.85, enemyDamage: 0.55, scoreMultiplier: 0.75 },
-	{ id: 'standard', name: 'Pilot', description: 'The intended fight. Manage heat, intercept artillery, protect the relay.', enemyArmor: 1, enemyDamage: 1, scoreMultiplier: 1 },
+	{ id: 'standard', name: 'Pilot', description: 'The intended fight. Manage heat, intercept artillery, protect the relay.', enemyArmor: 1, enemyDamage: 0.8, scoreMultiplier: 1 },
 	{ id: 'veteran', name: 'Veteran', description: 'Reinforced hostiles and harder hits. Preparation and positioning matter.', enemyArmor: 1.2, enemyDamage: 1.3, scoreMultiplier: 1.4 },
 ];
 export interface EnemySpawn { kind: Exclude<PresetEnemyKind, 'artillery'>; commander?: boolean }

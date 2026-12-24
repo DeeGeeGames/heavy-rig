@@ -138,7 +138,7 @@ describe('Heavy Rig combat', function () {
 		const stationary = createState(); stationary.spawnIn = 100;
 		stationary.enemies.push({ id: 1, x: 850, y: 800, hp: 125, maxHp: 125, angle: Math.atan2(-20, 50), cooldown: 0, heavy: true, kind: 'siege' });
 		run(stationary, 2.9);
-		expect(stationary.player.hp).toBe(94); expect(stationary.stats.damageTaken).toBe(6);
+		expect(stationary.player.hp).toBeCloseTo(95.2); expect(stationary.stats.damageTaken).toBeCloseTo(4.8);
 	});
 
 	test('siege armor rewards side hits and its cooling window exposes the front', function () {
@@ -227,7 +227,7 @@ test('hostile guns and launchers fire only compatible fitted slots without multi
 			expect(state.shots[0]?.owner).toBe(enemy.id);
 			expect(state.shots[0]?.weapon).toBe(weapon);
 			expect(state.shots[0]?.slot).toBe(slot);
-			expect(state.shots[0]?.damage).toBe(ENEMY_STATS[kind].damage / getWeapon(weapon).projectiles);
+			expect(state.shots[0]?.damage).toBeCloseTo(ENEMY_STATS[kind].damage * .8 / getWeapon(weapon).projectiles);
 		}
 		enemy.loadout = [{ ...createMount('laser'), slot: 0 }, { ...createMount('machine-gun'), slot: 2 }];
 		state.shots = []; enemy.cooldown = 0;
