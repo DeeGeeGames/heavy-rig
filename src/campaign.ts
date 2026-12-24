@@ -99,7 +99,7 @@ interface CrewSortie {
 	resolution: CrewResolution;
 }
 
-interface OperationReview {
+export interface OperationReview {
 	operation: PlannedOperation;
 	postingAvailable: boolean;
 	live: boolean;
@@ -573,13 +573,19 @@ export const getPlannedOperation = function (campaign: Campaign, id: string | un
 	return id === undefined ? undefined : campaign.operations?.find(function (operation) { return postingKey(operation.contract.id) === postingKey(id); });
 };
 
+// Even with a vacant seat, only one commander-required posting can be in the plan.
+export const commanderConflict = function (campaign: Campaign, contract: Contract) {
+	if (!requiresCommander(contract)) return;
+	const others = campaign.operations?.filter(function (op) { return op.contract.id !== contract.id; });
+	return others?.find(function (op) { return requiresCommander(op.contract); })
+		?? others?.find(function (op) { return op.lineup.some(function (seat) { return seat.pilotId === 'player'; }); });
+};
+
 export const canStageOperation = function (campaign: Campaign, contract: Contract, shipId: CarrierId = 'wayfarer'): boolean {
-	if (requiresCommander(contract)) {
-		if (shipId !== 'wayfarer' || campaign.operations?.some(function (op) { return requiresCommander(op.contract); })) return false;
-		if (!isAuthoredContract(contract) && campaign.operations?.some(function (op) {
-			return op.lineup.some(function (seat) { return seat.pilotId === 'player'; });
-		})) return false;
-	}
+	if (requiresCommander(contract) && shipId !== 'wayfarer') return false;
+	const conflict = commanderConflict(campaign, contract);
+	// A story job can still be staged empty alongside an ordinary player-led squad.
+	if (conflict && (requiresCommander(conflict.contract) || !isAuthoredContract(contract))) return false;
 	return !getPlannedOperation(campaign, contract.id) && canAcceptContract(campaign, contract, shipId);
 };
 
@@ -692,7 +698,10 @@ export const reviewOperations = function (campaign: Campaign): { entries: readon
 		if (policy) issues.push(policy);
 		if (!postingAvailable) issues.push('This posting changed. Remove it and review the board.');
 		if (getFleetOrder(campaign, operation.shipId)) issues.push('Clear the carrier’s standing order before dispatching a squad.');
-		if (requiresCommander(contract) && !live) issues.push('Commander required.');
+		if (requiresCommander(contract) && !live) {
+			const conflict = commanderConflict(campaign, contract);
+			issues.push(conflict ? `Commander required. Assigned to “${conflict.contract.title}”.` : 'Commander required.');
+		}
 		if (!seats.length) issues.push('Assign at least one pilot and rig.');
 		const craft = availableTransports(campaign, operation.shipId, operation).filter(function (transport) { return operation.transportIds.includes(transport.id); });
 		if (craft.length !== operation.transportIds.length) issues.push('A transport is unavailable.');
@@ -702,9 +711,11 @@ export const reviewOperations = function (campaign: Campaign): { entries: readon
 			if (!pilotId) continue;
 			const callsign = getPilot(pilotId).callsign;
 			if (!local?.pilots.includes(pilotId)) issues.push(`${callsign} is no longer on the roster.`);
-			if (operations.some(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.pilotId === pilotId; }); })) issues.push(`${callsign} is assigned to another sortie.`);
+			const otherPilot = operations.find(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.pilotId === pilotId; }); });
+			if (otherPilot) issues.push(`${callsign} is assigned to another sortie on “${otherPilot.contract.title}”.`);
 			if (!frameId) { issues.push(`${callsign} needs a rig.`); continue; }
-			if (operations.some(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.frameId === frameId; }); })) issues.push(`${rigName(frameId)} is assigned to another sortie.`);
+			const otherRig = operations.find(function (other) { return other !== operation && other.lineup.some(function (seat) { return seat.frameId === frameId; }); });
+			if (otherRig) issues.push(`${rigName(frameId)} is assigned to another sortie on “${otherRig.contract.title}”.`);
 			const problem = local ? deploymentIssue(local, frameId) : 'Carrier unavailable.';
 			if (problem) issues.push(`${rigName(frameId)}: ${problem}`);
 		}

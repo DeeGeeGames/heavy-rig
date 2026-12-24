@@ -1,5 +1,5 @@
 import { canStageOperation, getContracts, requiresCommander, type Campaign, type PlannedOperation } from './campaign';
-import { carrierCompany } from './carriers';
+import { carrierCompany, type CarrierId } from './carriers';
 import { charterOffers } from './charter';
 import { deploymentIssue } from './company';
 import { SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
@@ -12,10 +12,10 @@ export interface QuickLineup {
 	readonly operation: PlannedOperation;
 }
 
-const available = function (company: Campaign, operation: PlannedOperation, includeCurrent: boolean) {
-	const ship = carrierCompany(company, operation.shipId);
+const available = function (company: Campaign, shipId: CarrierId, editing?: PlannedOperation) {
+	const ship = carrierCompany(company, shipId);
 	if (!ship) return;
-	const reserved = company.operations?.filter(function (op) { return includeCurrent || op !== operation; }) ?? [];
+	const reserved = company.operations?.filter(function (op) { return op.shipId === shipId && op !== editing; }) ?? [];
 	const busy = reserved.flatMap(function (op) { return op.lineup; });
 	const hulls = new Set(reserved.flatMap(function (op) { return op.transportIds; }));
 	const pilots = ship.pilots.filter(function (id) { return !busy.some(function (seat) { return seat.pilotId === id; }); });
@@ -23,13 +23,33 @@ const available = function (company: Campaign, operation: PlannedOperation, incl
 		return !busy.some(function (seat) { return seat.frameId === rig.frameId; }) && !deploymentIssue(ship, rig.frameId);
 	}).sort(function (a, b) { return b.integrity - a.integrity; });
 	const craft = ship.transports.filter(function (transport) { return !hulls.has(transport.id); });
-	return { ship, pilots, rigs, craft };
+	return { ship, pilots, rigs, craft, reserved };
+};
+
+// Check the same pool used by the formation buttons before offering a second team.
+export const squadShortage = function (company: Campaign, shipId: CarrierId, editing?: PlannedOperation) {
+	const pool = available(company, shipId, editing);
+	if (!pool) return;
+	const { ship, pilots, rigs, craft, reserved } = pool;
+	const missing = !pilots.length ? 'pilot' : !rigs.length ? 'ready rig' : !craft.length ? 'transport' : undefined;
+	if (!missing) return;
+	const owners = reserved.filter(function (op) {
+		if (missing === 'transport') return op.transportIds.length > 0;
+		return op.lineup.some(function (seat) {
+			return missing === 'pilot' ? seat.pilotId : seat.frameId && !deploymentIssue(ship, seat.frameId);
+		});
+	});
+	const owner = owners.length === 1 ? owners[0] : undefined;
+	const resource = missing === 'pilot' ? 'pilots' : missing === 'ready rig' ? 'ready rigs' : 'transports';
+	const reason = owner ? `All ${resource} assigned to “${owner.contract.title}”.`
+		: owners.length ? `All ${resource} assigned across ${owners.length} contracts.` : `No ${resource} available on this ship.`;
+	return { owner, reason, missing, reserved: owners.length > 0 } as const;
 };
 
 // Rebuild one manifest at a time. Keep a pilot's current fit where possible,
 // including a player's selected rig when switching back from a delegated job.
 export const quickLineups = function (company: Campaign, op: PlannedOperation): QuickLineup[] {
-	const pool = available(company, op, false);
+	const pool = available(company, op.shipId, op);
 	if (!pool || company.deployed || company.active || company.events?.pending) return [];
 	const { ship, pilots, rigs, craft } = pool;
 	const hires = pilots.filter(function (id) { return id !== 'player'; });
@@ -70,7 +90,7 @@ export const formSquad = function (company: Campaign, id: string, formation: For
 };
 
 export const canSplit = function (company: Campaign, op: PlannedOperation): boolean {
-	const pool = available(company, op, true);
+	const pool = available(company, op.shipId);
 	if (!pool || !pool.pilots.length || !pool.rigs.length || !pool.craft.length) return false;
 	const planet = op.contract.planetId;
 	const yard = pool.pilots.includes('player') ? charterOffers(company, planet) : [];

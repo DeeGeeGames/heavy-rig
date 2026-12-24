@@ -1,9 +1,10 @@
-import { canSplit, quickLineups } from './quick-lineup';
+import { squadAssignment, squadNames, squadStatus } from './contract-assignments';
+import { canSplit, quickLineups, squadShortage } from './quick-lineup';
 import { rigName } from './rigs';
 import { carrierCommander, carrierCompany, carrierIds, carrierName, COMMAND_LEAD_WINS } from './carriers';
-import { html } from 'lit-html';
+import { html, nothing } from 'lit-html';
 import { getWeapon } from './arsenal';
-import { fieldLeadFee, reviewOperations, type Campaign } from './campaign';
+import { fieldLeadFee, requiresCommander, reviewOperations, type Campaign } from './campaign';
 import { canDeploySquad, deploymentIssue, getOwnedMech, liveComplement, type OwnedMech } from './company';
 import type { CompanyActions } from './company-ui';
 import { contractTermsPicker } from './contract-terms-ui';
@@ -125,19 +126,22 @@ export const pilotPanes = function (campaign: Campaign, actions: CompanyActions)
 	const locked = Boolean(campaign.deployed || campaign.transit);
 	const offers = campaign.transit ? [] : getRecruitOffers(campaign);
 	const commander = carrierCommander(actions.fleetCampaign, actions.shipId);
+	const required = campaign.operations?.find(function (op) { return op.shipId === actions.shipId && requiresCommander(op.contract); });
 	const port = getPlanet(campaign.planetId).name;
 	return [
 		{ id: 'roster', label: 'Roster', scrollable: true, items: [...(campaign.transit ? textItems('Pilot dismissal is available on arrival.') : []), ...campaign.pilots.map(function (id) {
 			const pilot = getPilot(id);
-			const lineup = campaign.operations?.length
-				? campaign.operations.find(function (operation) { return operation.lineup.some(function (seat) { return seat.pilotId === id; }); })?.lineup ?? []
-				: campaign.active ? campaign.lineup : campaign.preferredLineup ?? campaign.lineup;
-			const assignment = lineup.find(function (entry) { return entry.pilotId === id; });
-			const frame = assignment?.frameId ? rigName(assignment.frameId) : undefined;
+			const { lineup, seat, operation, contract } = squadAssignment(campaign, actions.shipId, function (entry) { return entry.pilotId === id; });
+			const frame = seat?.frameId ? rigName(seat.frameId) : 'Needs a rig';
 			const coordination = pilotCoordination(campaign, id, lineup);
+			const job = operation ?? (id === 'player' ? required : undefined);
+			const assignment = job
+				? html`<button type="button" class="roster-operation" data-edit-operation=${job.contract.id} @click=${function () { actions.editOperation(job.contract.id); }}>${operation ? `Staged · ${job.contract.title} · ${frame}` : `Benched · Required by ${job.contract.title}`} ↗</button>`
+				: html`<small>${contract ? `Accepted · ${contract.title} · ${frame}` : seat ? `Preferred lineup · ${frame}` : 'ON THE BENCH'}</small>`;
 			return html`<article class="pilot-record" data-roster-pilot=${id}>
 				${pilotIdentity(pilot, id === commander ? 'Ship commander' : pilotRole(pilot))}
-				<div><p>${pilot.description}</p>${skillText(campaign, pilot, true)}<small>${frame ? `ASSIGNED · ${frame}` : assignment ? 'AWAITING RIG' : 'ON THE BENCH'}${coordination ? ` · ${coordinationText(coordination)} coordination in this squad` : ''}</small></div>
+				<div>${assignment}${coordination ? html`<small>${coordinationText(coordination)} coordination in this squad</small>` : ''}
+					<p>${pilot.description}</p>${skillText(campaign, pilot, true)}</div>
 				${id === commander || id === 'player' ? '' : html`<button class="text-button" data-dismiss-pilot=${id} ?disabled=${locked} @click=${function () { actions.dismiss(id); }}>DISMISS ${pilot.callsign}</button>`}
 			</article>`;
 		})] },
@@ -179,10 +183,13 @@ const transportAssignments = function (campaign: Campaign, actions: CompanyActio
 			const other = otherOperations.find(function (entry) { return entry.transportIds.includes(hull.id); });
 			const capacity = TRANSPORTS[hull.kind].seats;
 			const full = !assigned && selected.length >= SQUAD_SIZE;
-			return html`<button class="equipment-choice" data-assign-transport=${hull.id} aria-pressed=${assigned} ?disabled=${Boolean(other || full || campaign.deployed)}
-				@click=${function () { actions.assignTransports(assigned ? selected.filter(function (id) { return id !== hull.id; }) : [...selected, hull.id]); }}>
+			return html`<button class="equipment-choice" data-assign-transport=${hull.id} aria-pressed=${assigned} ?disabled=${Boolean(full && !other || campaign.deployed)}
+				@click=${function () {
+					if (other) { actions.editOperation(other.contract.id); return; }
+					actions.assignTransports(assigned ? selected.filter(function (id) { return id !== hull.id; }) : [...selected, hull.id]);
+				}}>
 				<span><b>${transportName(hull)}</b><small>${capacity} rig ${capacity === 1 ? 'seat' : 'seats'}</small></span>
-				<small>${other ? `Reserved · ${other.contract.title}` : assigned ? 'Assigned · release' : full ? 'Transport complement full' : 'Available · assign'}</small></button>`;
+				<small>${other ? `Reserved · ${other.contract.title} ↗` : assigned ? 'Assigned · release' : full ? 'Transport complement full' : 'Available · assign'}</small></button>`;
 		}),
 		...(seats < rigCount ? [market] : []),
 	];
@@ -192,8 +199,18 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 	const operation = actions.operation;
 	const planned = !campaign.active;
 	const lineup = operation?.lineup ?? (planned ? campaign.preferredLineup : undefined) ?? campaign.lineup;
-	const review = operation && reviewOperations(actions.fleetCampaign).entries.find(function (entry) { return entry.operation === operation; });
+	const entries = planned && actions.fleetCampaign.operations?.length ? reviewOperations(actions.fleetCampaign).entries : [];
+	const review = entries.find(function (entry) { return entry.operation === operation; });
 	const contract = operation?.contract ?? campaign.active;
+	const choices = entries.map(function (entry) {
+		const { contract, lineup, shipId } = entry.operation;
+		return { value: contract.id, label: contract.title, detail: [carrierName(shipId), squadStatus(entry), squadNames(lineup)].filter(Boolean).join(' · ') };
+	});
+	const preferred = { value: null, label: 'Preferred lineup', detail: `${carrierName(actions.shipId)} · No contract staged on this ship` };
+	const heading = entries.some(function (entry) { return entry.operation !== operation; })
+		? actions.picker.field('squad-contract', `Switch contract · ${entries.length} staged`, operation?.contract.id ?? null,
+			operation ? choices : [preferred, ...choices], function (id) { if (id) actions.editOperation(id); }, 'Switch contract')
+		: html`<strong>${contract?.title ?? 'Preferred lineup · No contract staged'}</strong>`;
 	const leadId = review?.leaderId ?? (campaign.active ? 'player' : undefined);
 	const lead = leadId ? getPilot(leadId) : undefined;
 	const forecast = review?.forecast;
@@ -203,12 +220,19 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 	const options = operation ? quickLineups(actions.fleetCampaign, operation) : [];
 	const split = operation && !review?.issues.length && canSplit(actions.fleetCampaign, operation);
 	const count = lineup.filter(function (entry) { return entry.pilotId && entry.frameId; }).length;
+	const shortage = operation && !count ? squadShortage(actions.fleetCampaign, operation.shipId, operation) : undefined;
+	const held = entries.find(function (entry) { return entry.issues.length > 0; });
 	return {
 		id: 'squad', label: 'Squad lineup', scrollable: true,
-		items: [html`<div class="sortie-context">
-			<strong>${contract?.title ?? 'No contract staged'}</strong>
-			<span>${count} / ${lineup.length} RIGS ASSIGNED</span>
+		items: [html`<div class="sortie-context squad-heading">
+			${heading}
+			<span class="squad-count">${review ? html`<b data-status=${squadStatus(review)}>${squadStatus(review)}</b>` : nothing}
+				${count} / ${lineup.length} ${contract ? 'RIGS ASSIGNED' : 'RIGS SELECTED'}</span>
 		</div>`,
+		...(review?.issues.length ? [html`<div class="booking-alert">${review.issues.join(' ')} ${shortage?.reason ?? ''}</div>`]
+			: held ? [html`<button class="booking-alert" type="button" data-review-held @click=${function () { actions.editOperation(held.operation.contract.id); }}>
+				Day on hold · ${held.operation.contract.title} · ${held.issues[0]} Edit lineup ↗
+			</button>`] : []),
 		...(options.length > 1 || options.length && (!count || review?.issues.length) || split ? [html`<div class="squad-options">
 			${options.map(function (option) {
 				const assigned = option.operation.lineup.filter(function (seat) { return seat.pilotId; }).length;
@@ -232,8 +256,8 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 					${review && !review.live && mech ? html`<button class="squad-lead-choice" data-assign-lead=${pilot.id} aria-pressed=${isLead} @click=${function () { actions.assignLead(pilot.id); }}>${isLead ? 'Leading' : 'Make lead'} · ${pilot.leadership}/5</button>` : ''}
 				` : ''}
 			</article>`;
-			})}</div>`, ...transportAssignments(campaign, actions, count), ...(contract ? [html`<div class="sortie-context"><strong>${lead ? `${lead.callsign} leads` : 'No field lead'}</strong>${forecast ? html`<span>${Math.round(forecast.successChance)}% CHANCE OF SUCCESS</span>` : html`<span>${leadId === 'player' ? 'YOU PLAY' : 'CREW ONLY'}</span>`}</div>`,
-			...(forecast ? [`Objective ${forecast.objectiveChance}% · Extraction ${extraction} · Leadership ${lead?.leadership}/5`] : review?.issues ?? []).flatMap(textItems),
+			})}</div>`, ...transportAssignments(campaign, actions, count), ...(contract ? [html`<div class="sortie-context"><strong>${lead ? `${lead.callsign} leads` : 'No field lead'}</strong>${forecast ? html`<span>${Math.round(forecast.successChance)}% CHANCE OF SUCCESS</span>` : html`<span>${leadId === 'player' ? 'YOU PLAY' : requiresCommander(contract) ? 'COMMANDER REQUIRED' : leadId ? 'CREW ONLY' : 'UNASSIGNED'}</span>`}</div>`,
+			...(forecast ? [`Objective ${forecast.objectiveChance}% · Extraction ${extraction} · Leadership ${lead?.leadership}/5`] : []).flatMap(textItems),
 			...(operation ? [contractTermsPicker(operation, actions, 'squad')] : []),
 			...(lead ? textItems(`On success, ${fieldLeadFee(contract).toLocaleString()} CR lead fee ${lead.id === 'player' ? 'added to company funds' : `paid to ${lead.callsign}`}.`) : []),
 			...(forecast?.factors ?? []).flatMap(textItems)] : [])],
@@ -260,17 +284,38 @@ export const deploymentPanes = function (campaign: Campaign, actions: CompanyAct
 		const pilot = getPilot(id);
 		const other = assignments.findIndex(function (entry, index) { return index !== slot && entry.pilotId === id; });
 		const elsewhere = otherOperations.find(function (entry) { return entry.lineup.some(function (seat) { return seat.pilotId === id; }); });
-		return html`<button class="equipment-choice" data-assign-pilot=${id} aria-label=${`Assign ${pilot.callsign}`} aria-pressed=${selected.pilotId === id} ?disabled=${other >= 0 || Boolean(elsewhere)} @click=${function () { close(); actions.assignPilot(slot, id); }}><span><b>${pilot.callsign}</b><small>${flightRole(campaign, pilot)}${id === 'player' ? '' : ` · Leadership ${pilot.leadership}/5`}</small></span><small>${other >= 0 ? `Assigned to ${slotName(other, planned)}` : elsewhere?.contract.title ?? pilot.name}</small></button>`;
+		const move = elsewhere && operation && !selected.pilotId && other < 0;
+		const name = elsewhere ? `Reserved · ${elsewhere.contract.title}` : pilot.name;
+		return html`<div class="pilot-choice">
+			<button class="equipment-choice" data-assign-pilot=${id} ?data-reserved=${Boolean(elsewhere)} aria-label=${elsewhere ? nothing : `Assign ${pilot.callsign}`} aria-pressed=${selected.pilotId === id} ?disabled=${other >= 0}
+				@click=${function () {
+					if (elsewhere) { actions.editOperation(elsewhere.contract.id); return; }
+					close(); actions.assignPilot(slot, id);
+				}}>
+				<span><b>${pilot.callsign}</b><small>${flightRole(campaign, pilot)}${id === 'player' ? '' : ` · Leadership ${pilot.leadership}/5`}</small></span>
+				<small>${other >= 0 ? `Assigned to ${slotName(other, planned)}` : elsewhere ? `${name} ↗` : name}</small>
+			</button>
+			${move ? html`<button type="button" class="secondary" data-move-pilot=${id} @click=${function () {
+				actions.changeAssignment({ kind: 'move', from: elsewhere.contract.id, to: operation.contract.id, slot, pilotId: id });
+			}}>Move here…</button>` : nothing}
+		</div>`;
 	}) : campaign.fleet.map(function (mech) {
 		const id = mech.frameId;
 		const other = assignments.find(function (entry, index) { return index !== slot && entry.frameId === id; });
 		const elsewhere = otherOperations.find(function (entry) { return entry.lineup.some(function (seat) { return seat.frameId === id; }); });
 		const issue = deploymentIssue(campaign, id);
-		return html`<button class="equipment-choice" data-assign-rig=${id} aria-label=${`Assign ${rigName(id)}`} aria-pressed=${selected.frameId === id} ?disabled=${Boolean(other || elsewhere || issue)} @click=${function () { close(); actions.assignRig(slot, id); }}><span><b>${rigName(id)}</b><small>${frameKit(mech)}</small></span><small>${other?.pilotId ? `Assigned to ${getPilot(other.pilotId).callsign}` : elsewhere?.contract.title ?? issue ?? `${Math.ceil(mech.integrity)}% integrity`}</small></button>`;
+		const status = other?.pilotId ? `Assigned to ${getPilot(other.pilotId).callsign}`
+			: elsewhere ? `Reserved · ${elsewhere.contract.title} ↗` : issue ?? `${Math.ceil(mech.integrity)}% integrity`;
+		return html`<button class="equipment-choice" data-assign-rig=${id} ?data-reserved=${Boolean(elsewhere)} aria-label=${elsewhere ? nothing : `Assign ${rigName(id)}`} aria-pressed=${selected.frameId === id} ?disabled=${Boolean(other || !elsewhere && issue)}
+			@click=${function () {
+				if (elsewhere) { actions.editOperation(elsewhere.contract.id); return; }
+				close(); actions.assignRig(slot, id);
+			}}><span><b>${rigName(id)}</b><small>${frameKit(mech)}</small></span><small>${status}</small></button>`;
 	});
 	return [lineup, {
 			id: 'assignment', label: `${slotName(slot, planned)} / ${selectPilot ? 'Select pilot' : 'Select rig'}`, scrollable: true,
-		items: choices.length ? choices : textItems('Hire squadmates in Pilots → Recruitment.'),
+		items: [...(operation ? [html`<div class="sortie-context"><strong>${operation.contract.title}</strong></div>`] : []),
+			...(choices.length ? choices : textItems('Hire squadmates in Pilots → Recruitment.'))],
 		actions: html`<button class="secondary" data-close-assignment @click=${close}>← LINEUP</button>
 			${selectPilot && selected.pilotId ? html`<button class="text-button" data-bench-pilot @click=${function () { close(); actions.assignPilot(slot, null); }}>BENCH PILOT</button>` : ''}
 			${!selectPilot && (planned || slot > 0) && selected.frameId ? html`<button class="text-button" data-unassign-rig @click=${function () { close(); actions.assignRig(slot, null); }}>UNASSIGN RIG</button>` : ''}

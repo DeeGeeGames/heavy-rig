@@ -150,9 +150,25 @@ hired again at home.
 Pilots have 48 × 56 pixel portraits in Recruitment and Roster. Their
 registration determines their features, so returning pilots keep the same face.
 The Company Commander keeps the helmet portrait.
-Pilots from older saves with a service record can also return at their home port. Bench an assigned pilot to free their rig. The first lineup carries
-over to the next day. The commander can play one mission and is required for
-story contracts and the Meridian yard offers. Crew-led missions use objective and extraction checks driven
+Pilots from older saves with a service record can also return at their home port.
+
+The first contract you stage on a ship uses its preferred lineup. The briefing
+shows which pilots, rigs and transports it will reserve. The Contract board lists
+the pilots on each staged job. **Ready** applies to that squad. **Needs squad**
+means there are no pilots assigned. **Blocked** names the conflict.
+Use **Roster** or **Rig Bay** to find a pilot or rig’s contract, or switch
+between staged contracts at the top of **Pilots → Squad**.
+
+The Commander can lead one mission per day. Story contracts, Meridian yard
+offers and emergency recovery require the Commander. Benching the Commander
+frees their rig, but the staged job still requires them. Use **Replace job**
+in the new briefing to swap jobs or **Move Commander** to leave an ordinary
+job with its crew. From an empty seat, **Move here** transfers a pilot and
+their rig. Check both lineups before confirming. Removing a staged contract
+costs no standing. An unfinished lineup holds every squad in Calendar.
+Choose **Edit lineup** there to fix it or remove it from day orders.
+
+The first lineup carries over to the next day. Crew-led missions use objective and extraction checks driven
 by pilot skills, equipment, hull condition, and mission tier. The rolls are tied
 to the posting. Successful sorties build a hired pilot's experience. At three
 and six wins they track targets 6% and 12% faster, respectively, and group

@@ -72,6 +72,7 @@ import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, frameTran
 import { infestationIntel, invasionBulletin, isContainment, nextHatching, WARNING_DAY } from './infestation';
 import { setPriority } from './command-priority';
 import { formSquad } from './quick-lineup';
+import { planAssignmentChange, type AssignmentChange } from './contract-assignments';
 import { distinctions } from './company-records';
 import { isLifeline } from './lifeline';
 import { charterReport, isCharter } from './charter';
@@ -1330,6 +1331,48 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const openDayOrders = function () {
 		resetClock(); clockTarget = 'day'; navigateShip('calendar');
 	};
+	const selectCarrier = function (id: CarrierId, onSelected: () => void) {
+		const local = carrierCompany(campaign, id);
+		if (campaign.active || !local || shipId === id) return;
+		const select = function () {
+			shipId = id;
+			destination = local.transit?.destination ?? local.planetId;
+			selectedContract = undefined;
+			editedOperation = undefined;
+			resetEditor();
+			onSelected();
+		};
+		if (hasRefitDraft()) confirm(select, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else select();
+	};
+	const editOperation = function (id: string) {
+		const op = getPlannedOperation(campaign, id);
+		if (!op) return;
+		const edit = function () {
+			editedOperation = op.contract.id;
+			const root = element('pilots');
+			clearAssignmentPicker(root);
+			const start = '#squad-contract, [data-form-squad], [data-choose-pilot="0"]';
+			if (navigation.screen !== 'pilots') {
+				navigateShip('pilots', 'squad', false, start);
+				return;
+			}
+			refreshCompany();
+			selectWorkspacePane(root, 'squad');
+			const target = root.querySelector<HTMLElement>(start);
+			if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); }
+		};
+		if (shipId === op.shipId) edit();
+		else selectCarrier(op.shipId, edit);
+	};
+	const changeAssignment = function (change: AssignmentChange) {
+		const before = campaign;
+		const plan = planAssignmentChange(before, change);
+		if (!plan || plan.target.shipId !== shipId) return;
+		confirm(function () {
+			if (before !== campaign || !replaceCampaign(plan.next)) return;
+			editOperation(plan.target.contract.id);
+		}, plan.label.toUpperCase(), html`<p data-dialog-text>${plan.previous}</p><p data-dialog-text>${plan.upcoming}</p>`, `${plan.label.toUpperCase()}?`);
+	};
 	const shipClockControls = function (): ShipClockControls {
 		const before = campaign, owner = shipId;
 		const review = reviewShipClock(before, clockTarget, owner, clockResumeTarget);
@@ -1338,7 +1381,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			return navigation.screen === 'calendar' && campaign === before && shipId === owner && companyNavigationReady() && companies.openForPlay;
 		};
 		return {
-			review, notice: clockNotice, ...(lastEntry ? { lastEntry } : {}),
+			review, editOperation, notice: clockNotice, ...(lastEntry ? { lastEntry } : {}),
 			select: function (id) {
 				if (!ready() || !review.targets.some(function (target) { return target.id === id; })) return;
 				if (clockResumeTarget !== id) { clockResumeTarget = undefined; clockNotice = ''; }
@@ -1393,7 +1436,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		renderCompany(root, local, navigation.screen, editor, {
 			picker: choicePicker, fleetCampaign: campaign, shipId,
 			skin: profile.settings.mechSkin,
-			operation, reviewDayOrders: openDayOrders,
+			operation, editOperation, changeAssignment, reviewDayOrders: openDayOrders,
 			formSquad: function (formation) {
 				if (operation && campaign === companyAtRender) updateCompany(formSquad(campaign, operation.contract.id, formation), 'Squad and transports assigned.');
 			},
@@ -1629,15 +1672,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (next !== campaign && replaceCampaign(next)) refreshCampaign();
 			},
 			shipId,
-			selectCarrier: function (id) {
-				const local = carrierCompany(campaign, id);
-				if (campaign.active || !local || shipId === id) return;
-				const select = function () {
-					shipId = id; destination = local.transit?.destination ?? local.planetId; selectedContract = undefined; editedOperation = undefined;
-					resetEditor(); refreshCampaign();
-				};
-				if (hasRefitDraft()) confirm(select, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else select();
-			},
+			selectCarrier: function (id) { selectCarrier(id, refreshCampaign); },
 			commissionCarrier: function (pilot) {
 				const before = campaign;
 				const next = commissionCarrier(before, pilot);
@@ -1673,15 +1708,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			picker: choicePicker,
 			navigate: navigateShip,
 			openBoard: function () { destination = aboard().planetId; navigateShip('bridge', 'board'); },
-			editOperation: function (id) {
-				const op = getPlannedOperation(campaign, id);
-				if (!op) return;
-				const edit = function () {
-					if (shipId !== op.shipId) { shipId = op.shipId; resetEditor(); }
-					editedOperation = id; navigateShip('pilots', 'squad');
-				};
-				if (shipId !== op.shipId && hasRefitDraft()) confirm(edit, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else edit();
-			},
+			editOperation, changeAssignment,
 			openLastReport: function () {
 				if (campaign.lastOperationDay) showDayDebrief(campaign.lastOperationDay, performance.now(), 'review');
 				else if (campaign.lastResult) showDebrief(campaign.lastResult, performance.now(), 'review');
@@ -1713,12 +1740,18 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 					openDayOrders();
 				} else refreshCampaign();
 			},
-			stage: function (contract) {
+			stage: function (contract, confirmEmpty) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId) return;
-				const next = stageOperation(campaign, contract.id, shipId);
-				if (next === campaign || !replaceCampaign(next)) return;
-				editedOperation = contract.id;
-				navigateShip('pilots', 'squad');
+				const before = campaign;
+				const next = stageOperation(before, contract.id, shipId);
+				if (next === before) return;
+				const stage = function () {
+					if (before !== campaign || !replaceCampaign(next, `Staged “${contract.title}”.`)) return;
+					editOperation(contract.id);
+				};
+				if (confirmEmpty) {
+					confirm(stage, 'STAGE EMPTY', `“${contract.title}” will have no pilots. All squads wait until you fill its lineup or remove it from day orders.`, 'STAGE WITHOUT A SQUAD?');
+				} else stage();
 			},
 			deploy: function () { navigateShip('pilots', 'squad'); },
 			abandon: function () { confirm(abortSortie, 'ABORT & RETURN TO SHIP', campaign.active && isLifeline(campaign.active) ? 'No payment or reputation. Check the local board to try again.' : campaign.active && isContainment(campaign.active) ? 'No payment or favor. Aborting lets the colony grow.' : 'No payment, employer favor, or company reputation will be earned. The opposition reputation penalty from acceptance remains, and the opposition gains local influence.', 'ABORT THIS CONTRACT?'); },

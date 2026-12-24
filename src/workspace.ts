@@ -217,8 +217,8 @@ export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDi
 	const items = workspaceControls(root);
 	const focused = document.activeElement;
 	const clock = focused?.closest('[data-ship-clock-panel]');
-	if (clock && (direction === 'right' && focused?.matches('[data-clock-target]') || direction === 'left' && focused?.matches('[data-clock-commit]'))) {
-		const neighbor = clock.querySelector<HTMLElement>(direction === 'right' ? '[data-clock-commit]:enabled' : '[data-clock-target][aria-pressed="true"]');
+	if (clock && (direction === 'right' && focused?.matches('[data-clock-target]') || direction === 'left' && focused?.matches('[data-clock-edit], [data-clock-commit]'))) {
+		const neighbor = clock.querySelector<HTMLElement>(direction === 'right' ? '[data-clock-edit], [data-clock-commit]:enabled' : '[data-clock-target][aria-pressed="true"]');
 		if (neighbor) { focusMenuControl(neighbor); return; }
 	}
 	const chart = root.querySelector<HTMLElement>('.territory-viewport');

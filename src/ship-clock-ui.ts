@@ -1,12 +1,13 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import type { ShipClockReview, ShipClockTarget } from './ship-clock';
+import type { ShipClockEvent, ShipClockReview, ShipClockTarget } from './ship-clock';
 
 export interface ShipClockControls {
 	review: ShipClockReview;
 	notice: string;
 	lastEntry?: { day: number; text: string };
 	select: (id: string) => void;
+	editOperation: (id: string) => void;
 	commit: () => void;
 }
 
@@ -23,6 +24,16 @@ const renderTargets = function (targets: readonly ShipClockTarget[], review: Shi
 				<span class="ship-clock-date">${date}</span>
 			</button>`;
 	});
+};
+
+const renderEvent = function ({ day, text, detail, editOperationId }: ShipClockEvent, clock: ShipClockControls) {
+	const info = html`${text}${detail ? html`<small>${detail}</small>` : nothing}`;
+	return html`<li><span class="ship-clock-date">${dayLabel(day)}</span>
+		${editOperationId ? html`<button type="button" data-clock-edit=${editOperationId}
+			@click=${function () { clock.editOperation(editOperationId); }}>
+			${info}<strong>Edit lineup ↗</strong>
+		</button>` : html`<span>${info}</span>`}
+	</li>`;
 };
 
 export const renderCalendar = function (clock: ShipClockControls, day: number) {
@@ -47,9 +58,7 @@ export const renderCalendar = function (clock: ShipClockControls, day: number) {
 					</div>
 					${review.summary !== review.issue ? html`<p class="ship-clock-summary">${review.summary}</p>` : nothing}
 					${review.events.length ? html`<ol class="ship-clock-events">
-						${review.events.map(function (event) { return html`
-							<li><span class="ship-clock-date">${dayLabel(event.day)}</span><span>${event.text}
-								${event.detail ? html`<small>${event.detail}</small>` : nothing}</span></li>`; })}
+						${review.events.map(function (event) { return renderEvent(event, clock); })}
 					</ol>` : nothing}
 					<div class="ship-clock-order">
 						${review.issue ? html`<p class="ship-clock-message">${review.issue}</p>` : nothing}
