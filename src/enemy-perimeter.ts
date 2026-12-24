@@ -1,7 +1,8 @@
 import { ENEMY_RADIUS } from './combat-spatial';
-import { terrainPathClear, type FieldTerrain } from './field-terrain';
+import { hasTerrainRoute, terrainPathClear, terrainPointClear, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import { SILO_EXPOSED, type SiloTurret } from './silo-turret';
+import { VEHICLE_TARGET_ELEVATION, type VehicleKind } from './vehicle-dimensions';
 import type { EnemyKind, Point } from './simulation';
 
 export interface PerimeterEntry { start: Point; end: Point }
@@ -21,6 +22,10 @@ const perimeterPoint = function (origin: Point, dx: number, dy: number, bounds: 
 	return { x: origin.x + dx * travel, y: origin.y + dy * travel };
 };
 
+export const vehicleNavigation = function (terrain: FieldTerrain | undefined, tank: boolean) {
+	return terrain && !tank ? { obstacles: terrain.obstacles.map(sceneryFlightBounds) } : terrain;
+};
+
 export const planPerimeterEntry = function (spawn: Point & { kind: EnemyKind }, objective: Point, bounds: Bounds, terrain: FieldTerrain | undefined, player: Point): PerimeterEntry | undefined {
 	const inset = 70;
 	const origin = {
@@ -29,7 +34,7 @@ export const planPerimeterEntry = function (spawn: Point & { kind: EnemyKind }, 
 	};
 	const bearing = Math.atan2(spawn.y - objective.y, spawn.x - objective.x);
 	const tank = spawn.kind === 'tank';
-	const field = terrain && !tank ? { obstacles: terrain.obstacles.map(sceneryFlightBounds) } : terrain;
+	const field = vehicleNavigation(terrain, tank);
 	const radius = tank ? ENEMY_RADIUS + 10 : 60; // Allow for tracks, wings and rotor tips.
 	let best: PerimeterEntry | undefined;
 	let bestStandOff = -Infinity;
@@ -53,6 +58,32 @@ export const planPerimeterEntry = function (spawn: Point & { kind: EnemyKind }, 
 		}
 	}
 	return best;
+};
+
+export type OutsideView = (point: Point, elevation: number) => boolean;
+
+// Resolve at release, since the camera may have moved during the warning.
+// Prefer the announced lane, then fan out on either side if the player is
+// near a boundary or the approach is blocked.
+export const viewEdgeSpawn = function (player: Point, lane: Point, bounds: Bounds, field: ObstacleField | undefined,
+	objective: Point, occupied: readonly Point[], kind: VehicleKind, outsideView: OutsideView): Point | undefined {
+	const tank = kind === 'tank';
+	const bearing = Math.atan2(lane.y - player.y, lane.x - player.x);
+	for (let i = 0; i < 24; i++) {
+		const angle = bearing + (i % 2 ? i + 1 : -i) * Math.PI / 24;
+		const dx = Math.cos(angle), dy = Math.sin(angle);
+		for (let range = 320; ; range += 32) {
+			const at = { x: player.x + dx * range, y: player.y + dy * range };
+			if (at.x < 70 || at.y < 70 || at.x > bounds.width - 70 || at.y > bounds.height - 70) break;
+			if (!outsideView(at, VEHICLE_TARGET_ELEVATION[kind])) continue;
+			if (Math.hypot(at.x - objective.x, at.y - objective.y) < 450
+				|| occupied.some(function (unit) { return Math.hypot(unit.x - at.x, unit.y - at.y) < 140; })) continue;
+			if (field && !terrainPointClear(field, at, tank ? ENEMY_RADIUS + 10 : 60)) continue;
+			if (tank && field && !hasTerrainRoute(field, at, objective, ENEMY_RADIUS)) break;
+			return at;
+		}
+	}
+	return undefined;
 };
 
 export const advancePerimeterEntry = function (unit: Point, end: Point, speed: number, dt: number): boolean {
