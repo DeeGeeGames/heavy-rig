@@ -139,14 +139,17 @@ advance, Calendar also pauses for review. Your selected stop stays in place.
 
 Select a station on the ship bridge to open its department. The window looks
 out on your current carrier's orbit. Use **Bridge** in a department header to
-return, or use Back after closing any open detail view. **LB/RB** highlights a
-station on the bridge and **LT/RT** switches pages within a department.
-Keyboard equivalents are **Q/E** and **Z/C**. The button key along the bottom
+return, or use Back after closing any open detail view. On the bridge, **LB/RB**
+highlights a station. Inside a department, **LT/RT** switches tabs and **LB/RB**
+turns the pages marked **Prev** and **Next**. Use **Z/C** for the triggers and
+**Q/E** for the bumpers on a keyboard. The button key along the bottom
 shows available actions, including **Handbook** (Select / View
 or **H**), and **Discard Draft** (**X / square / X**) when a refit is staged.
 The north face button also opens the handbook. D-pad, left stick, or arrow
 keys move focus toward the control on that side of the screen. The right stick
-scrolls longer panels. Previous/Next buttons turn measured content pages.
+scrolls longer panels. When **Page up/down** appears, use the bumpers to jump
+through a long list. In the two-column Market, moving the highlight
+updates the item details. Page through them without leaving the catalogue.
 Pages remember their focus and refit drafts survive department changes.
 With touch input, use the on-screen controls instead of the button key. The ship
 footer has **Menu**, and you can discard a staged refit in Rig Bay.
@@ -1155,9 +1158,11 @@ During combat, mouse movement and wheel zoom keep controller prompts when a
 controller is in use, including with a Steam Input trackpad or gyro layout.
 Nintendo keeps standard physical positions: B confirms and A goes back.
 Controller use enables the larger interface; Settings can enable it for keyboard
-and mouse. Bumpers and triggers switch ship departments and their views.
-In Settings and the handbook, bumpers switch tabs and triggers turn content
-pages. Left/right adjusts a focused volume slider. Select a loadout, mission, or
+and mouse. In Settings and the handbook, bumpers switch tabs and triggers turn
+pages. Each tab remembers your place until you close the dialog. Left/right
+adjusts a focused volume slider. In Instant Action, **RT** goes to Team and
+**LT** returns to Mission. Bumpers cycle squad slots. Press right from the roster
+to edit a slot, or left from its first field to return. Select a loadout, mission, or
 controller binding to open its choices. Browse with the D-pad or left stick,
 confirm to apply, or go back to keep the current value. Touch controls
 activate on touch-first devices or through Settings. Optional recoil/damage

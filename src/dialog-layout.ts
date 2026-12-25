@@ -1,4 +1,4 @@
-import { menuControls } from './menu-focus';
+import { focusMenuControl, menuControls } from './menu-focus';
 
 interface DialogState {
 	root: HTMLElement;
@@ -10,6 +10,8 @@ interface DialogState {
 	continuous: boolean;
 	selected: string;
 	page: number;
+	pages: Map<string, number>;
+	fields: Map<string, HTMLElement>;
 }
 
 const topicName = function (topic: HTMLElement) { return topic.dataset['dialogTopic'] ?? ''; };
@@ -123,10 +125,6 @@ export const stepDialogNavigation = function (root: HTMLElement, section: 'topic
 		const button = root.querySelector<HTMLButtonElement>(delta < 0 ? '[data-dialog-previous]' : '[data-dialog-next]');
 		if (!button || button.disabled) return false;
 		button.click();
-		const body = root.querySelector<HTMLElement>('.dialog-body');
-		const controls = body ? menuControls(body) : [];
-		const nextField = delta < 0 ? controls.at(-1) : controls[0];
-		nextField?.focus({ preventScroll: true });
 		return true;
 	}
 	const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-dialog-tab]')];
@@ -160,7 +158,10 @@ export const mountDialogLayout = function (container: HTMLElement, signal: Abort
 		container.style.setProperty('--dialog-bottom-gap', `${bottom}px`);
 		const state = states.find(function (candidate) { return !candidate.root.hidden; });
 		if (!state) { current = undefined; return; }
-		if (current !== state.root) { state.selected = topicName(state.topics[0] ?? state.root); state.page = 0; state.body.scrollTop = 0; current = state.root; }
+		if (current !== state.root) {
+			state.pages.clear(); state.fields.clear();
+			state.selected = topicName(state.topics[0] ?? state.root); state.page = 0; state.body.scrollTop = 0; current = state.root;
+		}
 		const targetTopic = focusTarget?.closest<HTMLElement>('[data-dialog-topic]');
 		if (targetTopic && state.root.contains(targetTopic)) state.selected = topicName(targetTopic);
 		paginate(state, true, focusTarget);
@@ -184,18 +185,35 @@ export const mountDialogLayout = function (container: HTMLElement, signal: Abort
 		previous.disabled = continuous;
 		next.disabled = continuous;
 		pager.append(previous, counter, next); actions.before(pager);
-		const state: DialogState = { root, body, topics, previous, next, counter, continuous, selected: topicName(topics[0] ?? root), page: 0 };
+		const state: DialogState = { root, body, topics, previous, next, counter, continuous, selected: topicName(topics[0] ?? root), page: 0, pages: new Map(), fields: new Map() };
 		states.push(state);
-		const turnPage = function (step: number, button: HTMLButtonElement) {
+		const pageKey = function () { return `${state.selected}:${state.page}`; };
+		body.addEventListener('focusin', function (event) {
+			if (event.target instanceof HTMLElement) state.fields.set(pageKey(), event.target);
+		}, { signal });
+		const restoreField = function (backwards: boolean) {
+			const controls = menuControls(body);
+			const remembered = state.fields.get(pageKey());
+			const target = remembered && controls.includes(remembered) ? remembered : backwards ? controls.at(-1) : controls[0];
+			if (target) focusMenuControl(target);
+		};
+		const turnPage = function (step: number, button: HTMLButtonElement, event: MouseEvent) {
 			state.page += step;
 			paginate(state);
 			const available = button.disabled ? (step < 0 ? next : previous) : button;
 			available.focus({ preventScroll: true });
+			if (event.detail === 0) restoreField(step < 0);
 		};
-		previous.addEventListener('click', function () { turnPage(-1, previous); }, { signal });
-		next.addEventListener('click', function () { turnPage(1, next); }, { signal });
+		previous.addEventListener('click', function (event) { turnPage(-1, previous, event); }, { signal });
+		next.addEventListener('click', function (event) { turnPage(1, next, event); }, { signal });
 		for (const tab of root.querySelectorAll<HTMLButtonElement>('[data-dialog-tab]')) {
-			tab.addEventListener('click', function () { state.selected = tab.dataset['dialogTab'] ?? ''; state.page = 0; paginate(state); }, { signal });
+			tab.addEventListener('click', function (event) {
+				state.pages.set(state.selected, state.page);
+				state.selected = tab.dataset['dialogTab'] ?? '';
+				state.page = state.pages.get(state.selected) ?? 0;
+				paginate(state);
+				if (event.detail === 0) restoreField(false);
+			}, { signal });
 		}
 	}
 	const resize = new ResizeObserver(schedule);

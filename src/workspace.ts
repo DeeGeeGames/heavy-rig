@@ -1,5 +1,5 @@
 import { html, render, type TemplateResult } from 'lit-html';
-import { directionalControl, focusMenuControl, menuControls, moveMenuFocus, type MenuDirection } from './menu-focus';
+import { availableMenuControl, directionalControl, focusMenuControl, menuControls, moveMenuFocus, type MenuDirection } from './menu-focus';
 
 export interface WorkspacePane {
 	id: string;
@@ -26,6 +26,9 @@ interface WorkspaceState {
 	detail?: { view: string; pane: HTMLElement; opener: HTMLElement };
 }
 const states = new Map<HTMLElement, WorkspaceState>();
+// A page's first item survives remeasurement. Only reuse its focus if the
+// control still belongs to the visible group after a resize or rerender.
+const pageFocus = new WeakMap<HTMLElement, HTMLElement>();
 const openPopover = function (root: HTMLElement) { return root.querySelector<HTMLElement>('.planet-popover:popover-open'); };
 export const workspaceNavigationLocked = function (root: HTMLElement) {
 	return root.dataset['picker'] === 'true' || Boolean(openPopover(root));
@@ -63,7 +66,7 @@ export const focusWorkspace = function (root: HTMLElement) {
 	const previous = remembered && (controls.includes(remembered.node) ? remembered.node : controls[Math.min(remembered.index, controls.length - 1)]);
 	const target = controls.find(function (item) { return item.matches('[data-clock-target][aria-pressed="true"]'); }) ?? previous
 		?? controls.find(function (item) { return item.hasAttribute('data-menu-initial'); })
-		?? controls.find(function (item) { return item.matches('.system-marker[aria-pressed="true"], .equipment-choice[aria-pressed="true"]:not([data-assign-transport])'); })
+		?? controls.find(function (item) { return item.matches('.system-marker[aria-pressed="true"], .fleet-frame[aria-pressed="true"], .equipment-choice[aria-pressed="true"]:not([data-assign-transport])'); })
 		?? controls.find(function (item) { return item.closest('.workspace-pane'); })
 		?? controls.find(function (item) { return item.matches('[data-pane-target][aria-pressed="true"]'); })
 		?? controls.find(function (item) { return item.matches('.ship-bridge-return'); })
@@ -75,10 +78,12 @@ const setPage = function (root: HTMLElement, pane: HTMLElement, page: number, fo
 	const state = stateFor(root); const id = pane.dataset['pane'] ?? '';
 	const groups = state.groups.get(id) ?? [];
 	const index = Math.max(0, Math.min(page, groups.length - 1));
+	const previousItems = groups[state.pages.get(id) ?? 0];
 	state.pages.set(id, index);
 	const items = groups[index] ?? [];
 	const focused = document.activeElement;
 	const losesFocus = focused instanceof HTMLElement && pane.querySelector('.paged-content')?.contains(focused) && !items.some(function (item) { return item.contains(focused); });
+	if (losesFocus && previousItems?.[0]) pageFocus.set(previousItems[0], focused);
 	for (const item of pane.querySelectorAll<HTMLElement>('.page-item')) { item.hidden = !items.includes(item); item.inert = item.hidden; }
 	const previous = pane.querySelector<HTMLButtonElement>('[data-page-previous]');
 	const next = pane.querySelector<HTMLButtonElement>('[data-page-next]');
@@ -87,13 +92,33 @@ const setPage = function (root: HTMLElement, pane: HTMLElement, page: number, fo
 	if (next) next.disabled = index >= groups.length - 1;
 	if (count) count.textContent = `${index + 1} OF ${Math.max(1, groups.length)}`;
 	if (focusContent || losesFocus) {
-		const target = items.flatMap(menuControls)[0]
+		const controls = items.flatMap(menuControls);
+		const remembered = items[0] && pageFocus.get(items[0]);
+		const target = (remembered && controls.includes(remembered) ? remembered : controls[0])
 			?? (focused instanceof HTMLElement && pane.contains(focused) && !focused.matches(':disabled') && focused.closest('.page-controls') ? focused : undefined)
 			?? pane.querySelector<HTMLElement>('.pane-actions button:not(:disabled), .page-controls button:not(:disabled)');
 		if (target) focusMenuControl(target);
 	} else if (focused instanceof HTMLButtonElement && focused.disabled && pane.contains(focused)) {
 		(previous && !previous.disabled ? previous : next && !next.disabled ? next : pane.querySelector<HTMLElement>('.paged-content'))?.focus({ preventScroll: true });
 	}
+};
+const turnPage = function (root: HTMLElement, pane: HTMLElement, delta: number, focusContent: boolean) {
+	const current = stateFor(root).pages.get(pane.dataset['pane'] ?? '') ?? 0;
+	setPage(root, pane, current + delta, focusContent);
+	changed(root);
+};
+export const stepWorkspacePage = function (root: HTMLElement, delta: number) {
+	if (workspaceNavigationLocked(root)) return false;
+	// A paired view can show a scrollable catalogue and one paged detail.
+	// Page the detail without pulling focus off the highlighted item.
+	const pagers = [...root.querySelectorAll<HTMLElement>('.page-controls')].filter(availableMenuControl);
+	const focused = document.activeElement;
+	const pager = pagers.find(function (bar) { return bar.parentElement?.contains(focused); }) ?? pagers[0];
+	const pane = pager?.parentElement;
+	if (!pager || !pane) return false;
+	const button = pager.querySelector<HTMLButtonElement>(delta < 0 ? '[data-page-previous]' : '[data-page-next]');
+	if (button && !button.disabled) turnPage(root, pane, delta, pager.contains(focused));
+	return true;
 };
 export const refreshWorkspace = function (root: HTMLElement, preserveFocus = true) {
 	if (root.hidden || !root.clientHeight) return;
@@ -216,6 +241,23 @@ const centerInViewport = function (item: HTMLElement, viewport: Element) {
 export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDirection) {
 	const items = workspaceControls(root);
 	const focused = document.activeElement;
+	// The only enabled page button may be at the far end of the row.
+	// Don't skip it for a distant tab above the pane.
+	const actions = focused?.closest('.pane-actions');
+	if (direction === 'up' && focused instanceof HTMLElement && actions) {
+		const pager = actions.parentElement?.querySelector('.page-controls');
+		const buttons = pager ? items.filter(function (item) { return pager.contains(item); }) : [];
+		const target = directionalControl(items.filter(function (item) { return actions.contains(item); }), focused, direction)
+			?? directionalControl(buttons, focused, direction) ?? buttons[0];
+		if (target) { focusMenuControl(target); return; }
+	}
+	// The last full-width squad control lines up with Remove from day orders.
+	// Enter the footer at Review so removal needs an explicit sideways move.
+	if (direction === 'down' && focused?.matches('[data-assign-transport], #squad-terms')) {
+		const next = directionalControl(items.filter(function (item) { return item.closest('.paged-content'); }), focused, direction);
+		const review = items.find(function (item) { return item.id === 'company-deploy' && item.hasAttribute('data-menu-initial'); });
+		if (!next && review) { focusMenuControl(review); return; }
+	}
 	const clock = focused?.closest('[data-ship-clock-panel]');
 	if (clock && (direction === 'right' && focused?.matches('[data-clock-target]') || direction === 'left' && focused?.matches('[data-clock-edit], [data-clock-commit]'))) {
 		const neighbor = clock.querySelector<HTMLElement>(direction === 'right' ? '[data-clock-edit], [data-clock-commit]:enabled' : '[data-clock-target][aria-pressed="true"]');
@@ -256,6 +298,10 @@ export const renderWorkspace = function (root: HTMLElement, header: TemplateResu
 	if (!views.some(function (view) { return view.id === state.active; })) state.active = initial;
 	root.classList.add('workspace'); root.classList.toggle('has-hangar', Boolean(hero));
 	const locked = root.dataset['picker'] === 'true';
+	const page = function (event: Event, delta: number) {
+		const pane = event.currentTarget instanceof HTMLElement && event.currentTarget.closest<HTMLElement>('.workspace-pane');
+		if (pane) turnPage(root, pane, delta, true);
+	};
 	render(html`${header}
 		${views.length > 1 ? html`<nav class="workspace-tabs" aria-label="Department pages">
 			<button class="nav-step" data-view-step="-1" ?disabled=${locked} aria-label="Previous department page" @click=${function () { cycleWorkspaceView(root, -1); }}><span data-menu-glyph="previousPage"></span></button>
@@ -266,13 +312,22 @@ export const renderWorkspace = function (root: HTMLElement, header: TemplateResu
 			<section class="workspace-pane" data-pane=${pane.id} data-scrollable=${String(Boolean(pane.scrollable))} aria-label=${pane.label}>
 				<h2 class="pane-heading">${pane.label}</h2>
 				<div class="paged-content" tabindex="-1">${pane.items.map(function (item) { return html`<div class="page-item">${item}</div>`; })}</div>
-				${pane.scrollable ? '' : html`<nav class="page-controls" aria-label="${pane.label} content pages"><button data-page-previous aria-label="Previous ${pane.label} content page" @click=${function () { const element = root.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`); if (element) { setPage(root, element, (state.pages.get(pane.id) ?? 0) - 1, true); changed(root); } }}>← PREV</button><span data-page-count role="status"></span><button data-page-next aria-label="Next ${pane.label} content page" @click=${function () { const element = root.querySelector<HTMLElement>(`[data-pane="${pane.id}"]`); if (element) { setPage(root, element, (state.pages.get(pane.id) ?? 0) + 1, true); changed(root); } }}>NEXT →</button></nav>`}
+				${pane.scrollable ? '' : html`<nav class="page-controls" aria-label="${pane.label} content pages">
+					<button data-page-previous aria-label="Previous ${pane.label} content page" @click=${function (event: Event) { page(event, -1); }}><span data-menu-glyph="previousDepartment"></span> PREV</button>
+					<span data-page-count role="status"></span>
+					<button data-page-next aria-label="Next ${pane.label} content page" @click=${function (event: Event) { page(event, 1); }}>NEXT <span data-menu-glyph="nextDepartment"></span></button>
+				</nav>`}
 				${pane.actions ? html`<div class="pane-actions">${pane.actions}</div>` : ''}
 			</section>`; })}</div>`, root);
 	state.renderedView = state.active; refreshWorkspace(root); changed(root);
 };
 export const mountWorkspaceLayout = function (container: HTMLElement, signal: AbortSignal) {
-	const update = function () { for (const root of states.keys()) refreshWorkspace(root); };
+	const update = function () {
+		for (const root of states.keys()) refreshWorkspace(root);
+		// Wrapping footer hints or rotating the screen can shrink a list after focus moves.
+		const focused = document.activeElement;
+		if (focused instanceof HTMLElement && focused.closest('.using-gamepad .workspace-pane[data-scrollable="true"] .paged-content')) revealWorkspaceElement(focused);
+	};
 	const observer = new ResizeObserver(update); observer.observe(container);
 	for (const root of container.querySelectorAll('.bridge-screen')) observer.observe(root);
 	const focus = function (event: FocusEvent) {

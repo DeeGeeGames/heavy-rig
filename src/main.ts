@@ -1,6 +1,6 @@
 import { rigFrame, rigStats } from './rig-stats';
 import { armorGauge, breachWarning, solutionWarning, targetReadout } from './combat-readout';
-import { reviewFleetDay } from './fleet-day';
+import { canCommitFleetDay, reviewFleetDay } from './fleet-day';
 import { executeShipClock, reviewShipClock, shipClockLog, shipClockOutcome, shipClockStopReason } from './ship-clock';
 import { renderCalendar, type ShipClockControls } from './ship-clock-ui';
 import { setFactionRule } from './fleet-policy';
@@ -97,11 +97,11 @@ import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot,
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
 import { pilotCoordination } from './pilot-relationships';
 import { clearAssignmentPicker, isShipScreen, prepareRepairEstimate, renderCompany, renderShipHeader, SHIP_SECTIONS, type CompanyEditor, type ShipDepartment, type ShipScreen } from './company-ui';
-import { availableMenuControl, focusMenuControl, menuControls, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
+import { availableMenuControl, focusMenuControl, jumpMenuList, menuControls, menuPageList, menuScrollArea, moveMenuFocus, scrollMenu, selectMenuControl, type MenuDirection } from './menu-focus';
 import { mountChoicePicker } from './choice-picker';
 import { resolveCompanyEvent } from './company-events';
 import { renderCompanyEvent } from './company-event-ui';
-import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focusWorkspace, rememberWorkspaceFocus, moveWorkspaceFocus, cycleWorkspaceView, inspectWorkspacePane, workspaceBackTarget, workspaceControls, workspaceNavigationLocked } from './workspace';
+import { mountWorkspaceLayout, revealWorkspaceElement, selectWorkspacePane, focusWorkspace, rememberWorkspaceFocus, moveWorkspaceFocus, cycleWorkspaceView, stepWorkspacePage, inspectWorkspacePane, workspaceBackTarget, workspaceControls, workspaceNavigationLocked } from './workspace';
 import { disconnectPilotPortraits } from './pilot-portraits/portrait';
 import { mountDialogLayout, stepDialogNavigation } from './dialog-layout';
 import { isAmbush, isRegistration, isSalvageLine, narrativeLines, renderContact, storyDialogue, storySpeaker, type NarrativePart } from './meridian-story';
@@ -644,6 +644,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const canSelect = !chartAiming && target && (target.matches('button, a') || toggling);
 		const popoverId = root?.matches('.planet-popover:popover-open') ? root.id : nothing;
 		const companyShortcuts = companyNavigationReady();
+		const bumperLabel = root?.id === 'command-deck' ? 'Station' : root?.id === 'situation-team' ? 'Squad slot'
+			: root && menuPageList(root) ? 'Page up/down' : undefined;
 		const detailBack = shipDetailBack();
 		const backToBridge = companyShortcuts && navigation.screen !== 'command-deck';
 		const menuShortcut = canOpenGameMenu() && !isShipScreen(navigation.screen);
@@ -653,6 +655,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			: navigation.auxiliary === 'rig-bay-briefing' || navigation.auxiliary === 'dialogue' ? 'Pause' : !navigation.auxiliary && navigation.screen === 'pause-panel' ? 'Resume' : backToBridge && !detailBack ? 'Bridge' : 'Back';
 		render(html`
 			${root && !capture && menuControls(root).length > 1 ? html`<span class="menu-key">${menuGlyph('move', !onChart)}<span class="key-label">${directionLabel}</span></span>` : ''}
+			${bumperLabel ? html`<span class="menu-key">${menuGlyph('previousDepartment')}${menuGlyph('nextDepartment')}<span class="key-label">${bumperLabel}</span></span>` : ''}
+			${root?.id === 'situation-setup' ? html`<span class="menu-key">${menuGlyph('nextPage')}<span class="key-label">Configure team</span></span>` : ''}
+			${root?.id === 'situation-team' ? html`<span class="menu-key">${menuGlyph('previousPage')}<span class="key-label">Mission</span></span>` : ''}
 			${root && !onChart && inputMode === 'gamepad' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderRightStickGlyph(steam?.glyphs)}<span class="key-label">Scroll</span></span>` : ''}
 			${root?.matches('#confirm, .action-menu') && device === 'keyboard' && !capture && menuScrollArea(root) ? html`<span class="menu-key">${renderKeyboardBindings(['PageUp', 'PageDown'])}<span class="key-label">Scroll</span></span>` : ''}
 			${canSelect && !capture ? html`<button class="menu-key" popovertarget=${popoverId} popovertargetaction="show" @click=${function (event: MouseEvent) {
@@ -1361,14 +1366,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		};
 		if (hasRefitDraft()) confirm(select, 'DISCARD & SWITCH', 'Switching carriers discards the unqueued refit.', 'SWITCH CARRIERS?'); else select();
 	};
-	const editOperation = function (id: string) {
+	const editOperation = function (id: string, mode: 'edit' | 'stage' = 'edit') {
 		const op = getPlannedOperation(campaign, id);
 		if (!op) return;
 		const edit = function () {
 			editedOperation = op.contract.id;
 			const root = element('pilots');
 			clearAssignmentPicker(root);
-			const start = '#squad-contract, [data-form-squad], [data-choose-pilot="0"]';
+			const ready = mode === 'stage' && inputMode === 'gamepad' && canCommitFleetDay(campaign);
+			const start = ready ? '#company-deploy[data-menu-initial]' : '#squad-contract, [data-form-squad], [data-choose-pilot="0"]';
 			if (navigation.screen !== 'pilots') {
 				navigateShip('pilots', 'squad', false, start);
 				return;
@@ -1869,7 +1875,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (next === before) return;
 				const stage = function () {
 					if (before !== campaign || !replaceCampaign(next, `Staged “${contract.title}”.`)) return;
-					editOperation(contract.id);
+					editOperation(contract.id, 'stage');
 				};
 				if (confirmEmpty) {
 					confirm(stage, 'STAGE EMPTY', `“${contract.title}” will have no pilots. All squads wait until you fill its lineup or remove it from day orders.`, 'STAGE WITHOUT A SQUAD?');
@@ -2179,9 +2185,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		acceptInstantActionBriefing(function () { startIntro('instant-action'); });
 	});
 	listen('instant-action-continue', function () { acceptInstantActionBriefing(showSituationSetup); });
-	listen('situation-next', function () {
+	const showSituationTeam = function () {
 		if (navigation.screen === 'situation-setup' && !navigation.transitioning) transition(navigation.setScreen('situation-team'));
-	});
+	};
+	listen('situation-next', showSituationTeam);
 	listen('situation-mission-step', back);
 	listen('situation-team-back', back);
 	listen('situation-launch', function () { startSituation(); });
@@ -2690,7 +2697,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	container.addEventListener('focusin', function (event) { if (event.target instanceof HTMLElement && !event.target.closest('.menu-controls')) updateMenuHint(); }, listenerOptions);
 	container.addEventListener('workspacechange', updateMenuHint, listenerOptions);
 	const stepMenu = function (root: HTMLElement, section: 'topic' | 'page', delta: number) {
+		if (navigation.transitioning) return false;
 		if (root === squadOrdersRoot && section === 'topic') return squadOrders.stepContact(delta);
+		if (section === 'topic') {
+			const list = menuPageList(root);
+			if (list) { jumpMenuList(list, delta); audio.cue('focus'); return true; }
+			if (root.id === 'situation-team') { situationSetup.stepSlot(delta); audio.cue('focus'); return true; }
+		}
+		if (section === 'page' && root.id === 'situation-setup' && delta > 0) { showSituationTeam(); return true; }
+		if (section === 'page' && root.id === 'situation-team' && delta < 0) { back(); return true; }
 		if (root.classList.contains('modal')) return stepDialogNavigation(root, section, delta);
 		if (!companyNavigationReady()) return false;
 		if (root.id === 'command-deck' && section === 'topic') {
@@ -2702,7 +2717,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			audio.cue('focus');
 			return true;
 		}
-		if (section !== 'page' || !root.classList.contains('workspace')) return false;
+		if (!root.classList.contains('workspace')) return false;
+		if (section === 'topic') return stepWorkspacePage(root, delta);
 		cycleWorkspaceView(root, delta);
 		return true;
 	};
@@ -2716,7 +2732,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			current.dispatchEvent(new Event('input', { bubbles: true }));
 		} else if (root.classList.contains('workspace')) moveWorkspaceFocus(root, direction);
 		else if (root.id === 'command-deck') commandDeck.moveFocus(direction);
-		else moveMenuFocus(root, direction);
+		else if (root.id !== 'situation-team' || !situationSetup.moveTeamFocus(direction)) moveMenuFocus(root, direction);
 		if (current !== document.activeElement) audio.cue('focus');
 	};
 	const rigCode = ['ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight'];
