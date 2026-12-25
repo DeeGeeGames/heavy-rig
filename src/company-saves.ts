@@ -12,10 +12,13 @@ export interface SlotSave {
 	readonly company: Campaign | undefined;
 	/** Exact primary observed when loading this company, including a damaged primary. */
 	readonly token: string | null | undefined;
-	/** Fallback bytes are also guarded when a healthy primary was unavailable. */
+	/** A backup can change independently while a confirmation is on screen. */
 	readonly backupToken?: string | null;
+	/** Keep an unreadable backup intact during normal play on a healthy primary. */
+	readonly preserveBackup?: boolean;
 	readonly legacyToken?: string;
 	readonly recovered: boolean;
+	readonly requiresReplacement?: boolean;
 	readonly rejectedRevision?: string;
 	readonly steamStorage?: 'rejected' | 'unavailable';
 }
@@ -23,7 +26,6 @@ type SlotWrite = { status: 'saved'; save: SlotSave } | { status: 'conflict' | 'u
 const LAST_SLOT_KEY = 'heavy-rig:company:last-slot';
 export const companySlotKey = function (slot: CompanySlot): string { return `heavy-rig:company:${slot}:v1`; };
 export const isCompanySlot = function (value: unknown): value is CompanySlot { return value === 'campaign' || value === 'career'; };
-// Unmarked v8 companies retain their original mode and progression inside the Campaign slot.
 const slotOf = function (company: Campaign): CompanySlot { return company.mode ?? 'campaign'; };
 export const emptyCompanySlot = function (slot: CompanySlot): SlotSave {
 	return { slot, company: undefined, token: undefined, recovered: false };
@@ -41,7 +43,6 @@ const decode = function (text: string | null): CompanyBackup | undefined {
 			|| !('version' in value) || value.version !== 1 || !('slot' in value) || !isCompanySlot(value.slot) || !('company' in value)) return undefined;
 		const company = parseSavedCompany(value.company);
 		if (!company || slotOf(company) !== value.slot) return undefined;
-		// The optional battlefield snapshot from older saves is no longer used.
 		return { slot: value.slot, company: rewindDeployment(company) };
 	} catch { return undefined; }
 };
@@ -50,27 +51,29 @@ export const exportCompanyBackup = function (save: SlotSave): string | undefined
 };
 export const importCompanyBackup = decode;
 
-const readLegacyCompany = function (text: string | null): Campaign | undefined {
-	if (!text) return undefined;
+// Identify the old slot for the warning only. Never load or convert the company.
+const legacySlotToken = function (slot: CompanySlot): string | undefined {
+	const text = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+	if (text === null) return undefined;
+	let mode: CompanySlot = 'campaign';
 	try {
-		const company = parseSavedCompany(JSON.parse(text));
-		return company && rewindDeployment(company);
-	} catch { return undefined; }
+		const value: unknown = JSON.parse(text);
+		if (value && typeof value === 'object' && 'mode' in value && value.mode === 'career') mode = 'career';
+	} catch { /* Unmarked and unreadable single-slot saves belonged to Campaign. */ }
+	return mode === slot ? text : undefined;
 };
 const readLocalCompanySlot = function (slot: CompanySlot): SlotSave {
-	const empty = emptyCompanySlot(slot);
 	const key = companySlotKey(slot);
 	const token = localStorage.getItem(key);
-	const primary = decode(token);
-	if (primary?.slot === slot) return { slot, company: primary.company, token, recovered: false };
 	const backupToken = localStorage.getItem(key + ':backup');
-	const backup = decode(backupToken);
-	if (backup?.slot === slot) return { slot, company: backup.company, token, backupToken, recovered: true };
-	const legacyToken = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
-	const company = readLegacyCompany(legacyToken);
-	return legacyToken && company && slotOf(company) === slot
-		? { ...empty, company, token, backupToken, legacyToken }
-		: { ...empty, token, backupToken };
+	const primary = decode(token);
+	const backup = backupToken === token ? primary : decode(backupToken);
+	if (primary?.slot === slot) return { slot, company: primary.company, token, backupToken, recovered: false,
+		preserveBackup: backupToken !== null && backup?.slot !== slot };
+	if (backup?.slot === slot) return { slot, company: backup.company, token, backupToken, recovered: true, requiresReplacement: token !== null };
+	const legacyToken = token === null && backupToken === null ? legacySlotToken(slot) : undefined;
+	return { ...emptyCompanySlot(slot), token, backupToken, ...(legacyToken === undefined ? {} : { legacyToken }),
+		requiresReplacement: token !== null || backupToken !== null || legacyToken !== undefined };
 };
 
 export const readCompanySlot = function (slot: CompanySlot): SlotSave {
@@ -80,8 +83,8 @@ export const readCompanySlot = function (slot: CompanySlot): SlotSave {
 export const readLegacyCompanies = function (): LegacyCompanies {
 	const candidate = function (slot: CompanySlot) {
 		const save = readLocalCompanySlot(slot);
-		if (!save.company) return null;
-		return (save.recovered ? save.backupToken : save.legacyToken ? exportCompanyBackup(save) : save.token) ?? null;
+		if (!save.company || save.requiresReplacement) return null;
+		return (save.recovered ? save.backupToken : save.token) ?? null;
 	};
 	return { campaign: candidate('campaign'), career: candidate('career') };
 };
@@ -89,7 +92,7 @@ export const readLegacyCompanies = function (): LegacyCompanies {
 export const steamCompanyStore = function (bridge: SteamCompanySaves) {
 	const read = function (slot: CompanySlot): SlotSave {
 		const current = bridge.read(slot);
-		if (current.status === 'rejected') return { ...emptyCompanySlot(slot), steamStorage: current.status, rejectedRevision: current.revision };
+		if (current.status === 'rejected') return { ...emptyCompanySlot(slot), steamStorage: current.status, rejectedRevision: current.revision, requiresReplacement: true };
 		if (current.status !== 'ready') return { ...emptyCompanySlot(slot), steamStorage: current.status };
 		if (current.token === null) return { ...emptyCompanySlot(slot), token: null };
 		const saved = decode(current.token);
@@ -103,11 +106,12 @@ export const steamCompanyStore = function (bridge: SteamCompanySaves) {
 			if (current.status === 'rejected') return previous.rejectedRevision !== current.revision;
 			return previous.steamStorage !== undefined || current.token !== (previous.token ?? null);
 		},
-		write: function (previous: SlotSave, company: Campaign): SlotWrite {
+		write: function (previous: SlotSave, company: Campaign, consent?: 'replace'): SlotWrite {
+			if (previous.requiresReplacement && consent !== 'replace') return { status: 'conflict' };
 			if ((previous.steamStorage && !previous.rejectedRevision) || slotOf(company) !== previous.slot) return { status: 'unavailable' };
 			const slot = previous.slot;
 			const token = encode({ slot, company });
-			const status = bridge.write(slot, previous.token ?? null, token, previous.rejectedRevision);
+			const status = bridge.write(slot, previous.token ?? null, token, consent === 'replace' ? previous.rejectedRevision : undefined);
 			return status === 'saved' ? { status, save: { slot, company, token, recovered: false } } : { status };
 		},
 	};
@@ -133,13 +137,8 @@ export const lastCompanySlot = function (slots?: Readonly<Record<CompanySlot, Sl
 const changed = function (previous: SlotSave): boolean {
 	const key = companySlotKey(previous.slot);
 	if (localStorage.getItem(key) !== (previous.token ?? null)) return true;
-	if ((previous.backupToken !== undefined || previous.token === undefined) && localStorage.getItem(key + ':backup') !== (previous.backupToken ?? null)) return true;
-	if (previous.legacyToken !== undefined) return localStorage.getItem(CAMPAIGN_STORAGE_KEY) !== previous.legacyToken;
-	if (previous.token == null && !previous.backupToken) {
-		const legacy = readLegacyCompany(localStorage.getItem(CAMPAIGN_STORAGE_KEY));
-		return Boolean(legacy && slotOf(legacy) === previous.slot);
-	}
-	return false;
+	if (localStorage.getItem(key + ':backup') !== (previous.backupToken ?? null)) return true;
+	return previous.token == null && previous.backupToken == null && legacySlotToken(previous.slot) !== previous.legacyToken;
 };
 export const slotChanged = function (previous: SlotSave): boolean {
 	try { return changed(previous); } catch { return false; }
@@ -159,10 +158,8 @@ export const claimCompanySlot = async function (slot: CompanySlot): Promise<(() 
 	} catch { return noop; }
 };
 
-const purgeObsolete = function (): void {
-	for (let version = 1; version < 8; version++) localStorage.removeItem(`heavy-rig:campaign:v${version}`);
-};
-export const writeCompanySlot = function (previous: SlotSave, company: Campaign): SlotWrite {
+export const writeCompanySlot = function (previous: SlotSave, company: Campaign, consent?: 'replace'): SlotWrite {
+	if (previous.requiresReplacement && consent !== 'replace') return { status: 'conflict' };
 	if (slotOf(company) !== previous.slot) return { status: 'unavailable' };
 	try {
 		if (changed(previous)) return { status: 'conflict' };
@@ -170,32 +167,29 @@ export const writeCompanySlot = function (previous: SlotSave, company: Campaign)
 		const key = companySlotKey(slot);
 		const backupKey = key + ':backup';
 		const token = encode({ slot, company });
-		if (token !== previous.token || previous.recovered) {
-			// Archive the last valid transaction before the atomic primary replacement. Never copy a damaged primary.
-			const healthyPrimary = previous.backupToken === undefined && !previous.legacyToken ? previous.token : undefined;
-			if (healthyPrimary) localStorage.setItem(backupKey, healthyPrimary);
+		let backupToken = previous.backupToken ?? null;
+		let preserveBackup = previous.preserveBackup ?? false;
+		if (token !== previous.token) {
 			localStorage.setItem(key, token);
-			if (!healthyPrimary) {
+			// A failed primary replacement leaves both copies intact. Only rotate a
+			// healthy primary, and never promote a rejected file into the backup.
+			if (!preserveBackup && !previous.recovered) {
 				try {
-					const fallback = decode(previous.backupToken ?? null);
-					if (fallback?.slot !== slot) localStorage.setItem(backupKey, exportCompanyBackup(previous) ?? token);
-				} catch { /* A valid primary is already durable. */ }
+					const archive = previous.requiresReplacement ? token : previous.token ?? token;
+					localStorage.setItem(backupKey, archive);
+					backupToken = archive;
+				} catch { preserveBackup = previous.requiresReplacement === true && backupToken !== null; }
 			}
 		}
-		// Failure to clean up or remember the active slot cannot undo a committed save.
-		try {
-			if (previous.legacyToken && localStorage.getItem(CAMPAIGN_STORAGE_KEY) === previous.legacyToken) localStorage.removeItem(CAMPAIGN_STORAGE_KEY);
-			purgeObsolete();
-		} catch { /* The new slot is authoritative. */ }
 		rememberCompanySlot(slot);
-		return { status: 'saved', save: { slot, company, token, recovered: false } };
+		return { status: 'saved', save: { slot, company, token, backupToken, preserveBackup, recovered: false } };
 	} catch { return { status: 'unavailable' }; }
 };
 
 // Domain callers which only need the current company retain the original synchronous interface.
 export const readCampaign = function (): Campaign {
-	try { purgeObsolete(); } catch { /* The slot reader handles unavailable storage. */ }
-	return readCompanySlot(lastCompanySlot()).company ?? createCampaign();
+	const slot = lastCompanySlot();
+	return readCompanySlot(slot).company ?? createCampaign(undefined, slot);
 };
 export const saveCampaign = function (company: Campaign): boolean {
 	return writeCompanySlot(readCompanySlot(slotOf(company)), company).status === 'saved';

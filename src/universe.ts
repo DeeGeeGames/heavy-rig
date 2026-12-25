@@ -1,7 +1,11 @@
 import type { Biome, Contract, FactionId, PlanetId } from './campaign-types';
-import type { FrontWar } from './fronts';
+import type { FrontWar, Garrison, Relation } from './fronts';
+import type { MissionTier } from './reputation';
+
+export type Economy = 'industry' | 'trade' | 'resource' | 'settlement' | 'relay' | 'remote';
 
 export interface PlanetDefinition {
+	economy: Economy;
 	id: PlanetId;
 	name: string;
 	description: string;
@@ -10,7 +14,11 @@ export interface PlanetDefinition {
 	x: number;
 	y: number;
 }
-export const FACTION_IDS: readonly FactionId[] = ['freeholds', 'combine', 'accord'];
+export const FACTION_IDS: readonly FactionId[] = ['freeholds', 'combine', 'accord', 'directorate', 'exchange', 'covenant'];
+export const isFactionId = function (value: unknown): value is FactionId { return FACTION_IDS.some(function (id) { return value === id; }); };
+export const factionValues = function (value = 0): Record<FactionId, number> {
+	return { freeholds: value, combine: value, accord: value, directorate: value, exchange: value, covenant: value };
+};
 export interface TerritoryInfluence { planetId: PlanetId; factionId: FactionId; value: number }
 export type DisruptedReserve = Pick<TerritoryInfluence, 'planetId' | 'factionId'>;
 export interface UniverseState {
@@ -18,18 +26,24 @@ export interface UniverseState {
 	disruptedReserves?: readonly DisruptedReserve[];
 	war?: FrontWar;
 	boardDay: number;
-	boardVersion: 1 | 2;
+	boardVersion: 2;
 }
 export interface TerritoryContext { seed: number; day: number; universe: UniverseState }
 export interface SystemIntel {
-	owner: FactionId | undefined;
+	owner: FactionId;
+	intensity: number;
+	trend: 'rising' | 'stable' | 'falling';
+	danger: string;
+	tiers: readonly MissionTier[];
+	resistance?: FactionId;
 	participants: readonly FactionId[];
 	conflict: boolean;
 }
 export const FACTION_CENTERS: Readonly<Record<FactionId, { x: number; y: number }>> = {
-	freeholds: { x: 25, y: 32 }, combine: { x: 74, y: 32 }, accord: { x: 51, y: 76 },
+	freeholds: { x: 16, y: 25 }, combine: { x: 50, y: 25 }, accord: { x: 50, y: 75 },
+	directorate: { x: 84, y: 25 }, exchange: { x: 16, y: 75 }, covenant: { x: 84, y: 75 },
 };
-const regionalBiomes = ['badlands', 'volcanic', 'tundra'] as const;
+const regionalBiomes = ['badlands', 'volcanic', 'tundra', 'forest', 'steppe', 'crystal', 'wetlands'] as const;
 const COLORS: Readonly<Record<Biome, string>> = {
 	badlands: '#d9ac78', volcanic: '#e77b5d', tundra: '#9bd6e6', wetlands: '#6bc5b6',
 	forest: '#94b979', steppe: '#dec36c', crystal: '#c3a0e2',
@@ -44,28 +58,39 @@ export const randomSource = function (seed: number) {
 };
 const generateSystems = function (): readonly PlanetDefinition[] {
 	const random = randomSource(0x48455659);
-	const anchors: PlanetDefinition[] = [
-		{ id: 'meridian', name: 'Meridian', description: 'Dust plains and relay yards on the contested water routes.', biome: 'badlands', color: COLORS.badlands, x: 40, y: 48 },
-		{ id: 'cinder', name: 'Cinder', description: 'Volcanic flats and ore processors at the industrial frontier.', biome: 'volcanic', color: COLORS.volcanic, x: 61, y: 48 },
-		{ id: 'borealis', name: 'Borealis', description: 'Frozen basins and listening posts above the southern marches.', biome: 'tundra', color: COLORS.tundra, x: 50, y: 62 },
-	];
-	const names = ['Ashfall', 'Vesper', 'Harrow', 'Solace', 'Redoubt', 'Kestrel', 'Nacre', 'Orison', 'Ember', 'Drift', 'Talus', 'Haven'];
-	const suffixes = ['Reach', 'Gate', 'Crossing', 'Deep', 'Station', 'Fall'];
-	const generated = Array.from({ length: 72 }, function (_, index): PlanetDefinition {
+	const anchors = new Map<number, PlanetDefinition>([
+		[34, { id: 'meridian', name: 'Meridian', description: 'Dust plains and relay yards on the Freeholds water routes.', economy: 'settlement', biome: 'badlands', color: COLORS.badlands, x: 15, y: 25 }],
+		[36, { id: 'cinder', name: 'Cinder', description: 'Volcanic flats and ore processors at the industrial frontier.', economy: 'industry', biome: 'volcanic', color: COLORS.volcanic, x: 29, y: 25 }],
+		[51, { id: 'borealis', name: 'Borealis', description: 'Frozen basins and listening posts above the southern marches.', economy: 'relay', biome: 'tundra', color: COLORS.tundra, x: 22, y: 37 }],
+		[69, { id: 'brackwater', name: 'Brackwater', description: 'Levees connect reed islands and pump stations in a tidal delta.', economy: 'settlement', biome: 'wetlands', color: COLORS.wetlands, x: 34, y: 45 }],
+		[81, { id: 'elderholt', name: 'Elderholt', description: 'Logging roads run between old-growth stands and isolated timber yards.', economy: 'resource', biome: 'forest', color: COLORS.forest, x: 9, y: 55 }],
+		[40, { id: 'galeward', name: 'Galeward', description: 'Turbine rows cross golden grassland broken by dark stone outcrops.', economy: 'trade', biome: 'steppe', color: COLORS.steppe, x: 53, y: 25 }],
+		[109, { id: 'iolith', name: 'Iolith', description: 'Survey tracks wind between clusters of violet and milky quartz.', economy: 'resource', biome: 'crystal', color: COLORS.crystal, x: 84, y: 65 }],
+	]);
+	const names = ['Ashfall', 'Vesper', 'Harrow', 'Solace', 'Redoubt', 'Kestrel', 'Nacre', 'Orison', 'Ember', 'Drift', 'Talus', 'Haven', 'Iskra', 'Viridian', 'Aeon', 'Linden'];
+	const suffixes = ['Reach', 'Gate', 'Crossing', 'Deep', 'Station', 'Fall', 'Vale', 'Spire', 'Sound', 'Pass'];
+	const economies = ['resource', 'settlement', 'relay', 'industry', 'remote', 'settlement', 'resource', 'industry'] as const;
+	const descriptions: Record<Economy, string> = {
+		trade: 'Freight exchanges and bonded warehouses on the interstellar trade corridor.',
+		resource: 'Processing outposts export minerals and fuel to the nearest industrial belt.',
+		industry: 'Assembly halls, component foundries and military repair yards.',
+		relay: 'A deep-space communications relay and navigation observatory.',
+		remote: 'An isolated refueling outpost at the edge of regular supply.',
+		settlement: 'Water reclamation, greenhouses and an agricultural cooperative.',
+	};
+	const generated: PlanetDefinition[] = [];
+	for (let cell = 0; cell < 160; cell++) {
+		if (anchors.has(cell)) continue;
+		const index = generated.length, column = cell % 16, row = Math.floor(cell / 16);
 		const biome = regionalBiomes[Math.floor(random() * regionalBiomes.length)] ?? 'badlands';
-		return {
+		const economy = row === 7 || column === 7 || row === 2 ? 'trade' : economies[Math.floor(random() * economies.length)] ?? 'settlement';
+		generated.push({
 			id: `system-${index}`, name: `${names[index % names.length]} ${suffixes[Math.floor(index / names.length)]}`,
-			description: biome === 'badlands' ? 'Dry settlement belts, aquifers, and overland supply routes.' : biome === 'volcanic' ? 'Ore seams, foundry settlements, and exposed processing plants.' : 'Ice fields, isolated outposts, and long-range relay installations.',
-			biome, color: COLORS[biome], x: 5 + index % 12 * 8 + random() * 4, y: 8 + Math.floor(index / 12) * 15 + random() * 6,
-		};
-	}).filter(function (world) { return !anchors.some(function (anchor) { return Math.hypot(anchor.x - world.x, anchor.y - world.y) < 6; }); });
-	// Existing chart positions and indices feed saved contracts and their terrain seeds.
-	return [...anchors, ...generated,
-		{ id: 'brackwater', name: 'Brackwater', description: 'Levees connect reed islands and pump stations in a tidal delta.', biome: 'wetlands', color: COLORS.wetlands, x: 36, y: 62 },
-		{ id: 'elderholt', name: 'Elderholt', description: 'Logging roads run between old-growth stands and isolated timber yards.', biome: 'forest', color: COLORS.forest, x: 18, y: 62 },
-		{ id: 'galeward', name: 'Galeward', description: 'Turbine rows cross golden grassland broken by dark stone outcrops.', biome: 'steppe', color: COLORS.steppe, x: 51, y: 20 },
-		{ id: 'iolith', name: 'Iolith', description: 'Survey tracks wind between clusters of violet and milky quartz.', biome: 'crystal', color: COLORS.crystal, x: 82, y: 64 },
-	];
+			description: descriptions[economy], economy, biome, color: COLORS[biome],
+			x: 3.5 + column * 6.2 + (random() - .5) * 2.4, y: 5 + row * 10 + (random() - .5) * 4,
+		});
+	}
+	return [...anchors.values(), ...generated];
 };
 // A shared seeded chart keeps names and surface biomes stable across companies.
 // Each company's seed, calendar, and mission influence determine its frontiers.
@@ -77,12 +102,16 @@ export const getPlanet = function (id: PlanetId): PlanetDefinition {
 	if (!planet) throw new Error(`Unknown system: ${id}`);
 	return planet;
 };
+// Chart coordinates are percentages. The expanded physical chart spans 150 × 120 light-years.
+const distance = function (a: { x: number; y: number }, b: { x: number; y: number }) {
+	return Math.hypot((a.x - b.x) * 1.5, (a.y - b.y) * 1.2);
+};
 export const JUMP_RANGE_LY = 25;
 export const JUMP_FARE_PER_LEG = 250;
 export const getJumpRoute = function (origin: PlanetId, destination: PlanetId) {
 	const from = getPlanet(origin);
 	const to = getPlanet(destination);
-	const distanceLy = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y));
+	const distanceLy = Math.ceil(distance(from, to));
 	const legs = Math.ceil(distanceLy / JUMP_RANGE_LY);
 	return { distanceLy, fare: legs * JUMP_FARE_PER_LEG };
 };
@@ -93,51 +122,197 @@ export const tripDays = function (origin: PlanetId, destination: PlanetId): numb
 export const createUniverse = function (): UniverseState { return { influence: [], boardDay: 1, boardVersion: 2 }; };
 
 export const GARRISON_DAYS = 90;
-export const territoryScores = function (context: TerritoryContext, x: number, y: number): Readonly<Record<FactionId, number>> {
-	const phase = context.seed / 0xffffffff * Math.PI * 2;
-	const warpedX = x + 2.5 * Math.sin(y * .21 + phase) + 1.2 * Math.sin(y * .61 - x * .13);
-	const warpedY = y + 2.5 * Math.sin(x * .19 - phase) + 1.2 * Math.cos(x * .54 + y * .16);
-	// Keep the company's lasting local influence separate from the garrisons
-	// that withdraw over three months. Both reach across nearby borders.
-	const local = { freeholds: 0, combine: 0, accord: 0 };
-	const garrisons = { freeholds: 0, combine: 0, accord: 0 };
-	const reach = function (id: PlanetId) {
-		const world = getPlanet(id);
-		return Math.exp(-((x - world.x) ** 2 + (y - world.y) ** 2) / 100);
+
+export const homeFaction = function (seed: number, planet: PlanetDefinition): FactionId {
+	const phase = mixSeed(seed, 19) / 0xffffffff * Math.PI * 2;
+	const warped = {
+		x: planet.x + 3 * Math.sin(planet.y * .21 + phase) + 1.6 * Math.sin(planet.y * .61 - planet.x * .13),
+		y: planet.y + 3 * Math.sin(planet.x * .19 - phase) + 1.6 * Math.cos(planet.x * .54 + planet.y * .16),
 	};
-	for (const entry of context.universe.influence) local[entry.factionId] += entry.value * reach(entry.planetId);
+	let winner: FactionId = 'freeholds', best = Infinity;
+	for (const faction of FACTION_IDS) {
+		const range = distance(warped, FACTION_CENTERS[faction]);
+		if (range < best) { best = range; winner = faction; }
+	}
+	return winner;
+};
+
+export const openingTerritories = function (seed: number, day: number): readonly Garrison[] {
+	return PLANETS.map(function (world) { return { planetId: world.id, owner: homeFaction(seed, world), since: day }; });
+};
+
+// One table for border planning, supply reach and the system detail panel.
+// Values use the same rounded light-year units as the ship's jump quote.
+const routes = new Map(PLANETS.map(function (world) {
+	const row = PLANETS.map(function (other, index) {
+		const range = distance(world, other);
+		return { id: other.id, index, range, distanceLy: Math.ceil(range) };
+	}).sort(function (a, b) { return a.range - b.range; });
+	return [world.id, row.filter(function (entry) { return entry.distanceLy <= JUMP_RANGE_LY; })];
+}));
+export const localRoutes = function (id: PlanetId) { return routes.get(id) ?? []; };
+
+const initialTerritories = new WeakMap<UniverseState, { seed: number; holdings: readonly Garrison[] }>();
+const holdings = function (context: TerritoryContext) {
+	if (context.universe.war) return context.universe.war.territories;
+	const stored = initialTerritories.get(context.universe);
+	if (stored?.seed === context.seed) return stored.holdings;
+	const initial = openingTerritories(context.seed, 1);
+	initialTerritories.set(context.universe, { seed: context.seed, holdings: initial });
+	return initial;
+};
+
+// Contours use continuous distance. Bin nearby ports once to keep the cost of
+// a redraw independent of the number of distant garrisons on the chart.
+const sectors = Array.from({ length: 100 }, function (_, index) {
+	const center = { x: (index % 10) * 10 + 5, y: Math.floor(index / 10) * 10 + 5 };
+	return PLANETS.flatMap(function (planet, slot) { return distance(center, planet) < 35 ? [{ planet, slot }] : []; });
+});
+// Mission pressure reaches 20 LY. The garrison bins include every such
+// source (plus the corner distance of each sector). Preserve ledger order.
+const nearbyPorts = sectors.map(function (sector) { return new Set(sector.map(function ({ planet }) { return planet.id; })); });
+const influenceBySector = new WeakMap<readonly TerritoryInfluence[], Map<number, readonly TerritoryInfluence[]>>();
+const nearbyInfluence = function (ledger: readonly TerritoryInfluence[], point: { x: number; y: number }) {
+	if (ledger.length < 12) return ledger;
+	const sector = Math.min(9, Math.floor(point.x / 10)) + 10 * Math.min(9, Math.floor(point.y / 10));
+	const ports = nearbyPorts[sector];
+	if (!ports) return ledger;
+	let indexed = influenceBySector.get(ledger);
+	if (!indexed) {
+		indexed = new Map();
+		influenceBySector.set(ledger, indexed);
+	}
+	const cached = indexed.get(sector);
+	if (cached) return cached;
+	const local = ledger.filter(function (entry) { return ports.has(entry.planetId); });
+	indexed.set(sector, local);
+	return local;
+};
+const applyPressure = function (scores: Record<FactionId, number>, context: TerritoryContext, point: { x: number; y: number }) {
+	const reach = function (planetId: PlanetId, nearestSquared = 400) {
+		const planet = getPlanet(planetId);
+		const d2 = ((point.x - planet.x) * 1.5) ** 2 + ((point.y - planet.y) * 1.2) ** 2;
+		if (d2 >= 400) return 0;
+		return Math.exp(-d2 / 100) * (d2 <= nearestSquared ? 1 : nearestSquared / d2);
+	};
+	const influence = nearbyInfluence(context.universe.influence, point);
+	if (influence.length) {
+		// Mission influence extends into the border, tapering toward the next
+		// garrison. Stacked missions elsewhere cannot reverse a local liberation.
+		let nearest = JUMP_RANGE_LY;
+		for (const faction of FACTION_IDS) nearest = Math.min(nearest, JUMP_RANGE_LY - scores[faction]);
+		for (const entry of influence) scores[entry.factionId] += entry.value * reach(entry.planetId, nearest ** 2);
+	}
 	for (const report of context.universe.war?.reports ?? []) {
 		const age = context.day - report.deadline;
 		if (age < 0 || age >= GARRISON_DAYS || !report.pressure) continue;
-		const effect = report.pressure * (1 - age / GARRISON_DAYS) * reach(report.planetId);
-		garrisons[report.attacker] += effect;
-		garrisons[report.defender] -= effect;
+		const effect = report.pressure * .4 * (1 - age / GARRISON_DAYS) * reach(report.planetId);
+		scores[report.attacker] += effect;
+		scores[report.defender] -= effect;
 	}
-	const score = function (id: FactionId, index: number) {
-		const center = FACTION_CENTERS[id];
-		return 35 - Math.hypot(warpedX - center.x, warpedY - center.y)
-			+ 3 * Math.sin((context.day - 1) / 12 + phase + index * 2.1)
-			+ Math.max(-18, Math.min(18, local[id]))
-			+ Math.max(-10, Math.min(10, garrisons[id]));
-	};
-	return { freeholds: score('freeholds', 0), combine: score('combine', 1), accord: score('accord', 2) };
+	return scores;
 };
-export const getSystemScores = function (context: TerritoryContext, planetId: PlanetId) {
-	const world = getPlanet(planetId);
-	return territoryScores(context, world.x, world.y);
+export const territoryScores = function (context: TerritoryContext, x: number, y: number): Readonly<Record<FactionId, number>> {
+	const scores = factionValues(), garrisons = holdings(context);
+	const sector = Math.min(9, Math.floor(x / 10)) + 10 * Math.min(9, Math.floor(y / 10));
+	for (const { planet, slot } of sectors[sector] ?? []) {
+		const owner = garrisons[slot]?.owner;
+		if (owner) scores[owner] = Math.max(scores[owner], JUMP_RANGE_LY - distance({ x, y }, planet));
+	}
+	return applyPressure(scores, context, { x, y });
 };
-export const systemIntelFromScores = function (scores: Readonly<Record<FactionId, number>>): SystemIntel {
-	const ranked = [...FACTION_IDS].sort(function (a, b) { return scores[b] - scores[a]; });
-	const first = ranked[0] ?? 'freeholds'; const second = ranked[1] ?? 'combine';
-	const owner = scores[first] >= 0 ? first : undefined;
-	const conflict = scores[second] > -9 && scores[first] - scores[second] < 18;
-	return { owner, conflict, participants: conflict ? [first, second] : owner ? [owner] : [] };
+export const getSystemScores = function (context: TerritoryContext, planetId: PlanetId): Readonly<Record<FactionId, number>> {
+	const scores = factionValues(), garrisons = holdings(context);
+	const point = getPlanet(planetId);
+	for (const { range, index } of localRoutes(planetId)) {
+		const owner = garrisons[index]?.owner;
+		if (owner && scores[owner] === 0) scores[owner] = JUMP_RANGE_LY - range;
+	}
+	return applyPressure(scores, context, point);
 };
+export const leadingFaction = function (scores: Readonly<Record<FactionId, number>>) {
+	return FACTION_IDS.reduce(function (best, faction) { return scores[faction] > scores[best] ? faction : best; });
+};
+export const relationBetween = function (relations: readonly Relation[], a: FactionId, b: FactionId) {
+	return relations.find(function (pair) { return pair.a === a && pair.b === b || pair.a === b && pair.b === a; });
+};
+const dangerBands: readonly { floor: number; danger: string; tiers: readonly MissionTier[] }[] = [
+	{ floor: 85, danger: 'Major hotspot', tiers: [8, 9, 10] },
+	{ floor: 70, danger: 'High conflict', tiers: [7, 8, 9] },
+	{ floor: 50, danger: 'Moderate conflict', tiers: [5, 6, 7] },
+	{ floor: 30, danger: 'Low conflict', tiers: [4, 5, 6] },
+	{ floor: 20, danger: 'Outskirts', tiers: [3, 4] },
+	{ floor: 10, danger: 'Outer settlement', tiers: [2, 3] },
+];
+const interior = { danger: 'Secure interior', tiers: [1, 2] } as const;
 export const getSystemIntel = function (context: TerritoryContext, planetId: PlanetId): SystemIntel {
-	return systemIntelFromScores(getSystemScores(context, planetId));
+	const { war } = context.universe;
+	const scores = getSystemScores(context, planetId);
+	const owner = leadingFaction(scores);
+	// Portions of the same border mobilize at different rates. Local supply
+	// districts span a few neighboring ports, independent of their economies.
+	const port = getPlanet(planetId);
+	const district = Math.floor(port.x / 16) + 7 * Math.floor(port.y / 20);
+	const exposure = .1 + (mixSeed(context.seed, district + 1) % 91) / 100;
+	const remnant = war?.resistance.find(function (cell) { return cell.planetId === planetId && cell.faction !== owner; });
+	let peak = 0, secondary = 0, opponent: FactionId | undefined, trend: SystemIntel['trend'] = 'stable';
+	const danger = function (rival: FactionId, value: number, direction: SystemIntel['trend']) {
+		if (value <= 0 || rival === owner) return;
+		if (value > peak) {
+			secondary = peak;
+			peak = value;
+			opponent = rival;
+			trend = direction;
+		} else secondary = Math.max(secondary, value);
+	};
+	for (const rival of FACTION_IDS) {
+		if (rival === owner || scores[rival] <= 0) continue;
+		const margin = scores[owner] - scores[rival];
+		const relation = war && relationBetween(war.relations, owner, rival);
+		const border = Math.max(0, 32 - margin);
+		let pressure = 0;
+		if (relation && !relation.agreement) pressure = Math.max(0, relation.hostility - 35) * .45 * exposure;
+		const direction = relation?.phase === 'buildup' ? 'rising' : relation?.phase === 'decline' ? 'falling' : 'stable';
+		const quiet = relation?.phase === 'peace' || relation?.phase === 'recovery';
+		danger(rival, quiet ? Math.min(24, border) : border + pressure, direction);
+	}
+	if (war) {
+		// The strongest local front determines attribution. Spillover adds at
+		// most eight points; overlapping minor disputes cannot create a major war.
+		const hot = function (attacker: FactionId, defender: FactionId, target: PlanetId, heat: number, direction: SystemIntel['trend']) {
+			if (owner !== attacker && owner !== defender) return;
+			const d = getJumpRoute(planetId, target).distanceLy;
+			if (d >= JUMP_RANGE_LY) return;
+			const rival = attacker === owner ? defender : attacker;
+			const phase = relationBetween(war.relations, owner, rival)?.phase;
+			if (phase === 'peace' || phase === 'recovery') return;
+			const shield = Math.max(0, scores[owner] - scores[rival] - 10);
+			danger(rival, heat - d * 4 - shield, direction);
+		};
+		for (const order of war.offensives) {
+			hot(order.attacker, order.defender, order.planetId, 42 + order.strength * 7, 'rising');
+			hot(order.attacker, order.defender, order.source, 27 + order.strength * 5, 'rising');
+		}
+		for (const report of war.reports) {
+			const age = context.day - report.deadline;
+			if (age >= 21) break;
+			hot(report.attacker, report.defender, report.planetId, 74 - age * 3, 'falling');
+		}
+	}
+	if (remnant) {
+		opponent = remnant.faction;
+		peak = Math.max(peak, 32 + remnant.strength / 3);
+		trend = 'rising';
+	}
+	const intensity = Math.min(100, Math.round(peak + Math.min(8, secondary * .2)));
+	const band = dangerBands.find(function (entry) { return intensity >= entry.floor; }) ?? interior;
+	const conflict = Boolean(opponent && intensity >= 30);
+	return { owner, conflict, intensity, trend, danger: band.danger, tiers: band.tiers,
+		participants: conflict && opponent ? [owner, opponent] : [owner], ...(remnant ? { resistance: remnant.faction } : {}) };
 };
 export const missionInfluenceDelta = function (impact: number | undefined, won: boolean): number {
-	// A rated win moves 2–7 points on each side of a front. Older contracts keep their six-point win.
+	// Rated work ranges from a local skirmish to a critical strike. Authored
+	// story objectives carry a fixed six-point swing.
 	const win = impact === undefined ? 6 : 2 + Math.round((impact - 10) / 8);
 	return won ? win : -Math.floor(win / 2);
 };
@@ -145,10 +320,26 @@ const localInfluence = function (universe: UniverseState, planetId: PlanetId, fa
 	return universe.influence.find(function (entry) { return entry.planetId === planetId && entry.factionId === factionId; })?.value ?? 0;
 };
 export const applyMissionInfluence = function (universe: UniverseState, planetId: PlanetId, employer: FactionId, opponent: FactionId, won: boolean, impact?: number): UniverseState {
+	if (employer === opponent) return universe;
 	const delta = missionInfluenceDelta(impact, won);
+	const war = universe.war;
+	const relation = war && relationBetween(war.relations, employer, opponent);
+	const conflict = war && {
+		...war,
+		relations: war.relations.map(function (pair) {
+			if (pair !== relation) return pair;
+			const cost = pair.phase === 'war' && won && (impact ?? 0) >= 40 ? 2 * delta : 0;
+			return { ...pair, hostility: Math.min(100, pair.hostility + Math.abs(delta)), exhaustion: Math.min(100, pair.exhaustion + cost) };
+		}),
+		resistance: war.resistance.map(function (cell) {
+			if (cell.planetId !== planetId || cell.faction !== employer && cell.faction !== opponent) return cell;
+			const change = (cell.faction === employer ? 3 : -3) * delta;
+			return { ...cell, strength: Math.max(0, Math.min(100, cell.strength + change)) };
+		}),
+	};
 	const changes = [{ factionId: employer, delta }, { factionId: opponent, delta: -delta }];
 	const retained = universe.influence.filter(function (entry) { return entry.planetId !== planetId || !changes.some(function (change) { return change.factionId === entry.factionId; }); });
-	return { ...universe, influence: [...retained, ...changes.map(function (change) {
+	return { ...universe, ...(conflict ? { war: conflict } : {}), influence: [...retained, ...changes.map(function (change) {
 		const prior = localInfluence(universe, planetId, change.factionId);
 		return { planetId, factionId: change.factionId, value: Math.max(-18, Math.min(18, prior + change.delta)) };
 	})] };

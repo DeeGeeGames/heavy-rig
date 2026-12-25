@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
 import { commissionCarrier, transferAsset } from '../src/carriers';
 import {
-	abandonContract, assignOperationSlot, commitOperations, createMeridianCampaign, enableContractBoards, getContracts, getTransmission,
+	abandonContract, assignOperationSlot, commitOperations, createMeridianCampaign, getContracts, getTransmission,
 	parseSavedCompany, recordMeridianEscape, resolveBlackstepSalvage, settleContract, stageOperation, travelTo, type Campaign,
 } from '../src/campaign';
 import { availableWeapons, buyFrame, buyWeapon, checkpointDeployment, deploymentIssue, getOwnedMech, quoteRepair, sellRig } from '../src/company';
 import { getAuthoredStep, MERIDIAN_DEED, MERIDIAN_FREIGHT, MERIDIAN_RESCUE, MERIDIAN_TITLE } from '../src/contract-chains';
 import { setContractTerms } from '../src/contract-terms';
+import { deploymentFee } from '../src/deployment-fees';
 import { localCommerce } from '../src/faction-standing';
 import { completeEscape, type IntroFrame } from '../src/intro';
 import { getFrameOffer, getMarketWeapons } from '../src/market';
@@ -22,7 +23,7 @@ const reload = function (campaign: Campaign): Campaign {
 const escape = function (starter: IntroFrame = 'kestrel'): Campaign {
 	const start = reload(createMeridianCampaign(42));
 	const escaped = recordMeridianEscape(completeEscape(start, starter), starter);
-	return reload(enableContractBoards({ ...escaped, events: { nextDay: 13 }, companyName: 'Wayward Suns' }));
+	return reload({ ...escaped, events: { nextDay: 13 }, companyName: 'Wayward Suns' });
 };
 const launch = function (campaign: Campaign, id: string): Campaign {
 	const deployed = reload(commitOperations(reload(stageOperation(campaign, id))));
@@ -38,20 +39,23 @@ test('rescue restores only new damage on defeat, withdrawal and victory and pays
 		expect(hirePilot(start, 'flint')).toBe(start);
 		const detour = getContracts(start)[0];
 		if (!detour) throw new Error('Expected a local posting alongside the rescue');
-		const damaged = reload(settleContract(checkpointDeployment(launch(start, detour.id), 73, 1), true));
+		const damaged = reload(settleContract(checkpointDeployment(launch(start, detour.id), 73, 0), true));
+		const fee = deploymentFee(damaged, damaged.lineup);
 		const downed = reload(checkpointDeployment(launch(damaged, MERIDIAN_RESCUE), 0, 0));
+		expect(downed.credits).toBe(damaged.credits - fee);
 		const failed = reload(settleContract(downed, false));
 		expect(failed.lastResult?.squad?.[0]?.integrity).toBe(0);
 		expect(failed.fleet).toEqual(damaged.fleet);
-		expect(failed.credits).toBe(damaged.credits);
+		expect(failed.credits).toBe(downed.credits);
 		expect(failed.meridian?.delivery).toBeUndefined();
 		expect(hirePilot(failed, 'flint')).toBe(failed);
-		const aborted = reload(abandonContract(checkpointDeployment(launch(failed, MERIDIAN_RESCUE), 15, 1)));
+		const aborted = reload(abandonContract(checkpointDeployment(launch(failed, MERIDIAN_RESCUE), 15, 0)));
 		expect(aborted.fleet).toEqual(damaged.fleet);
+		expect(aborted.credits).toBe(failed.credits - fee);
 		const won = reload(settleContract(checkpointDeployment(launch(aborted, MERIDIAN_RESCUE), 8, 0), true));
 		expect(won.meridian).toMatchObject({ starter, scene: 'rescue', delivery: { rig: true, pod: true } });
 		expect(won.companyName).toBe('Wayward Suns');
-		expect(won.credits).toBe(damaged.credits + 1500);
+		expect(won.credits).toBe(aborted.credits - fee + 1500);
 		expect(won.transports).toHaveLength(2);
 		expect(getOwnedMech(won, starter)?.integrity).toBe(73);
 		expect(getOwnedMech(won, recovered)?.integrity).toBe(65);
@@ -69,9 +73,10 @@ test('Flint can fly the second rig on Freight Run and the negotiated upgrade rep
 	const cash = reload(settleContract(commitOperations(staged), true));
 	const live = reload(commitOperations(reload(setContractTerms(staged, MERIDIAN_FREIGHT, 'salvage'))));
 	expect(live.deployed?.wing[0]?.pilotId).toBe('flint');
+	expect(live.credits).toBe(hired.credits - deploymentFee(hired, live.lineup));
 	const failure = reload(settleContract(live, false));
 	expect(failure.inventory).toEqual(hired.inventory);
-	expect(failure.credits).toBe(hired.credits);
+	expect(failure.credits).toBe(live.credits);
 	const won = reload(settleContract(live, true));
 	expect(won.credits).toBe(cash.credits - 350);
 	expect(availableWeapons(won, 'machine-gun:t1')).toBe(1);
@@ -88,12 +93,17 @@ test('the yard discount matches Engineering in both dealer quotes while leaving 
 	const yard = reload(settleContract(launch(freight, MERIDIAN_DEED), true));
 	const { pricePercent } = localCommerce(yard);
 	if (pricePercent === null) throw new Error('Expected Meridian trading to be available');
-	const catalogue = getFrameOffer(yard, 'kestrel-c', pricePercent);
-	expect(catalogue).toMatchObject({ integrity: 66, price: 7112, restorationCost: 647 });
-	expect(getFrameOffer(yard, 'kestrel-c')).toEqual(catalogue);
-	const purchased = buyFrame({ ...yard, credits: 10000 }, 'kestrel-c');
+	const catalogue = getFrameOffer(yard, 'kestrel-b', pricePercent);
+	expect(catalogue).toMatchObject({ factory: false, integrity: 61, price: 7573, restorationCost: 758 });
+	expect(getFrameOffer(yard, 'kestrel-b')).toEqual(catalogue);
+	const alternate = settleContract(launch(freight, MERIDIAN_TITLE), true);
+	const undiscounted = getFrameOffer(alternate, 'kestrel-b', pricePercent);
+	expect(undiscounted.price).toBe(catalogue.price);
+	expect(undiscounted.restorationCost).toBeGreaterThan(catalogue.restorationCost);
+	const purchased = reload(buyFrame({ ...yard, credits: 10000 }, 'kestrel-b'));
 	expect(purchased.credits).toBe(10000 - catalogue.price);
-	expect(quoteRepair(purchased, 'kestrel-c')?.cost).toBe(catalogue.restorationCost);
+	expect(getOwnedMech(purchased, 'kestrel-b')?.build).toEqual(catalogue.build);
+	expect(quoteRepair(purchased, 'kestrel-b')?.cost).toBe(catalogue.restorationCost);
 });
 
 test('finale locks on launch, preserves the yard decision through Cinder and awards B-17 only after both kill and extraction', function () {

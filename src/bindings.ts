@@ -1,11 +1,11 @@
-export const ACTIONS = ['forward', 'back', 'left', 'right', 'stop', 'mount-0', 'mount-1', 'mount-2', 'mount-3', 'coolant', 'indicator-info', 'sprint', 'headlights'] as const;
+export const ACTIONS = ['forward', 'back', 'left', 'right', 'stop', 'mount-0', 'mount-1', 'mount-2', 'mount-3', 'coolant', 'dash', 'indicator-info', 'sprint', 'headlights'] as const;
 export type Action = typeof ACTIONS[number];
 export type KeyboardBindings = Record<Action, string[]>;
 export const CONTROLLER_ACTIONS = ['stop', 'sprint', 'zoom', 'coolant', 'dash', 'mount-0', 'mount-1', 'mount-2', 'mount-3'] as const;
 export const CONTROLLER_BUTTONS = Array.from({ length: 18 }, function (_, index) { return index; }).filter(function (index) { return index !== 9; });
 export type ControllerBindings = Record<typeof CONTROLLER_ACTIONS[number], number>;
-export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Fire group 1', 'mount-1': 'Fire group 2', 'mount-2': 'Fire group 3', 'mount-3': 'Fire group 4', coolant: 'Vent coolant', dash: 'Duel dash', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights' };
-export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], 'indicator-info': ['KeyI'], sprint: ['ShiftLeft'], headlights: ['KeyL'] }; };
+export const LABELS: Record<Action | keyof ControllerBindings, string> = { forward: 'Increase throttle', back: 'Decrease throttle', left: 'Steer left', right: 'Steer right', stop: 'Stop', sprint: 'Sprint', zoom: 'Cycle zoom', 'mount-0': 'Fire group 1', 'mount-1': 'Fire group 2', 'mount-2': 'Fire group 3', 'mount-3': 'Fire group 4', coolant: 'Vent coolant', dash: 'Dash with boost module', 'indicator-info': 'Toggle battlefield info', headlights: 'Toggle rig lights' };
+export const defaultKeyboard = function (): KeyboardBindings { return { forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], stop: ['KeyX'], 'mount-0': ['Space', 'Digit1', 'Mouse0'], 'mount-1': ['KeyE', 'Digit2', 'Mouse2'], 'mount-2': ['KeyQ', 'Digit3', 'Mouse1'], 'mount-3': ['KeyF', 'Digit4', 'Mouse3'], coolant: ['KeyV'], dash: ['Space'], 'indicator-info': ['KeyI'], sprint: ['ShiftLeft'], headlights: ['KeyL'] }; };
 export const VIEW_BUTTON = 8;
 export const DPAD_UP = 12;
 export const DPAD_DOWN = 13;
@@ -17,6 +17,10 @@ const object = function (value: unknown): value is Record<string, unknown> { ret
 export const parseKeyboard = function (value: unknown): KeyboardBindings {
 	const result = defaultKeyboard();
 	if (object(value)) for (const action of ACTIONS) { const keys = value[action]; if (Array.isArray(keys) && keys.length <= 8 && keys.every(validKey)) result[action] = keys; }
+	// Space doubles as group one on unequipped rigs. Never steal a
+	// customized key or the player's only group-one binding.
+	if (object(value) && !Array.isArray(value['dash']) && (!result['mount-0'].includes('Space') || result['mount-0'].length === 1
+		|| ACTIONS.some(function (action) { return action !== 'dash' && action !== 'mount-0' && result[action].includes('Space'); }))) result.dash = [];
 	// Resolve newer shortcuts first so an older profile keeps its existing assignments.
 	for (const shortcut of ['headlights', 'sprint', 'indicator-info'] as const) {
 		result[shortcut] = result[shortcut].filter(function (key) {

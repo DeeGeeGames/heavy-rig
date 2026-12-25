@@ -62,7 +62,7 @@ const hatch = function (seed: number, day: number, { sites }: Infestation): Infe
 // A saved career already beyond first contact gets an initial nest on loading,
 // without retroactively overrunning the map. A cleared sector stays clear.
 export const advanceInfestation = function (campaign: Campaign, until: number): Infestation | undefined {
-	if (campaign.mode !== 'career' || until < FIRST_CONTACT || !campaign.contractBoards) return;
+	if (campaign.mode !== 'career' || until < FIRST_CONTACT) return;
 	let state = campaign.infestation ?? outbreak(campaign.seed);
 	if (state.clearedDay) return state;
 	for (let day = nextHatching(Math.max(FIRST_CONTACT, campaign.day)); day <= until; day += interval) {

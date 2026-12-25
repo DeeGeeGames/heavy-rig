@@ -30,8 +30,7 @@ export interface EnemyCrew {
 	readonly seed: number;
 }
 
-// Use the campaign's existing pressure curve so legacy contracts and waves
-// share the same early, middle and late bands as tiers 1–3, 4–6 and 7–10.
+// Early, middle and late bands span tiers 1–3, 4–6 and 7–10.
 const crewRank = function (pressure: number, duel: boolean, commander: boolean, seed: number): EnemyRank {
 	if (duel) return pressure < 1.5 ? 'recruit' : pressure < 3.25 ? 'regular' : 'veteran';
 	if (commander) return pressure < 2 ? 'regular' : 'veteran';
@@ -41,14 +40,19 @@ const crewRank = function (pressure: number, duel: boolean, commander: boolean, 
 	return roll < .5 ? 'regular' : 'veteran';
 };
 
+export const contractCrew = function (contract: NonNullable<CombatStateView['mission']>['contract'], rosterIndex: number, commander = false): EnemyCrew {
+	const seed = mixSeed(contract.seed, rosterIndex + 1);
+	return { rank: crewRank(missionTierPressure(contract), Boolean(contract.duel), commander, seed), seed };
+};
+
 export const assignCrew = function (state: Pick<CombatStateView, 'seed' | 'wave' | 'mission'>, rosterIndex: number, commander = false): EnemyCrew {
 	const contract = state.mission?.contract;
-	const pressure = contract ? missionTierPressure(contract) : state.wave - 1;
+	if (contract) return contractCrew(contract, rosterIndex, commander);
 	// Strike markers share the entity ID counter with enemies. Only the planned
 	// roster and wave should determine who arrives, even if arrivals reorder.
 	const waveSeed = state.wave === 1 ? state.seed : mixSeed(state.seed, state.wave);
 	const seed = mixSeed(waveSeed, rosterIndex + 1);
-	return { rank: crewRank(pressure, Boolean(contract?.duel), commander, seed), seed };
+	return { rank: crewRank(state.wave - 1, false, commander, seed), seed };
 };
 
 // Vehicle crews retain their own acquisition and tracking behavior.

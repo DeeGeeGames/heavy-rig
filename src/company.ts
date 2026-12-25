@@ -1,25 +1,30 @@
+import { rigStats } from './rig-stats';
+import { MERIDIAN_RESCUE } from './contract-chains';
 import { closeFleetAccounts, newShipAccount, recordShipExpense, localShipFunds, postLocalExpense, postLocalRevenue, refundLegacyRepair } from './ship-finances';
 import { advanceFleetDays } from './fleet-day';
+import { canBorrow, deploymentFee, deploymentPayment, equippedQuote, loanTerms, repairLoanTerms } from './deployment-fees';
 import { progressFleetTravel } from './fleet-orders';
-import { isRigId, rigFrameId, type RigId } from './rigs';
-import { BARE_HULL_VALUES, hullRepairCost, WEAPON_PRICES } from './equipment-prices';
+import { isEnhancement, isRigBuild, isRigId, RIG_BANDS, rigFrameId, starterBuild, type Enhancement, type RigBuild, type RigId } from './rigs';
+import { gearTotal, gearValue, isWorkshopPlan, quoteWorkshop, reserveGear, sameGear, tunedHull, type WorkshopPlan } from './workshop';
+import { hullRepairCost, WEAPON_PRICES } from './equipment-prices';
 export { WEAPON_PRICES } from './equipment-prices';
-import { getFrameOffer, getMarketFrames, getMarketWeapons, getRigEquipment, weaponOfferPrice } from './market';
+import { getMarketEnhancements, getFrameOffer, getMarketFrames, getMarketWeapons, weaponOfferPrice } from './market';
 import { localCommerce, priceAtPercent } from './faction-standing';
-import { WEAPONS, createWeaponRecord, getWeapon, type WeaponId } from './arsenal';
+import { WEAPONS, createWeaponRecord, getWeapon, reserveCapacity, type WeaponId } from './arsenal';
 import { advanceInfestation } from './infestation';
 import { advanceFronts } from './fronts';
-import { getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, type Campaign } from './campaign';
+import { ensureContractBoard, getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, reserveReplacement, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
-import { baseMountCount, canEquipWeapon, getHardpoints, stockPackage, isFrameLoadout } from './hardpoints';
+import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
 import { isPilotId, SQUAD_SIZE, type PilotAssignment, type PilotId } from './pilots';
-import { getJumpRoute, tripDays, getSystemIntel, PLANETS } from './universe';
+import { getJumpRoute, tripDays, PLANETS } from './universe';
 import { scheduleCompanyEvent } from './company-events';
 import { CARRIER_RIG_BERTHS, CARRIER_TRANSPORT_SEATS, getTransportsById, isOwnedTransport, minimumTransportComplement, starterTransports, transportSeats, TRANSPORT_MONTHLY_UPKEEP, TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
 
 export type Loadout = readonly (WeaponId | null)[];
 export interface OwnedMech {
+	build: RigBuild;
 	frameId: RigId;
 	integrity: number;
 	loadout: Loadout;
@@ -27,12 +32,14 @@ export interface OwnedMech {
 }
 export type RefitDraft = Pick<OwnedMech, 'loadout' | 'reserves'>;
 interface WorkOrderDates { frameId: RigId; startedDay: number; readyDay: number }
-interface RepairPayment { paid: number; deferred: number }
-export type WorkOrder = (WorkOrderDates & { kind: 'repair'; targetIntegrity: number; payment?: RepairPayment & { cost: number; paidByShip?: true } }) | (WorkOrderDates & { kind: 'refit'; loadout: Loadout; reserves: readonly number[] });
+export interface RepairPayment { paid: number; deferred: number; launch?: number }
+export type WorkOrder = (WorkOrderDates & { kind: 'workshop'; plan: WorkshopPlan; cost: number }) | (WorkOrderDates & { kind: 'repair'; targetIntegrity: number; payment: RepairPayment & { cost: number; paidByShip?: true } }) | (WorkOrderDates & { kind: 'refit'; loadout: Loadout; reserves: readonly number[] });
 export interface DeployedRig { frameId: RigId; integrity: number; startingIntegrity: number }
 export interface DeployedPilot extends DeployedRig { pilotId: PilotId }
 export interface Deployment extends DeployedRig { coolantCharges: number; wing: readonly DeployedPilot[] }
 export interface CompanyState {
+	enhancements?: readonly Enhancement[];
+	marketSerial?: Partial<Record<FrameId, number>>;
 	fleet: readonly OwnedMech[];
 	transports: readonly OwnedTransport[];
 	selectedFrame: RigId;
@@ -71,17 +78,16 @@ export const newUpkeepDue = function (company: Campaign, days: number): number {
 
 export const spendableMaintenanceFunds = function (campaign: Campaign, day: number): number {
 	const { credits } = campaign;
+	if (!credits) return 0;
 	const planetId = campaign.transit?.destination ?? campaign.planetId;
 	const portDay = Math.max(day, campaign.day + (campaign.transit?.remainingDays ?? 0));
 	const offers = getTransmission(campaign)?.offers ?? [];
 	const hasWork = function (system: Campaign, id: Campaign['planetId']) {
-		return system.contractBoards ? getContracts(system, id).some(function (contract) { return meetsContractTerms(system, contract); })
-			: getSystemIntel(system, id).conflict;
+		return getContracts(system, id).some(function (contract) { return meetsContractTerms(system, contract); });
 	};
-	if (campaign.universe.boardVersion === 1 || hasWork({ ...campaign, day: portDay }, planetId)
+	if (hasWork({ ...campaign, day: portDay }, planetId)
 		|| offers.some(function ({ contract }) { return contract.planetId === planetId; })) return credits;
-	// A cheap jump to another quiet system is not a route back to paying work.
-
+	// Keep enough for the cheapest route to eligible work.
 	let cheapestExit = Infinity;
 	let cheapestWork = Infinity;
 	for (const { id } of PLANETS) {
@@ -117,7 +123,7 @@ export const includeLoadout = function (inventory: Readonly<Record<WeaponId, num
 	return next;
 };
 export const createCompany = function (frame: FrameId = 'kestrel'): CompanyState {
-	const mech: OwnedMech = { frameId: frame, integrity: 100, ...stockPackage(frame) };
+	const mech: OwnedMech = { frameId: frame, build: starterBuild(), integrity: 100, ...stockPackage(frame) };
 	const inventory = includeLoadout(emptyInventory(), mech.loadout);
 	if (!inventory) throw new RangeError('Starter loadout exceeds inventory capacity');
 	const lineup = Array.from({ length: SQUAD_SIZE }, function (_, index): PilotAssignment {
@@ -134,9 +140,10 @@ export const workOrderFor = function (campaign: Pick<CompanyState, 'workOrders'>
 };
 // Inventory counts every copy, including fitted and reserved hardware. A refit
 // holds both outgoing and incoming weapons until it completes or is cancelled.
-export const availableWeapons = function (campaign: Pick<CompanyState, 'fleet' | 'workOrders' | 'inventory'>, weapon: WeaponId, frameId?: RigId): number {
+export const availableWeapons = function (campaign: Pick<CompanyState, 'fleet' | 'workOrders' | 'inventory'> & Pick<Campaign, 'sponsorship'>, weapon: WeaponId, frameId?: RigId): number {
+	const borrowed = campaign.sponsorship?.kind === 'travel' ? undefined : campaign.sponsorship?.rig;
 	const reserved = campaign.fleet.reduce(function (total, mech) {
-		if (mech.frameId === frameId) return total;
+		if (mech.frameId === frameId || mech.frameId === borrowed) return total;
 		const order = workOrderFor(campaign, mech.frameId);
 		return total + Math.max(countWeapon(mech.loadout, weapon), order?.kind === 'refit' ? countWeapon(order.loadout, weapon) : 0);
 	}, 0);
@@ -158,7 +165,7 @@ export const canRefit = function (campaign: Campaign, frameId: RigId, target: Lo
 	const mech = getOwnedMech(campaign, frameId);
 	if (campaign.deployed || !mech || workOrderFor(campaign, frameId) || !isFrameLoadout(rigFrameId(frameId), target)) return false;
 	const desired = reserves ?? refitReserves(mech, target);
-	if (!isReserveLoadout(target, desired)) return false;
+	if (!isReserveLoadout(target, desired, mech.build)) return false;
 	const days = refitDays(mech.loadout, target);
 	return (days > 0 ? campaign.day + days < MAX_DAY : desired.some(function (rounds, slot) { return rounds !== mech.reserves[slot]; }))
 		&& WEAPONS.every(function (weapon) { return countWeapon(target, weapon.id) <= availableWeapons(campaign, weapon.id, frameId); });
@@ -169,7 +176,7 @@ export const deploymentIssue = function (campaign: CompanyState, frameId: RigId)
 	const order = workOrderFor(campaign, frameId);
 	if (order) return `In Engineering until day ${order.readyDay}.`;
 	if (mech.integrity <= 0) return 'Disabled. Schedule repairs in Engineering.';
-	if (!isFrameLoadout(rigFrameId(frameId), mech.loadout) || !isReserveLoadout(mech.loadout, mech.reserves) || !loadedMounts(mech.loadout, mech.reserves).some(usableMount)) return 'No usable weapons. Check the loadout in the Rig Bay.';
+	if (!isFrameLoadout(rigFrameId(frameId), mech.loadout) || !isReserveLoadout(mech.loadout, mech.reserves, mech.build) || !loadedMounts(mech.loadout, mech.reserves, mech.build).some(usableMount)) return 'No usable weapons. Check the loadout in the Rig Bay.';
 	return undefined;
 };
 
@@ -186,11 +193,14 @@ export const liveComplement = function (campaign: Campaign): readonly OwnedTrans
 };
 const squadReady = function (campaign: Campaign): boolean {
 	const player = campaign.lineup[0];
-	return Boolean(player?.frameId && canDeploy(campaign, player.frameId)) && campaign.lineup.slice(1).every(function ({ pilotId, frameId }) {
+	return player?.pilotId === 'player' && validShipLineup(campaign.lineup, campaign)
+		&& Boolean(player.frameId && canDeploy(campaign, player.frameId)) && campaign.lineup.slice(1).every(function ({ pilotId, frameId }) {
 		return pilotId === null || Boolean(frameId && !deploymentIssue(campaign, frameId));
 	});
 };
-export const canDeploySquad = function (campaign: Campaign): boolean { return squadReady(campaign) && Boolean(liveComplement(campaign)); };
+export const canDeploySquad = function (campaign: Campaign): boolean {
+	return squadReady(campaign) && Boolean(liveComplement(campaign)) && deploymentFee(campaign, campaign.lineup) <= campaign.credits;
+};
 
 export const assignPilot = function (campaign: Campaign, index: number, pilotId: PilotId | null): Campaign {
 	const slot = campaign.lineup[index];
@@ -218,15 +228,16 @@ export const nextRigId = function (campaign: Campaign, frameId: FrameId): RigId 
 };
 export const buyFrame = function (campaign: Campaign, frameId: FrameId): Campaign {
 	const { pricePercent } = localCommerce(campaign);
-	if (pricePercent === null || campaign.transit || campaign.deployed || campaign.fleet.length >= CARRIER_RIG_BERTHS || !getMarketFrames(campaign).some(function (frame) { return frame.id === frameId; })) return campaign;
+	if (pricePercent === null || campaign.transit || campaign.deployed || campaign.events?.pending || campaign.fleet.length >= CARRIER_RIG_BERTHS || !getMarketFrames(campaign).some(function (frame) { return frame.id === frameId; })) return campaign;
 	const offer = getFrameOffer(campaign, frameId, pricePercent);
 	if (campaign.credits < offer.price) return campaign;
 	const id = nextRigId(campaign, frameId);
-	const mech: OwnedMech = { frameId: id, integrity: offer.integrity, loadout: offer.loadout, reserves: offer.reserves };
+	const mech: OwnedMech = { frameId: id, build: offer.build, integrity: offer.integrity, loadout: offer.loadout, reserves: offer.reserves };
 	const inventory = includeLoadout(campaign.inventory, mech.loadout);
 	if (!inventory) return campaign;
 	return {
 		...postLocalExpense(campaign, 'rigs', offer.price),
+		marketSerial: { ...campaign.marketSerial, [frameId]: (campaign.marketSerial?.[frameId] ?? 0) + 1 },
 		fleet: [...campaign.fleet, mech], inventory, selectedFrame: campaign.fleet.length ? campaign.selectedFrame : id,
 	};
 };
@@ -256,7 +267,8 @@ export const addTransport = function (campaign: Campaign, kind: TransportKind): 
 export const unlockAllRigs = function (campaign: Campaign): Campaign {
 	return PLAYABLE_FRAMES.reduce(function (company, frame) {
 		if ([...company.fleet, ...(company.carriers ?? []).flatMap(function (carrier) { return carrier.fleet; })].some(function (rig) { return rigFrameId(rig.frameId) === frame.id; })) return company;
-		const mech: OwnedMech = { frameId: frame.id, integrity: 100, ...getRigEquipment(company, frame.id) };
+		const { build, loadout, reserves } = getFrameOffer(company, frame.id);
+		const mech: OwnedMech = { frameId: frame.id, build, integrity: 100, loadout, reserves };
 		const inventory = includeLoadout(company.inventory, mech.loadout);
 		if (!inventory) return company;
 		return {
@@ -270,8 +282,8 @@ export const applyRigCheat = function (campaign: Campaign): Campaign {
 };
 export const buyWeapon = function (campaign: Campaign, weapon: WeaponId): Campaign {
 	const { pricePercent } = localCommerce(campaign);
-	if (pricePercent === null || campaign.transit || campaign.deployed || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; })) return campaign;
-	const price = weaponOfferPrice(weapon, pricePercent);
+	if (pricePercent === null || campaign.transit || campaign.deployed || campaign.events?.pending || !getMarketWeapons(campaign).some(function (item) { return item.id === weapon; })) return campaign;
+	const price = weaponOfferPrice(weapon, pricePercent, campaign);
 	if (campaign.credits < price || campaign.inventory[weapon] >= MAX_INVENTORY) return campaign;
 	return { ...postLocalExpense(campaign, 'equipment', price), inventory: { ...campaign.inventory, [weapon]: campaign.inventory[weapon] + 1 } };
 };
@@ -286,9 +298,8 @@ export const buyWeaponForMount = function (campaign: Campaign, rig: RigId, draft
 };
 
 interface SaleQuote { price: number; issue?: string }
-interface RigSaleQuote extends SaleQuote { intactValue: number; repairCost: number }
-const saleQuote = function (campaign: Campaign, value: number): SaleQuote {
-	const price = Math.floor(Math.max(0, value) / 2);
+interface RigSaleQuote extends SaleQuote { intactValue: number; repairCost: number; extras: number; rate: number }
+const saleQuote = function (campaign: Campaign, price: number): SaleQuote {
 	if (campaign.transit) return { price, issue: 'Dock at a planet to sell equipment.' };
 	const { faction, pricePercent } = localCommerce(campaign);
 	if (faction && pricePercent === null) return { price, issue: `${getFaction(faction).name} refuses trade.` };
@@ -297,8 +308,23 @@ const saleQuote = function (campaign: Campaign, value: number): SaleQuote {
 	if (campaign.credits + price > MAX_CREDITS) return { price, issue: 'This sale would exceed the company credit limit.' };
 	return { price };
 };
+export const buyEnhancement = function (campaign: Campaign, item: Enhancement): Campaign {
+	if (campaign.deployed || campaign.transit || campaign.events?.pending || localCommerce(campaign).pricePercent === null) return campaign;
+	const offer = getMarketEnhancements(campaign).find(function (entry) { return sameGear(entry.item, item); });
+	if (!offer || campaign.credits < offer.price || (campaign.enhancements?.length ?? 0) >= MAX_INVENTORY) return campaign;
+	return { ...postLocalExpense(campaign, 'equipment', offer.price), enhancements: [...(campaign.enhancements ?? []), offer.item] };
+};
+export const quoteEnhancementSale = function (campaign: Campaign, item: Enhancement) {
+	return saleQuote(campaign, Math.floor(gearValue(item) / 2));
+};
+export const sellEnhancement = function (campaign: Campaign, item: Enhancement): Campaign {
+	const spare = reserveGear(campaign.enhancements ?? [], [item]);
+	const quote = quoteEnhancementSale(campaign, item);
+	if (!spare || quote.issue) return campaign;
+	return { ...postLocalRevenue(campaign, quote.price), enhancements: spare };
+};
 export const quoteWeaponSale = function (campaign: Campaign, weapon: WeaponId): SaleQuote {
-	const quote = saleQuote(campaign, WEAPON_PRICES[weapon]);
+	const quote = saleQuote(campaign, Math.floor(WEAPON_PRICES[weapon] / 2));
 	if (quote.issue || availableWeapons(campaign, weapon) > 0) return quote;
 	return { price: quote.price, issue: 'No spare copy in stores. Fitted and reserved weapons cannot be sold.' };
 };
@@ -312,9 +338,12 @@ export const getRigSaleOffers = function (campaign: Campaign) {
 	const inWorkshop = new Set(campaign.workOrders.map(function (order) { return order.frameId; }));
 	const quoteFor = function (rig: OwnedMech): RigSaleQuote {
 		const frame = getFrame(rigFrameId(rig.frameId));
-		const intactValue = BARE_HULL_VALUES[frame.id];
+		const intactValue = tunedHull(frame.id, rig.build);
+		const rate = RIG_BANDS[rig.build.rarity].resale;
+		const extras = Math.floor(gearTotal(rig.build) / 2);
 		const repairCost = hullRepairCost(frame.price, rig.integrity);
-		const quote = { ...saleQuote(campaign, intactValue - repairCost), intactValue, repairCost };
+		const value = Math.floor(Math.max(0, intactValue - repairCost) * rate / 100) + extras;
+		const quote = { ...saleQuote(campaign, value), intactValue, repairCost, extras, rate };
 		if (quote.issue) return quote;
 		if (inWorkshop.has(rig.frameId)) return { ...quote, issue: 'Finish or cancel this rig’s Engineering order first.' };
 		if (!ready.length || ready.length === 1 && ready[0] === rig) return { ...quote, issue: 'Keep another deployment-ready rig in the fleet.' };
@@ -356,7 +385,15 @@ export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetI
 	if (campaign.transit) return undefined;
 	const mech = getOwnedMech(campaign, frameId);
 	if (!mech || !isInteger(targetIntegrity, 1, 100) || targetIntegrity <= mech.integrity || workOrderFor(campaign, frameId)) return undefined;
-	const { repairPercent } = localCommerce(campaign);
+	// The independent lender can arrange one armed wreck's recovery even
+	// where the local yard is closed. Unloaded weapons can be refilled free.
+	const recovery = mech.integrity === 0 && hasInstalledWeapons(mech) && canBorrow(campaign) && !campaign.fleet.some(function (rig) {
+		const order = workOrderFor(campaign, rig.frameId);
+		return order?.kind === 'repair' ? hasInstalledWeapons(rig) : rig.integrity > 0 && (
+			hasInstalledWeapons(rig) || order?.kind === 'refit' && hasInstalledWeapons(order)
+		);
+	});
+	const repairPercent = localCommerce(campaign).repairPercent ?? (recovery ? 100 : null);
 	if (repairPercent === null) return undefined;
 	const days = repairDays(mech.integrity, targetIntegrity);
 	const readyDay = campaign.day + days;
@@ -366,16 +403,9 @@ export const quoteRepair = function (campaign: Campaign, frameId: RigId, targetI
 		- priceAtPercent(hullRepairCost(chassisPrice, targetIntegrity), repairPercent);
 	const paid = Math.min(cost, spendableMaintenanceFunds(campaign, campaign.day), spendableMaintenanceFunds(campaign, readyDay));
 	const shortfall = cost - paid;
-	// A single recovery order can restore an armed rig when nothing else can
-	// deploy now or after scheduled work. Empty reserves can be refilled free.
-	const recovery = shortfall > 0 && !localShipFunds(campaign) && hasInstalledWeapons(mech) && !campaign.fleet.some(function (rig) {
-		const order = workOrderFor(campaign, rig.frameId);
-		return order?.kind === 'repair' ? hasInstalledWeapons(rig) : rig.integrity > 0 && (
-			hasInstalledWeapons(rig) || order?.kind === 'refit' && hasInstalledWeapons(order)
-		);
-	});
+	const launch = recovery && shortfall ? deploymentFee(campaign, [{ pilotId: 'player', frameId }]) : 0;
 	return !campaign.deployed && readyDay < MAX_DAY && (shortfall === 0 || recovery)
-		? { available: true, cost, days, readyDay, payment: { paid, deferred: shortfall } }
+		? { available: true, cost, days, readyDay, payment: { paid, deferred: shortfall, ...(launch ? { launch } : {}) } }
 		: { available: false, cost, days, readyDay, shortfall };
 };
 export const queueRepair = function (campaign: Campaign, frameId: RigId, targetIntegrity = 100): Campaign {
@@ -388,7 +418,7 @@ export const queueRepair = function (campaign: Campaign, frameId: RigId, targetI
 };
 export const setAmmunition = function (campaign: Campaign, frameId: RigId, reserves: readonly number[]): Campaign {
 	const mech = getOwnedMech(campaign, frameId);
-	if (campaign.deployed || !mech || workOrderFor(campaign, frameId) || !isReserveLoadout(mech.loadout, reserves)
+	if (campaign.deployed || !mech || workOrderFor(campaign, frameId) || !isReserveLoadout(mech.loadout, reserves, mech.build)
 		|| reserves.every(function (rounds, slot) { return rounds === mech.reserves[slot]; })) return campaign;
 	return { ...campaign, fleet: campaign.fleet.map(function (owned) { return owned.frameId === frameId ? { ...owned, reserves: [...reserves] } : owned; }) };
 };
@@ -400,29 +430,51 @@ export const queueRefit = function (campaign: Campaign, frameId: RigId, loadout:
 	if (days === 0) return setAmmunition(campaign, frameId, desired);
 	return { ...campaign, workOrders: [...campaign.workOrders, { kind: 'refit', frameId, startedDay: campaign.day, readyDay: campaign.day + days, loadout: [...loadout], reserves: [...desired] }] };
 };
+export const queueWorkshop = function (campaign: Campaign, frameId: RigId, plan: WorkshopPlan): Campaign {
+	const mech = getOwnedMech(campaign, frameId);
+	if (!mech || campaign.transit || campaign.deployed || campaign.events?.pending || workOrderFor(campaign, frameId)) return campaign;
+	const quote = quoteWorkshop(mech, plan);
+	if (!quote?.days || campaign.credits < quote.cost || campaign.day + quote.days >= MAX_DAY) return campaign;
+	const enhancements = reserveGear(campaign.enhancements ?? [], plan.install);
+	if (!enhancements) return campaign;
+	return {
+		...postLocalExpense(campaign, 'repairs', quote.cost), enhancements,
+		workOrders: [...campaign.workOrders, { kind: 'workshop', frameId, startedDay: campaign.day, readyDay: campaign.day + quote.days, plan: structuredClone(plan), cost: quote.cost }],
+	};
+};
 export const cancelWorkOrder = function (campaign: Campaign, frameId: RigId): Campaign {
 	const order = workOrderFor(campaign, frameId);
 	if (campaign.deployed || !order) return campaign;
-	const refund = order.kind === 'repair' ? order.payment?.paid ?? 0 : 0;
-	const refunded = order.kind === 'repair' && !order.payment?.paidByShip ? refundLegacyRepair(campaign, refund) : postLocalExpense(campaign, 'repairs', -refund);
+	if (order.kind === 'workshop') return {
+		...postLocalExpense(campaign, 'repairs', -order.cost),
+		enhancements: [...(campaign.enhancements ?? []), ...order.plan.install],
+		workOrders: campaign.workOrders.filter(function (entry) { return entry !== order; }),
+	};
+	const refund = order.kind === 'repair' ? order.payment.paid : 0;
+	const refunded = order.kind === 'repair' && !order.payment.paidByShip ? refundLegacyRepair(campaign, refund) : postLocalExpense(campaign, 'repairs', -refund);
 	return { ...refunded, workOrders: campaign.workOrders.filter(function (order) { return order.frameId !== frameId; }) };
 };
-const completeShipWork = function (hold: Pick<CompanyState, 'fleet' | 'workOrders'>, day: number) {
+const completeShipWork = function (hold: Pick<CompanyState, 'fleet' | 'workOrders' | 'enhancements'>, day: number) {
+	const released: Enhancement[] = [];
 	const fleet = hold.fleet.map(function (mech) {
 		const order = hold.workOrders.find(function (order) { return order.frameId === mech.frameId; });
 		if (!order || order.readyDay > day) return mech;
+		if (order.kind === 'workshop') {
+			const quote = quoteWorkshop(mech, order.plan);
+			if (!quote) throw new Error('Invalid workshop order');
+			released.push(...quote.released);
+			return { ...mech, build: quote.target, reserves: quote.reserves };
+		}
 		return order.kind === 'repair' ? { ...mech, integrity: order.targetIntegrity } : { ...mech, loadout: [...order.loadout], reserves: [...order.reserves] };
 	});
-	const deferredRepairs = hold.workOrders.reduce(function (total, order) {
-		return total + (order.kind === 'repair' && order.readyDay <= day ? order.payment?.deferred ?? 0 : 0);
-	}, 0);
-	return { fleet, workOrders: hold.workOrders.filter(function (order) { return order.readyDay > day; }), deferredRepairs };
+	const stores = released.length > 0 ? { enhancements: [...(hold.enhancements ?? []), ...released] } : {};
+	return { fleet, stores, workOrders: hold.workOrders.filter(function (order) { return order.readyDay > day; }) };
 };
 
 export const forecastCalendar = function (campaign: Campaign, days: number): Campaign {
 	if (campaign.events?.pending || campaign.deployed || !isInteger(days, 1, MAX_DAY) || campaign.day + days > MAX_DAY - Number(Boolean(campaign.active))) return campaign;
 	// Close and reopen each operating period at its real boundary in a multi-day quote.
-	if (days > 1 && campaign.carriers?.length) {
+	if (days > 1) {
 		let result = campaign;
 		for (let i = 0; i < days; i++) result = forecastCalendar(result, 1);
 		return result;
@@ -430,10 +482,11 @@ export const forecastCalendar = function (campaign: Campaign, days: number): Cam
 	const day = campaign.day + days;
 	const months = upkeepMonth(day) - upkeepMonth(campaign.day);
 	const home = completeShipWork(campaign, day);
-	let deferredRepairs = home.deferredRepairs;
+	const recovery = campaign.workOrders.find(function (order) { return order.kind === 'repair' && order.payment.deferred && order.readyDay <= day; });
+	const payment = recovery?.kind === 'repair' ? recovery.payment : undefined;
+	const launch = payment?.launch ?? 0;
 	const carriers = campaign.carriers?.map(function (ship) {
 		const work = completeShipWork(ship, day);
-		deferredRepairs += work.deferredRepairs;
 		let account = ship.account ?? newShipAccount(campaign.day);
 		if (months) {
 			const bill = monthlyUpkeepBreakdown(ship);
@@ -441,13 +494,13 @@ export const forecastCalendar = function (campaign: Campaign, days: number): Cam
 			account = recordShipExpense(account, 'rigUpkeep', months * bill.rigs);
 			account = recordShipExpense(account, 'transportUpkeep', months * bill.transports);
 		}
-		return { ...ship, account, fleet: work.fleet, workOrders: work.workOrders };
+		return { ...ship, account, ...work.stores, fleet: work.fleet, workOrders: work.workOrders };
 	});
 	const due = months * monthlyUpkeep(campaign) + (campaign.upkeepOwed ?? 0);
 	const paid = due ? Math.min(spendableMaintenanceFunds(campaign, day), due) : 0;
 	const infestation = advanceInfestation(campaign, day);
-	return closeFleetAccounts(refreshContractBoards({ ...campaign, day, ...(infestation ? { infestation } : {}), universe: campaign.contractBoards ? advanceFronts(campaign, day) : campaign.universe, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
-		...(deferredRepairs ? { repairDebt: Math.min(MAX_CREDITS, (campaign.repairDebt ?? 0) + deferredRepairs) } : {}),
+	return closeFleetAccounts(refreshContractBoards({ ...campaign, day, ...(infestation ? { infestation } : {}), universe: advanceFronts(campaign, day), ...home.stores, fleet: home.fleet, workOrders: home.workOrders, ...(carriers ? { carriers } : {}),
+		...(payment ? { repairDebt: repairLoanTerms(payment).total, launchCredit: (campaign.launchCredit ?? 0) + launch } : {}),
 		...(due ? { credits: campaign.credits - paid, upkeepOwed: Math.min(MAX_CREDITS, due - paid) } : {}) }));
 };
 const advanceCalendar = function (campaign: Campaign, days: number): Campaign {
@@ -461,7 +514,11 @@ const advanceCalendar = function (campaign: Campaign, days: number): Campaign {
 		...advanced, boardRevision: advanced.boardRevision + 1, boardReputation: { ...advanced.reputation },
 		universe: { ...advanced.universe, boardVersion: 2 as const, boardDay: advanced.day },
 	} : advanced;
-	return scheduleCompanyEvent(campaign.day, progressFleetTravel(campaign, arrival));
+	const landed = progressFleetTravel(campaign, arrival);
+	const stocked = arriving ? (landed.carriers ?? []).reduce(function (state, ship) {
+		return ensureContractBoard(state, ship.planetId);
+	}, ensureContractBoard(landed, landed.planetId)) : landed;
+	return scheduleCompanyEvent(campaign.day, arriving ? reserveReplacement(stocked) : stocked);
 };
 export const advanceCalendarDay = function (campaign: Campaign): Campaign { return advanceCalendar(campaign, 1); };
 export const advanceDays = function (campaign: Campaign, days: number): Campaign {
@@ -475,20 +532,26 @@ export const beginDeployment = function (campaign: Campaign): Campaign {
 	const mech = getOwnedMech(campaign, frameId);
 	const transports = liveComplement(campaign);
 	if (!mech || !transports) return campaign;
+	const { due, prepaid } = deploymentPayment(campaign, campaign.lineup);
+	if (due > campaign.credits) return campaign;
 	const wing = campaign.lineup.slice(1).flatMap(function (slot): DeployedPilot[] {
 		const rig = slot.frameId ? getOwnedMech(campaign, slot.frameId) : undefined;
 		return rig && slot.pilotId ? [{ ...snapshot(rig), pilotId: slot.pilotId }] : [];
 	});
-	return { ...campaign, liveTransportIds: transports.map(function (hull) { return hull.id; }), deployed: { ...snapshot(mech), coolantCharges: 2, wing } };
+	return { ...postLocalExpense(campaign, 'deployment', due),
+		...(prepaid ? { launchCredit: (campaign.launchCredit ?? 0) - prepaid } : {}),
+		liveTransportIds: transports.map(function (hull) { return hull.id; }), deployed: { ...snapshot(mech), coolantCharges: Number(rigStats(mech.build).coolant > 0), wing } };
 };
 
-/** Older saves may contain field damage. A restart uses the condition at launch. */
+/** A restart uses the condition at launch. */
 export const rewindDeployment = function (campaign: Campaign): Campaign {
 	const deployed = campaign.deployed;
-	if (!deployed || deployed.integrity === deployed.startingIntegrity && deployed.coolantCharges === 2
+	if (!deployed) return campaign;
+	const coolantCharges = Number(rigStats(getOwnedMech(campaign, deployed.frameId)?.build).coolant > 0);
+	if (deployed.integrity === deployed.startingIntegrity && deployed.coolantCharges === coolantCharges
 		&& deployed.wing.every(function (rig) { return rig.integrity === rig.startingIntegrity; })) return campaign;
 	const restore = function <T extends DeployedRig>(rig: T): T { return { ...rig, integrity: rig.startingIntegrity }; };
-	const next = { ...restore(deployed), coolantCharges: 2, wing: deployed.wing.map(restore) };
+	const next = { ...restore(deployed), coolantCharges, wing: deployed.wing.map(restore) };
 	const condition = new Map([next, ...next.wing].map(function (rig) { return [rig.frameId, rig.integrity] as const; }));
 	return {
 		...campaign, deployed: next,
@@ -498,7 +561,7 @@ export const rewindDeployment = function (campaign: Campaign): Campaign {
 		}),
 	};
 };
-export const checkpointDeployment = function (campaign: Campaign, integrity: number, coolantCharges: number, wing: readonly { frameId: RigId; hp: number }[] = []): Campaign {
+export const checkpointDeployment = function (campaign: Campaign, integrity: number, coolantCharges: number, wing: readonly { frameId: RigId; hp: number; build?: RigBuild | undefined }[] = [], playerBuild?: RigBuild): Campaign {
 	const deployed = campaign.deployed;
 	if (!deployed || !Number.isFinite(integrity) || !isInteger(coolantCharges, 0, 2)) return campaign;
 	const remainingIntegrity = Math.min(deployed.integrity, Math.max(0, integrity));
@@ -514,51 +577,65 @@ export const checkpointDeployment = function (campaign: Campaign, integrity: num
 		...campaign, deployed: next,
 		fleet: campaign.fleet.map(function (mech) {
 			const rig = mech.frameId === next.frameId ? next : remainingWing.find(function (member) { return member.frameId === mech.frameId; });
-			return rig && rig.integrity !== mech.integrity ? { ...mech, integrity: rig.integrity } : mech;
+			if (!rig || rig.integrity === mech.integrity) return mech;
+			// The rescue yard covers all new damage. On other sorties, only
+			// installed items can change condition, never capacity or tuning.
+			const sample = rig === next ? playerBuild : wing.find(function (member) { return member.frameId === mech.frameId; })?.build;
+			if (!sample || sample === mech.build || campaign.active?.id === MERIDIAN_RESCUE) return { ...mech, integrity: rig.integrity };
+			const equipment = mech.build.equipment.map(function (item, index) {
+				const hit = sample.equipment[index];
+				return hit && hit.kind === item.kind && hit.quality === item.quality
+					&& (hit.condition === 'destroyed' || item.condition === 'functional') ? hit : item;
+			});
+			const build = { ...mech.build, equipment };
+			const reserves = mech.reserves.map(function (rounds, slot) {
+				const weapon = mech.loadout[slot];
+				return weapon ? Math.min(rounds, reserveCapacity(weapon, build)) : 0;
+			});
+			return { ...mech, integrity: rig.integrity, build, reserves };
 		}),
 	};
 };
 
-// Older fleets and queued refits have exactly the original sockets. Expand both
-// at the save boundary so existing ammunition, ownership and work dates survive.
-const parseSavedEquipment = function (rig: RigId, value: Record<string, unknown>): RefitDraft | undefined {
-	const frame = rigFrameId(rig);
-	const count = getHardpoints(frame).length;
-	const weapons = value['loadout'], rounds = value['reserves'];
-	if (!Array.isArray(weapons) || !Array.isArray(rounds) || weapons.length !== rounds.length
-		|| weapons.length !== count && weapons.length !== baseMountCount(frame)) return undefined;
-	const loadout: unknown[] = [...weapons], reserves: unknown[] = [...rounds];
-	while (loadout.length < count) {
-		loadout.push(null);
-		reserves.push(0);
-	}
-	if (!isFrameLoadout(frame, loadout) || !isReserveLoadout(loadout, reserves)) return undefined;
+const parseSavedEquipment = function (rig: RigId, build: RigBuild, value: Record<string, unknown>): RefitDraft | undefined {
+	const loadout = value['loadout'], reserves = value['reserves'];
+	if (!isFrameLoadout(rigFrameId(rig), loadout) || !isReserveLoadout(loadout, reserves, build)) return undefined;
 	return { loadout, reserves };
 };
 const parseOwnedMech = function (value: unknown): OwnedMech | undefined {
-	if (!isObject(value) || !isRigId(value['frameId']) || !isIntegrity(value['integrity'])) return undefined;
-	const equipment = parseSavedEquipment(value['frameId'], value);
-	return equipment && { frameId: value['frameId'], integrity: value['integrity'], ...equipment };
+	if (!isObject(value) || !isRigId(value['frameId']) || !isIntegrity(value['integrity']) || !isRigBuild(value['build'])) return undefined;
+	const equipment = parseSavedEquipment(value['frameId'], value['build'], value);
+	return equipment && { frameId: value['frameId'], build: value['build'], integrity: value['integrity'], ...equipment };
 };
-const parseWorkOrder = function (value: unknown): WorkOrder | undefined {
+const parseWorkOrder = function (value: unknown, fleet: readonly OwnedMech[]): WorkOrder | undefined {
 	if (!isObject(value) || !isRigId(value['frameId']) || !isInteger(value['startedDay'], 1, MAX_DAY) || !isInteger(value['readyDay'], 2, MAX_DAY - 1)
 		|| value['readyDay'] <= value['startedDay']) return undefined;
 	const dates = { frameId: value['frameId'], startedDay: value['startedDay'], readyDay: value['readyDay'] };
+	const mech = fleet.find(function (entry) { return entry.frameId === dates.frameId; });
+	if (!mech) return undefined;
 	if (value['kind'] === 'refit') {
-		const equipment = parseSavedEquipment(dates.frameId, value);
+		const equipment = parseSavedEquipment(dates.frameId, mech.build, value);
 		return equipment && { ...dates, kind: 'refit', ...equipment };
 	}
+	if (value['kind'] === 'workshop') {
+		const plan = value['plan'];
+		if (!isWorkshopPlan(plan)) return undefined;
+		const quote = quoteWorkshop(mech, plan);
+		if (!quote || quote.cost !== value['cost'] || dates.startedDay + quote.days !== dates.readyDay) return undefined;
+		return { ...dates, kind: 'workshop', plan, cost: quote.cost };
+	}
 	if (value['kind'] !== 'repair') return undefined;
-	// Earlier saves only supported full repairs and the oldest had no charge.
-	const targetIntegrity = value['targetIntegrity'] === undefined ? 100 : value['targetIntegrity'];
+	const targetIntegrity = value['targetIntegrity'];
 	if (!isInteger(targetIntegrity, 1, 100)) return undefined;
 	const order = { ...dates, kind: 'repair' as const, targetIntegrity };
 	const payment = value['payment'];
-	if (payment === undefined && targetIntegrity === 100) return order;
 	if (!isObject(payment) || !isInteger(payment['cost'], targetIntegrity === 100 ? 1 : 0, MAX_CREDITS) || !isInteger(payment['paid'], 0, payment['cost'])
 		|| !isInteger(payment['deferred'], 0, payment['cost']) || payment['paid'] + payment['deferred'] !== payment['cost']) return undefined;
 	if (payment['paidByShip'] !== undefined && (payment['paidByShip'] !== true || payment['deferred'] !== 0)) return undefined;
-	return { ...order, payment: { cost: payment['cost'], paid: payment['paid'], deferred: payment['deferred'], ...(payment['paidByShip'] ? { paidByShip: true } : {}) } };
+	const launch = payment['launch'];
+	if (launch !== undefined && (!payment['deferred'] || !isInteger(launch, 1, equippedQuote([mech]).fee))) return undefined;
+	if (payment['deferred'] && (mech.integrity > 0 || !hasInstalledWeapons(mech) || loanTerms(payment['deferred'] + (launch ?? 0)).total > MAX_CREDITS)) return undefined;
+	return { ...order, payment: { cost: payment['cost'], paid: payment['paid'], deferred: payment['deferred'], ...(launch ? { launch } : {}), ...(payment['paidByShip'] ? { paidByShip: true } : {}) } };
 };
 const isDeployedRig = function (value: Record<string, unknown>): boolean {
 	return isRigId(value['frameId']) && isIntegrity(value['integrity']) && isIntegrity(value['startingIntegrity']) && value['startingIntegrity'] > 0 && value['startingIntegrity'] >= value['integrity'];
@@ -575,7 +652,7 @@ export const isDeployedSquad = function (value: unknown): value is readonly Depl
 	return isSortieSquad(value) && value[0]?.pilotId === 'player';
 };
 const isDeployment = function (value: unknown): value is Deployment {
-	return isObject(value) && isDeployedRig(value) && isInteger(value['coolantCharges'], 0, 2)
+	return isObject(value) && isDeployedRig(value) && isInteger(value['coolantCharges'], 0, 1)
 		&& Array.isArray(value['wing']) && value['wing'].length < SQUAD_SIZE && isDeployedSquad([{ ...value, pilotId: 'player' }, ...value['wing']]);
 };
 export const isAssignment = function (value: unknown): value is PilotAssignment {
@@ -587,8 +664,8 @@ const isInventory = function (value: unknown): value is Record<WeaponId, number>
 };
 // Validate the whole ownership transaction, not just individual shapes. An
 // edited/corrupt save must not equip or reserve more copies than were owned.
-export type ShipHoldings = Pick<CompanyState, 'fleet' | 'pilots' | 'inventory' | 'transports' | 'workOrders'>;
-export const parseHoldings = function (value: Record<string, unknown>, day: number): ShipHoldings | undefined {
+export type ShipHoldings = Pick<CompanyState, 'enhancements' | 'fleet' | 'pilots' | 'inventory' | 'transports' | 'workOrders'>;
+export const parseHoldings = function (value: Record<string, unknown>, day: number, borrowed?: RigId): ShipHoldings | undefined {
 	const savedFleet = value['fleet'], pilots = value['pilots'], inventory = value['inventory'], savedOrders = value['workOrders'], transports = value['transports'];
 	if (!Array.isArray(savedFleet)
 		|| !Array.isArray(pilots) || !pilots.every(isPilotId) || new Set(pilots).size !== pilots.length
@@ -596,16 +673,20 @@ export const parseHoldings = function (value: Record<string, unknown>, day: numb
 		|| !isInventory(inventory) || !Array.isArray(savedOrders) || savedOrders.length > savedFleet.length) return undefined;
 	const fleet = Array.from(savedFleet, parseOwnedMech);
 	if (!fleet.every(function (rig) { return rig !== undefined; }) || new Set(fleet.map(function (rig) { return rig.frameId; })).size !== fleet.length) return undefined;
-	const workOrders = savedOrders.map(parseWorkOrder);
+	const enhancements = value['enhancements'];
+	if (enhancements !== undefined && (!Array.isArray(enhancements) || !enhancements.every(isEnhancement)
+		|| enhancements.some(function (item) { return item.condition === 'destroyed'; }))) return undefined;
+	const workOrders = savedOrders.map(function (order: unknown) { return parseWorkOrder(order, fleet); });
 	if (!workOrders.every(function (order) { return order !== undefined; })
 		|| new Set(workOrders.map(function (order) { return order.frameId; })).size !== workOrders.length) return undefined;
 	const holdings: ShipHoldings = {
-		fleet, inventory: { ...inventory }, pilots: [...pilots], transports: [...transports], workOrders,
+		fleet, ...(enhancements ? { enhancements } : {}), inventory: { ...inventory }, pilots: [...pilots], transports: [...transports], workOrders,
 	};
-	if (WEAPONS.some(function (weapon) { return availableWeapons(holdings, weapon.id) < 0; })) return undefined;
+	if (WEAPONS.some(function (weapon) { return availableWeapons(holdings, weapon.id, borrowed) < 0; })) return undefined;
 	if (workOrders.some(function (order) {
 		const mech = fleet.find(function (rig) { return rig.frameId === order.frameId; });
 		if (!mech || order.startedDay > day || order.readyDay <= day) return true;
+		if (order.kind === 'workshop') return false;
 		const duration = order.kind === 'repair' ? repairDays(mech.integrity, order.targetIntegrity) : refitDays(mech.loadout, order.loadout);
 		return duration === 0 || order.readyDay !== order.startedDay + duration;
 	})) return undefined;
@@ -619,19 +700,33 @@ export const validShipLineup = function (lineup: unknown, holdings: ShipHoldings
 		&& new Set(rigs).size === rigs.length && rigs.every(function (id) { return holdings.fleet.some(function (rig) { return rig.frameId === id; }); });
 };
 export const parseCompany = function (value: Record<string, unknown>, day: number, active: boolean): CompanyState | undefined {
-	const holdings = parseHoldings(value['transports'] === undefined ? { ...value, transports: starterTransports() } : value, day);
+	// A sponsored rig carries the lender’s weapons. The campaign parser
+	// separately verifies its stock package and solo deployment.
+	const deal = value['sponsorship'];
+	const borrowed = active && isObject(deal) && (deal['kind'] === 'full' || deal['kind'] === 'loaner') && isRigId(deal['rig']) ? deal['rig'] : undefined;
+	const holdings = parseHoldings(value, day, borrowed);
+	const marketSerial: Partial<Record<FrameId, number>> = {};
+	if (value['marketSerial'] !== undefined) {
+		if (!isObject(value['marketSerial'])) return undefined;
+		for (const [frame, serial] of Object.entries(value['marketSerial'])) {
+			if (!isFrameId(frame) || !isInteger(serial, 1, Number.MAX_SAFE_INTEGER)) return undefined;
+			marketSerial[frame] = serial;
+		}
+	}
 	const selectedFrame = value['selectedFrame'], deployed = value['deployed'], lineup = value['lineup'];
 	if (!holdings || !holdings.pilots.includes('player') || !validShipLineup(lineup, holdings) || lineup[0]?.pilotId !== 'player'
 		|| !isRigId(selectedFrame) || deployed !== undefined && !isDeployment(deployed)) return undefined;
-	const company: CompanyState = { ...holdings, selectedFrame, deployed, lineup };
+	const financed = holdings.workOrders.filter(function (order) { return order.kind === 'repair' && order.payment.deferred; });
+	if (financed.length > 1 || financed.length && value['repairDebt']) return undefined;
+	const company: CompanyState = { ...holdings, ...(value['marketSerial'] ? { marketSerial } : {}), selectedFrame, deployed, lineup };
 	if (company.fleet.length ? !getOwnedMech(company, selectedFrame) : !Array.isArray(value['carriers']) || !value['carriers'].length) return undefined;
 	if (deployed) {
 		const members = lineup.filter(function (slot) { return slot.pilotId !== null; });
 		const deployedPilots = [{ ...deployed, pilotId: 'player' }, ...deployed.wing];
-		if (!active || members.length !== deployedPilots.length || !deployedPilots.every(function (member, index) {
+		if (!active || deployed.coolantCharges && !rigStats(getOwnedMech(company, deployed.frameId)?.build).coolant || members.length !== deployedPilots.length || !deployedPilots.every(function (member, index) {
 			const mech = getOwnedMech(company, member.frameId);
 			return members[index]?.pilotId === member.pilotId && members[index]?.frameId === member.frameId && mech?.integrity === member.integrity
-				&& loadedMounts(mech.loadout, mech.reserves).some(usableMount) && !workOrderFor(company, member.frameId);
+				&& loadedMounts(mech.loadout, mech.reserves, mech.build).some(usableMount) && !workOrderFor(company, member.frameId);
 		})) return undefined;
 	}
 	return company;

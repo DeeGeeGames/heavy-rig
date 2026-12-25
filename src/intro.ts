@@ -1,4 +1,4 @@
-import { keyboardFireHint, keyLabel, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
+import { combatKeyLabel, keyboardFireHint, padLabel, type ControllerBindings, type KeyboardBindings } from './bindings';
 import type { Campaign } from './campaign';
 import { createBattlefieldFog, updateBattlefieldFog } from './battlefield-fog';
 import { loadedMounts } from './combat-resources';
@@ -103,6 +103,7 @@ export const createEscape = function (frame: IntroFrame, meridian = false): Stat
 
 export interface EscapePrompts {
 	device: 'keyboard' | 'gamepad' | 'touch';
+	coolantCharges: number;
 	keyboard: KeyboardBindings;
 	controller: ControllerBindings;
 	legControls: LegControls;
@@ -110,7 +111,7 @@ export interface EscapePrompts {
 	buttonLabel?: (index: number) => string;
 }
 export const escapeMessage = function (time: number, prompts: EscapePrompts, meridian = false, player?: Point): string {
-	const key = function (action: keyof KeyboardBindings) { return prompts.keyboard[action].map(keyLabel).join(' / ') || 'the on-screen control'; };
+	const key = function (action: keyof KeyboardBindings) { return prompts.keyboard[action].map(combatKeyLabel).join(' / ') || 'the on-screen control'; };
 	const button = prompts.buttonLabel ?? padLabel;
 	const arcade = prompts.legControls === 'arcade';
 	const drive = prompts.device === 'touch' ? arcade ? 'Point the left stick to move. Release to slow.' : 'Push up or down to adjust throttle. Release to cruise.'
@@ -122,7 +123,8 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts, mer
 	const aim = prompts.device === 'touch' ? 'Tap a guard to track it, or use NEXT. Arm group chips, then hold FIRE.'
 		: prompts.device === 'gamepad' ? `${prompts.torsoAim === 'rotate' ? 'Right stick left/right turns your torso.' : 'Point the right stick to aim.'} Hold ${button(prompts.controller['mount-0'])} to fire.`
 			: `${arcade ? 'Aim with the mouse. Stop moving to face the cursor.' : 'Mouse aim turns your torso independently of your legs.'} Hold ${keyboardFireHint(prompts.keyboard)} to fire.`;
-	const coolant = prompts.device === 'touch' ? 'VENT' : prompts.device === 'gamepad' ? button(prompts.controller.coolant) : key('coolant');
+	const coolant = prompts.device === 'gamepad' ? button(prompts.controller.coolant)
+		: prompts.device === 'touch' || !prompts.keyboard.coolant.length ? 'VENT' : key('coolant');
 	if (meridian && player) {
 		// Measure progress along the southeast route. Both starter rigs can
 		// sprint past a timed transmission or stop to deal with a patrol.
@@ -142,7 +144,7 @@ export const escapeMessage = function (time: number, prompts: EscapePrompts, mer
 	if (time < 18) return '';
 	if (time < 26) return `Security ahead. ${aim} Fight or keep moving.`;
 	if (time < 28) return '';
-	if (time < 35) return `Ammunition is finite; energy weapons run hotter. ${coolant} vents heat. Keep moving; no kills are required.`;
+	if (time < 35) return `Ammo runs out. Energy weapons run hot. ${prompts.coolantCharges ? 'Use ' + coolant + ' to cool.' : 'Ease off the triggers to cool.'} Keep moving. Kills are optional.`;
 	if (time < 38) return '';
 	return 'Reach the green evacuation point in the bottom-right of the map. Hold inside it for 3 seconds.';
 };

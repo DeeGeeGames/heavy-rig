@@ -4,6 +4,7 @@ import { commissionCarrier, transferAsset, updateCarrier } from '../src/carriers
 import { buyFrame, buyTransport, cancelWorkOrder, queueRepair } from '../src/company';
 import { closeFleetAccounts, recordShipExpense, recordShipRevenue, setShipPayoutPolicy, shipAccount, shipProfit, transferShipFunds, withShipAccount } from '../src/ship-finances';
 import { withPilots } from './company-fixture';
+import { advanceFronts } from '../src/fronts';
 
 const shipId = 'carrier-1';
 const fleet = function (): Campaign {
@@ -25,12 +26,12 @@ test('monthly payout excludes grants and only pays positive operating profit, ev
 	const granted = transferShipFunds(start, shipId, 'grant', 1000);
 	const loss = withShipAccount(granted, shipId, recordShipExpense(accountOf(granted), 'payroll', 1500));
 	expect(accountOf(loss).arrears).toBe(500);
-	const closed = closeFleetAccounts({ ...loss, day: 31 });
+	const closed = closeFleetAccounts({ ...loss, day: 31, universe: advanceFronts(loss, 31) });
 	expect(accountOf(closed).lastMonth?.payouts).toBe(0);
 	expect(accountOf(closed).lastMonth?.closingArrears).toBe(500);
 	const injection = transferShipFunds(reload(closed), shipId, 'grant', 2500);
 	const operating = recordShipExpense(recordShipRevenue(accountOf(injection), 10_000), 'repairs', 6000);
-	const monthEnd = closeFleetAccounts({ ...withShipAccount(injection, shipId, operating), day: 61 });
+	const monthEnd = closeFleetAccounts({ ...withShipAccount(injection, shipId, operating), day: 61, universe: advanceFronts(injection, 61) });
 	const restored = reload(monthEnd), ship = accountOf(restored), report = ship.lastMonth;
 	if (!report) throw new Error('Missing month-end report');
 	expect(shipProfit(report)).toBe(4000);

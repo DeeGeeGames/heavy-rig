@@ -1,3 +1,4 @@
+import type { RigBuild } from './rigs';
 import { B17_PAINT } from './mech-paint';
 import { createStackRenderer } from './stack-renderer';
 import { isVehicleKind } from './enemy-vehicles';
@@ -78,6 +79,7 @@ interface ViewBindings {
 }
 interface MechPose {
 	loadout: readonly WeaponMount[];
+	build: RigBuild | undefined;
 	response?: MechResponse | undefined;
 	position?: Point | undefined;
 	heightAboveGround?: number;
@@ -288,7 +290,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						setVisibility(id, view, false);
 						view.damage = {};
 					},
-					pose: function (id, view, gait, heading, hp, time, { loadout, response, heat = 0, authoredPose, target, mountDirections, manualAim, position = gait.body, heightAboveGround = 0, visible = true, terrain, defeatedAt = time, defeatElapsed = 0, siloDeployment }) {
+					pose: function (id, view, gait, heading, hp, time, { loadout, response, build, heat = 0, authoredPose, target, mountDirections, manualAim, position = gait.body, heightAboveGround = 0, visible = true, terrain, defeatedAt = time, defeatElapsed = 0, siloDeployment }) {
 						const wasPosed = view.damage.hp !== undefined && view.model.root.visible;
 						if (view.damage.hp !== undefined && hp < view.damage.hp) {
 							view.damage.hitAt = time;
@@ -301,7 +303,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						setVisibility(id, view, visible);
 						if (hp > 0 || (!wasPosed && !view.fall)) view.model.pose(gait, heading, {
 							hit: Math.max(0, 1 - (time - (view.damage.genericHitAt ?? -Infinity)) / 0.16),
-							recoil: weaponRecoil(loadout, 'energy'), heat, time, ...(response ? { response } : {}),
+							recoil: weaponRecoil(loadout, 'energy', undefined, build), heat, time, ...(response ? { response } : {}),
 							...(!view.kind ? { equippedSlots: loadout.map(function (mount, index) { return mount.slot ?? index; }) } : {}),
 							...(authoredPose ? { authoredPose } : {}),
 							...(mountDirections ? { mountDirections } : {}),
@@ -552,7 +554,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					const heading = arrival?.gait.body.angle ?? (attract ? Math.PI / 4 - 0.22 : state.player.turret);
 					const gait = arrival?.gait ?? (attract ? createGait({ ...state.player, angle: Math.PI / 4 + 0.15 }, getFrame(state.frame).size, FRAME_RIGS[state.frame]) : gaits.player);
 					views.pose(playerId, player, gait, heading, state.player.hp, state.time, {
-						loadout: state.loadout, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
+						loadout: state.loadout, build: state.player.build, heat: state.player.heat, response: responses.get(0), authoredPose: arrival ? arrival.authored : state.authoredPose, defeatElapsed,
 						terrain: arrival?.surface ?? terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: landing?.visible ?? true,
 						target: aiming ? playerAimPoint(state, aim) : undefined,
 						mountDirections: aiming ? laserMounts.get(undefined) : undefined,
@@ -568,7 +570,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					const arrival = landing?.poses[index + 1];
 					const gait = arrival?.gait ?? gaits.squadmates.get(mate.pilotId) ?? createGait(mate, getFrame(mate.frameId).size, FRAME_RIGS[mate.frameId]);
 					views.pose(id, view, gait, arrival?.gait.body.angle ?? mate.turret, mate.hp, state.time, {
-						loadout: mate.loadout, heat: mate.heat, response: responses.get(mate.pilotId), authoredPose: arrival ? arrival.authored : mate.authoredPose, defeatElapsed,
+						loadout: mate.loadout, build: mate.build, heat: mate.heat, response: responses.get(mate.pilotId), authoredPose: arrival ? arrival.authored : mate.authoredPose, defeatElapsed,
 						defeatedAt: mate.defeatedAt ?? state.time - RIG_DEFEAT_SECONDS,
 						terrain: arrival?.surface ?? terrain, position: arrival?.position, heightAboveGround: arrival?.elevation ?? 0, visible: !arrival || (landing?.visible ?? true),
 						target: !landing && !mate.overheated && mate.hp > 0 ? squadmateAimPoint(state, mate) : undefined,
@@ -590,7 +592,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						enemy.entry ? fieldClippingPlanes(state.mission?.map ?? ARENA) : undefined, enemy.kind === 'silo-turret' ? enemy.loadout?.[0]?.weapon : undefined);
 					const gait = gaits.enemies.get(enemy.id) ?? createEnemyGait(enemy);
 					views.pose(id, view, gait, enemy.angle, enemy.hp, state.time, {
-						terrain, loadout: enemy.loadout ?? [], heat: enemy.reactor?.heat ?? 0, response: responses.get(enemy.id), authoredPose: enemy.catalog?.authoredPose,
+						terrain, loadout: enemy.loadout ?? [], build: enemy.build, heat: enemy.reactor?.heat ?? 0, response: responses.get(enemy.id), authoredPose: enemy.catalog?.authoredPose,
 						...(enemy.silo ? { siloDeployment: enemy.silo.deployment } : {}),
 						target: enemy.reactor?.overheated && isEnemyMech(enemy) ? undefined : enemyAimPoint(state, enemy), mountDirections: laserMounts.get(enemy.id),
 					});

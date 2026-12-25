@@ -34,9 +34,9 @@ test('selling the original Kestrel returns its guns, releases assignments and re
 	const posting = firstPosting(preferred);
 	const planned = assignOperationLead(stageOperation(preferred, posting), posting, 'flint');
 	expect(planned.operations?.[0]?.leaderId).toBe('flint');
-	expect(quoteRigSale(planned, 'kestrel')?.price).toBe(3500);
+	expect(quoteRigSale(planned, 'kestrel')?.price).toBe(3850);
 	const sold = sellRig(planned, 'kestrel');
-	expect(sold.credits).toBe(planned.credits + 3500);
+	expect(sold.credits).toBe(planned.credits + 3850);
 	expect(sold.inventory).toEqual(planned.inventory);
 	expect(sold.fleet).toEqual(planned.fleet.filter(function (rig) { return rig.frameId === 'kestrel#2'; }));
 	expect(sold.selectedFrame).toBe('kestrel#2');
@@ -64,17 +64,17 @@ test('hull damage lowers the bare-hull payout while replacing the mounted weapon
 		if (rig.frameId === 'kestrel') return { ...rig, integrity: 70 };
 		return rig.frameId === 'morrow-saturation' ? { ...rig, integrity: 0 } : rig;
 	}) };
-	// The 70% Kestrel needs 720 CR in repairs on a 7,000 CR bare hull.
-	expect(quoteRigSale(worn, 'kestrel')?.price).toBe(3140);
+	// The 70% Kestrel needs 720 CR in repairs on a 7,700 CR three-point hull.
+	expect(quoteRigSale(worn, 'kestrel')?.price).toBe(3490);
 	const refitted = advanceDays(queueRefit(worn, 'kestrel', ['machine-gun:t5', null]), 2);
 	expect(getOwnedMech(refitted)?.loadout).toEqual(['machine-gun:t5', null]);
-	expect(quoteRigSale(refitted, 'kestrel')?.price).toBe(3140);
+	expect(quoteRigSale(refitted, 'kestrel')?.price).toBe(3490);
 	const stripped = sellRig(refitted, 'kestrel');
-	expect(stripped.credits).toBe(refitted.credits + 3140);
+	expect(stripped.credits).toBe(refitted.credits + 3490);
 	expect(availableWeapons(stripped, 'machine-gun:t5')).toBe(1);
 	const wreck = sellRig(stripped, 'morrow-saturation');
 	expect(getOwnedMech(wreck, 'morrow-saturation')).toBeUndefined();
-	expect(wreck.credits).toBe(stripped.credits);
+	expect(wreck.credits).toBe(stripped.credits + 180);
 	expect(availableWeapons(wreck, 'cluster-rockets-6')).toBe(2);
 });
 

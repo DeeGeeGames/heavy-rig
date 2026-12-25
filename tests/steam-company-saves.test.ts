@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createSteamCompanySaves } from '../desktop/steam-company-saves';
 import { createCampaign } from '../src/campaign';
-import { emptyCompanySlot, exportCompanyBackup, type CompanySlot } from '../src/company-saves';
+import { emptyCompanySlot, exportCompanyBackup, steamCompanyStore, type CompanySlot } from '../src/company-saves';
 
 const first = '76561198027391269';
 const second = '76561198027391270';
@@ -93,6 +93,32 @@ test('rejects stale checkpoints if the Steam file was replaced or removed after 
 		unlinkSync(path(profile, first, 'career'));
 		expect(a.write('career', updated, original)).toBe('conflict');
 		expect(a.read('career')).toEqual({ status: 'ready', token: null });
+	});
+});
+
+test('a Steam autosave cannot use a rejected revision as permission to reset a company', function () {
+	withProfile(function (profile) {
+		const file = path(profile, first, 'campaign');
+		const other = path(profile, first, 'career');
+		const current = createCampaign(5, 'campaign');
+		const old = JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'campaign', company: { ...current, version: 8 } });
+		const career = token('career', 7);
+		supply(file, old);
+		supply(other, career);
+		const storage = steamCompanyStore(store(profile, first));
+		const reviewed = storage.read('campaign');
+		expect(reviewed.company).toBeUndefined();
+		expect(storage.write(reviewed, current).status).toBe('conflict');
+		expect(readFileSync(file, 'utf8')).toBe(old);
+		supply(file, '');
+		expect(storage.write(reviewed, current, 'replace').status).toBe('conflict');
+		const reopened = steamCompanyStore(store(profile, first));
+		const damaged = reopened.read('campaign');
+		expect(reopened.write(damaged, current).status).toBe('conflict');
+		expect(readFileSync(file, 'utf8')).toBe('');
+		expect(reopened.write(damaged, current, 'replace').status).toBe('saved');
+		expect(storage.read('campaign').company).toEqual(current);
+		expect(readFileSync(other, 'utf8')).toBe(career);
 	});
 });
 

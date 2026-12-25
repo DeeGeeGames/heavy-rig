@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { fieldLeadFee, getPlanet, requiresCommander, type Campaign } from './campaign';
-import { MISSION_NAMES, type Contract, type MissionKind } from './campaign-types';
+import { MISSION_NAMES, type Contract, type MissionKind, type PlanetId } from './campaign-types';
+import { deploymentSummary } from './deployment-fees';
 import { isCharter } from './charter';
 import { isAuthoredContract } from './contract-chains';
 import { TERRITORIAL_RISK } from './contract-risk';
@@ -10,6 +11,7 @@ import { isContainment } from './infestation';
 import { territorialReinforcements } from './missions';
 import { getPilot, SQUAD_SIZE } from './pilots';
 import { rigName } from './rigs';
+import { sponsorShare } from './sponsorship';
 import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
 import { canCommitFleetDay, type reviewFleetDay } from './fleet-day';
 import { carrierOrderSummary } from './fleet-ui';
@@ -18,6 +20,7 @@ import { TANK_DELAY_SECONDS } from './strategic-impact';
 import type { WorkspacePane } from './workspace';
 
 export interface OperationsActions extends ContractTermsActions {
+	financeTravel: (destination: PlanetId) => void;
 	editOperation: (contractId: string) => void;
 	openBoard: () => void;
 }
@@ -44,7 +47,8 @@ const shipLabel = function (ship: string, location: string) {
 const operationCard = function (campaign: Campaign, entry: OperationEntry, actions: OperationsActions, manual: boolean) {
 	const { operation: { contract, lineup }, live, leaderId, issues, forecast } = entry;
 	const assigned = lineup.filter(function (slot) { return slot.pilotId !== null; });
-	const craft = getTransportsById(carrierCompany(campaign, entry.operation.shipId)?.transports ?? [], entry.operation.transportIds);
+	const local = carrierCompany(campaign, entry.operation.shipId);
+	const craft = getTransportsById(local?.transports ?? [], entry.operation.transportIds);
 	const readyRigs = assigned.filter(function (slot) { return slot.frameId !== null; }).length;
 	const story = isAuthoredContract(contract);
 	const charter = isCharter(contract);
@@ -61,6 +65,7 @@ const operationCard = function (campaign: Campaign, entry: OperationEntry, actio
 					return pilotId ? html`<span><b>${getPilot(pilotId).callsign}</b>${pilotId === leaderId ? html` <em class="operation-field-lead">Lead</em>` : ''} / ${frameId ? rigName(frameId) : 'Rig needed'}</span>` : '';
 				}) : 'No squad assigned'}</span>
 				<span class="operation-kind" data-operation-transports>Transports · ${craft.length ? craft.map(transportName).join(' + ') : 'No transport assigned'}</span>
+				${local && readyRigs ? html`<span class="operation-kind" data-operation-fee>Launch · ${deploymentSummary(local, lineup)}</span>` : nothing}
 				<span class="operation-status">${mode ? html`<span class="operation-mode">${mode}</span>` : ''}<span class="operation-seats" role="img" aria-label=${`${readyRigs} of ${SQUAD_SIZE} rigs assigned`}>${lineup.map(function (_, index) { return html`<i data-filled=${String(index < readyRigs)}></i>`; })}</span>${issues.length ? html`<span class="operation-held">Needs attention</span>` : forecast ? html`<span>${Math.round(forecast.successChance)}% success</span>` : ''}</span>
 				${contract.delayedTanks ? html`<span class="operation-kind">${live ? `Enemy tanks arrive ${TANK_DELAY_SECONDS}s later` : 'Tank delay reserved for player-led defense'}</span>` : ''}
 				${issues[0] ? html`<span class="operation-blocker">${issues[0]}</span>` : ''}
@@ -114,6 +119,8 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 		id: 'day-orders', label: 'Day orders', scrollable: true,
 		items: [
 			html`<header class="operations-pane-heading"><h3>Day orders</h3><span class="operation-state" data-state=${ready ? 'ready' : held ? 'held' : 'empty'}>${state}</span></header>`,
+			...(live && campaign.sponsorship ? [html`<p class="operations-note">Sponsor takes ${sponsorShare(campaign.sponsorship)}% of the Commander’s gross pay before loan deductions.</p>`] : []),
+			...(campaign.repairDebt ? [html`<p class="operations-note"><b>Emergency loan · ${campaign.repairDebt.toLocaleString()} CR due</b> · 20% of Wayfarer earnings withheld. Pay early in Engineering → Upkeep &amp; log.</p>`] : []),
 			...ships.map(function (id) { return html`<p class="operations-note" data-ship-order=${id}><b>${carrierName(id)}</b> · ${carrierOrderSummary(campaign, id)}</p>`; }),
 			...decisions.map(function (entry) { return html`<p class="operations-note" data-command-plan=${entry.shipId}><b>${carrierName(entry.shipId)} · Commander’s plan</b><br>${entry.message}</p>`; }),
 			...(campaign.lastFleetActivity ?? []).map(function (entry) { return html`<p class="operations-note" data-fleet-activity><b>Day ${entry.day} · ${carrierName(entry.shipId)}</b> · ${entry.message}</p>`; }),
@@ -130,7 +137,7 @@ export const operationPanes = function (campaign: Campaign, actions: OperationsA
 						: html`<p class="operations-note operation-blocker"><b>${contract.title}</b> · ${entry.issues.join(' ')}</p>`;
 				}),
 			]),
-			...(count ? [html`<div class="operations-total"><span>${count === 1 ? 'Payout on success' : 'Payouts if all succeed'}${extras ? html`<br>Before salvage or damage cover` : ''}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>`] : []),
+			...(count ? [html`<div class="operations-total"><span>${count === 1 ? 'Gross pay on success' : 'Gross pay if all succeed'}${extras ? html`<br>Before salvage or damage cover` : ''}</span><strong>${pay.toLocaleString()} <small>CR</small></strong></div>`] : []),
 		],
 	};
 	return [

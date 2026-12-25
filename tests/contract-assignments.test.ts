@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
-	assignOperationSlot, assignOperationTransports, canStageOperation, commanderConflict, commitOperations, createCampaign, enableContractBoards,
+	assignOperationSlot, assignOperationTransports, canStageOperation, commanderConflict, commitOperations, createCampaign,
 	getContracts, getPlannedOperation, parseSavedCompany, reviewOperations, settleContract, stageOperation,
 } from '../src/campaign';
 import { charterOffers } from '../src/charter';
@@ -10,7 +10,7 @@ import { formSquad, squadShortage } from '../src/quick-lineup';
 import { reviewShipClock } from '../src/ship-clock';
 import { withPilots, withPods, withRigs } from './company-fixture';
 
-const career = function () { return enableContractBoards(createCampaign(17, 'career')); };
+const career = function () { return { ...createCampaign(17, 'career'), credits: 2_000 }; };
 
 test('a vacant commander-only bid still holds the other bid until the player confirms a switch', function () {
 	const recovered = settleContract(commitOperations(stageOperation(career(), 'charter:recovery')), true);

@@ -1,7 +1,7 @@
 import { acquireMissileTarget, GUIDED_TEST_RANGE } from './missile-fixture';
 import { describe, expect, test } from 'bun:test';
 import ECSpresso from 'ecspresso';
-import { createMount, getWeapon, WEAPON_MODELS, WEAPONS, type WeaponModelId } from '../src/arsenal';
+import { createMount, getWeapon, WEAPON_MODELS, WEAPON_TIERS, WEAPONS, type WeaponModelId } from '../src/arsenal';
 import { missionPickup, type Contract, type MissionKind, type MissionMap } from '../src/campaign-types';
 import { createOpeningProgress, getChainStatus } from '../src/contract-chains';
 import { createCombatRuntime } from '../src/combat-runtime';
@@ -220,7 +220,7 @@ describe('Heavy Rig surface contracts', function () {
 		const job: Contract = { ...contract('defend', 1272562579), id: 'mission:317-2-meridian-defend-2', opponent: 'accord', tier: 2, fieldLayout: 'extended-defense' };
 		expect(defenseFieldsTanks(job)).toBe(true);
 		expect(defenseFieldsTanks({ ...contract('assassination'), tier: 2 })).toBe(false);
-		expect(defenseFieldsTanks({ ...contract('defend'), id: '317-2-meridian-defend-2', tier: 2 })).toBe(false); // Legacy tier 2 has no tanks.
+		expect(defenseFieldsTanks({ ...job, tier: 1 })).toBe(false);
 		const dt = 1 / 60;
 		const arrivals = async function (posting: Contract) {
 			const combat = createCombatRuntime();
@@ -428,7 +428,7 @@ describe('Heavy Rig surface contracts', function () {
 		const job = contract('demolition');
 		const drop = { x: 290, y: 290 };
 		const tight = { ...map, width: 580, height: 580, objective: drop, sites: [drop], drop, extraction: drop };
-		for (const [posting, field] of [[job, tight], [{ ...job, id: '4-33-meridian-demolition-1' }, map], [{ ...job, id: 'story:test' }, map]] as const) {
+		for (const [posting, field] of [[job, tight], [{ ...job, fieldLayout: 'spread-sites' }, map], [{ ...job, id: 'story:test' }, map]] as const) {
 			const { garrison } = generateMissionField(posting, field);
 			expect(garrison.some(function (post) { return post.kind === 'silo-turret'; })).toBe(false);
 			expect(missionHostileCount(posting, field)).toBe(garrison.length);
@@ -521,10 +521,11 @@ describe('Heavy Rig surface contracts', function () {
 		run(abandoned, 180); expect(abandoned.outcome).toBe('lost');
 	});
 
-	test('every weapon family can damage a facility and guidance locks to its target identity', function () {
-		for (const weapon of WEAPONS) {
+	test.each(WEAPON_TIERS.map(function (entry) { return entry.tier; }))('tier %i · every weapon family can damage a facility and guidance locks to its target identity', function (tier) {
+		const job = contract('demolition'), map = generateMissionMap(job);
+		for (const weapon of WEAPONS.filter(function (model) { return model.tier === tier; })) {
 			const frame = createState({ starter: weapon.id }).frame;
-			const state = createMissionState(contract('demolition'), { frame }); const mission = missionOf(state); const structure = mission.structure;
+			const state = createMissionState(job, { frame, map }); const mission = missionOf(state); const structure = mission.structure;
 			if (!structure) throw new Error('Missing facility');
 			state.enemies = []; state.loadout = [createMount(weapon.id)];
 			aimAtFacility(state, structure, FACILITY_TARGET_ID, weapon.kind === 'missile');
@@ -551,10 +552,11 @@ describe('Heavy Rig surface contracts', function () {
 	});
 });
 
-test('raid requires all three sites, supports every weapon and independent guidance identities, and allows surviving guards', function () {
-	for (const weapon of WEAPONS) {
+test.each(WEAPON_TIERS.map(function (entry) { return entry.tier; }))('tier %i · raid requires all three sites, supports every weapon and independent guidance identities, and allows surviving guards', function (tier) {
+	const job = contract('raid'), map = generateMissionMap(job);
+	for (const weapon of WEAPONS.filter(function (model) { return model.tier === tier; })) {
 		const frame = createState({ starter: weapon.id }).frame;
-		const state = createMissionState(contract('raid'), { frame }); const mission = missionOf(state);
+		const state = createMissionState(job, { frame, map }); const mission = missionOf(state);
 		const targets = missionStructures(mission); expect(new Set(targets.map(function (target) { return target.id; })).size).toBe(3);
 		state.loadout = [createMount(weapon.id)];
 		for (const target of [...targets].reverse()) {

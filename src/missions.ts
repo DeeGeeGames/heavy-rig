@@ -1,5 +1,8 @@
+import { DOCTRINES } from './doctrine';
+import { contractCrew } from './enemy-aim';
+import { hostileBuild } from './hostile-build';
 import { placementBounds, surveyBarrier } from './barrier-shape';
-import { FIRST_RIG_TIER, firstHeavyRigTier, getContractTier, MISSION_TIERS, missionTierPressure, usesLegacyMissionTiers } from './reputation';
+import { FIRST_RIG_TIER, FIRST_HEAVY_RIG_TIER, getContractTier, MISSION_TIERS, missionTierPressure } from './reputation';
 import { TERRITORIAL_RISK } from './contract-risk';
 import { pointInSquadSight } from './battlefield-fog';
 import { getPlanet, mixSeed, randomSource } from './universe';
@@ -52,7 +55,7 @@ export const isPriorityTarget = function (state: CombatStateView, enemy: { id: n
 };
 export const commandTargetName = function (contract: Contract): 'command vehicle' | 'command rig' | 'matriarch' {
 	if (isContainment(contract)) return 'matriarch';
-	return contract.tier < FIRST_RIG_TIER && contract.id !== 'charter:freeholds' && !usesLegacyMissionTiers(contract) ? 'command vehicle' : 'command rig';
+	return contract.tier < FIRST_RIG_TIER && contract.id !== 'charter:freeholds' ? 'command vehicle' : 'command rig';
 };
 
 const separation = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -89,11 +92,11 @@ const defenseWaves: Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>
 		'tank', 'helicopter', 'helicopter', 'scout', 'helicopter', 'helicopter', 'striker'],
 };
 const defenseWave = function (contract: Contract) {
-	return contract.fieldLayout === 'staged-defense' && !usesLegacyMissionTiers(contract) ? defenseWaves[contract.tier] : undefined;
+	return contract.fieldLayout === 'staged-defense' ? defenseWaves[contract.tier] : undefined;
 };
 const openingPatrol = function (contract: Contract) {
 	if (contract.fieldLayout !== 'spread-sites' || contract.tier > 3 || contract.duel || isAuthoredContract(contract)
-		|| isContainment(contract) || isLifeline(contract) || usesLegacyMissionTiers(contract)) return undefined;
+		|| isContainment(contract) || isLifeline(contract)) return undefined;
 	const base = contract.kind === 'clearance' || contract.kind === 'acquisition' ? 8
 		: contract.kind === 'raid' ? 6 : contract.kind === 'demolition' || contract.kind === 'assassination' ? 5 : 7;
 	// Keep the contract desk and deployment in sync without consuming terrain rolls.
@@ -121,7 +124,7 @@ const regularMobileCount = function (contract: Contract): number {
 	}
 	// Fortified garrisons already reserve one slot for fixed defenses, two
 	// from Heavy tier up. The independent gun roll keeps their mobile strength.
-	const reserved = artilleryPosting(contract) ? (contract.tier >= firstHeavyRigTier(contract) ? 2 : 1) : 0;
+	const reserved = artilleryPosting(contract) ? (contract.tier >= FIRST_HEAVY_RIG_TIER ? 2 : 1) : 0;
 	return roster - reserved;
 };
 export const territorialReinforcements = function (contract: Contract): number {
@@ -133,14 +136,6 @@ export const territorialReinforcements = function (contract: Contract): number {
 };
 const mobileHostileCount = function (contract: Contract): number {
 	return regularMobileCount(contract) + territorialReinforcements(contract);
-};
-const legacyFormations: Readonly<Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>>> = {
-	1: ['scout', 'scout', 'helicopter'],
-	2: ['scout', 'striker', 'helicopter'],
-	3: ['striker', 'scout', 'tank', 'striker', 'scout', 'helicopter'],
-	4: ['striker', 'siege', 'tank', 'scout', 'striker', 'vtol'],
-	5: ['siege', 'striker', 'tank', 'striker', 'siege', 'vtol'],
-	6: ['siege', 'striker', 'vtol', 'siege', 'scout', 'tank'],
 };
 // Sections deploy in groups of up to three. Start the roster with its new
 // threat so even the smallest fortified garrison fields it.
@@ -167,7 +162,7 @@ const formationKind = function (contract: Contract, index: number): MobileEnemyK
 		}
 		rosterIndex = Math.floor(index / 6) * 3 + index % 3;
 	}
-	const roster = (usesLegacyMissionTiers(contract) ? legacyFormations[contract.tier] : undefined) ?? formations[contract.tier];
+	const roster = formations[contract.tier];
 	return roster[rosterIndex % roster.length] ?? 'helicopter';
 };
 const mobileRosterKind = function (contract: Contract, index: number): MobileEnemyKind {
@@ -187,16 +182,17 @@ export const defenseFieldsTanks = function (contract: Contract): boolean {
 };
 const catalogFrame = function (contract: Contract, role: EnemyKind, random: () => number): FrameId | undefined {
 	if (role !== 'scout' && role !== 'striker' && role !== 'siege') return undefined;
-	const firstVariant = usesLegacyMissionTiers(contract) ? 2 : 4;
-	const firstHeavy = firstHeavyRigTier(contract);
+	const firstVariant = 4;
 	const eligible = PLAYABLE_FRAMES.filter(function (frame) {
-		return (contract.tier >= firstVariant || frame.variant === 'A') && (contract.tier >= firstHeavy || frame.mass < 95);
+		return (contract.tier >= firstVariant || frame.variant === 'A') && (contract.tier >= FIRST_HEAVY_RIG_TIER || frame.mass < 95);
 	});
 	const preferred = eligible.filter(function (frame) {
 		return role === (frame.mass < 50 ? 'scout' : frame.mass >= 95 ? 'siege' : 'striker');
 	});
 	const pool = preferred.length ? preferred : eligible;
-	return pool[Math.floor(random() * pool.length)]?.id;
+	const favored = contract.nonState ? [] : pool.filter(function (frame) { return DOCTRINES[contract.opponent].chassis.includes(frame.chassisId); });
+	const weighted = [...pool, ...favored];
+	return weighted[Math.floor(random() * weighted.length)]?.id;
 };
 const hasBuiltGarrison = function (map: MissionMap) {
 	return map.terrain?.site?.kind === 'garrison' || Boolean(map.terrain?.compounds?.length);
@@ -273,13 +269,12 @@ export const mobileOpposition = function (contract: Contract, index: number) {
 		formation: 0, siteIndex: 0, district: undefined, authored: false,
 	};
 	const authored = isAuthoredContract(contract);
-	const legacy = usesLegacyMissionTiers(contract);
 	const post = mobilePost(contract, index, authored);
 	const { bearing, kind: patrolKind } = post;
 	const angle = bearing + random() * (authored ? .6 : .16);
 	const radius = commander ? 0 : contract.kind === 'defend' ? 760 + random() * 160 + (!authored && index % 3 === 2 ? 90 : 0) : 180 + random() * 250;
 	const commandKind = commandTargetName(contract) === 'command vehicle' ? (contract.tier === 1 ? 'helicopter' : 'tank')
-		: contract.tier >= firstHeavyRigTier(contract) ? 'siege' : contract.tier <= (legacy ? 1 : 4) ? 'scout' : 'striker';
+		: contract.tier >= FIRST_HEAVY_RIG_TIER ? 'siege' : contract.tier <= 4 ? 'scout' : 'striker';
 	const rival = contract.duel && commander ? duelRival(contract.tier) : undefined;
 	const kind: MobileEnemyKind = rival ? rival.kind : commander ? commandKind : patrolKind;
 	const lead = !commander && (kind === 'scout' || kind === 'striker') && (defenseWave(contract) || openingPatrol(contract))
@@ -290,6 +285,23 @@ export const mobileOpposition = function (contract: Contract, index: number) {
 export const salvageLead = function (contract: Contract) {
 	if (contract.kind !== 'assassination' && (defenseWave(contract) || openingPatrol(contract))) return originalLead(contract);
 	return mobileOpposition(contract, 0);
+};
+// The quoted lead can arrive later in a staged defense. Resolve the same
+// roster slot when generating a crew-only recovery and the live encounter.
+export const salvageIndex = function (contract: Contract): number {
+	if (contract.kind === 'assassination') return 0;
+	const specialist = openingPatrol(contract)?.specialist;
+	if (specialist !== undefined) return specialist;
+	const wave = defenseWave(contract);
+	if (!wave) return 0;
+	return wave.indexOf(originalLead(contract).kind);
+};
+export const missionBuild = function (contract: Contract, frame: FrameId, index: number, commander = false) {
+	return hostileBuild(contract, frame, index, mobileHostileCount(contract), contractCrew(contract, index, commander).rank);
+};
+export const salvageBuild = function (contract: Contract) {
+	const { frameId } = salvageLead(contract);
+	return frameId ? missionBuild(contract, frameId, salvageIndex(contract), contract.kind === 'assassination' || contract.duel) : undefined;
 };
 const mobileSpawn = function (contract: Contract, map: MissionMap, index: number, navigation: ObstacleField | undefined = map.terrain, posted?: readonly Point[]): MissionSpawn {
 	const post = mobileOpposition(contract, index);
@@ -340,7 +352,7 @@ const artilleryPosting = function (contract: Contract) {
 };
 const hasSiloPosting = function (contract: Contract) {
 	return (contract.kind === 'demolition' || contract.kind === 'raid')
-		&& !isAuthoredContract(contract) && !usesLegacyMissionTiers(contract) && !openingPatrol(contract);
+		&& !isAuthoredContract(contract) && !openingPatrol(contract);
 };
 // The deployment survey reserves both banks even where a weathered tip has
 // opened up. Replaying a supplied field must reproduce the initial garrison.
@@ -807,7 +819,7 @@ export const missionObjective = function (state: CombatStateView): string {
 		const next = clearFieldDispatch(state);
 		if (next !== undefined) return `Relay clear · ${mission.progress}/${mission.required} eliminated · next dispatch in ${Math.ceil(next)}s`;
 		if (mission.map.defenseApproach && state.spawned === 0) {
-			const firstWave = !usesLegacyMissionTiers(mission.contract) && mission.contract.tier < FIRST_RIG_TIER ? 'first hostiles' : 'first dropship';
+			const firstWave = mission.contract.tier < FIRST_RIG_TIER ? 'first hostiles' : 'first dropship';
 			return `Protect the relay · ${firstWave} in ${Math.ceil(state.spawnIn)}s`;
 		}
 		return `Protect the relay · ${mission.progress}/${mission.required} hostiles eliminated`;

@@ -37,7 +37,9 @@ test('current companies preserve escape completion and earlier campaign versions
 	expect(parseCampaign(JSON.stringify(fresh)).introComplete).toBe(false);
 	const completed = { ...fresh, introComplete: true };
 	expect(parseCampaign(JSON.stringify(completed))).toEqual(completed);
-	const oldCompany = parseCampaign(JSON.stringify({ ...completed, version: 3, credits: 9000 }));
+	const incompatible = { ...completed, version: 8, credits: 9000 };
+	expect(parseSavedCompany(incompatible)).toBeUndefined();
+	const oldCompany = parseCampaign(JSON.stringify(incompatible));
 	expect(oldCompany.version).toBe(fresh.version);
 	expect(oldCompany.introComplete).toBe(false);
 	expect(oldCompany.credits).toBe(fresh.credits);
@@ -49,7 +51,10 @@ test('the escaped rig survives save and reload and leads the first company deplo
 		const saved = completeEscape(fresh, frame);
 		const restored = parseSavedCompany(JSON.parse(JSON.stringify(saved)));
 		if (!restored) throw new Error('Escape completion must produce a valid company save');
-		expect(restored.fleet).toEqual([{ frameId: frame, integrity: 100, ...stockPackage(frame) }]);
+		expect(restored.fleet).toEqual([{
+			frameId: frame, integrity: 100, ...stockPackage(frame),
+			build: { rarity: 'Common', points: 3, slots: 1, tuning: { armor: 0, cooling: 0, mobility: 0, fireRate: 0 }, equipment: [] },
+		}]);
 		expect(restored.selectedFrame).toBe(frame);
 		expect(restored.credits).toBe(fresh.credits);
 		expect(getTransmission(restored)?.offers).toHaveLength(1);

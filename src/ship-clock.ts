@@ -9,6 +9,7 @@ import { fleetUpkeepBreakdown, MAX_DAY, nextUpkeepDay } from './company';
 import { advanceFleetDays, canAdvanceFleet, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
 import { getFleetOrder, prepareFleetDepartures } from './fleet-orders';
 import { squadNames } from './contract-assignments';
+import { deploymentSummary, repairLoanTerms } from './deployment-fees';
 import { rigName } from './rigs';
 import { getPlanet, JUMP_FARE_PER_LEG, tripDays } from './universe';
 
@@ -61,9 +62,13 @@ const scheduledOrders = function (before: Campaign, prepared: Campaign) {
 		for (const order of ship.workOrders) {
 			const rig = rigName(order.frameId), kind = order.kind;
 			const day = order.readyDay;
+			const payment = order.kind === 'repair' ? order.payment : undefined;
+			const detail = payment?.deferred
+				? `${name} · Emergency loan starts · ${credits(repairLoanTerms(payment).total)} owed`
+				: name;
 			stops.push({
 				target: { id: `${kind}:${id}:${order.frameId}:${order.startedDay}:${day}`, label: `${rig} ${kind} complete`, detail: name, day, scheduled: true },
-				event: { day, text: `${rig} ${kind} completes`, detail: name }, commandDestination: `${kind} completion`,
+				event: { day, text: `${rig} ${kind} completes`, detail }, commandDestination: `${kind} completion`,
 			});
 		}
 		const leg = ship.transit;
@@ -110,15 +115,17 @@ const operationEvents = function (plan: FleetPlan): ShipClockEvent[] {
 	const { day } = plan.projected, standing = { ...plan.projected.reputation };
 	const events = plan.entries.map(function ({ operation, live }) {
 		const { contract, shipId, lineup } = operation;
-		const squad = `${carrierName(shipId)} · ${squadNames(lineup)}`;
+		const local = carrierCompany(plan.projected, shipId);
+		const squad = `${carrierName(shipId)} · ${squadNames(lineup)}${local ? ' · ' + deploymentSummary(local, lineup) : ''}`;
 		const text = `${live ? 'Launch' : 'Dispatch crew for'} “${contract.title}”`;
 		if (isLifeline(contract)) return { day, text, detail: `${squad}. Recover the convoy data and extract. No faction penalties.` };
 		if (isContainment(contract)) return { day, text, detail: `${squad}. Eliminate one nest on extraction. No faction penalties.` };
+		if (contract.nonState) return { day, text, detail: `${squad}. ${contract.nonState} · no opposing faction penalty.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
 		const current = standing[contract.opponent], next = boundedReputation(current - contract.hostility);
 		standing[contract.opponent] = next;
 		return { day, text, detail: `${squad}. ${getFaction(contract.opponent).name} standing ${current} → ${next} on commitment.${operation.terms ? ' ' + termsSummary(operation) : ''}` };
 	});
-	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !isCivilRelief(contract); });
+	const contracts = plan.entries.map(function (entry) { return entry.operation.contract; }).filter(function (contract) { return !contract.nonState && !isCivilRelief(contract); });
 	return [...events, ...fleetOutlook(plan.projected, contracts).map(function (detail) { return { day, text: 'If all teams succeed', detail }; })];
 };
 
@@ -151,7 +158,7 @@ export const reviewShipClock = function (campaign: Campaign, selectedId?: string
 				day: Math.min(limit, MAX_DAY - Number(Boolean(campaign.active))), scheduled: false, by: true });
 		}
 		targets.push(...stops.map(function (stop) { return stop.target; }));
-		if (campaign.contractBoards && !waiting && !reportsDue) {
+		if (!waiting && !reportsDue) {
 			const assault = offensives(campaign)[0];
 			if (assault && assault.deadline <= MAX_DAY) targets.push({
 				id: 'front:' + assault.deadline, day: assault.deadline, scheduled: true, label: 'Assault on ' + getPlanet(assault.planetId).name,
@@ -260,6 +267,7 @@ export const shipClockOutcome = function (before: Campaign, after: Campaign): st
 		if (bulletin) reasons.push(bulletin);
 	}
 	reasons.push(...frontNews(after, before.day));
+	if (after.signed?.withdrawn && !before.signed?.withdrawn) reasons.push(`Employer withdrew “${after.signed.contract.title}”. Review compensation in Contracts.`);
 	if (after.active && !before.active) reasons.push(`Squad deployed on “${after.active.title}”.`);
 	for (const activity of after.lastFleetActivity ?? []) {
 		if (activity.day === after.day && activity.day > before.day && (activity.kind === 'arrival' || activity.kind === 'staged' || activity.kind === 'missed')) {

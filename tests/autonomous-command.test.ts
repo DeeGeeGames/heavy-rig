@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { createWeaponRecord } from '../src/arsenal';
 import { planAutonomousDay } from '../src/autonomous-command';
-import { createCampaign, enableContractBoards, getContracts, parseSavedCompany, type Campaign } from '../src/campaign';
+import { createCampaign, enableContractBoards, getContracts, parseSavedCompany, signForLater, type Campaign } from '../src/campaign';
 import { carrierCompany, commissionCarrier, transferAsset } from '../src/carriers';
 import { commitFleetDay } from '../src/fleet-day';
 import { getFleetOrder, setFleetOrder } from '../src/fleet-orders';
@@ -26,8 +26,23 @@ const reload = function (campaign: Campaign): Campaign {
 	return loaded;
 };
 
-test('unfunded but equipped commanders work distinct real postings, appoint a field lead, and book local returns exactly once', function () {
-	const start = fleet();
+test('automatic dispatch preserves an assignment the player signed for later', function () {
+	const funded = transferShipFunds(fleet(), 'carrier-1', 'grant', 1000);
+	const preferred = planAutonomousDay(funded).campaign.operations?.[0]?.contract;
+	if (!preferred) throw new Error('No preferred assignment');
+	const held = reload(signForLater(funded, preferred));
+	expect(held.signed?.contract).toEqual(preferred);
+	const next = reload(commitFleetDay(held));
+	expect(next.lastResult?.contract.id).not.toBe(preferred.id);
+	expect(next.signed).toEqual(held.signed);
+});
+
+test('unfunded commanders hold until they can pay their own launch costs and book local returns exactly once', function () {
+	const unfunded = { ...fleet(), repairDebt: 800, launchCredit: 500 };
+	const held = planAutonomousDay(unfunded);
+	expect(held.campaign.operations).toBeUndefined();
+	expect(held.decisions.every(function (decision) { return decision.needsFunds; })).toBe(true);
+	const start = transferShipFunds(transferShipFunds(unfunded, 'carrier-1', 'grant', 1000), 'carrier-2', 'grant', 1000);
 	const projected = planAutonomousDay(start);
 	const operations = projected.campaign.operations ?? [];
 	expect(operations).toHaveLength(2);
@@ -40,9 +55,16 @@ test('unfunded but equipped commanders work distinct real postings, appoint a fi
 	const day = commitFleetDay(start);
 	expect(day.lastOperationDay).toHaveLength(2);
 	expect(day.credits).toBe(start.credits);
+	expect(day.repairDebt).toBe(start.repairDebt);
+	expect(day.launchCredit).toBe(start.launchCredit);
 	for (const report of day.lastOperationDay ?? []) {
+		expect(report.repairRepayment).toBeUndefined();
 		if (!report.shipId) throw new Error('Missing ship settlement');
-		expect(shipAccount(day, report.shipId)?.current.revenue).toBe(report.payout);
+		const account = shipAccount(day, report.shipId);
+		if (!account) throw new Error('Missing ship account');
+		expect(account.current.revenue).toBe(report.payout);
+		expect(account.current.expenses.deployment).toBeGreaterThan(0);
+		expect(account.cash).toBe(1000 + report.payout - account.current.expenses.deployment);
 	}
 	expect(commitFleetDay(reload(day))).toEqual(commitFleetDay(day));
 });

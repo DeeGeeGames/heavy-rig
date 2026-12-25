@@ -21,10 +21,13 @@ const makeFactionPresets = function (faction: FactionId): readonly LiveryPreset[
 		const [primary, secondary = primary] = colors[faction];
 		return { id: `${faction}-${id}`, faction, layout: id, label, finish: { layout: id, primary, secondary } };
 	});
-	if (faction === 'combine') return solid;
+	if (faction !== 'freeholds' && faction !== 'accord') return solid;
 	return [...solid, { id: faction, faction, layout: 'camo', label: 'Camo', finish: faction }];
 };
-const factionPresets = { freeholds: makeFactionPresets('freeholds'), combine: makeFactionPresets('combine'), accord: makeFactionPresets('accord') };
+const factionPresets = {
+	freeholds: makeFactionPresets('freeholds'), combine: makeFactionPresets('combine'), accord: makeFactionPresets('accord'),
+	directorate: makeFactionPresets('directorate'), exchange: makeFactionPresets('exchange'), covenant: makeFactionPresets('covenant'),
+};
 const original: LiveryPreset = { id: 'original', faction: undefined, layout: 'original', label: 'Original', finish: 'original' };
 const byId = new Map<string, LiveryPreset>([original, ...Object.values(factionPresets).flat()].map(function (preset) { return [preset.id, preset]; }));
 export const isLiveryPresetId = function (value: unknown): value is LiveryPresetId { return typeof value === 'string' && byId.has(value); };
@@ -35,14 +38,14 @@ export const getLiveryPreset = function (id: LiveryPresetId): LiveryPreset {
 };
 export const liveryPresetsForFaction = function (faction: FactionId): readonly LiveryPreset[] { return factionPresets[faction]; };
 export const factionLiveryPreset = function (faction: FactionId, layout: LiveryPreset['layout']): LiveryPreset {
-	if (layout === 'original' || layout === 'camo') return getLiveryPreset(faction === 'combine' ? 'combine-field' : faction);
+	if (layout === 'original' || layout === 'camo') return getLiveryPreset(faction === 'freeholds' || faction === 'accord' ? faction : `${faction}-field`);
 	return getLiveryPreset(`${faction}-${layout}`);
 };
 
 // A contract's opposing walkers wear one uniform through every wave and retry.
 // Return a catalog entry's stable finish so rendering can reuse its models.
-export const missionMechFinish = function (contract: Pick<Contract, 'opponent' | 'seed'> | undefined): MechFinish {
-	if (!contract) return 'original';
+export const missionMechFinish = function (contract: Pick<Contract, 'opponent' | 'seed' | 'nonState'> | undefined): MechFinish {
+	if (!contract || contract.nonState) return 'original';
 	const presets = factionPresets[contract.opponent];
 	return presets[(contract.seed >>> 8) % presets.length]?.finish ?? 'original';
 };

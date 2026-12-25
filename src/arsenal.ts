@@ -1,3 +1,6 @@
+import { rigStats } from './rig-stats';
+import type { RigBuild } from './rigs';
+
 export type LauncherId = 'stream-missiles' | 'cluster-missiles' | 'stream-rockets' | 'cluster-rockets';
 export type WeaponModelId = 'scattergun' | 'pulse-laser' | 'plasma-cannon' | `${LauncherId}-${4 | 6}` | 'laser' | 'machine-gun' | 'autocannon' | 'ppc' | 'stream-missiles' | 'cluster-missiles' | 'stream-rockets' | 'cluster-rockets';
 export type WeaponTier = 0 | 1 | 2 | 3 | 4 | 5;
@@ -45,7 +48,7 @@ export const LASER_CHARGE_SECONDS = 0.5;
 export const LASER_IGNITION_SECONDS = LASER_CHARGE_SECONDS + 0.11;
 export const BELT_SIZE = 12;
 export const BELT_RELOAD = 1.5;
-export interface WeaponMount { beltSpent?: number; offline?: boolean; weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
+export interface WeaponMount { capacity?: number; cycleRemainder?: number; beltSpent?: number; offline?: boolean; weapon: WeaponId; rounds: number; cooldown: number; firing: boolean; laserElapsed?: number; rocketVolley?: { remaining: number; nextIn: number }; slot?: number }
 export interface AmmunitionDefinition { mass: number; capacity: number; defaultLoad: number }
 export interface WeaponDefinition {
 	mass: number;
@@ -142,10 +145,13 @@ export const withinWeaponRange = function (distance: number, range: number): boo
 	// Diagonal distances can round just beyond the inclusive range limit.
 	return distance <= range + 1e-9;
 };
-export const isReserve = function (weapon: WeaponId, rounds: unknown): rounds is number {
-	return typeof rounds === 'number' && Number.isInteger(rounds) && rounds >= 0 && rounds <= (getWeapon(weapon).ammunition?.capacity ?? 0);
+export const reserveCapacity = function (weapon: WeaponId, build?: RigBuild): number {
+	return Math.floor((getWeapon(weapon).ammunition?.capacity ?? 0) * rigStats(build).ammo + 1e-9);
 };
-export const createMount = function (weapon: WeaponId, rounds = getWeapon(weapon).ammunition?.defaultLoad ?? 0): WeaponMount {
-	if (!isReserve(weapon, rounds)) throw new RangeError(`Invalid ammunition reserve for ${weapon}`);
-	return { weapon, rounds, cooldown: 0, firing: false };
+export const isReserve = function (weapon: WeaponId, rounds: unknown, build?: RigBuild): rounds is number {
+	return typeof rounds === 'number' && Number.isInteger(rounds) && rounds >= 0 && rounds <= reserveCapacity(weapon, build);
+};
+export const createMount = function (weapon: WeaponId, rounds = getWeapon(weapon).ammunition?.defaultLoad ?? 0, build?: RigBuild): WeaponMount {
+	if (!isReserve(weapon, rounds, build)) throw new RangeError(`Invalid ammunition reserve for ${weapon}`);
+	return { weapon, rounds, ...(rigStats(build).ammo > 1 ? { capacity: reserveCapacity(weapon, build) } : {}), cooldown: 0, firing: false };
 };

@@ -1,5 +1,6 @@
 import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import { getWeapon, type WeaponMount } from './arsenal';
+import { GEAR } from './workshop';
 import { getFrame } from './frames';
 import { hasBastionPlate } from './frame-tactics';
 import { missionFacilityName } from './mission-site-labels';
@@ -28,6 +29,10 @@ export const armorGauge = function (armor: RigArmor | undefined, time: number, f
 const shortName = function (mount: WeaponMount) { return getWeapon(mount.weapon).name.split(' · ')[0]; };
 export const breachWarning = function (state: CombatStateView) {
 	const breach = state.player.armor?.breach;
+	const critical = state.player.equipmentHit;
+	if (critical && state.time - critical.at < 3 && (!breach || state.time - breach.at > 1.25)) {
+		return `${GEAR[critical.item.kind].name} / ${critical.item.condition}`.toUpperCase();
+	}
 	const threat = state.enemies.find(function (enemy) {
 		const aim = enemy.catalog?.armTrack;
 		return aim?.targetId === 0 && aim.progress > .25 && enemy.hp > 0;
@@ -55,7 +60,7 @@ export const solutionWarning = function (solution: MountSolution | undefined, co
 
 const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateResult | string, solutions: readonly MountSolution[]) {
 	const pilot = enemy.catalog;
-	const rank = enemy.crew ? html`<span class="scope-data">${isEnemyMech(enemy) ? 'Pilot' : 'Crew'} <strong>${enemy.crew.rank}</strong></span>` : nothing;
+	const rank = enemy.crew ? html`<span class="scope-data">${enemy.build ? enemy.build.rarity + ' · ' : ''}${isEnemyMech(enemy) ? 'Pilot' : 'Crew'} <strong>${enemy.crew.rank}</strong></span>` : nothing;
 	if (!pilot) return rank;
 	const p = state.player;
 	const side = presentedSection(enemy.angle, Math.atan2(p.y - enemy.y, p.x - enemy.x));

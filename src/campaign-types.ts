@@ -1,3 +1,4 @@
+import type { RigBuild } from './rigs';
 import type { MeridianSortie } from './meridian-field';
 import type { ConvoyState } from './convoy';
 import type { MissionTier } from './reputation';
@@ -12,7 +13,8 @@ import type { StandingPayPercent } from './faction-standing';
 import type { WarzoneState } from './warzone';
 import type { TimeOfDay } from './time-of-day';
 
-export type FactionId = 'freeholds' | 'combine' | 'accord';
+export type FactionId = 'freeholds' | 'combine' | 'accord' | 'directorate' | 'exchange' | 'covenant';
+export const NON_STATE_FORCES = ['Criminal crews', 'Smugglers', 'Pirate bands', 'Rogue mercenaries', 'Insurgents', 'Covert raiders'] as const;
 export type PlanetId = 'meridian' | 'cinder' | 'borealis' | 'brackwater' | 'elderholt' | 'galeward' | 'iolith' | `system-${number}`;
 export const BIOME_NAMES = {
 	badlands: 'Badlands', volcanic: 'Volcanic', tundra: 'Tundra', wetlands: 'Tidal wetlands',
@@ -27,6 +29,11 @@ export const MISSION_NAMES: Readonly<Record<MissionKind, string>> = {
 };
 
 export interface Contract {
+	/** Non-state jobs have one territorial party. No opposition standing is charged. */
+	nonState?: typeof NON_STATE_FORCES[number];
+	postedUnder?: FactionId;
+	expiresDay?: number;
+	reconciliation?: true;
 	id: string;
 	seed: number;
 	planetId: PlanetId;
@@ -80,6 +87,8 @@ export interface MissionStructure extends Point { hp: number; maxHp: number }
 export interface CaptureSite extends Point { holdTime: number; complete: boolean }
 
 export interface MissionRuntime {
+	/** The salvage lead retains its encountered configuration after despawn. */
+	salvageBuild?: RigBuild;
 	meridian?: MeridianSortie;
 	contract: Contract;
 	map: MissionMap;

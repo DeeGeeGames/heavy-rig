@@ -1,4 +1,5 @@
-import { BELT_SIZE, LASER_CHARGE_SECONDS, createMount, getWeapon, isReserve, type WeaponId, type WeaponMount } from './arsenal';
+import type { RigBuild } from './rigs';
+import { BELT_SIZE, LASER_CHARGE_SECONDS, createMount, getWeapon, isReserve, type WeaponDefinition, type WeaponId, type WeaponMount } from './arsenal';
 import { getFrame, type FrameDefinition, type FrameId } from './frames';
 import { SPRINT_SPEED_MULTIPLIER } from './sprint';
 
@@ -8,18 +9,25 @@ export const HEAT_RECOVERY = 35;
 export const rigSpeedMultiplier = function (overheated: boolean, sprinting = false, strafeAngle = 0) {
 	return overheated ? 0 : sprinting ? 1 + (SPRINT_SPEED_MULTIPLIER - 1) * Math.cos(strafeAngle) ** 2 : 1;
 };
+// The 60 Hz clock rounds base intervals up to whole ticks. Scale that
+// cadence after rounding, or a level-one Rattler gets a hidden 4% bonus.
+// A pulse-laser cycle groups three bolts, each with its own base interval.
+export const fixedInterval = function (weapon: WeaponDefinition, interval = weapon.interval, tick = 1 / 60) {
+	const cycles = weapon.kind === 'pulse-laser' ? weapon.projectiles : 1;
+	return tick > 0 ? Math.ceil(interval / cycles / tick - 1e-9) * cycles * tick : interval;
+};
 export const defaultReserves = function (loadout: readonly (WeaponId | null)[]): number[] {
 	return loadout.map(function (weapon) { return weapon === null ? 0 : getWeapon(weapon).ammunition?.defaultLoad ?? 0; });
 };
-export const isReserveLoadout = function (loadout: readonly (WeaponId | null)[], value: unknown): value is readonly number[] {
+export const isReserveLoadout = function (loadout: readonly (WeaponId | null)[], value: unknown, build?: RigBuild): value is readonly number[] {
 	return Array.isArray(value) && value.length === loadout.length && Array.from(value).every(function (rounds: unknown, slot) {
 		const weapon = loadout[slot];
-		return weapon === null ? rounds === 0 : weapon !== undefined && isReserve(weapon, rounds);
+		return weapon === null ? rounds === 0 : weapon !== undefined && isReserve(weapon, rounds, build);
 	});
 };
-export const loadedMounts = function (loadout: readonly (WeaponId | null)[], reserves: readonly number[] = defaultReserves(loadout)): WeaponMount[] {
-	if (!isReserveLoadout(loadout, reserves)) throw new RangeError('Invalid ammunition loadout');
-	return loadout.flatMap(function (weapon, slot) { return weapon === null ? [] : [{ ...createMount(weapon, reserves[slot]), slot }]; });
+export const loadedMounts = function (loadout: readonly (WeaponId | null)[], reserves: readonly number[] = defaultReserves(loadout), build?: RigBuild): WeaponMount[] {
+	if (!isReserveLoadout(loadout, reserves, build)) throw new RangeError('Invalid ammunition loadout');
+	return loadout.flatMap(function (weapon, slot) { return weapon === null ? [] : [{ ...createMount(weapon, reserves[slot], build), slot }]; });
 };
 // At half the recommendation: +7.5%; at 150%: -50%. Never immobilize a unit.
 export const weightSpeedModifier = function (weight: number, recommended: number): number {
@@ -32,7 +40,7 @@ export const weightMetrics = function (base: number, recommended: number, mounts
 	let hardware = 0; let ammunition = 0;
 	for (const mount of mounts) {
 		const weapon = getWeapon(mount.weapon);
-		if (!isReserve(mount.weapon, mount.rounds)) throw new RangeError('Invalid remaining ammunition');
+		if (!Number.isInteger(mount.rounds) || mount.rounds < 0 || mount.rounds > (mount.capacity ?? weapon.ammunition?.capacity ?? 0)) throw new RangeError('Invalid remaining ammunition');
 		hardware += weapon.mass; ammunition += (weapon.ammunition?.mass ?? 0) * mount.rounds;
 	}
 	const total = base + hardware + ammunition;

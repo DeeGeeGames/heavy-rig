@@ -4,7 +4,7 @@ import type { Contract, MissionMap } from '../src/campaign-types';
 import { loadedMounts } from '../src/combat-resources';
 import { createCombatRuntime } from '../src/combat-runtime';
 import { observeTarget, type EnemyRank, type EnemyTrack } from '../src/enemy-aim';
-import { getFrame } from '../src/frames';
+import { rigFrame } from '../src/rig-stats';
 import type { Difficulty } from '../src/operation';
 import { ARENA, createMissionState, createState, enemiesStep, enemyAimPoint, projectilesStep, spawningStep, weaponsStep } from '../src/simulation';
 
@@ -45,7 +45,7 @@ test('a dueling Kestrel keeps full torso speed under sustained Rattler fire when
 	const before = enemy.angle;
 	state.player.y += 500;
 	enemiesStep(state, dt);
-	expect(enemy.angle - before).toBeCloseTo(getFrame('kestrel').turretRate * dt, 8);
+	expect(enemy.angle - before).toBeCloseTo(rigFrame('kestrel', enemy.build).turretRate * dt, 8);
 });
 
 test('firing before a reinforcement wave cannot reroll its crews', function () {

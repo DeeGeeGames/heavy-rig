@@ -2,7 +2,7 @@ import { html } from 'lit-html';
 import { WEAPONS } from './arsenal';
 import { infestationSites } from './infestation';
 import { PATROL_RANGE, type Priority } from './command-priority';
-import type { Campaign } from './campaign';
+import { FACTIONS, type Campaign } from './campaign';
 import type { FactionId } from './campaign-types';
 import type { PolicyAxis } from './fleet-policy';
 import { shipAccount, type PayoutPolicy } from './ship-finances';
@@ -86,9 +86,9 @@ export const fleetPane = function (root: HTMLElement, company: Campaign, actions
 		{ value: 'earn', label: 'Earn credits', detail: 'Maximize expected income on the local board.' },
 		{ value: 'train', label: 'Train field leads', detail: 'Give the least experienced leader the safest job. Require at least 55% success.' },
 		{ value: 'patrol', label: 'Patrol ' + getPlanet(anchor).name, detail: `Stay within ${PATROL_RANGE} LY of the patrol center and respond to nearby offensives.` },
-		{ value: 'freeholds', label: 'Back the Freeholds', detail: 'Freeholds contracts only. Prioritize fronts within reach.' },
-		{ value: 'combine', label: 'Back the Combine', detail: 'Combine contracts only. Prioritize fronts within reach.' },
-		{ value: 'accord', label: 'Back the Accord', detail: 'Accord contracts only. Prioritize fronts within reach.' },
+		...FACTIONS.map(function (faction) {
+			return { value: faction.id, label: `Back the ${faction.name}`, detail: 'Accept only this faction’s contracts. Prioritize fronts within reach.' };
+		}),
 	] as const;
 	const transfer = destination ? [
 		html`<h3>Transfer from ${carrierName(actions.shipId)}</h3>`,

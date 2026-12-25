@@ -22,16 +22,6 @@ export interface MissionTierDefinition {
 	readonly patrol: number;
 	readonly opposition: string;
 }
-// Keep the published six-tier terms for saved contracts only. New postings
-// use a distinct ID prefix so both kinds can be validated without a save reset.
-const legacyMissionTiers: readonly MissionTierDefinition[] = [
-	{ tier: 1, name: 'Local', rank: 1, weaponTier: 0, standing: -100, reputation: 50, reward: 1, armor: .75, commanderHp: 900, objectiveHp: 2000, assault: 6, patrol: 4, opposition: 'Light stock rigs lead helicopter-supported sections.' },
-	{ tier: 2, name: 'Frontier', rank: 3, weaponTier: 1, standing: -15, reputation: 90, reward: 1.6, armor: .9, commanderHp: 1800, objectiveHp: 2600, assault: 8, patrol: 5, opposition: 'Light and line rigs with Service-grade weapons and helicopter support.' },
-	{ tier: 3, name: 'Veteran', rank: 6, weaponTier: 2, standing: 0, reputation: 150, reward: 2.5, armor: 1, commanderHp: 2800, objectiveHp: 3200, assault: 10, patrol: 6, opposition: 'Mixed light and line rigs with tank or helicopter support.' },
-	{ tier: 4, name: 'Heavy', rank: 9, weaponTier: 3, standing: 8, reputation: 230, reward: 3.8, armor: 1.15, commanderHp: 3800, objectiveHp: 3500, assault: 11, patrol: 7, opposition: 'Heavy and line rigs join lighter sections with tank or missile VTOL support.' },
-	{ tier: 5, name: 'Elite', rank: 12, weaponTier: 4, standing: 20, reputation: 330, reward: 5.5, armor: 1.3, commanderHp: 4800, objectiveHp: 3800, assault: 12, patrol: 8, opposition: 'Heavy and line rigs carry Elite-grade weapons, supported by tanks or missile VTOLs.' },
-	{ tier: 6, name: 'Legendary', rank: 15, weaponTier: 5, standing: 35, reputation: 450, reward: 8, armor: 1.5, commanderHp: 6000, objectiveHp: 4100, assault: 13, patrol: 9, opposition: 'Heavy-led sections field Exceptional-grade weapons with missile VTOL or tank support.' },
-];
 export const MISSION_TIERS: readonly MissionTierDefinition[] = [
 	{ tier: 1, name: 'Local', rank: 1, weaponTier: 0, standing: -100, reputation: 50, reward: 1, armor: .6, objectiveHp: 2000, assault: 6, patrol: 4, opposition: 'Helicopter patrols. No hostile rigs.' },
 	{ tier: 2, name: 'Patrolled', rank: 2, weaponTier: 0, standing: -35, reputation: 65, reward: 1.25, armor: .65, tankArmor: .52, objectiveHp: 2250, assault: 7, patrol: 4, opposition: 'Helicopters and armored tanks. No hostile rigs.' },
@@ -53,22 +43,15 @@ export const getMissionTier = function (tier: MissionTier): MissionTierDefinitio
 	return definition;
 };
 type TierContract = { readonly id: string; readonly tier: MissionTier; readonly kind: string; readonly planetId: string };
-export const usesLegacyMissionTiers = function (contract: TierContract): boolean {
-	const suffix = `-${contract.planetId}-${contract.kind}-${contract.tier}`;
-	return contract.tier <= 6 && contract.id.endsWith(suffix) && /^\d+-\d+$/.test(contract.id.slice(0, -suffix.length));
-};
-export const getContractTier = function (contract: TierContract): MissionTierDefinition {
-	return (usesLegacyMissionTiers(contract) ? legacyMissionTiers.find(function (entry) { return entry.tier === contract.tier; }) : undefined)
-		?? getMissionTier(contract.tier);
-};
-export const getPostingTiers = function (legacy: boolean): readonly MissionTierDefinition[] {
-	return legacy ? legacyMissionTiers : MISSION_TIERS;
-};
-export const missionTierPressure = function (contract: TierContract): number {
-	return (contract.tier - 1) * (usesLegacyMissionTiers(contract) ? 1 : 5 / 9);
-};
-export const firstHeavyRigTier = function (contract: TierContract): MissionTier {
-	return usesLegacyMissionTiers(contract) ? 4 : FIRST_HEAVY_RIG_TIER;
+export const getContractTier = function (contract: TierContract): MissionTierDefinition { return getMissionTier(contract.tier); };
+export const missionTierPressure = function (contract: TierContract): number { return (contract.tier - 1) * 5 / 9; };
+export const reputationChange = function (state: ReputationState & { peakReputation?: number }, tier: MissionTier, won: boolean, abandoned: boolean): number {
+	const award = getMissionTier(tier).reputation;
+	if (!won) return !state.companyReputation ? 0 : -Math.min(state.companyReputation, Math.ceil(award * (abandoned ? 1 : .5)));
+	const gap = Math.max(0, (state.peakReputation ?? 0) - state.companyReputation);
+	// Accelerate only the distance already travelled. A win crossing the peak
+	// spends the corresponding fraction of its ordinary award on recovery.
+	return Math.min(MAX_COMPANY_REPUTATION - state.companyReputation, award + Math.min(award, Math.floor(gap / 2)));
 };
 export const companyRank = function (state: ReputationState): number {
 	return REPUTATION_RANKS.filter(function (threshold) { return state.companyReputation >= threshold; }).length;

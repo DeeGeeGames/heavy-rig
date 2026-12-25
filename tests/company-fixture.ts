@@ -1,3 +1,4 @@
+import { starterBuild } from '../src/rigs';
 import { describeEvent } from '../src/company-event-catalog';
 import { resolveCompanyEvent } from '../src/company-events';
 import type { WeaponId } from '../src/arsenal';
@@ -22,7 +23,7 @@ export const withWeapons = function (campaign: Campaign, ...weapons: readonly We
 };
 export const withRigs = function (campaign: Campaign, ...frames: readonly FrameId[]): Campaign {
 	return frames.reduce(function (company, frameId) {
-		const rig = { frameId, integrity: 100, ...stockPackage(frameId) };
+		const rig = { frameId, build: starterBuild(), integrity: 100, ...stockPackage(frameId) };
 		return { ...withWeapons(company, ...rig.loadout), fleet: [...company.fleet, rig] };
 	}, campaign);
 };

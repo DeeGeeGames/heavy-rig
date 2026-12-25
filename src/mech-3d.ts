@@ -1,3 +1,5 @@
+import { rigStats } from './rig-stats';
+import type { RigBuild } from './rigs';
 import type { AuthoredPoseContext } from './authored-pose';
 import { Box3, Group, Matrix4, Mesh, Quaternion, Vector3, type Plane } from 'three';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -28,14 +30,15 @@ export interface MechFeedback { recoil: number; hit: number; heat: number; time:
 
 // Recover the shot envelope from simulation-owned cooldowns, so firing freezes
 // with combat and works for every equipped family, including purchased armaments.
-export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: WeaponFamily, frame?: FrameId): number {
-	return loadout.reduce(function (largest, mount, index) {
+export const weaponRecoil = function (loadout: readonly WeaponMount[], family?: WeaponFamily, frame?: FrameId, build?: RigBuild): number {
+	const { fireRate, recoil } = rigStats(build);
+	return recoil * loadout.reduce(function (largest, mount, index) {
 		const weapon = getWeapon(mount.weapon);
 		if (family && weapon.family !== family) return largest;
 		if (weapon.kind === 'laser') return Math.max(largest, mount.firing ? 0.12 : 0);
 		const interval = frame ? mountInterval(frame, mount.slot ?? index, weapon) : weapon.interval;
 		const duration = Math.min(0.22, interval * 0.8);
-		const elapsed = (reloadingBelt(mount) ? BELT_RELOAD : interval) - mount.cooldown;
+		const elapsed = (reloadingBelt(mount) ? BELT_RELOAD : interval) / fireRate - mount.cooldown;
 		const impulse = Math.max(0, 1 - elapsed / duration);
 		const weight = weapon.kind === 'bullet' ? 0.35 : weapon.kind === 'missile' ? 0.65 : 1;
 		return Math.max(largest, Math.min(1, impulse) * weight);

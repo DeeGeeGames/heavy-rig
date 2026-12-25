@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { abandonContract, acceptContract, canAcceptContract, createCampaign, getContracts, getTransmission, parseCampaign, settleContract, STARTING_CREDITS, travelTo, type Campaign } from '../src/campaign';
 import type { MissionKind } from '../src/campaign-types';
 import { advanceDays, beginDeployment, checkpointDeployment, getOwnedMech, queueRepair, repairDays } from '../src/company';
-import { getRecruitOffers, hirePilot } from '../src/pilots';
+import { deploymentFee } from '../src/deployment-fees';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
 const opening = function () { return { ...createCampaign(317, 'campaign'), introComplete: true, events: { nextDay: 13 } }; };
@@ -45,7 +45,7 @@ test('the opening offer survives ordinary contracts, front changes, transit and 
 	expect(canAcceptContract(starter, recovery)).toBe(false);
 	expect(acceptContract(starter, recovery.id)).toBe(starter);
 	const quiet = travelTo(starter, recovery.planetId);
-	expect(getContracts(quiet)).toEqual([]);
+	expect(getContracts(quiet).every(function (job) { return job.id !== recovery.id; })).toBe(true);
 	expect(canAcceptContract(quiet, recovery)).toBe(true);
 	const ordinary = getContracts(starter)[0];
 	if (!ordinary) throw new Error('Missing ordinary contract');
@@ -54,7 +54,8 @@ test('the opening offer survives ordinary contracts, front changes, transit and 
 	expect(detour.story).toEqual(starter.story);
 	expect(getContracts(detour).some(function (contract) { return contract.id === ordinary.id; })).toBe(false);
 	const waited = advanceDays(answerDecision(travelTo(detour, 'borealis')), 91);
-	expect(waited.upkeepOwed).toBe(800);
+	expect(waited.upkeepOwed).toBe(600);
+	expect(waited.credits).toBe(250);
 	const arrived = roundTrip(answerDecision(travelTo(answerDecision(waited), recovery.planetId)));
 	expect(offer(arrived, 'recovery').contract).toEqual(recovery);
 	expect(canAcceptContract(arrived, recovery)).toBe(true);
@@ -97,9 +98,10 @@ test('choosing a branch commits on acceptance and pays out its distinct ending o
 		expect(getTransmission(completed)?.offers).toEqual([]);
 		expect(settleContract(completed, true)).toBe(completed);
 		expect(acceptContract(completed, chosen.contract.id)).toBe(completed);
-		const laterJob = getContracts(completed)[0];
+		const home = answerDecision(travelTo(completed, 'meridian'));
+		const laterJob = getContracts(home).find(function (job) { return canAcceptContract(home, job); });
 		if (!laterJob) throw new Error('Missing ordinary contract after chain');
-		const later = roundTrip(settleContract(acceptContract(completed, laterJob.id), true));
+		const later = roundTrip(settleContract(acceptContract(home, laterJob.id), true));
 		expect(later.lastResult?.contract).toEqual(laterJob);
 		expect(getTransmission(later)?.last?.success).toBe(chosen.success);
 	}
@@ -107,10 +109,7 @@ test('choosing a branch commits on acceptance and pays out its distinct ending o
 
 test('failure and explicit abort allow a wrecked starter to repair and retry at zero credits', function () {
 	const start = opening();
-	const [applicant] = getRecruitOffers(start);
-	if (!applicant) throw new Error('Missing Meridian applicant');
-	const arrived = travelTo(hirePilot(start, applicant.id), 'cinder');
-	expect(arrived.credits).toBe(0);
+	const arrived = { ...travelTo(start, 'cinder'), credits: deploymentFee(start, start.lineup) };
 	const recovery = offer(arrived, 'recovery').contract;
 	const launched = beginDeployment(acceptContract(arrived, recovery.id));
 	const wrecked = checkpointDeployment(launched, 0, 0);
@@ -127,12 +126,13 @@ test('failure and explicit abort allow a wrecked starter to repair and retry at 
 		expect(beginDeployment(accepted)).toBe(accepted);
 		const repaired = roundTrip(advanceDays(roundTrip(queueRepair(accepted, accepted.selectedFrame)), repairDays(0)));
 		expect(repaired.credits).toBe(0);
-		expect(repaired.repairDebt).toBe(4000);
+		expect(repaired.launchCredit).toBe(232);
+		expect(repaired.repairDebt).toBe(5078);
 		expect(beginDeployment(repaired).deployed?.integrity).toBe(100);
 		const cleared = roundTrip(settleContract(beginDeployment(repaired), true));
-		expect(cleared.lastResult).toMatchObject({ payout: 1875, repairRepayment: 468 });
-		expect(cleared.credits).toBe(1407);
-		expect(cleared.repairDebt).toBe(3532);
+		expect(cleared.lastResult).toMatchObject({ payout: 1875, repairRepayment: 375 });
+		expect(cleared.credits).toBe(1500);
+		expect(cleared.repairDebt).toBe(4703);
 		expect(settleContract(cleared, true)).toBe(cleared);
 	}
 });

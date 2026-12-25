@@ -54,8 +54,8 @@ The full-game Steam App ID (`5769650`) reads and writes `steam-saves/<64-bit Ste
 and `career.json` beneath the application profile. Both use the same versioned
 format as manual company backups. Writes happen at the existing save points,
 even offline if Steam can identify the account. The first Steam account on an
-existing installation imports each valid legacy company only into a missing
-slot. The original desktop data is left intact. A downloaded Steam file takes
+existing installation copies only compatible version 9 companies into missing
+slots. The original desktop data is left intact. A downloaded Steam file takes
 precedence and a later account never inherits the same local data.
 
 Unsupported, malformed and oversized Steam files stay untouched until the

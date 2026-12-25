@@ -9,7 +9,7 @@ import { selectWorkspacePane, type WorkspacePane } from './workspace';
 const credits = function (value: number) { return `${value.toLocaleString()} CR`; };
 const expenseNames = [
 	['repairs', 'Repairs'], ['payroll', 'Payroll'], ['rigUpkeep', 'Rig maintenance'], ['transportUpkeep', 'Transport upkeep'],
-	['travel', 'Route fares'], ['hires', 'Hiring'], ['equipment', 'Equipment'], ['rigs', 'Rig purchases'], ['transports', 'Transport purchases'], ['other', 'Other expenses'],
+	['travel', 'Route fares'], ['deployment', 'Deployment fees'], ['hires', 'Hiring'], ['equipment', 'Equipment'], ['rigs', 'Rig purchases'], ['transports', 'Transport purchases'], ['other', 'Other expenses'],
 ] as const;
 
 const monthLedger = function (month: ShipMonth, closingCash: number, closingArrears: number) {

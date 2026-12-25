@@ -73,8 +73,8 @@ test('the starting twin-gun Kestrel needs sustained tracking on a Frontier scout
 	expect(scout.used.every(function (rounds) { return rounds < 150; })).toBe(true);
 });
 
-test('stock line, brawler, precision and support packages sustain useful mech kill times across progression', async function () {
-	for (const tier of [5, 10] as const) for (const frame of ['warden', 'maul', 'longbow', 'morrow'] as const) {
+test.each(['warden', 'maul', 'longbow', 'morrow'] as const)('the stock %s package sustains useful mech kill times across progression', async function (frame) {
+	for (const tier of [5, 10] as const) {
 		const result = await engage(frame, 'striker', tier);
 		expect(result.seconds).toBeGreaterThan(8);
 		expect(result.seconds).toBeLessThan(35);

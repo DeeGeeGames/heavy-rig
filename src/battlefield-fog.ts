@@ -1,3 +1,5 @@
+import { rigStats } from './rig-stats';
+import type { RigBuild } from './rigs';
 import { SPECTER_SURVEY_RANGE } from './frame-tactics';
 import type { FrameId } from './frames';
 import { nightHeadlightSight, NIGHT_AWARENESS_RANGE } from './night-sight';
@@ -23,7 +25,7 @@ export interface BattlefieldFog {
 
 export const createBattlefieldFog = function (width: number, height: number, night = false): BattlefieldFog {
 	// A rig at the map boundary can still see the scenery beyond it.
-	const borderCells = Math.ceil(Math.max(VISUAL_CONTACT_RANGE, SPECTER_SURVEY_RANGE) / CELL_SIZE);
+	const borderCells = Math.ceil(Math.max(VISUAL_CONTACT_RANGE, SPECTER_SURVEY_RANGE) * 1.3 / CELL_SIZE);
 	const columns = Math.ceil(width / CELL_SIZE) + 2 * borderCells, rows = Math.ceil(height / CELL_SIZE) + 2 * borderCells;
 	return { cellSize: CELL_SIZE, borderCells, columns, rows, lastSeen: new Float32Array(columns * rows).fill(-1),
 		...(night ? { nightLit: new Uint8Array(columns * rows) } : {}) };
@@ -49,16 +51,16 @@ export const sightRangeForFrame = function (frame: FrameId, night = false): numb
 export const forEachSightSource = function (state: CombatStateView, visit: (point: Point, range: number) => void) {
 	const player = state.player;
 	const night = state.mission?.map.timeOfDay === 'night';
-	if (player.hp > 0) visit(player, sightRangeForFrame(state.frame, night));
-	for (const mate of state.squadmates) if (mate.hp > 0) visit(mate, sightRangeForFrame(mate.frameId, night));
+	if (player.hp > 0) visit(player, sightRangeForFrame(state.frame, night) * rigStats(player.build).radar);
+	for (const mate of state.squadmates) if (mate.hp > 0) visit(mate, sightRangeForFrame(mate.frameId, night) * rigStats(mate.build).radar);
 };
 
 export const pointInSquadSight = function (state: CombatStateView, point: Point): boolean {
 	if (!state.mission?.fog) return true;
 	const night = state.mission.map.timeOfDay === 'night';
-	const sees = function (body: Point & { hp: number }, frame: FrameId) {
+	const sees = function (body: Point & { hp: number; build?: RigBuild | undefined }, frame: FrameId) {
 		const dx = body.x - point.x, dy = body.y - point.y;
-		return body.hp > 0 && dx * dx + dy * dy <= sightRangeForFrame(frame, night) ** 2;
+		return body.hp > 0 && dx * dx + dy * dy <= (sightRangeForFrame(frame, night) * rigStats(body.build).radar) ** 2;
 	};
 	return sees(state.player, state.frame) || state.squadmates.some(function (mate) { return sees(mate, mate.frameId); })
 		|| night && (nightHeadlightSight(state)?.contains(point) ?? false);

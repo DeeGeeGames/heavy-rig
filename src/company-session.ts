@@ -16,9 +16,10 @@ export const createCompanySession = function (isolated: boolean, bridge?: SteamC
 	const sessionOnly = new Set<CompanySlot>();
 	let slot: CompanySlot = isolated ? 'campaign' : lastCompanySlot(saves);
 	let release: (() => void) | undefined;
+	let replacement: SlotSave | undefined;
 	let acquiring = false;
 
-	const close = function () { release?.(); release = undefined; };
+	const close = function () { release?.(); release = undefined; replacement = undefined; };
 	const isSaved = function (key: CompanySlot) { return Boolean(saves[key].company) && !sessionOnly.has(key) && !isolated; };
 	const changed = function (save: SlotSave) { return !isolated && (steam?.changed ?? slotChanged)(save); };
 	return {
@@ -30,8 +31,9 @@ export const createCompanySession = function (isolated: boolean, bridge?: SteamC
 		changed,
 		refresh: function (key: CompanySlot) { saves[key] = read(key); sessionOnly.delete(key); },
 		close,
-		open: async function (expected: SlotSave, stillWanted: () => boolean) {
+		open: async function (expected: SlotSave, stillWanted: () => boolean, confirmed?: 'replace') {
 			if (acquiring || release) return 'busy';
+			if (expected.requiresReplacement && confirmed !== 'replace') return 'stale';
 			acquiring = true;
 			try {
 				const unlock = isolated ? function () {} : await claimCompanySlot(expected.slot);
@@ -43,19 +45,24 @@ export const createCompanySession = function (isolated: boolean, bridge?: SteamC
 				}
 				release = unlock;
 				slot = expected.slot;
+				replacement = confirmed === 'replace' ? expected : undefined;
 				if (!isolated) rememberCompanySlot(slot);
 				return 'opened';
 			} finally { acquiring = false; }
 		},
 		write: function (company: Campaign) {
+			if (!release) return false;
 			const previous = saves[slot];
-			const result = isolated ? undefined : (steam?.write ?? writeCompanySlot)(previous, company);
+			const consent = replacement === previous ? 'replace' : undefined;
+			const result = isolated ? undefined : (steam?.write ?? writeCompanySlot)(previous, company, consent);
 			if (result?.status === 'conflict') return false;
 			if (result?.status === 'saved') {
 				saves[slot] = result.save;
+				replacement = undefined;
 				sessionOnly.delete(slot);
 			} else {
-				saves[slot] = { ...previous, company, recovered: false };
+				saves[slot] = { ...previous, company };
+				if (consent) replacement = saves[slot];
 				sessionOnly.add(slot);
 			}
 			return true;

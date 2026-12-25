@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
-import { acceptContract, commitOperations, createCampaign, enableContractBoards, fieldLeadFee, getContracts, MAX_CREDITS, parseSavedCompany, settleContract, stageOperation } from '../src/campaign';
+import { acceptContract, commitOperations, createCampaign, fieldLeadFee, getContracts, MAX_CREDITS, parseSavedCompany, settleContract, stageOperation } from '../src/campaign';
 import type { MissionMap } from '../src/campaign-types';
+import { deploymentFee } from '../src/deployment-fees';
 import { missionObjective } from '../src/missions';
 import { situationContract } from '../src/situation-sim';
 import { artilleryStep, createMissionState, deathsStep, enemiesStep, outcomeStep, spawningStep, type PresetEnemyKind, type Unit } from '../src/simulation';
@@ -75,28 +76,44 @@ test('only squad kills past the quota earn bounties, including a multi-kill acro
 });
 
 test('extraction pays the live contract bonus exactly once and preserves the per-type ledger in the saved operations debrief', function () {
-	const starter = enableContractBoards(createCampaign(4, 'career'));
+	const starter = createCampaign(10, 'career');
 	const offer = getContracts(starter).find(function (contract) { return contract.warzone; });
 	if (!offer) throw new Error('Missing opening Warzone');
 	const launched = commitOperations(stageOperation(starter, offer.id));
 	expect(launched.active).toEqual(offer);
+	expect(launched.credits).toBe(starter.credits - deploymentFee(starter, launched.lineup));
+	expect(offer.nonState).toBeDefined();
+	expect(launched.reputation).toEqual(starter.reputation);
 	const claim = { contractId: offer.id, kills: { helicopter: 2, tank: 1 } };
 	const base = offer.reward + fieldLeadFee(offer);
 	const returned = settleContract(launched, true, claim);
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(returned)));
 	if (!saved) throw new Error('Warzone result failed to reload');
-	expect(saved.credits - starter.credits).toBe(base + 370);
+	expect(saved.credits - launched.credits).toBe(base + 370);
+	expect(saved.lastResult?.territory).toBeUndefined();
+	expect(saved.universe.influence).toEqual(starter.universe.influence);
+	expect(saved.reputation).toEqual({ ...starter.reputation, [offer.employer]: offer.favor });
 	expect(saved.lastOperationDay?.[0]).toMatchObject({ payout: base + 370, warzoneBonus: { paid: 370, kills: claim.kills } });
 	expect(settleContract(saved, true, claim)).toBe(saved);
-	expect(settleContract(launched, false, claim).lastResult).toMatchObject({ won: false, payout: 0 });
+	const failed = parseSavedCompany(JSON.parse(JSON.stringify(settleContract(launched, false, claim))));
+	expect(failed?.lastResult).toMatchObject({ won: false, payout: 0 });
+	expect(failed?.credits).toBe(launched.credits);
+	expect(failed?.reputation).toEqual(starter.reputation);
 	expect(settleContract(launched, true, { ...claim, contractId: 'previous-sortie' }).lastResult?.payout).toBe(base);
 
 	const capped = settleContract({ ...acceptContract(starter, offer.id), credits: MAX_CREDITS - offer.reward - 12 }, true, claim);
 	expect(capped.credits).toBe(MAX_CREDITS);
 	expect(capped.lastResult?.warzoneBonus?.paid).toBe(12);
 	expect(parseSavedCompany(JSON.parse(JSON.stringify(capped)))?.lastResult).toEqual(capped.lastResult);
-	const tampered = { ...returned.lastResult, warzoneBonus: { kills: { helicopter: 1 }, paid: 370 } };
-	expect(parseSavedCompany({ ...returned, lastResult: tampered })).toBeUndefined();
+	// Keep the two copies consistent so rejection depends on the result itself.
+	for (const edit of [
+		{ warzoneBonus: { kills: { helicopter: 1 }, paid: 370 } },
+		{ territory: { employerDelta: 1, opponentDelta: -1 } },
+		{ diplomaticChanges: { combine: -2 } },
+	]) {
+		const tampered = { ...returned.lastResult, ...edit };
+		expect(parseSavedCompany({ ...returned, lastResult: tampered, lastOperationDay: [tampered] })).toBeUndefined();
+	}
 });
 
 test('an extended Warzone keeps dispatching after dozens of kills without filling the field or losing permanent gun foundations', function () {

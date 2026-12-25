@@ -59,13 +59,13 @@ export const setFleetOrder = function (campaign: Campaign, id: CarrierId, order:
 	const previous = getFleetOrder(campaign, id);
 	if (previous === order || previous?.kind === 'hold' && order?.kind === 'hold' || previous?.kind === 'travel' && order?.kind === 'travel'
 		&& previous.destination === order.destination && previous.postingId === order.postingId) return campaign;
-	// Preserve what the player saw without taking the posting off its home board.
-	if (order?.kind === 'travel' && order.postingId) {
-		const posting = namedPosting(campaign, id, order.destination, order.postingId);
-		if (!posting) return campaign;
-		return writeOrder(ensureContractBoard(campaign, order.destination), id, { ...order, postingTitle: posting.title });
-	}
-	return writeOrder(campaign, id, order);
+	if (order?.kind !== 'travel') return writeOrder(campaign, id, order);
+	// Track the advertised work throughout transit, even on an unnamed trip.
+	// The listings still expire and another ship can claim them first.
+	const stocked = ensureContractBoard(campaign, order.destination);
+	if (!order.postingId) return writeOrder(stocked, id, order);
+	const posting = namedPosting(stocked, id, order.destination, order.postingId);
+	return posting ? writeOrder(stocked, id, { ...order, postingTitle: posting.title }) : campaign;
 };
 
 const departures = function (campaign: Campaign) {

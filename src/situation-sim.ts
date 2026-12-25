@@ -1,3 +1,4 @@
+import { starterBuild } from './rigs';
 import { contractCopy } from './campaign';
 import { newFieldLayout } from './mission-layout-policy';
 import { getPlanet } from './universe';
@@ -43,5 +44,6 @@ export const createSituationMission = function (setup: SituationSetup, seed: num
 		return [{ pilotId, callsign, specialty, frameId: frame, integrity: 100, ...equipment }];
 	});
 	return createMissionState(contract, { difficulty, frame: setup.frame, squadmates,
+		build: contract.duel ? { ...starterBuild(), equipment: [{ kind: 'boost', quality: 'Standard', condition: 'functional' }] } : starterBuild(),
 		...(setup.timeOfDay ? { timeOfDay: setup.timeOfDay } : {}) });
 };

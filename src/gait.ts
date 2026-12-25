@@ -317,6 +317,8 @@ export const advanceGaits = function (gaits: Gaits, state: CombatStateView): Gai
 		squadmates: new Map(state.squadmates.map(function (mate) {
 			const frame = getFrame(mate.frameId); const rig = FRAME_RIGS[mate.frameId];
 			const prior = gaits.squadmates.get(mate.pilotId);
+			const progress = dashProgress(mate, state.time);
+			if (prior && progress !== undefined) return [mate.pilotId, dashGait(prior, mate, progress, frame.size, rig)];
 			return [mate.pilotId, prior ? advanceGait(prior, mate, dt, frame.size, frame.stride, rig) : createGait(mate, frame.size, rig)];
 		})),
 		enemies: new Map(state.enemies.map(function (enemy) {

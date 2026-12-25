@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
-import { assignOperationSlot, commitOperations, createCampaign, getContracts, parseSavedCompany, settleContract, stageOperation, type Campaign } from '../src/campaign';
+import { assignOperationSlot, commitOperations, createCampaign, getContracts, meetsContractTerms, parseSavedCompany, settleContract, stageOperation, type Campaign } from '../src/campaign';
 import { carrierCompany, commissionCarrier, transferAsset } from '../src/carriers';
-import { advanceDays, checkpointDeployment } from '../src/company';
+import { advanceDays, checkpointDeployment, forecastCalendar } from '../src/company';
 import { resolveCompanyEvent } from '../src/company-events';
 import { forecastCrew, resolveCrew } from '../src/crew-resolution';
 import { getRelationship, pilotCoordination } from '../src/pilot-relationships';
@@ -10,12 +10,12 @@ import { dismissPilot, getPilotStats, hirePilot } from '../src/pilots';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
 const crew = function (wins: number): Campaign {
-	const start = { ...createCampaign(8, 'career'), day: 7, credits: 50_000, pilotWins: { flint: wins }, events: { nextDay: 8 } };
+	const start = { ...forecastCalendar(createCampaign(8, 'career'), 6), credits: 50_000, pilotWins: { flint: wins }, events: { nextDay: 8 } };
 	return withPilots(withRigs(withPods(start, 2), 'warden'), 'flint', 'kite');
 };
 const launch = function (campaign: Campaign) {
-	const [job] = getContracts(campaign);
-	if (!job) throw new Error('Expected a local contract');
+	const job = getContracts(campaign).find(function (contract) { return meetsContractTerms(campaign, contract); });
+	if (!job) throw new Error('Expected an eligible local contract');
 	const staged = stageOperation(campaign, job.id);
 	const active = commitOperations(assignOperationSlot(staged, job.id, 1, { pilotId: 'flint', frameId: 'warden' }));
 	if (!active.deployed) throw new Error('Expected a live mission');
@@ -57,7 +57,9 @@ test('a second win earns a permanent course choice that travels with the pilot a
 });
 
 test('a hard landing temporarily impairs an available pilot, and only a later shared win completes a chosen rescue drill', function () {
-	const rough = checkpointDeployment(launch(crew(0)), 100, 2, [{ frameId: 'warden', hp: 55 }]);
+	// The front reaches Meridian before the final sortie, raising local tiers.
+	const company = { ...crew(0), companyReputation: 4_000 };
+	const rough = checkpointDeployment(launch(company), 100, 0, [{ frameId: 'warden', hp: 55 }]);
 	const returned = reload(settleContract(rough, false));
 	const pending = returned.events?.pending;
 	if (pending?.kind !== 'hard-landing') throw new Error('Expected the crew to discuss the landing');
@@ -82,7 +84,7 @@ test('a hard landing temporarily impairs an available pilot, and only a later sh
 	expect(serviceOf(pins, 'flint')?.pickup).toMatchObject({ day: returned.day, reunion: { day: victory.day }, award: 'insignia' });
 	expect(getRelationship(pins, 'player', 'flint').affinity).toBe(2);
 	expect(resolveCompanyEvent(pins, pins.day, 'license')).toBe(pins);
-	const hitAgain = checkpointDeployment(launch(pins), 100, 2, [{ frameId: 'warden', hp: 0 }]);
+	const hitAgain = checkpointDeployment(launch(pins), 100, 0, [{ frameId: 'warden', hp: 0 }]);
 	const decorated = reload(settleContract(hitAgain, false));
 	expect(getPilotStats(decorated, 'flint').recovery).toBe(decorated.day + 2);
 });

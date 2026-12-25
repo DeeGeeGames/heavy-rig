@@ -1,65 +1,89 @@
-import { historicalPort, withPilots, withPods, withRigs } from './company-fixture';
+import { withPilots, withPods, withRigs } from './company-fixture';
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, assignOperationTransports, commitOperations, createCampaign, forecastArrival, getContracts, parseCampaign, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
-import { advanceDays, checkpointDeployment, getOwnedMech, queueRepair } from '../src/company';
+import { abandonContract, acceptContract, assignOperationLead, assignOperationSlot, assignOperationTransports, commitOperations, createCampaign, ensureContractBoard, forecastArrival, getContracts, meetsContractTerms, parseSavedCompany, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
+import { advanceDays, checkpointDeployment, forecastCalendar, getOwnedMech, queueRepair } from '../src/company';
 import { dismissPilot, getPilotStats } from '../src/pilots';
 import { COMMAND_LEAD_WINS, carrierCompany, commissionCarrier, transferAsset } from '../src/carriers';
+import type { PlanetId } from '../src/campaign-types';
+import { deploymentFee } from '../src/deployment-fees';
+import { defenseFieldsTanks } from '../src/missions';
+import { transferShipFunds } from '../src/ship-finances';
 import { isArmoredReserveRaid } from '../src/strategic-impact';
 import { getSystemIntel } from '../src/universe';
 
-const roundTrip = function (campaign: Campaign): Campaign { return parseCampaign(JSON.stringify(campaign)); };
+const roundTrip = function (campaign: Campaign): Campaign {
+	const saved = parseSavedCompany(JSON.parse(JSON.stringify(campaign)));
+	if (!saved) throw new Error('Operation failed to reload');
+	return saved;
+};
 
-test('a local plan locks travel while the remote board still forecasts the actual arrival', function () {
-	const company = createCampaign(317, 'career');
+const veteran = function (seed: number, planetId: PlanetId): Campaign {
+	return ensureContractBoard({ ...createCampaign(seed, 'career'), planetId, credits: 25_000, companyReputation: 10_000 }, planetId);
+};
+
+const monthEnd = function (): Campaign {
+	return forecastCalendar({ ...createCampaign(1, 'career'), credits: 60_000, companyReputation: 4_000 }, 29);
+};
+
+test('a local plan locks travel while arrival forecasts account for expiry on a known board', function () {
+	const destination = 'system-45';
+	const company = ensureContractBoard(createCampaign(1, 'career'), destination);
 	const [local] = getContracts(company);
 	if (!local) throw new Error('Missing local posting');
 	const staged = stageOperation(company, local.id);
-	const destination = 'system-4';
 	expect(travelTo(staged, destination)).toBe(staged);
-	const advertised = getContracts(forecastArrival(staged, destination));
+	const forecast = forecastArrival(staged, destination);
 	const arrival = travelTo(removeOperation(staged, local.id), destination);
 	expect(arrival.planetId).toBe(destination);
-	expect(advertised).toEqual(getContracts(arrival));
-	expect(advertised.some(function (job) { return job.tier === 1 && isArmoredReserveRaid(job); })).toBe(true);
+	expect(getSystemIntel(forecast, destination)).toEqual(getSystemIntel(arrival, destination));
+	const board = getContracts(arrival);
+	expect(getContracts(forecast)).toEqual(board);
+	const original = getContracts(company, destination);
+	const retained = original.filter(function (job) { return job.expiresDay && job.expiresDay > arrival.day; });
+	expect(retained).toHaveLength(1);
+	expect(board).toHaveLength(original.length);
+	const oldIds = new Set(original.map(function (job) { return job.id; }));
+	expect(board.filter(function (job) { return oldIds.has(job.id); })).toEqual(retained);
+	expect(board.some(function (job) { return meetsContractTerms(arrival, job); })).toBe(false);
 });
 
-test('an expired staged defense remains in Operations when the local board goes quiet', function () {
-	const company = advanceDays(historicalPort('system-28'), 2);
-	const defense = getContracts(company).find(function (job) { return job.kind === 'defend' && job.tier === 1; });
-	if (!defense) throw new Error('Missing defense at Redoubt Crossing');
+test('a staged defense remains in Operations when its posting expires and is replaced', function () {
+	const company = veteran(1, 'system-46');
+	const defense = getContracts(company).find(function (job) { return job.kind === 'defend'; });
+	if (!defense?.expiresDay) throw new Error('Missing time-limited defense');
 	const staged = stageOperation(company, defense.id);
-	expect(reviewOperations(staged).entries[0]?.postingAvailable).toBe(true);
-	const quiet = roundTrip(advanceDays(staged, 1));
-	expect(getContracts(quiet)).toBeEmpty();
-	expect(reviewOperations(quiet).entries[0]).toMatchObject({ postingAvailable: false, operation: { contract: defense } });
-	expect(commitOperations(quiet)).toBe(quiet);
+	const lastDay = forecastCalendar(staged, defense.expiresDay - company.day - 1);
+	expect(reviewOperations(lastDay).entries[0]?.postingAvailable).toBe(true);
+	const expired = roundTrip(advanceDays(lastDay, 1));
+	expect(getContracts(expired)).toHaveLength(getContracts(company).length);
+	expect(getContracts(expired)).not.toContainEqual(defense);
+	expect(reviewOperations(expired).entries[0]).toMatchObject({ postingAvailable: false, operation: { contract: defense } });
+	expect(commitOperations(expired)).toBe(expired);
 });
 
 test('a crew sortie that reopens the front suppresses an intermediate closure in the day debrief', function () {
-	const start = { ...createCampaign(0, 'career'), credits: 25_000, planetId: 'system-6' as const };
+	const start = veteran(1, 'system-45');
 	const company = withPilots(withRigs(withPods(start, 2), 'kestrel-b'), 'flint');
 	const board = getContracts(company);
-	const defense = board.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
-	const strike = board.find(function (job) { return job.kind === 'assassination' && job.tier === 1; });
+	const defense = board.find(function (job) { return job.kind === 'defend'; });
+	const strike = board.find(function (job) { return job.kind === 'recovery'; });
 	if (!defense || !strike) throw new Error('Missing opposing contracts');
 	const alone = settleContract(acceptContract(company, defense.id), true);
 	expect(alone.lastResult?.front?.wentQuiet).toBe(true);
 	const staged = stageOperation(stageOperation(company, defense.id), strike.id);
 	const paired = assignOperationSlot(staged, strike.id, 0, { pilotId: 'flint', frameId: 'kestrel-b' });
 	const returned = roundTrip(settleContract(commitOperations(paired), true));
-	expect(getSystemIntel(returned, start.planetId)).toEqual(getSystemIntel(start, start.planetId));
+	const before = getSystemIntel(start, start.planetId);
+	expect(getSystemIntel(returned, start.planetId)).toMatchObject({ conflict: true, owner: before.owner, participants: before.participants });
 	expect(returned.lastOperationDay?.map(function (report) { return [report.won, report.front, report.territory?.employerDelta]; })).toEqual([
 		[true, undefined, 4], [true, undefined, 4],
 	]);
 });
 
 test('a successful crew raid disrupts the same local opponent for one later player-led tank defense', function () {
-	const start = { ...createCampaign(4, 'career'), companyReputation: 300 };
-	const opening = getContracts(start).find(function (job) { return job.kind === 'raid' && job.tier === 1; });
-	if (!opening) throw new Error('Missing opening raid');
-	const returned = settleContract(acceptContract(start, opening.id), true);
-	const company = assignOperationSlot(withPilots(returned, 'flint'), undefined, 0, { pilotId: 'flint', frameId: 'kestrel' });
-	const raid = getContracts(company).find(function (job) { return job.tier === 1 && isArmoredReserveRaid(job); });
+	const start = veteran(31, 'system-95');
+	const company = assignOperationSlot(withPilots(start, 'flint'), undefined, 0, { pilotId: 'flint', frameId: 'kestrel' });
+	const raid = getContracts(company).find(isArmoredReserveRaid);
 	if (!raid) throw new Error('Missing reserve raid');
 	const staged = roundTrip(stageOperation(company, raid.id));
 	expect(staged.operations?.[0]?.contract).toEqual(raid);
@@ -69,21 +93,23 @@ test('a successful crew raid disrupts the same local opponent for one later play
 	expect(earned.universe.disruptedReserves).toEqual(reserves);
 	const alreadyDisrupted = { ...company, universe: { ...company.universe, disruptedReserves: reserves } };
 	expect(getContracts(alreadyDisrupted).some(isArmoredReserveRaid)).toBe(false);
-	expect(earned.lastResult?.territory).toEqual({ employerDelta: 3, opponentDelta: -3 });
+	expect(earned.lastResult?.territory).toEqual({ employerDelta: 5, opponentDelta: -5 });
 	expect(earned.lastResult?.front).toEqual({ ownerBefore: raid.opponent, ownerAfter: raid.employer, wentQuiet: false });
 	expect(earned.lastResult?.crew?.extraction.passed).toBe(true);
 	expect(settleContract(earned, true)).toBe(earned);
-	const local = getContracts(earned).filter(function (job) { return job.kind === 'defend'; });
-	const defense = local.find(function (job) { return job.tier === 2; });
-	if (!defense?.delayedTanks) throw new Error('Expected a tagged tier-two defense');
+	const defense = getContracts(earned).find(defenseFieldsTanks);
+	if (!defense?.delayedTanks) throw new Error('Expected a tagged tank defense');
 	expect(defense.opponent).toBe(raid.opponent);
-	expect(local.filter(function (job) { return job.tier === 1 || job.tier === 3; }).every(function (job) { return !job.delayedTanks; })).toBe(true);
-	const elsewhere = getContracts(earned, 'system-5').find(function (job) { return job.kind === 'defend' && job.tier === 2; });
+	expect(getContracts(earned).filter(function (job) { return job.delayedTanks; })).toEqual([defense]);
+	const elsewhere = getContracts(earned, 'system-77').find(defenseFieldsTanks);
 	expect(elsewhere?.opponent).toBe(raid.opponent);
 	expect(elsewhere?.delayedTanks).toBeUndefined();
 	const planned = roundTrip(stageOperation(earned, defense.id));
 	expect(removeOperation(planned, defense.id).universe.disruptedReserves).toEqual(reserves);
-	expect(commitOperations(planned).universe.disruptedReserves).toEqual(reserves); // Flint still leads.
+	const crewDefense = commitOperations(planned);
+	expect(crewDefense.lastResult?.crew).toBeDefined();
+	expect(crewDefense.lastResult?.contract).toEqual(defense);
+	expect(crewDefense.universe.disruptedReserves).toEqual(reserves);
 	const live = roundTrip(commitOperations(assignOperationSlot(planned, defense.id, 0, { pilotId: 'player', frameId: 'kestrel' })));
 	expect(live.active).toEqual(defense);
 	expect(live.universe.disruptedReserves).toEqual([]);
@@ -93,34 +119,27 @@ test('a successful crew raid disrupts the same local opponent for one later play
 	expect(abandonContract(after)).toBe(after);
 });
 
-test('agreed defense and raid layouts survive staging and a mixed-day commitment from an older save', function () {
-	const company = withPilots(withRigs(withPods({ ...createCampaign(317, 'career'), credits: 25_000 }, 2), 'kestrel-b'), 'kite');
+test('agreed defense and raid layouts survive staging and a mixed-day commitment across reloads', function () {
+	const company = withPilots(withRigs(withPods(veteran(17, 'system-60'), 2), 'kestrel-b'), 'kite');
 	const offers = getContracts(company);
-	const crew = offers.find(function (job) { return job.kind === 'raid' && job.tier === 1; });
-	const live = offers.find(function (job) { return job.kind === 'defend' && job.tier === 1; });
+	const crew = offers.find(function (job) { return job.kind === 'raid'; });
+	const live = offers.find(function (job) { return job.kind === 'defend'; });
 	if (!crew || !live) throw new Error('Missing local defense and raid contracts');
 	const staged = assignOperationSlot(stageOperation(stageOperation(company, live.id), crew.id), crew.id, 0, { pilotId: 'kite', frameId: 'kestrel-b' });
-	const oldDefense = { ...live, reward: 1200 };
-	delete oldDefense.fieldLayout;
-	delete oldDefense.strategy;
-	delete oldDefense.risk;
-	const oldRaid = { ...crew, reward: 1700, briefing: 'Signal Accord is targeting three Frontier Freeholds supply sites. Destroy three marked supply installations in any order. Their defenders are optional. Return to extraction after all three are destroyed.' };
-	delete oldRaid.fieldLayout;
-	delete oldRaid.risk;
-	const saved = roundTrip({ ...staged, operations: staged.operations?.map(function (operation) {
-		return { ...operation, contract: operation.contract.id === crew.id ? oldRaid : oldDefense };
-	}) });
-	expect(getContracts(saved).find(function (contract) { return contract.id === crew.id; })).toEqual(oldRaid);
+	const saved = roundTrip(staged);
+	expect(live.fieldLayout).toBe('staged-defense');
+	expect(crew.fieldLayout).toBe('spread-sites');
+	expect(saved.operations?.map(function (entry) { return entry.contract; })).toEqual([live, crew]);
 	expect(reviewOperations(saved).issues).toHaveLength(0);
 	const committed = roundTrip(commitOperations(saved));
-	expect(committed.active).toEqual(oldDefense);
-	expect(committed.committedCrew?.[0]?.contract).toEqual(oldRaid);
+	expect(committed.active).toEqual(live);
+	expect(committed.committedCrew?.[0]?.contract).toEqual(crew);
 	const restagedOffer = getContracts(removeOperation(saved, crew.id)).find(function (contract) { return contract.id === crew.id; });
-	expect(restagedOffer?.fieldLayout).toBe('spread-sites');
+	expect(restagedOffer).toEqual(crew);
 });
 
 test('a saved mixed day settles the same crew sortie after extraction or explicit abort and advances work and upkeep once', function () {
-	const rigs = withRigs(withPods({ ...createCampaign(318, 'career'), day: 30, credits: 60_000 }, 3), 'kestrel-b', 'kestrel-c', 'warden');
+	const rigs = withRigs(withPods(monthEnd(), 3), 'kestrel-b', 'kestrel-c', 'warden');
 	const company = withPilots(rigs, 'flint', 'kite');
 	const ready = queueRepair({ ...company, fleet: company.fleet.map(function (rig) { return rig.frameId === 'kestrel-c' ? { ...rig, integrity: 82 } : rig; }) }, 'kestrel-c');
 	const [live, crew] = getContracts(ready);
@@ -137,14 +156,20 @@ test('a saved mixed day settles the same crew sortie after extraction or explici
 	expect(reviewOperations(planned).entries[1]?.leaderId).toBe('kite');
 	expect(reviewOperations(dismissPilot(planned, 'kite')).entries[1]?.leaderId).toBe('flint');
 	expect(reviewOperations(assignOperationSlot(planned, crew.id, 1, { pilotId: 'kite', frameId: null })).entries[1]?.leaderId).toBe('flint');
+	const fees = reviewOperations(planned).entries.reduce(function (sum, { operation }) {
+		return sum + deploymentFee(planned, operation.lineup);
+	}, 0);
+	const underfunded = { ...planned, credits: fees - 1 };
+	expect(commitOperations(underfunded)).toBe(underfunded);
 	const committed = commitOperations(planned);
+	expect(committed.credits).toBe(ready.credits - fees);
 	expect(committed.active?.id).toBe(live.id);
 	expect(committed.deployed?.frameId).toBe('kestrel');
 	expect(committed.day).toBe(ready.day);
 	expect(committed.reputation[live.opponent]).toBe(ready.reputation[live.opponent] - live.hostility - (crew.opponent === live.opponent ? crew.hostility : 0));
 	const restarted = roundTrip(committed);
 	expect(restarted.committedCrew?.[0]?.resolution.leaderId).toBe('kite');
-	const damaged = checkpointDeployment(restarted, 74, 1);
+	const damaged = checkpointDeployment(restarted, 74, 0);
 	const won = settleContract(damaged, true);
 	const aborted = abandonContract(damaged);
 	expect(aborted.lastOperationDay?.[0]?.aborted).toBe(true);
@@ -170,16 +195,9 @@ test('a saved mixed day settles the same crew sortie after extraction or explici
 		const saved = roundTrip(result);
 		expect(saved.lastOperationDay).toEqual(result.lastOperationDay);
 		// Three Kestrels, a Warden, two hired pilots and three pods share one bill.
-		expect(saved.credits).toBe(ready.credits + (result.lastOperationDay?.reduce(function (total, report) { return total + report.payout; }, 0) ?? 0) - 4950);
+		expect(saved.credits).toBe(ready.credits - fees + (result.lastOperationDay?.reduce(function (total, report) { return total + report.payout; }, 0) ?? 0) - 4950);
 		expect(abandonContract(saved)).toBe(saved);
 	}
-	const legacy = roundTrip({ ...restarted, committedCrew: restarted.committedCrew?.map(function ({ contract, transportIds, resolution: { objective, extraction, squad } }) {
-		return { contract, transportIds, resolution: { objective, extraction, squad } };
-	}) });
-	const legacyReport = settleContract(legacy, true).lastOperationDay?.[1];
-	expect(legacyReport?.crew).toEqual(crewReport.crew);
-	expect(legacyReport?.payout).toBe(crewReport.payout);
-	expect(legacyReport?.fieldLead).toBeUndefined();
 });
 
 test('a crew-only day saves every result and keeps the commander benched for the next plan', function () {
@@ -222,11 +240,11 @@ test('a pod can carry only one staged squad and committed transport reservations
 });
 
 test('a reloaded mixed-carrier day settles remote rig damage and lead service on the owning ship exactly once', function () {
-	const company = withPilots(withRigs(withPods({ ...createCampaign(318, 'career'), day: 30, credits: 60_000 }, 3), 'kestrel-b', 'warden'), 'flint', 'kite');
+	const company = withPilots(withRigs(withPods(monthEnd(), 3), 'kestrel-b', 'warden'), 'flint', 'kite');
 	const commissioned = commissionCarrier({ ...company, leadWins: { kite: COMMAND_LEAD_WINS }, pilotWins: { kite: COMMAND_LEAD_WINS } }, 'kite');
 	const id = commissioned.carriers?.[0]?.id;
 	if (!id) throw new Error('Carrier not commissioned');
-	let fleet = commissioned;
+	let fleet = transferShipFunds(commissioned, id, 'grant', 5_000);
 	for (const asset of [{ kind: 'rig', id: 'kestrel-b' }, { kind: 'rig', id: 'warden' }, { kind: 'pilot', id: 'flint' },
 		{ kind: 'transport', id: 'transport-2' }, { kind: 'transport', id: 'transport-3' }] as const) {
 		fleet = transferAsset(fleet, 'wayfarer', id, asset);
@@ -246,6 +264,7 @@ test('a reloaded mixed-carrier day settles remote rig damage and lead service on
 	expect(parseSavedCompany({ ...restored, committedCrew: [{ ...restored.committedCrew[0], shipId: 'wayfarer' }] })).toBeUndefined();
 	const returned = abandonContract(restored);
 	const remote = carrierCompany(returned, id);
+	expect(restored.committedCrew[0].resolution.squad.some(function (member) { return member.integrity < member.startingIntegrity; })).toBe(true);
 	expect(returned.lastOperationDay?.map(function (report) { return [report.shipId, report.won]; })).toEqual([['wayfarer', false], [id, true]]);
 	for (const member of restored.committedCrew[0].resolution.squad) {
 		expect(remote?.fleet.find(function (rig) { return rig.frameId === member.frameId; })?.integrity).toBe(member.integrity);

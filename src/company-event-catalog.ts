@@ -12,10 +12,8 @@ import { getPlanet, randomSource } from './universe';
 
 const shipKinds = ['star-clock', 'weather-window', 'solar-surge', 'slipped-cradle'] as const;
 const crewKinds = ['shared-simulator', 'crossed-calls', 'shore-leave', 'shared-quarters', 'separate-bunks', 'old-channel', 'last-watch'] as const;
-type ShipKind = typeof shipKinds[number] | 'salvage-plates';
+type ShipKind = typeof shipKinds[number];
 type CrewKind = typeof crewKinds[number];
-// Variant-less events retain their original shape so an open decision in an
-// existing company keeps the story and terms it was offered.
 export type CompanyEventSpec =
 	| { readonly kind: ShipKind; readonly pair?: never; readonly variant?: never }
 	| { readonly kind: CrewKind; readonly pair: EventPair; readonly variant?: never }
@@ -23,36 +21,33 @@ export type CompanyEventSpec =
 	| ConfiguredEvent;
 export type EventKind = CompanyEventSpec['kind'];
 
-const isShipKind = function (value: unknown): value is ShipKind { return value === 'salvage-plates' || shipKinds.some(function (kind) { return kind === value; }); };
+const isShipKind = function (value: unknown): value is ShipKind { return shipKinds.some(function (kind) { return kind === value; }); };
+const isConfiguredKind = function (value: unknown): value is ConfiguredEvent['kind'] { return value === 'salvage-plates' || value === 'debrief-tape'; };
 export const isEventKind = function (value: unknown): value is EventKind {
-	return value === 'debrief-tape' || isShipKind(value) || isPilotEventKind(value) || crewKinds.some(function (kind) { return kind === value; });
+	return isConfiguredKind(value) || isShipKind(value) || isPilotEventKind(value) || crewKinds.some(function (kind) { return kind === value; });
 };
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 export const isCompanyEventSpec = function (value: unknown): value is CompanyEventSpec {
 	if (!object(value) || !isEventKind(value['kind'])) return false;
 	if ('pilot' in value || isPilotEventKind(value['kind'])) return isPilotEvent(value);
-	if ('variant' in value || value['kind'] === 'debrief-tape') return isConfiguredEvent(value);
+	if ('variant' in value || isConfiguredKind(value['kind'])) return isConfiguredEvent(value);
 	return isShipKind(value['kind']) ? !('pair' in value) : isEventPair(value['pair']);
-};
-
-const hullRig = function (campaign: Campaign, kind: EventKind): OwnedMech | undefined {
-	if (kind !== 'slipped-cradle' && kind !== 'salvage-plates') return undefined;
-	const inWorkshop = new Set(campaign.workOrders.map(function (order) { return order.frameId; }));
-	return campaign.fleet.find(function (rig) {
-		return (kind === 'slipped-cradle' ? rig.integrity >= 6 : rig.integrity > 0 && rig.integrity <= 93) && !inWorkshop.has(rig.frameId);
-	});
 };
 
 const eventHullRig = function (campaign: Campaign, spec: CompanyEventSpec): OwnedMech | undefined {
 	if (spec.variant === 'loose-plates') return campaign.fleet.find(function (rig) { return rig.frameId === spec.rig; });
-	return hullRig(campaign, spec.kind);
+	if (spec.kind !== 'slipped-cradle') return undefined;
+	const inWorkshop = new Set(campaign.workOrders.map(function (order) { return order.frameId; }));
+	return campaign.fleet.find(function (rig) {
+		return rig.integrity >= 6 && !inWorkshop.has(rig.frameId);
+	});
 };
 
 export const isEventEligible = function (campaign: Campaign, spec: CompanyEventSpec, ship: CarrierId = campaign.events?.shipId ?? 'wayfarer'): boolean {
 	if (campaign.active || campaign.deployed || campaign.committedCrew) return false;
 	if ('pilot' in spec) return canResolvePilotEvent(campaign, spec);
 	if (spec.variant !== undefined) return canResolveConfiguredEvent(campaign, spec, ship);
-	if (!spec.pair) return spec.kind !== 'slipped-cradle' && spec.kind !== 'salvage-plates' || Boolean(hullRig(campaign, spec.kind));
+	if (!spec.pair) return spec.kind !== 'slipped-cradle' || Boolean(eventHullRig(campaign, spec));
 	const [a, b] = spec.pair;
 	if (a >= b || !campaign.pilots.includes(a) || !campaign.pilots.includes(b)) return false;
 	const { romance, affinity } = getRelationship(campaign, a, b);
@@ -155,7 +150,7 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 	const planet = getPlanet(campaign.planetId);
 	const vessel = carrierName(campaign.events?.shipId ?? 'wayfarer');
 	if (!spec.pair) {
-		const rig = hullRig(campaign, spec.kind);
+		const rig = eventHullRig(campaign, spec);
 		const name = rig ? rigName(rig.frameId) : 'the rig';
 		switch (spec.kind) {
 		case 'star-clock': return {
@@ -190,14 +185,6 @@ const eventScript = function (campaign: Campaign, spec: CompanyEventSpec): Event
 			choices: [
 				option('jack', 'Hire the dock rigger', { credits: -95, story: 'The rigger takes the weight on a portable jack. The cradle comes down square.' }),
 				option('brace', 'Brace it with the rig', { hull: -5, story: `The crew lowers the cradle onto ${name}. A shoulder plate buckles under the load.` }),
-			],
-		};
-		case 'salvage-plates': return {
-			category: 'Environment', title: 'A match in the drift',
-			body: `A pallet of ceramic armor tiles drifts past the ${vessel} above ${planet.name}. The salvage desk offers cash for it. Engineering has already marked the tiles that fit the damaged hull of ${name}.`,
-			choices: [
-				option('sell', 'Sell the recovered tiles', { credits: 145, story: 'The salvage launch takes the pallet alongside and transfers the fee.' }),
-				option('patch', 'Send the tiles to Engineering', { hull: 7, story: `The weld crew seals a fresh section of armor on ${name}.` }),
 			],
 		};
 		}

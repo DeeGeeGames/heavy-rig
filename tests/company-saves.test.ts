@@ -1,10 +1,11 @@
 import { withPilots, withPods, withRigs } from './company-fixture';
 import { expect, test } from 'bun:test';
-import { assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, getContracts, parseCampaign, readCampaign, saveCampaign, stageOperation, STARTING_CREDITS } from '../src/campaign';
-import { companySlotKey, exportCompanyBackup, importCompanyBackup, lastCompanySlot, readCompanySlot, rememberCompanySlot, slotChanged, writeCompanySlot } from '../src/company-saves';
+import { assignOperationSlot, CAMPAIGN_STORAGE_KEY, commitOperations, createCampaign, getContracts, parseSavedCompany, readCampaign, saveCampaign, stageOperation } from '../src/campaign';
+import { companySlotKey, exportCompanyBackup, importCompanyBackup, readCompanySlot, readLegacyCompanies, slotChanged, writeCompanySlot } from '../src/company-saves';
+import { createCompanySession } from '../src/company-session';
 import { checkpointDeployment } from '../src/company';
 
-const withStorage = function (run: (storage: Storage) => void) {
+const withStorage = async function (run: (storage: Storage) => void | Promise<void>) {
 	const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
 	const data = new Map<string, string>();
 	const storage: Storage = {
@@ -16,56 +17,100 @@ const withStorage = function (run: (storage: Storage) => void) {
 		setItem: function (key, value) { data.set(key, value); },
 	};
 	Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
-	try { run(storage); } finally {
+	try { await run(storage); } finally {
 		if (original) Object.defineProperty(globalThis, 'localStorage', original);
 		else Reflect.deleteProperty(globalThis, 'localStorage');
 	}
 };
 
-test('migrates the original v8 company into its own slot and protects it when the other mode starts', function () {
-	withStorage(function (storage) {
-		const career = { ...createCampaign(77, 'career'), credits: 18450 };
-		storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(career));
+test('incompatible and malformed companies survive a cancelled start and restart until that exact slot is replaced', function () {
+	return withStorage(async function (storage) {
 		const campaign = createCampaign(84, 'campaign');
-		expect(lastCompanySlot()).toBe('career');
-		expect(saveCampaign(campaign)).toBe(true);
-		expect(readCompanySlot('career').company).toEqual(career);
-		const old = readCompanySlot('career');
-		expect(writeCompanySlot(old, { ...career, credits: 16000 }).status).toBe('saved');
-		expect(storage.getItem(CAMPAIGN_STORAGE_KEY)).toBeNull();
-		expect(readCampaign().credits).toBe(16000);
-		expect(writeCompanySlot(old, career).status).toBe('conflict');
-		rememberCompanySlot('campaign');
-		expect(readCampaign()).toEqual(campaign);
-		storage.setItem(companySlotKey('career'), '{damaged');
-		expect(readCompanySlot('career')).toMatchObject({ company: career, recovered: true });
-	});
-});
-
-test('keeps unmarked v8 companies playable without inventing a story and purges only unsupported namespaces', function () {
-	withStorage(function (storage) {
-		const unmarked = { ...createCampaign(72), introComplete: true, credits: 2000 };
-		for (let version = 1; version < 8; version++) storage.setItem(`heavy-rig:campaign:v${version}`, JSON.stringify({ ...unmarked, version }));
+		const key = companySlotKey('campaign');
+		const otherKey = companySlotKey('career');
+		const other = createCampaign(77, 'career');
+		expect(saveCampaign(other)).toBe(true);
+		const career = storage.getItem(otherKey);
 		storage.setItem('heavy-rig:profile:v1', 'keep settings');
-		storage.setItem('other-game:campaign:v4', 'keep other game');
-		storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(unmarked));
-		expect(readCampaign()).toEqual(unmarked);
-		expect(readCompanySlot('campaign').company?.mode).toBeUndefined();
-		expect(readCompanySlot('career').company).toBeUndefined();
-		for (let version = 1; version < 8; version++) expect(storage.getItem(`heavy-rig:campaign:v${version}`)).toBeNull();
-		expect(storage.getItem('heavy-rig:profile:v1')).toBe('keep settings');
-		expect(storage.getItem('other-game:campaign:v4')).toBe('keep other game');
-		expect(saveCampaign(unmarked)).toBe(true);
-		expect(readCompanySlot('campaign').company).toEqual(unmarked);
-		storage.setItem('heavy-rig:campaign:v4', 'obsolete');
-		expect(saveCampaign(unmarked)).toBe(true);
-		expect(storage.getItem('heavy-rig:campaign:v4')).toBeNull();
-		expect(parseCampaign(JSON.stringify({ ...unmarked, version: 4 })).credits).toBe(STARTING_CREDITS);
+		storage.setItem('heavy-rig:campaign:v4', 'older company');
+		for (const invalid of [
+			{ ...campaign, version: 8 }, { ...campaign, version: 10 }, { ...campaign, transports: undefined },
+		]) {
+			const token = JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'campaign', company: invalid });
+			expect(parseSavedCompany(invalid)).toBeUndefined();
+			expect(importCompanyBackup(token)).toBeUndefined();
+			storage.setItem(key, token);
+			storage.setItem(key + ':backup', '');
+			const session = createCompanySession(false);
+			const reviewed = session.get('campaign');
+			expect(reviewed.company).toBeUndefined();
+			expect(reviewed.requiresReplacement).toBe(true);
+			expect(await session.open(reviewed, function () { return true; })).toBe('stale');
+			expect(await session.open(reviewed, function () { return false; }, 'replace')).toBe('cancelled');
+			expect(session.write(campaign)).toBe(false);
+			expect(saveCampaign(campaign)).toBe(false);
+			expect(readLegacyCompanies().campaign).toBeNull();
+			expect(storage.getItem(key)).toBe(token);
+			expect(storage.getItem(key + ':backup')).toBe('');
+			const reopened = createCompanySession(false);
+			const rejected = reopened.get('campaign');
+			storage.setItem(key + ':backup', '{changed');
+			expect(await reopened.open(rejected, function () { return true; }, 'replace')).toBe('stale');
+			expect(storage.getItem(key)).toBe(token);
+			reopened.refresh('campaign');
+			expect(await reopened.open(reopened.get('campaign'), function () { return true; }, 'replace')).toBe('opened');
+			try { expect(reopened.write(campaign)).toBe(true); } finally { reopened.close(); }
+			expect(readCampaign()).toEqual(campaign);
+			expect(importCompanyBackup(storage.getItem(key + ':backup'))?.company).toEqual(campaign);
+			expect(storage.getItem(otherKey)).toBe(career);
+			expect(storage.getItem(otherKey + ':backup')).toBe(career);
+			expect(storage.getItem('heavy-rig:profile:v1')).toBe('keep settings');
+			expect(storage.getItem('heavy-rig:campaign:v4')).toBe('older company');
+		}
 	});
 });
 
-test('old in-flight saves restart with launch condition, keep committed crews and export without field state', function () {
-	withStorage(function (storage) {
+test('single-slot saves are recognized for consent without migrating them or clearing other data', function () {
+	return withStorage(function (storage) {
+		const career = createCampaign(77, 'career');
+		const raw = JSON.stringify({ ...career, version: 8 });
+		storage.setItem(CAMPAIGN_STORAGE_KEY, raw);
+		expect(readCompanySlot('career').company).toBeUndefined();
+		expect(readLegacyCompanies()).toEqual({ campaign: null, career: null });
+		expect(saveCampaign(createCampaign(84, 'campaign'))).toBe(true);
+		expect(saveCampaign(career)).toBe(false);
+		expect(storage.getItem(CAMPAIGN_STORAGE_KEY)).toBe(raw);
+		const stale = readCompanySlot('career');
+		storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify({ version: 8, mode: 'career' }));
+		expect(writeCompanySlot(stale, career, 'replace').status).toBe('conflict');
+		expect(writeCompanySlot(readCompanySlot('career'), career, 'replace').status).toBe('saved');
+		expect(readCampaign()).toEqual(career);
+	});
+});
+
+test('a zero-length autosave or backup is occupied and a corrupt backup survives normal autosave rotation', function () {
+	return withStorage(function (storage) {
+		const company = createCampaign(77, 'career');
+		const key = companySlotKey('career');
+		for (const occupied of [key, key + ':backup']) {
+			storage.clear();
+			storage.setItem(occupied, '');
+			storage.setItem('heavy-rig:company:last-slot', 'career');
+			expect(saveCampaign(readCampaign())).toBe(false);
+			expect(storage.getItem(companySlotKey('campaign'))).toBeNull();
+			expect(saveCampaign(company)).toBe(false);
+			expect(storage.getItem(occupied)).toBe('');
+		}
+		expect(writeCompanySlot(readCompanySlot('career'), company, 'replace').status).toBe('saved');
+		storage.setItem(key + ':backup', '{corrupt');
+		expect(saveCampaign({ ...company, credits: 1010 })).toBe(true);
+		expect(readCampaign().credits).toBe(1010);
+		expect(storage.getItem(key + ':backup')).toBe('{corrupt');
+	});
+});
+
+test('in-flight saves restart with launch condition, keep committed crews and export without field state', function () {
+	return withStorage(function (storage) {
 		const fresh = createCampaign(318, 'career');
 		const ready = withPilots(withRigs(withPods({ ...fresh, credits: 60_000 }, 3), 'kestrel-b', 'warden'), 'flint', 'kite');
 		const [field, crew] = getContracts(ready);
@@ -81,45 +126,29 @@ test('old in-flight saves restart with launch condition, keep committed crews an
 		expect(launched.committedCrew).toHaveLength(1);
 		const interrupted = checkpointDeployment(launched, 0, 0, [{ frameId: 'kestrel-b', hp: 35 }]);
 		const key = companySlotKey('career');
-		const oldSave = JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: interrupted, checkpoint: { time: 51, outcome: 'lost' } });
+		const save = JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: interrupted, checkpoint: { time: 51, outcome: 'lost' } });
 
-		// The old format carried the already-resolved crew roll and live squad,
-		// but no transport ownership or reservations. Both agreements must survive.
-		const beforeTransports = function (key: string, value: unknown) {
-			return ['transports', 'transportIds', 'liveTransportIds'].includes(key) ? undefined : value;
-		};
-		const legacy = importCompanyBackup(JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: interrupted }, beforeTransports))?.company;
-		if (!legacy) throw new Error('Legacy mixed deployment could not be imported');
-		expect(legacy.transports).toHaveLength(3);
-		expect(legacy.liveTransportIds).toHaveLength(2);
-		expect(legacy.committedCrew?.[0]?.resolution).toEqual(launched.committedCrew?.[0]?.resolution);
-		const ids = [...(legacy.liveTransportIds ?? []), ...(legacy.committedCrew?.[0]?.transportIds ?? [])];
-		expect(new Set(ids).size).toBe(3);
-		expect(legacy.deployed).toEqual(launched.deployed);
-		const stagedBackup = importCompanyBackup(JSON.stringify({ format: 'heavy-rig-company', version: 1, slot: 'career', company: assigned }, beforeTransports))?.company;
-		if (!stagedBackup) throw new Error('Legacy staged manifest could not be imported');
-		expect(commitOperations(stagedBackup).committedCrew?.[0]?.resolution).toEqual(launched.committedCrew?.[0]?.resolution);
-
-		storage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(interrupted));
-		expect(readCompanySlot('career').company).toEqual(parseCampaign(JSON.stringify(launched)));
-		storage.removeItem(CAMPAIGN_STORAGE_KEY);
-
-		storage.setItem(key, oldSave);
+		storage.setItem(key, save);
 		const loaded = readCompanySlot('career');
 		expect(loaded.company).toEqual(launched);
-		expect(importCompanyBackup(oldSave)?.company).toEqual(launched);
+		expect(importCompanyBackup(save)?.company).toEqual(launched);
 		const exported = exportCompanyBackup(loaded);
 		if (!exported) throw new Error('Missing portable backup');
 		expect(JSON.parse(exported)).not.toHaveProperty('checkpoint');
 
-		storage.setItem(key + ':backup', oldSave);
+		storage.setItem(key + ':backup', save);
 		storage.setItem(key, '{damaged');
 		expect(slotChanged(loaded)).toBe(true);
 		const recovered = readCompanySlot('career');
 		expect(recovered.recovered).toBe(true);
 		expect(recovered.company).toEqual(launched);
-		storage.removeItem(key + ':backup');
 		expect(writeCompanySlot(recovered, launched).status).toBe('conflict');
+		expect(storage.getItem(key)).toBe('{damaged');
+		storage.removeItem(key + ':backup');
+		expect(writeCompanySlot(recovered, launched, 'replace').status).toBe('conflict');
+		storage.setItem(key + ':backup', save);
+		expect(writeCompanySlot(readCompanySlot('career'), launched, 'replace').status).toBe('saved');
+		expect(readCompanySlot('career').recovered).toBe(false);
 
 		storage.clear();
 		const restored = importCompanyBackup(exported);
@@ -131,7 +160,7 @@ test('old in-flight saves restart with launch condition, keep committed crews an
 });
 
 test('an interrupted primary write preserves the previous company and allows the same transaction to retry', function () {
-	withStorage(function (storage) {
+	return withStorage(function (storage) {
 		const original = createCampaign(84, 'campaign');
 		expect(saveCampaign(original)).toBe(true);
 		const loaded = readCompanySlot('campaign');

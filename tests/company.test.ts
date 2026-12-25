@@ -1,5 +1,7 @@
+import { deploymentFee, financeLaunch } from '../src/deployment-fees';
+import { meetsContractTerms } from '../src/campaign';
 import { answerDecision, withPilots, withRigs, withWeapons } from './company-fixture';
-import { rigFrameId } from '../src/rigs';
+import { starterBuild, rigFrameId } from '../src/rigs';
 import { getFrameOffer, getMarketWeapons } from '../src/market';
 import { describe, expect, test } from 'bun:test';
 import { WEAPONS, getWeapon } from '../src/arsenal';
@@ -36,7 +38,7 @@ test('transport purchases reserve bay capacity immediately and bill one monthly 
 	expect(parseSavedCompany({ ...mixed, transports: [...mixed.transports, ...company.transports] })).toBeUndefined();
 });
 
-test('the controlling faction prices purchases and repairs and refuses all trade at −80, even with a sole wreck', function () {
+test('an embargo stops local trade but an independent lender can rebuild the sole armed wreck', function () {
 	const start = withRigs(funded(), 'kestrel-b');
 	const company = withWeapons({ ...start, fleet: start.fleet.map(function (rig) {
 		return rig.frameId === 'kestrel' ? { ...rig, integrity: 60 } : rig;
@@ -44,31 +46,34 @@ test('the controlling faction prices purchases and repairs and refuses all trade
 	const owner = getSystemIntel(company, company.planetId).owner;
 	const [weapon] = getMarketWeapons(company);
 	if (!owner || !weapon) throw new Error('Expected a controlled port with stock');
-	const atStanding = function (score: number): Campaign { return { ...company, reputation: { freeholds: -100, combine: -100, accord: -100, [owner]: score } }; };
+	const atStanding = function (score: number): Campaign { return { ...company, reputation: { freeholds: -100, combine: -100, accord: -100, directorate: -100, exchange: -100, covenant: -100, [owner]: score } }; };
 	const ally = atStanding(100);
 	const hostile = atStanding(-79);
 	const embargo = atStanding(-80);
-	const baseRig = getFrameOffer(company, 'warden');
+	const baseRig = getFrameOffer(company, 'warden-b');
 	const baseRepair = quoteRepair(company, 'kestrel');
 	if (!baseRepair) throw new Error('Expected a repair quote');
 	expect(ally.credits - buyWeapon(ally, weapon.id).credits).toBe(Math.round(WEAPON_PRICES[weapon.id] / 2));
-	expect(ally.credits - buyFrame(ally, 'warden').credits).toBe(Math.round(baseRig.price / 2));
+	const paid = ally.credits - buyFrame(ally, 'warden-b').credits;
+	expect(paid).toBeGreaterThanOrEqual(Math.round(baseRig.price / 2));
+	expect(paid).toBeLessThan(baseRig.price);
+	expect(paid).toBe(getFrameOffer(ally, 'warden-b').price);
 	const queued = queueRepair(ally, 'kestrel');
 	expect(ally.credits - queued.credits).toBe(Math.round(baseRepair.cost / 2));
 	expect(cancelWorkOrder(roundTrip({ ...queued, reputation: embargo.reputation, boardReputation: embargo.reputation }), 'kestrel').credits).toBe(ally.credits);
 	expect(hostile.credits - buyWeapon(hostile, weapon.id).credits).toBe(Math.round(WEAPON_PRICES[weapon.id] * 1.75));
 	expect(buyWeapon(embargo, weapon.id)).toBe(embargo);
-	expect(buyFrame(embargo, 'warden')).toBe(embargo);
+	expect(buyFrame(embargo, 'warden-b')).toBe(embargo);
 	expect(sellWeapon(embargo, 'laser')).toBe(embargo);
 	expect(sellRig(embargo, 'kestrel-b')).toBe(embargo);
 	expect(queueRepair(embargo, 'kestrel')).toBe(embargo);
 	const starter = getOwnedMech(start, 'kestrel');
 	if (!starter) throw new Error('Expected the starting rig');
 	const wreck = { ...atStanding(-100), credits: 0, fleet: [{ ...starter, integrity: 0 }] };
-	expect(queueRepair(wreck, 'kestrel')).toBe(wreck);
-	const unclaimed = PLANETS.find(function ({ id }) { return !getSystemIntel(embargo, id).owner; });
-	if (!unclaimed) throw new Error('Expected an unclaimed port');
-	expect(quoteRepair({ ...embargo, planetId: unclaimed.id }, 'kestrel')?.cost).toBe(baseRepair.cost);
+	expect(queueRepair(wreck, 'kestrel').workOrders[0]).toMatchObject({ payment: { cost: 4000, paid: 0, deferred: 4000 } });
+	const indebted = { ...wreck, repairDebt: 1 };
+	expect(queueRepair(indebted, 'kestrel')).toBe(indebted);
+	expect(PLANETS.every(function ({ id }) { return Boolean(getSystemIntel(embargo, id).owner); })).toBe(true);
 });
 
 test('squad departures reserve unique pilot and rig pairs and recover every rig exactly once', function () {
@@ -109,12 +114,12 @@ describe('Company ownership and workshop transactions', function () {
 	test('starts with a fully armed Kestrel and includes the complete stock package in each chassis purchase', function () {
 		const fresh = createCampaign(23);
 		expect(fresh.selectedFrame).toBe('kestrel');
-		expect(fresh.fleet).toEqual([{ frameId: 'kestrel', integrity: 100, loadout: ['machine-gun', 'machine-gun'], reserves: defaultReserves(['machine-gun', 'machine-gun']) }]);
+		expect(fresh.fleet).toEqual([{ build: starterBuild(), frameId: 'kestrel', integrity: 100, loadout: ['machine-gun', 'machine-gun'], reserves: defaultReserves(['machine-gun', 'machine-gun']) }]);
 		expect(availableWeapons(fresh, 'machine-gun')).toBe(0);
 		expect(selectFrame(fresh, 'warden')).toBe(fresh);
 		expect(buyFrame(fresh, 'warden')).toBe(fresh);
 		expect(buyWeapon(fresh, 'laser')).toBe(fresh);
-		const company = { ...createCampaign(9), credits: 30000 }; const before = JSON.stringify(company);
+		const company = { ...createCampaign(9), credits: 90000 }; const before = JSON.stringify(company);
 		const purchased = buyWeapon(buyFrame(company, 'warden'), 'laser');
 		expect(purchased.credits).toBe(company.credits - getFrameOffer(company, 'warden').price - WEAPON_PRICES.laser);
 		expect(getOwnedMech(purchased, 'warden')?.loadout).toEqual(getFrameOffer(company, 'warden').loadout);
@@ -278,7 +283,8 @@ describe('Company ownership and workshop transactions', function () {
 	});
 
 	test('the sole destroyed Kestrel can be repaired at zero credits, but cannot deploy or heal before its due day', function () {
-		const company = { ...createCampaign(87), credits: 0 };
+		const starter = createCampaign(87);
+		const company = { ...starter, credits: deploymentFee(starter, starter.lineup) };
 		const destroyed = settleContract(checkpointDeployment(beginDeployment(accept(company)), 0, 0), false);
 		expect(destroyed.credits).toBe(0);
 		expect(canDeploy(accept(destroyed))).toBe(false);
@@ -330,17 +336,20 @@ describe('Company ownership and workshop transactions', function () {
 		expect(cancelled.fleet).toEqual(worn.fleet);
 		const ready = advanceDays(roundTrip(waiting), 1);
 		expect(ready.credits).toBe(10);
-		expect(beginDeployment(accept(ready)).deployed?.startingIntegrity).toBe(65);
+		const signed = accept(ready);
+		expect(beginDeployment(signed)).toBe(signed);
+		expect(beginDeployment(financeLaunch(signed)).deployed?.startingIntegrity).toBe(65);
 	});
 
-	test('a partial rebuild finances only the selected work and pays the wreck surcharge once', function () {
+	test('a partial rebuild finances the selected work and one solo launch, paying the wreck surcharge once', function () {
 		const starter = createCampaign(23);
 		const wreck = { ...starter, credits: 750, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 0 }; }) };
 		const queued = roundTrip(queueRepair(wreck, 'kestrel', 20));
 		expect(queued.workOrders[0]).toMatchObject({ readyDay: wreck.day + 1, payment: { cost: 2080, paid: 750, deferred: 1330 } });
 		expect(cancelWorkOrder(queued, 'kestrel')).toEqual(wreck);
 		const patched = advanceDays(queued, 1);
-		expect(patched.repairDebt).toBe(1330);
+		expect(patched.launchCredit).toBe(232);
+		expect(patched.repairDebt).toBe(1874);
 		expect(getOwnedMech(patched)?.integrity).toBe(20);
 		expect(quoteRepair(patched, 'kestrel')?.cost).toBe(1920);
 		expect(quoteRepair(wreck, 'kestrel')?.cost).toBe(4000);
@@ -361,15 +370,14 @@ describe('Company ownership and workshop transactions', function () {
 		expect(getOwnedMech(advanceDays(rounded, 1), 'harrow-b')?.integrity).toBe(1);
 	});
 
-	test('older paid and free orders finish at full hull, and invalid repair targets cannot load or queue', function () {
+	test('incomplete repair orders cannot load and invalid targets cannot queue', function () {
 		const starter = createCampaign(23);
 		const worn = { ...starter, fleet: starter.fleet.map(function (rig) { return { ...rig, integrity: 65 }; }) };
 		const order = { kind: 'repair', frameId: 'kestrel', startedDay: 1, readyDay: 3 };
 		const payment = { cost: 1400, paid: 1400, deferred: 0 };
-		for (const terms of [{}, { payment }]) {
-			const loaded = parseSavedCompany({ ...worn, workOrders: [{ ...order, ...terms }] });
-			if (!loaded) throw new Error('Legacy repair order failed to load');
-			expect(getOwnedMech(advanceDays(roundTrip(loaded), 2))?.integrity).toBe(100);
+		expect(parseSavedCompany({ ...worn, workOrders: [{ ...order, targetIntegrity: 100, payment }] })).toBeDefined();
+		for (const terms of [{}, { payment }, { targetIntegrity: 100 }]) {
+			expect(parseSavedCompany({ ...worn, workOrders: [{ ...order, ...terms }] })).toBeUndefined();
 		}
 		for (const targetIntegrity of [40, 65, 80.5, 101, NaN]) {
 			expect(queueRepair(worn, 'kestrel', targetIntegrity)).toBe(worn);
@@ -393,15 +401,16 @@ describe('Company ownership and workshop transactions', function () {
 		expect(queueRepair(queued, 'kestrel-b')).toBe(queued);
 		expect(cancelWorkOrder(queued, 'kestrel')).toEqual(stranded);
 		const repaired = advanceDays(queued, 5);
-		expect(repaired.repairDebt).toBe(3250);
-		expect(advanceDays(repaired, 1).repairDebt).toBe(3250);
+		expect(repaired.launchCredit).toBe(232);
+		expect(repaired.repairDebt).toBe(4178);
+		expect(advanceDays(repaired, 1).repairDebt).toBe(4178);
 	});
 
-	test('repair spending cannot strand the company in a quiet system with only a jump to more quiet systems', function () {
+	test('repair spending reserves passage to eligible work even if cheaper routes lead only to locked postings', function () {
 		const starter = createCampaign(317, 'career');
-		const arrived = answerDecision(travelTo(starter, 'system-0'));
-		expect(arrived.planetId).toBe('system-0');
-		expect(getContracts(arrived)).toHaveLength(0);
+		const arrived = answerDecision(travelTo(starter, 'brackwater'));
+		expect(arrived.planetId).toBe('brackwater');
+		expect(getContracts(arrived).some(function (job) { return meetsContractTerms(arrived, job); })).toBe(false);
 		const company = { ...arrived, credits: 1540, fleet: arrived.fleet.map(function (rig) { return { ...rig, integrity: 50 }; }) };
 		expect(queueRepair(company, 'kestrel')).toBe(company);
 		expect(queueRepair(company, 'kestrel', 94)).toBe(company);
@@ -412,7 +421,7 @@ describe('Company ownership and workshop transactions', function () {
 		expect(PLANETS.some(function (world) {
 			if (world.id === finished.planetId) return false;
 			const next = travelTo(finished, world.id);
-			return next !== finished && getContracts(next).length > 0;
+			return next.planetId === world.id && getContracts(next).some(function (job) { return meetsContractTerms(next, job); });
 		})).toBe(true);
 	});
 
@@ -479,8 +488,8 @@ test('retired prototype contracts stay out of the market when their new producti
 		const reserves = defaultReserves(loadout);
 		const inventory = { ...company.inventory };
 		for (const weapon of loadout) inventory[weapon] += 2;
-		const fleet = [...company.fleet, { frameId, loadout, reserves, integrity: 100 },
-			{ frameId: `${frameId}#2` as const, loadout, reserves, integrity: 100 }];
+		const fleet = [...company.fleet, { frameId, build: starterBuild(), loadout, reserves, integrity: 100 },
+			{ frameId: `${frameId}#2` as const, build: starterBuild(), loadout, reserves, integrity: 100 }];
 		const restored = roundTrip({ ...company, fleet, inventory });
 		expect(restored.credits).toBe(STARTING_CREDITS);
 		expect(restored.fleet).toEqual(createCampaign(1).fleet);
@@ -524,22 +533,14 @@ test('fresh campaign saves require every weapon inventory entry', function () {
 	expect(roundTrip(company)).toEqual(company);
 });
 
-test('older rigs and pending refits gain empty auxiliary mounts without granting weapons or changing the work order', function () {
+test('incomplete rigs and queued refits cannot gain new sockets during a reload', function () {
 	const company = withWeapons(funded(), 'autocannon', 'machine-gun', 'laser:t4');
-	const rig = { frameId: 'blackstep-c#2', integrity: 83, loadout: ['autocannon', null, 'machine-gun'], reserves: [19, 0, 323] } as const;
+	const rig = { frameId: 'blackstep-c#2', build: starterBuild(), integrity: 83, loadout: ['autocannon', null, 'machine-gun'], reserves: [19, 0, 323] } as const;
 	const order = { kind: 'refit', frameId: rig.frameId, startedDay: 1, readyDay: 2, loadout: ['autocannon', 'laser:t4', 'machine-gun'], reserves: [28, 0, 90] };
 	const legacy = { ...company, fleet: [...company.fleet, rig], workOrders: [order] };
-	const loaded = parseSavedCompany(legacy);
-	if (!loaded) throw new Error('Legacy refit failed to load');
-	expect(getOwnedMech(loaded, rig.frameId)).toEqual({ ...rig,
-		loadout: ['autocannon', null, 'machine-gun', null, null, null, null], reserves: [19, 0, 323, 0, 0, 0, 0] });
-	expect(loaded.inventory).toEqual(company.inventory);
-	expect(availableWeapons(loaded, 'laser:t4')).toBe(0);
-	expect(availableWeapons(loaded, 'machine-gun')).toBe(0);
-	const finished = advanceDays(roundTrip(loaded), 1);
-	expect(getOwnedMech(finished, rig.frameId)).toEqual({ ...rig,
-		loadout: ['autocannon', 'laser:t4', 'machine-gun', null, null, null, null], reserves: [28, 0, 90, 0, 0, 0, 0] });
-	expect(parseSavedCompany({ ...legacy, workOrders: [{ ...order, reserves: [...order.reserves, 0] }] })).toBeUndefined();
+	expect(parseSavedCompany(legacy)).toBeUndefined();
+	const intact = { ...rig, loadout: [...rig.loadout, null, null, null, null], reserves: [...rig.reserves, 0, 0, 0, 0] };
+	expect(parseSavedCompany({ ...legacy, fleet: [...company.fleet, intact] })).toBeUndefined();
 	const partial = { ...rig, loadout: [...rig.loadout, null], reserves: [...rig.reserves, 0] };
 	expect(parseSavedCompany({ ...legacy, fleet: [...company.fleet, partial] })).toBeUndefined();
 });
@@ -614,7 +615,7 @@ test('sorties consume independent runtime supplies and replenish selected reserv
 		expect(state.loadout[0]?.rounds).toBe(37);
 		expect(getOwnedMech(roundTrip(finished))?.reserves).toEqual([37, 0]);
 		const fee = outcome === 'success' ? Math.round(contract.reward / 4) : 0;
-		expect(finished.credits).toBe(prepared.credits + (outcome === 'success' ? contract.reward + fee : 0));
+		expect(finished.credits).toBe(prepared.credits - deploymentFee(prepared, prepared.lineup) + (outcome === 'success' ? contract.reward + fee : 0));
 		expect(finished.lastResult?.fieldLead).toEqual({ pilotId: 'player', fee });
 		expect(roundTrip(finished)).toEqual(finished);
 	}
@@ -685,9 +686,11 @@ test('tiers retain separate ownership and refit reservations through cancellatio
 test('same-type rigs retain separate equipment, squad damage and workshop jobs through saves', function () {
 	const original = { ...createCampaign(0), credits: 30_000 };
 	const offer = getFrameOffer(original, 'kestrel');
-	const purchased = buyFrame(buyFrame(original, 'kestrel'), 'kestrel');
+	const once = buyFrame(original, 'kestrel');
+	const next = getFrameOffer(once, 'kestrel');
+	const purchased = buyFrame(once, 'kestrel');
 	expect(purchased.fleet.map(function (mech) { return mech.frameId; })).toEqual(['kestrel', 'kestrel#2', 'kestrel#3']);
-	expect(purchased.credits).toBe(original.credits - offer.price * 2);
+	expect(purchased.credits).toBe(original.credits - offer.price - next.price);
 	expect(roundTrip(purchased)).toEqual(purchased);
 	const hired = withPilots(buyTransport(purchased, 'pod'), 'flint');
 	const assigned = assignRig(assignPilot(accept(hired), 1, 'flint'), 1, 'kestrel#2');
@@ -697,7 +700,7 @@ test('same-type rigs retain separate equipment, squad damage and workshop jobs t
 	const damaged = checkpointDeployment(launched, 61, 1, [{ frameId: 'kestrel#2', hp: 23 }]);
 	expect(getOwnedMech(damaged, 'kestrel')?.integrity).toBe(61);
 	expect(getOwnedMech(damaged, 'kestrel#2')?.integrity).toBe(23);
-	expect(getOwnedMech(damaged, 'kestrel#3')?.integrity).toBe(offer.integrity);
+	expect(getOwnedMech(damaged, 'kestrel#3')?.integrity).toBe(next.integrity);
 	const returned = abandonContract(damaged);
 	const repairing = queueRepair(returned, 'kestrel#2');
 	const refitting = queueRefit(repairing, 'kestrel#3', [null, null]);
@@ -718,7 +721,7 @@ test('rig save validation accepts fleets beyond the catalogue and rejects forged
 	const purchased = buyFrame(duplicate, 'kestrel');
 	const copy = getOwnedMech(purchased, 'kestrel#2');
 	if (!copy) throw new Error('Missing duplicate rig');
-	const expanded = { ...withWeapons(full, ...copy.loadout.filter(function (weapon) { return weapon !== null; })), fleet: [...full.fleet, copy], transports: undefined };
+	const expanded = { ...withWeapons(full, ...copy.loadout.filter(function (weapon) { return weapon !== null; })), fleet: [...full.fleet, copy] };
 	const saved = parseCampaign(JSON.stringify(expanded));
 	expect(saved.fleet).toEqual(expanded.fleet);
 	expect(saved.inventory).toEqual(expanded.inventory);

@@ -1,16 +1,18 @@
 import { expect, test } from 'bun:test';
 import { acceptContract, assignOperationSlot, createCampaign, getContracts, getFaction, parseSavedCompany, stageOperation, type Campaign } from '../src/campaign';
-import { commissionCarrier, transferAsset, updateCarrier } from '../src/carriers';
-import { monthlyUpkeep, queueRefit, queueRepair } from '../src/company';
+import { carrierCompany, commissionCarrier, transferAsset, updateCarrier } from '../src/carriers';
+import { deploymentFee } from '../src/deployment-fees';
+import { forecastCalendar, monthlyUpkeep, queueRefit, queueRepair } from '../src/company';
 import { getFleetOrder, setFleetOrder } from '../src/fleet-orders';
 import { setFactionRule } from '../src/fleet-policy';
 import { executeShipClock, reviewShipClock, shipClockLog, shipClockOutcome, shipClockStopReason } from '../src/ship-clock';
 import { shipAccount, transferShipFunds } from '../src/ship-finances';
+import { getJumpRoute } from '../src/universe';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
-const company = function (): Campaign { return { ...createCampaign(318, 'career'), events: { nextDay: 13 } }; };
-const fleet = function (): Campaign {
-	const start = { ...company(), credits: 99_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } };
+const company = function (seed = 318): Campaign { return { ...createCampaign(seed, 'career'), events: { nextDay: 13 } }; };
+const fleet = function (seed = 318): Campaign {
+	const start = { ...company(seed), credits: 99_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } };
 	return transferShipFunds(commissionCarrier(withPilots(start, 'kite'), 'kite'), 'carrier-1', 'grant', 1_000);
 };
 const firstContract = function (campaign: Campaign) {
@@ -49,7 +51,7 @@ test('idle and queued one-day orders advance only on commit, with the paid leg r
 test('an earlier carrier arrival pauses a longer target and resuming preserves both paid fares', function () {
 	const start = fleet();
 	const ordered = setFleetOrder(setFleetOrder(start, 'wayfarer', { kind: 'travel', destination: 'cinder' }),
-		'carrier-1', { kind: 'travel', destination: 'system-40' });
+		'carrier-1', { kind: 'travel', destination: 'system-33' });
 	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Cinder'); });
 	if (!target) throw new Error('Missing Wayfarer arrival');
 	const preview = reviewShipClock(ordered, target.id);
@@ -63,6 +65,8 @@ test('an earlier carrier arrival pauses a longer target and resuming preserves b
 	expect(shipClockStopReason(ordered, paused, target)).toContain('Carrier 01 · Arrived');
 	expect(paused.credits).toBe(start.credits - 250);
 	expect(shipAccount(paused, 'carrier-1')?.cash).toBe(750);
+	const postings = getContracts(paused, 'system-33');
+	expect(postings.length).toBeGreaterThan(0);
 	const holding = setFleetOrder(paused, 'carrier-1', { kind: 'hold' });
 	const resumed = reviewShipClock(holding, target.id, 'wayfarer', target.id);
 	expect(resumed.selected.id).toBe(target.id);
@@ -71,10 +75,11 @@ test('an earlier carrier arrival pauses a longer target and resuming preserves b
 	expect(arrived.planetId).toBe('cinder');
 	expect(arrived.credits).toBe(paused.credits);
 	expect(shipAccount(arrived, 'carrier-1')?.cash).toBe(750);
+	expect(getContracts(arrived, 'system-33')).toEqual(postings);
 });
 
 test.each(['route', 'contract'] as const)('a carrier becoming ready midway pauses before its newly proposed %s', function (nextOrder) {
-	const supplied = withPods(withRigs(fleet(), 'warden'), 2);
+	const supplied = withPods(withRigs(fleet(17), 'warden'), 2);
 	const equipped = transferAsset(transferAsset(supplied, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }),
 		'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
 	const refitting = updateCarrier(equipped, 'carrier-1', function (local) {
@@ -103,19 +108,30 @@ test.each(['route', 'contract'] as const)('a carrier becoming ready midway pause
 	const revised = reviewShipClock(paused, target.id, 'wayfarer', target.id);
 	expect(revised.selected.id).toBe(target.id);
 	const accepted = executeShipClock(paused, target.id);
+	const local = carrierCompany(paused, 'carrier-1');
+	if (!local) throw new Error('Carrier unavailable after refit');
 	if (nextOrder === 'route') {
-		expect(revised.events).toContainEqual(expect.objectContaining({ day: 2, detail: expect.stringContaining('Carrier 01 funds go from 1,000 CR to 750 CR') }));
-		expect(shipAccount(accepted, 'carrier-1')?.current.expenses.travel).toBe(250);
+		const leg = accepted.carriers?.[0]?.transit;
+		if (!leg) throw new Error('Expected carrier to depart on the approved route');
+		const { fare } = getJumpRoute(local.planetId, leg.destination);
+		expect(revised.events).toContainEqual(expect.objectContaining({ day: 2, detail: expect.stringContaining(`Carrier 01 funds go from 1,000 CR to ${1_000 - fare} CR`) }));
+		expect(shipAccount(accepted, 'carrier-1')?.current.expenses.travel).toBe(fare);
 	} else {
-		expect(revised.events).toContainEqual(expect.objectContaining({ day: 2, detail: expect.stringContaining('standing') }));
-		expect(accepted.lastOperationDay?.[0]?.shipId).toBe('carrier-1');
-		expect(accepted.reputation).not.toEqual(paused.reputation);
+		const fee = deploymentFee(local, local.lineup);
+		expect(revised.events).toContainEqual(expect.objectContaining({ day: 2, text: expect.stringContaining('Dispatch crew'), detail: expect.stringContaining(`${fee} CR`) }));
+		expect(shipAccount(accepted, 'carrier-1')?.current.expenses.deployment).toBe(fee);
+		const report = accepted.lastOperationDay?.[0];
+		if (!report?.contract.nonState) throw new Error('Expected local security work');
+		expect(report.shipId).toBe('carrier-1');
+		expect(accepted.reputation).toEqual({ ...paused.reputation, [report.contract.employer]: report.contract.favor });
 	}
 });
 
 test('live orders disclose a separate carrier departure and standing cost, then lock the committed day until return', function () {
-	const start = fleet(), contract = firstContract(start);
-	const ordered = setFleetOrder(start, 'carrier-1', { kind: 'travel', destination: 'system-40' });
+	const start = { ...fleet(), planetId: 'cinder' as const, companyReputation: 1_800 };
+	const contract = firstContract(start);
+	expect(contract.hostility).toBeGreaterThan(0);
+	const ordered = setFleetOrder(start, 'carrier-1', { kind: 'travel', destination: 'system-33' });
 	const staged = stageOperation(ordered, contract.id);
 	const preview = reviewShipClock(staged);
 	expect(preview.live).toBe(true);
@@ -127,6 +143,7 @@ test('live orders disclose a separate carrier departure and standing cost, then 
 	const deployed = executeShipClock(staged, preview.selected.id);
 	expect(deployed.day).toBe(staged.day);
 	expect(deployed.deployed).toBeDefined();
+	expect(deployed.credits).toBe(start.credits - deploymentFee(start, start.lineup));
 	expect(deployed.reputation[contract.opponent]).toBe(-contract.hostility);
 	expect(deployed.carriers?.[0]?.transit?.remainingDays).toBe(3);
 	expect(shipClockLog(deployed, 'carrier-1')?.day).toBe(deployed.day);
@@ -135,19 +152,23 @@ test('live orders disclose a separate carrier departure and standing cost, then 
 });
 
 test('crew-only orders forecast the report and upkeep before the authoritative settlement', function () {
-	const start = withPilots({ ...company(), day: 30, credits: 20_000, events: { nextDay: 35 } }, 'kite');
+	const start = withPilots({ ...forecastCalendar(createCampaign(317, 'career'), 29), credits: 20_000, events: { nextDay: 35 } }, 'kite');
 	const contract = firstContract(start);
 	const staged = assignOperationSlot(stageOperation(start, contract.id), contract.id, 0, { pilotId: 'kite', frameId: 'kestrel' });
 	const preview = reviewShipClock(staged);
 	expect(preview.live).toBe(false);
 	expect(preview.waiting).toBe(false);
-	expect(preview.events).toContainEqual(expect.objectContaining({ text: expect.stringContaining('Dispatch crew'), detail: expect.stringContaining('standing') }));
+	const fee = deploymentFee(start, [{ pilotId: 'kite', frameId: 'kestrel' }]);
+	expect(preview.events).toContainEqual(expect.objectContaining({ text: expect.stringContaining('Dispatch crew'), detail: expect.stringContaining(`${fee} CR`) }));
 	expect(preview.events).toContainEqual({ day: 31, text: 'Crew sortie reports arrive' });
 	expect(preview.events).toContainEqual(expect.objectContaining({ day: 31, text: expect.stringContaining(monthlyUpkeep(staged).toLocaleString()) }));
 	expect(staged.lastOperationDay).toBeUndefined();
 	const settled = executeShipClock(staged, preview.selected.id);
 	expect(settled.day).toBe(31);
-	expect(settled.lastOperationDay?.[0]?.contract.id).toBe(contract.id);
+	const report = settled.lastOperationDay?.[0];
+	if (!report) throw new Error('Missing crew settlement');
+	expect(report.contract.id).toBe(contract.id);
+	expect(settled.credits).toBe(start.credits - fee + report.payout - monthlyUpkeep(staged));
 	expect(shipClockLog(settled, 'wayfarer')?.text).toContain(contract.title);
 });
 
@@ -189,7 +210,9 @@ test('an unannounced shipboard decision can interrupt scheduled work and the sam
 	const repairing = queueRepair(damaged, 'kestrel');
 	const target = reviewShipClock(repairing).targets.find(function (entry) { return entry.scheduled; });
 	if (!target) throw new Error('Missing repair target');
-	expect(reviewShipClock(repairing, target.id).events).toHaveLength(1);
+	const forecast = reviewShipClock(repairing, target.id).events;
+	expect(forecast).toContainEqual(expect.objectContaining({ day: target.day, text: expect.stringContaining('repair completes') }));
+	expect(forecast.some(function (event) { return event.day === damaged.events.nextDay; })).toBe(false);
 	const paused = executeShipClock(repairing, target.id);
 	expect(paused.day).toBe(2);
 	expect(paused.events?.pending).toBeDefined();

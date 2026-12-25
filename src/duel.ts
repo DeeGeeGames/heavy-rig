@@ -27,8 +27,9 @@ export const duelIntegrity = function (contract: Contract) {
 
 export const duelBriefing = function (tier: MissionTier, contract: Contract) {
 	const rival = duelRival(tier);
-	if (rival.frame.chassisId === 'morrow') return `Sheds break the ${rival.name}’s lock. Below 1,000 m neither side can fire guided missiles, but its Rattler still works. Destroy it and extract.`;
-	if (contract.id === 'situation-sim') return `Flank the ${rival.name}, or hold Stop within ${ARM_TRACK_RANGE} m of its front and track it with a gun or beam to disable a mount. Destroy it and extract.`;
+	const loan = contract.id === 'situation-sim' ? 'Both rigs carry Standard boost. ' : '';
+	if (rival.frame.chassisId === 'morrow') return `${loan}Sheds break the ${rival.name}’s lock. Below 1,000 m neither side can fire guided missiles, but its Rattler still works. Destroy it and extract.`;
+	if (loan) return `${loan}Flank the ${rival.name}, or hold Stop within ${ARM_TRACK_RANGE} m of its front and track it with a gun or beam to disable a mount. Destroy it and extract.`;
 	const integrity = duelIntegrity(contract);
 	const condition = integrity < 100 ? ` at ${integrity}% integrity` : '';
 	return `One ${rival.name}${condition} holds the crossroads. Use the buildings to break sight and flank it, or stop and track it up close to disable a mount. Destroy the rig and reach pickup.`;

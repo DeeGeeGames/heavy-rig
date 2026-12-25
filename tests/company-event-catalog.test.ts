@@ -1,19 +1,24 @@
 import { expect, test } from 'bun:test';
-import { createCampaign, MAX_CREDITS, parseSavedCompany, type Campaign } from '../src/campaign';
+import { createCampaign, forecastArrival, MAX_CREDITS, parseSavedCompany, type Campaign } from '../src/campaign';
 import { advanceDays, queueRepair } from '../src/company';
 import { applyEventChoice, describeEvent, eventCandidates, type CompanyEventSpec } from '../src/company-event-catalog';
 import { getRelationship } from '../src/pilot-relationships';
-import { historicalPort, withRigs } from './company-fixture';
+import { withRigs } from './company-fixture';
+
+// Brackwater's postings are above this company's rank. Reaching Tier 1 work costs 500 CR.
+const stranded = function () {
+	return forecastArrival({ ...createCampaign(317, 'career'), credits: 500 }, 'brackwater');
+};
 
 test('a risky survey protects the return fare even on a winning roll and charges only the quoted loss', function () {
-	const quiet = { ...historicalPort('system-0'), credits: 500 };
+	const company = stranded();
 	const survey = { kind: 'weather-window' } as const;
-	const choices = describeEvent(quiet, survey).choices;
+	const choices = describeEvent(company, survey).choices;
 	expect(choices.find(function (option) { return option.id === 'record'; })?.enabled).toBe(false);
-	expect(applyEventChoice(quiet, survey, 'record', 1)).toBeUndefined();
-	expect(applyEventChoice(quiet, survey, 'scan', 1)?.campaign.credits).toBe(570);
+	expect(applyEventChoice(company, survey, 'record', 1)).toBeUndefined();
+	expect(applyEventChoice(company, survey, 'scan', 1)?.campaign.credits).toBe(570);
 
-	const funded = { ...quiet, credits: 560 };
+	const funded = { ...company, credits: 560 };
 	const success = applyEventChoice(funded, survey, 'record', 1);
 	const failure = applyEventChoice(funded, survey, 'record', 1500);
 	expect(success?.campaign.credits).toBe(745);
@@ -22,10 +27,10 @@ test('a risky survey protects the return fare even on a winning roll and charges
 });
 
 test('a shipboard invoice enters unpaid upkeep and is collected only from spendable funds', function () {
-	const quiet = { ...historicalPort('system-0'), credits: 500 };
+	const company = stranded();
 	const surge = { kind: 'solar-surge' } as const;
-	expect(applyEventChoice(quiet, surge, 'pay', 1)).toBeUndefined();
-	const charged = applyEventChoice(quiet, surge, 'invoice', 1)?.campaign;
+	expect(applyEventChoice(company, surge, 'pay', 1)).toBeUndefined();
+	const charged = applyEventChoice(company, surge, 'invoice', 1)?.campaign;
 	if (!charged) throw new Error('The supplier must accept the maintenance account');
 	const restored = parseSavedCompany(JSON.parse(JSON.stringify(charged)));
 	if (!restored) throw new Error('The outstanding invoice must survive a reload');
@@ -33,7 +38,7 @@ test('a shipboard invoice enters unpaid upkeep and is collected only from spenda
 	const paid = advanceDays({ ...restored, credits: 700 }, 1);
 	expect(paid).toMatchObject({ credits: 575, upkeepOwed: 0 });
 	expect(advanceDays(paid, 1).credits).toBe(575);
-	expect(applyEventChoice({ ...quiet, upkeepOwed: MAX_CREDITS - 40 }, surge, 'invoice', 1)?.campaign.upkeepOwed).toBe(MAX_CREDITS);
+	expect(applyEventChoice({ ...company, upkeepOwed: MAX_CREDITS - 40 }, surge, 'invoice', 1)?.campaign.upkeepOwed).toBe(MAX_CREDITS);
 });
 
 test('bracing a bay load at zero credits preserves an existing paid repair and leaves a deployable rig', function () {
