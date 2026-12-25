@@ -1,3 +1,4 @@
+import { isFactionId } from './universe';
 import { isContainment } from './infestation';
 import { isLifeline } from './lifeline';
 import { getFaction, type Campaign } from './campaign';
@@ -18,7 +19,7 @@ export const permitsFaction = function (campaign: Campaign, id: CarrierId, axis:
 export const contractPolicyIssue = function (campaign: Campaign, id: CarrierId, contract: Contract): string | undefined {
 	if (isLifeline(contract)) return id === 'wayfarer' ? undefined : 'Local relief requires the Wayfarer.';
 	if (!permitsFaction(campaign, id, 'employer', contract.employer)) return `Faction policy bars work for the ${getFaction(contract.employer).name}.`;
-	if (!isContainment(contract) && !permitsFaction(campaign, id, 'opponent', contract.opponent)) return `Faction policy protects the ${getFaction(contract.opponent).name} from attack.`;
+	if (!contract.nonState && !isContainment(contract) && !permitsFaction(campaign, id, 'opponent', contract.opponent)) return `Faction policy protects the ${getFaction(contract.opponent).name} from attack.`;
 	return undefined;
 };
 export const setFactionRule = function (campaign: Campaign, scope: PolicyScope, axis: PolicyAxis, faction: FactionId, value: boolean | undefined): Campaign {
@@ -47,7 +48,7 @@ export const parseFleetPolicy = function (raw: unknown, campaign: Campaign): Fle
 			if (axis !== 'employer' && axis !== 'opponent' || !record(factions)) return;
 			const values: Partial<Record<FactionId, boolean>> = {};
 			for (const [faction, value] of Object.entries(factions)) {
-				if (faction !== 'freeholds' && faction !== 'combine' && faction !== 'accord' || typeof value !== 'boolean') return;
+				if (!isFactionId(faction) || typeof value !== 'boolean') return;
 				values[faction] = value;
 			}
 			rules[axis] = values;

@@ -32,10 +32,14 @@ export const localRepairPercent = function (campaign: Campaign, pricePercent: nu
 
 export const localCommerce = function (campaign: Campaign) {
 	const faction = getSystemIntel(campaign, campaign.planetId).owner;
-	const score = faction ? campaign.reputation[faction] : 0;
+	const score = campaign.reputation[faction];
 	const band = factionStanding(score);
-	const repairPercent = band.pricePercent === null ? null : localRepairPercent(campaign, band.pricePercent);
-	return { faction, score, ...band, repairPercent };
+	const trade = campaign.universe.war?.relations.some(function (pair) {
+		return pair.agreement?.kind === 'trade' && (pair.a === faction || pair.b === faction);
+	}) ?? false;
+	const pricePercent = band.pricePercent === null ? null : Math.max(50, band.pricePercent - (trade ? 5 : 0));
+	const repairPercent = pricePercent === null ? null : localRepairPercent(campaign, pricePercent);
+	return { faction, score, ...band, trade, pricePercent, repairPercent };
 };
 
 export const priceAtPercent = function (price: number, percent: number): number {

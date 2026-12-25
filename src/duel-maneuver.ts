@@ -1,3 +1,5 @@
+import { rigStats } from './rig-stats';
+import type { RigBuild } from './rigs';
 import { HEAT_LOCK, type ReactorState } from './combat-resources';
 import { crewSkills, type EnemyCrew } from './enemy-aim';
 import { getFrame, type FrameId } from './frames';
@@ -10,18 +12,17 @@ const profiles = {
 	warden: { distance: 80, duration: .30, heat: 35 },
 	blackstep: { distance: 68, duration: .35, heat: 50 },
 } as const;
-type Profile = typeof profiles[keyof typeof profiles];
-const frameBoost = function (frame: FrameId) {
-	const chassis = getFrame(frame).chassisId;
-	if (chassis === 'kestrel' || chassis === 'warden' || chassis === 'blackstep') return profiles[chassis];
-	return undefined;
-};
-export const boostProfile = function (state: CombatStateView, frame: FrameId) {
-	const contract = state.mission?.contract;
-	return contract?.duel && contract.id === 'situation-sim' ? frameBoost(frame) : undefined;
+interface Profile { distance: number; duration: number; heat: number }
+
+export const boostProfile = function (frame: FrameId, build?: RigBuild): Profile | undefined {
+	const thrust = rigStats(build).boost;
+	if (!thrust) return;
+	const mass = getFrame(frame).mass;
+	const profile = mass < 50 ? profiles.kestrel : mass >= 95 ? profiles.blackstep : profiles.warden;
+	return { ...profile, distance: profile.distance * thrust };
 };
 export const duelBoost = function (state: CombatStateView) {
-	return state.player.dashTrial ? frameBoost(state.frame) : boostProfile(state, state.frame);
+	return boostProfile(state.frame, state.player.build);
 };
 
 export const preparation = { cannon: .4, ppc: .6, rocket: .48 } as const;

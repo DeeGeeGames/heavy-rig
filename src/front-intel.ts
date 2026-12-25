@@ -1,11 +1,25 @@
 import { html, nothing } from 'lit-html';
 import { getFaction, type Campaign } from './campaign';
 import type { Contract, FactionId, PlanetId } from './campaign-types';
-import { advanceFronts, offensives, type FrontReport, type Offensive } from './fronts';
+import { advanceFronts, offensives, type FrontReport, type Offensive, type Relation } from './fronts';
 import { GARRISON_DAYS, getPlanet, getSystemIntel, getSystemScores, settleMissionTerritory, tripDays, type TerritoryContext } from './universe';
 import type { WorkspacePane } from './workspace';
 
 const name = function (id: FactionId) { return getFaction(id).shortName; };
+const banner = function (id: FactionId) {
+	const faction = getFaction(id);
+	return html`<b style="color:${faction.color}">${faction.insignia} ${faction.shortName}</b>`;
+};
+const treaty = function ({ a, b, agreement }: Relation) {
+	if (!agreement) return '';
+	switch (agreement.kind) {
+	case 'trade': return 'Trade · lower market prices';
+	case 'non-aggression': return 'Non-aggression pact';
+	case 'defense': return 'Defensive alliance · reinforced garrisons';
+	case 'coalition': return 'Coalition against ' + name(agreement.enemy);
+	case 'proxy': return `${name(agreement.sponsor)} funds ${name(agreement.sponsor === a ? b : a)} against ${name(agreement.enemy)}`;
+	}
+};
 
 // Evaluate the announced offensives in order. An earlier attack can capture
 // the supply base for a later one, even if the company stays in orbit.
@@ -24,7 +38,7 @@ const expectedResult = function (context: TerritoryContext, order: Offensive) {
 	const report = projection(context, order);
 	if (report?.outcome === 'cut') return 'Supply line at risk';
 	if (report?.outcome === 'diverted') return 'Third faction may intervene';
-	if (!report?.ownerAfter) return 'Control uncertain';
+	if (!report) return 'Ceasefire expected before the assault';
 	return `${name(report.ownerAfter)} favored`;
 };
 
@@ -51,22 +65,23 @@ const travelDays = function (company: Campaign, planetId: PlanetId) {
 
 const forecast = function (context: TerritoryContext, contracts: readonly Contract[], won: boolean): TerritoryContext {
 	const universe = contracts.reduce(function (current, contract) {
-		return settleMissionTerritory(current, contract, won).universe;
+		return contract.nonState ? current : settleMissionTerritory(current, contract, won).universe;
 	}, context.universe);
 	return afterDays({ ...context, universe }, 1);
 };
 
 const control = function (context: TerritoryContext, planetId: PlanetId) {
 	const { owner, participants, conflict } = getSystemIntel(context, planetId);
-	if (!owner) return conflict ? 'unclaimed, fighting continues' : 'unclaimed, quiet';
+	if (!conflict) return `${name(owner)} controls a quiet system`;
 	const rival = participants[1];
-	if (!rival) return `${name(owner)} controls a quiet system`;
+	if (!rival) return name(owner) + ' holds the system';
 	const scores = getSystemScores(context, planetId);
 	const lead = scores[owner] - scores[rival];
 	return `${name(owner)} leads by ${lead < 1 ? '<1' : Math.floor(lead * 10) / 10}`;
 };
 
 export const contractOutlook = function (context: Campaign, contract: Contract): string {
+	if (contract.nonState) return 'Local security work. No territorial change or rival faction penalty.';
 	const { planetId } = contract;
 	const travel = travelDays(context, planetId);
 	const arrival = travel ? afterDays(context, travel) : context;
@@ -78,15 +93,16 @@ export const contractOutlook = function (context: Campaign, contract: Contract):
 	if (!order || order.deadline <= win.day) return outlook;
 	const onWin = projection(win, order), onLoss = projection(loss, order);
 	if (!onWin || !onLoss || onWin.ownerAfter === onLoss.ownerAfter) return outlook;
-	const result = onWin.ownerAfter ? name(onWin.ownerAfter) + ' would control' : 'no faction would control';
+	const result = name(onWin.ownerAfter) + ' would control';
 	return `${outlook} With a win, ${result} ${getPlanet(order.planetId).name} after the day ${order.deadline} assault if no other crews intervene.`;
 };
 
 export const fleetOutlook = function (context: TerritoryContext, contracts: readonly Contract[]): string[] {
-	if (!contracts.length) return [];
-	const win = forecast(context, contracts, true);
-	return [...new Set(contracts.map(function (contract) { return contract.planetId; }))].map(function (id) {
-		const employers = new Set(contracts.filter(function (contract) { return contract.planetId === id; }).map(function (contract) { return contract.employer; }));
+	const military = contracts.filter(function (job) { return !job.nonState; });
+	if (!military.length) return [];
+	const win = forecast(context, military, true);
+	return [...new Set(military.map(function (contract) { return contract.planetId; }))].map(function (id) {
+		const employers = new Set(military.filter(function (contract) { return contract.planetId === id; }).map(function (contract) { return contract.employer; }));
 		return `${getPlanet(id).name} · ${control(win, id)}${employers.size > 1 ? ' · Crews back rival factions' : ''}`;
 	});
 };
@@ -94,13 +110,13 @@ export const fleetOutlook = function (context: TerritoryContext, contracts: read
 const reportText = function (report: FrontReport) {
 	const attacker = name(report.attacker), defender = name(report.defender), objective = getPlanet(report.planetId).name;
 	switch (report.outcome) {
+	case 'liberated': return `${attacker} resistance liberated ${objective} from ${defender}. Its government is back in control.`;
+	case 'suppressed': return `${defender} suppressed a ${attacker} uprising at ${objective}. The resistance survives underground.`;
 	case 'cut': return `${attacker} lost its supply base at ${getPlanet(report.source).name}. The assault on ${objective} failed.`;
 	case 'repulsed': return `${defender} repulsed the ${attacker} assault on ${objective}.`;
 	case 'reinforced': return `${attacker} reinforced its garrison at ${objective}.`;
 	case 'diverted': return `A third faction took ${objective}. ${attacker} diverted its forces.`;
-	case 'advanced': return report.ownerAfter === report.attacker
-		? `${attacker} took ${objective} in an advance from ${getPlanet(report.source).name}.`
-		: `${attacker} gained ground near ${objective}. ${report.ownerAfter ? name(report.ownerAfter) + ' held the system.' : 'The system remains unclaimed.'}`;
+	case 'advanced': return `${attacker} took ${objective} in an advance from ${getPlanet(report.source).name}.`;
 	}
 };
 
@@ -112,10 +128,10 @@ export const frontNews = function (context: TerritoryContext, sinceDay = 0): str
 
 export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetId) => void): WorkspacePane {
 	const orders = offensives(company);
-	if (!orders.length) return { id: 'fronts', label: 'War reports', items: [
-		html`<p class="workspace-copy">No assaults announced. Reports resume when your outstanding assignments clear.</p>`,
-	] };
-	const last = company.universe.war?.reports.slice(0, 6) ?? [];
+	const { war } = company.universe;
+	const last = war?.reports.slice(0, 6) ?? [];
+	const relations = war?.relations.filter(function (pair) { return pair.agreement || pair.phase !== 'peace'; }) ?? [];
+	const cells = war?.resistance ?? [];
 	const active = orders.map(function (order) {
 		const target = getPlanet(order.planetId), base = getPlanet(order.source);
 		const attacker = getFaction(order.attacker);
@@ -132,7 +148,8 @@ export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetI
 		return html`<article class="front-order" style="--front-color:${attacker.color}">
 			<header><span>Assault · Day ${order.deadline}</span><b>${days === 1 ? 'Tomorrow' : days + 'd left'}</b></header>
 			<h3>${target.name}</h3>
-			<p class="front-sides">${attacker.shortName} → ${name(order.defender)}</p>
+			<p class="front-sides">${banner(order.attacker)} → ${banner(order.defender)}</p>
+			${order.sponsor ? html`<p class="front-position">Backed by ${banner(order.sponsor)}</p>` : nothing}
 			<p class="front-position">${control(company, target.id)}</p>
 			<p class="front-estimate">${expectedResult(company, order)}</p>
 			<p class="front-brief">${brief}</p>
@@ -145,8 +162,22 @@ export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetI
 		</article>`;
 	});
 	return { id: 'fronts', label: 'War reports', scrollable: true, items: [
-		html`<div class="front-orders">${active}</div>`,
-		html`<p class="workspace-copy front-note">Forecasts assume no further intervention. Crews can change control at the target or its supply base. Garrisons withdraw over ${GARRISON_DAYS} days.</p>`,
+		active.length ? html`<div class="front-orders">${active}</div>` : html`<p class="workspace-copy">No assaults announced. Factions are regrouping.</p>`,
+		html`<p class="workspace-copy front-note">Forecasts assume no intervention. Crews can change control at the target or its supply base. Reinforcements withdraw over ${GARRISON_DAYS} days. Captures persist until challenged.</p>`,
+		...(cells.length ? [html`<h3 class="front-history">Resistance networks</h3>`] : []),
+		...cells.map(function (cell) {
+			return html`<button class="front-dispatch" data-front-report=${cell.planetId} ?disabled=${Boolean(company.active)} @click=${function () { selectPlanet(cell.planetId); }}>
+				${banner(cell.faction)}<span>${getPlanet(cell.planetId).name} · Support or suppress the resistance</span><small>Strength ${cell.strength}%</small>
+			</button>`;
+		}),
+		html`<h3 class="front-history">Diplomacy &amp; mobilization</h3>`,
+		html`<div class="front-orders">${relations.map(function (pair) {
+			return html`<article class="front-order" style="--front-color:${getFaction(pair.a).color}">
+				<p>${banner(pair.a)} · ${banner(pair.b)}</p>
+				<p class="front-estimate">${pair.agreement ? treaty(pair) : pair.phase.toUpperCase() + ' · Since day ' + pair.since}</p>
+				<p class="front-position">${pair.agreement ? 'Until day ' + pair.agreement.until : `Hostility ${pair.hostility}% · Exhaustion ${pair.exhaustion}%`}</p>
+			</article>`;
+		})}</div>`,
 		...(last.length ? [html`<h3 class="front-history">Field dispatches</h3>`] : []),
 		...last.map(function (report) {
 			return html`<button class="front-dispatch" data-front-report=${report.planetId} ?disabled=${Boolean(company.active)} @click=${function () { selectPlanet(report.planetId); }}>

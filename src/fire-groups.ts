@@ -1,9 +1,10 @@
+import { rigStats } from './rig-stats';
 import { getWeapon, LASER_CHARGE_SECONDS, type TriggerInputs, type WeaponMount } from './arsenal';
-import { usableMount } from './combat-resources';
+import { fixedInterval, usableMount } from './combat-resources';
 import { mortarProfile, mountInterval } from './frame-tactics';
 import type { FrameId } from './frames';
 import { MAX_MOUNTS, weaponSlots } from './hardpoints';
-import type { CombatStateView, Controls, MountSolution } from './simulation';
+import { targetingDt, type CombatStateView, type Controls, type MountSolution } from './simulation';
 
 export const GROUPS = [0, 1, 2, 3] as const;
 export type GroupIndex = typeof GROUPS[number];
@@ -134,10 +135,16 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 			if (input.fire[index] && slots.length === 1 && slot !== undefined) fire[slot] = true;
 		}
 		let options: readonly MountSolution[] | undefined;
+		// Resolution precedes cooling. Allow a bank that will finish cycling
+		// this tick, including a Disruptor's reduction to the clock.
+		const tick = 1 / 60;
+		const cycleDt = targetingDt(state, state.player, tick);
+		const rate = rigStats(state.player.build).fireRate;
+		const ready = function (mount: WeaponMount) { return mount.cooldown <= cycleDt + 1e-9; };
 		let heat = state.player.heat;
 		for (const { slot, mount, weapon, heat: shotHeat } of rows) {
 			if (mount.rocketVolley) heat += mount.rocketVolley.remaining * weapon.heat / weapon.projectiles;
-			if ((fire[slot] || charging(slot)) && usableMount(mount) && mount.cooldown === 0) heat += weapon.kind === 'laser' ? weapon.heat / 60 : shotHeat;
+			if ((fire[slot] || charging(slot)) && usableMount(mount) && ready(mount)) heat += weapon.kind === 'laser' ? weapon.heat * cycleDt * rate : shotHeat;
 		}
 		for (const trigger of GROUPS) {
 			const assignment = group(trigger);
@@ -151,24 +158,29 @@ export const createFireGroups = function (frame: FrameId, loadout: readonly Weap
 				const index = (cursor + i) % count;
 				const member = assignment.members[index];
 				const row = rows.find(function (item) { return item.slot === member; });
-				if (!row || fire[row.slot] || charging(row.slot) || !usableMount(row.mount) || row.mount.rocketVolley || chain && row.mount.cooldown > 0) continue;
+				if (!row || fire[row.slot] || charging(row.slot) || !usableMount(row.mount) || row.mount.rocketVolley || chain && !ready(row.mount)) continue;
 				const { mount, weapon } = row;
 				if (input.targetId !== undefined) {
 					options ??= solution(state, input.targetId, input.aim);
 					const status = options.find(function (item) { return item.slot === member; })?.status;
-					if (status !== 'READY' && status !== 'FIRING' && status !== 'CHARGE' && (chain || status !== 'CYCLE')) continue;
+					if (status !== 'READY' && status !== 'FIRING' && status !== 'CHARGE' && status !== 'CYCLE') continue;
 				} else if (weapon.kind === 'missile') continue;
 				// Each ARC turn includes the charge, then half a second of cutting.
 				// Continuous heat is billed only while cutting, in fixed-step units.
 				const beam = weapon.kind === 'laser';
 				const elapsed = mount.laserElapsed ?? 0;
-				const cost = beam ? elapsed >= LASER_CHARGE_SECONDS ? weapon.heat / 60 : 0 : row.heat;
+				const cost = beam ? elapsed >= LASER_CHARGE_SECONDS ? weapon.heat * cycleDt * rate : 0 : row.heat;
 				if (chain && (heat + cost > CHAIN_LIMIT || beam && elapsed >= LASER_CHARGE_SECONDS + .5 - 1e-9)) continue;
 				fire[row.slot] = true;
-				if (!mount.cooldown) heat += cost;
+				if (ready(mount)) heat += cost;
 				if (!chain) continue;
+				// Both the stagger from the previous bank and this bank's own
+				// cooldown can round up by one tick. Preserve that fraction,
+				// but never bank shots across an idle period or reload.
+				const start = cycle && state.time - cycle.next < 2 * tick ? cycle.next : state.time;
+				const interval = fixedInterval(weapon, mountInterval(frame, row.slot, weapon), cycleDt) * tick / cycleDt;
 				cycles.set(trigger, beam ? { cursor: index, next: state.time } : {
-					cursor: (index + 1) % count, next: state.time + mountInterval(frame, row.slot, weapon) / count, pending: mount,
+					cursor: (index + 1) % count, next: start + interval / rate / count, pending: mount,
 				});
 				break;
 			}

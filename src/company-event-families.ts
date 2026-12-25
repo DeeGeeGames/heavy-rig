@@ -4,7 +4,6 @@ import { carrierName, type CarrierId } from './carriers';
 import { isLifeline } from './lifeline';
 import type { EventScript } from './company-event-catalog';
 import { MAX_DAY, type OwnedMech } from './company';
-import { isAuthoredContract } from './contract-chains';
 import { getRelationship } from './pilot-relationships';
 import { getPilot, isPilotId, type PilotId } from './pilots';
 import { isRigId, rigName, type RigId } from './rigs';
@@ -85,13 +84,6 @@ const patchCapacity = function (rig: OwnedMech) { return Math.floor(100 - rig.in
 const canPatch = function (campaign: Campaign, rig: OwnedMech) {
 	return rig.integrity > 0 && patchCapacity(rig) > 0 && !campaign.workOrders.some(function (order) { return order.frameId === rig.frameId; });
 };
-const canSettleFactionClaim = function (campaign: Campaign, faction: FactionId) {
-	// Older boards regenerate their quotes. Don't offer a standing change
-	// that could reprice one of this employer's already staged contracts.
-	return campaign.contractBoards !== undefined || !campaign.operations?.some(function ({ contract }) {
-		return contract.employer === faction && !isAuthoredContract(contract);
-	});
-};
 const hazards = Object.keys(driftProfiles).filter(isDriftHazard);
 export const drawSalvageClaim = function (campaign: Campaign, seed: number): Claim | undefined {
 	const random = randomSource(mixSeed(seed, 0x53414c56));
@@ -106,7 +98,7 @@ export const drawSalvageClaim = function (campaign: Campaign, seed: number): Cla
 		candidates.push({ kind: 'salvage-plates', variant: 'sealed-crate', hazard, sale: manifestFee, odds, payout, loss });
 	}
 	const faction = getSystemIntel(campaign, campaign.planetId).owner;
-	if (faction && canSettleFactionClaim(campaign, faction)) {
+	if (faction) {
 		candidates.push({ kind: 'salvage-plates', variant: 'tagged-pallet', faction, ...taggedOffer });
 	}
 	return draw(candidates, random);
@@ -142,8 +134,7 @@ export const drawDebrief = function (campaign: Campaign, ship: CarrierId, seed: 
 
 export const canResolveConfiguredEvent = function (campaign: Campaign, spec: ConfiguredEvent, ship: CarrierId): boolean {
 	if (spec.kind === 'salvage-plates') {
-		if (spec.variant === 'tagged-pallet') return canSettleFactionClaim(campaign, spec.faction);
-		return spec.variant === 'sealed-crate' || campaign.fleet.some(function (rig) {
+		return spec.variant === 'tagged-pallet' || spec.variant === 'sealed-crate' || campaign.fleet.some(function (rig) {
 			return rig.frameId === spec.rig && canPatch(campaign, rig) && spec.hull <= patchCapacity(rig);
 		});
 	}

@@ -2,7 +2,7 @@ import type { Campaign } from './campaign';
 import type { Contract, FactionId, PlanetId } from './campaign-types';
 import { isCarrierId, type CarrierId } from './carriers';
 import { offensives } from './fronts';
-import { getJumpRoute, isPlanetId, tripDays } from './universe';
+import { getJumpRoute, isFactionId, isPlanetId, tripDays } from './universe';
 
 export type Priority = 'earn' | 'train' | 'patrol' | 'contain' | FactionId;
 type Directive = { kind: 'patrol'; anchor: PlanetId } | { kind: Exclude<Priority, 'patrol'> };
@@ -20,7 +20,7 @@ export const parseDirectives = function (raw: unknown, campaign: Campaign): Dire
 		if (!isCarrierId(id) || !campaign.carriers?.some(function (ship) { return ship.id === id; }) || !order || typeof order !== 'object' || !('kind' in order)) return;
 		const { kind } = order;
 		if (kind === 'patrol' && 'anchor' in order && isPlanetId(order.anchor)) directives[id] = { kind, anchor: order.anchor };
-		else if (kind === 'train' || kind === 'earn' || kind === 'freeholds' || kind === 'combine' || kind === 'accord' || kind === 'contain') directives[id] = { kind };
+		else if (kind === 'train' || kind === 'earn' || isFactionId(kind) || kind === 'contain') directives[id] = { kind };
 		else return;
 	}
 	return directives;

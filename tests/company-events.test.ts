@@ -1,12 +1,13 @@
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, forecastArrival, getContracts, parseSavedCompany, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, forecastArrival, getContracts, parseSavedCompany, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { commissionCarrier } from '../src/carriers';
-import { advanceCalendarDay, advanceDays, getOwnedMech } from '../src/company';
+import { advanceCalendarDay, advanceDays, forecastCalendar, getOwnedMech } from '../src/company';
 import { describeEvent, eventCandidates } from '../src/company-event-catalog';
 import { resolveCompanyEvent } from '../src/company-events';
 import { emptyCompanySlot, exportCompanyBackup, importCompanyBackup } from '../src/company-saves';
 import { getRelationship } from '../src/pilot-relationships';
 import { shipAccount } from '../src/ship-finances';
+import { factionValues } from '../src/universe';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (campaign: Campaign): Campaign {
@@ -42,8 +43,8 @@ test('a calendar decision survives backup and reload, blocks further orders, and
 	expect(parseSavedCompany(JSON.parse(JSON.stringify(after)))).toEqual(after);
 });
 
-test('old companies start with a grace period, route forecasts never roll events, and a due jump presents one decision on arrival', function () {
-	const old = { ...createCampaign(21, 'career'), day: 482, credits: 60_000 };
+test('the first event has a grace period, route forecasts never roll events, and a due jump presents one decision on arrival', function () {
+	const old = forecastCalendar({ ...createCampaign(21, 'career'), credits: 60_000 }, 481);
 	const first = advanceDays(old, 1);
 	const due = first.events?.nextDay;
 	if (!due) throw new Error('Missing calendar schedule');
@@ -60,10 +61,11 @@ test('old companies start with a grace period, route forecasts never roll events
 });
 
 test('accepted contracts finish before an overdue decision is raised, and a long wait never builds a backlog', function () {
-	const company = createCampaign(19, 'career');
+	const company = createCampaign(1, 'career');
 	const posting = getContracts(company)[0];
 	if (!posting) throw new Error('Expected a local contract');
-	const active = advanceDays(acceptContract(company, posting.id), 60);
+	const active = reload(advanceDays(acceptContract(company, posting.id), 60));
+	expect(active.active).toEqual(posting);
 	expect(active.events?.pending).toBeUndefined();
 	const returned = settleContract(active, true);
 	expect(returned.lastResult?.won).toBe(true);
@@ -77,9 +79,9 @@ test('accepted contracts finish before an overdue decision is raised, and a long
 	expect(advanceDays(answerDecision(later), 1).events?.pending).toBeUndefined();
 });
 
-test('salvage saves bind the quoted patch to one rig and still honor an older pending plate offer', function () {
-	const equipped = withRigs(createCampaign(23, 'career'), 'warden');
-	const worn = { ...equipped, day: 8, fleet: equipped.fleet.map(function (rig) {
+test('salvage saves bind the quoted patch to one rig and reject missing or invalid targets', function () {
+	const equipped = withRigs(forecastCalendar(createCampaign(23, 'career'), 7), 'warden');
+	const worn = { ...equipped, fleet: equipped.fleet.map(function (rig) {
 		return { ...rig, integrity: rig.frameId === 'warden' ? 97.5 : 73 };
 	}) };
 	const candidates = Array.from({ length: 64 }, function (_, seed) { return eventCandidates(worn, seed); });
@@ -93,17 +95,16 @@ test('salvage saves bind the quoted patch to one rig and still honor an older pe
 	expect(getOwnedMech(repaired, 'warden')?.integrity).toBe(99.5);
 	expect(getOwnedMech(repaired, 'kestrel')?.integrity).toBe(73);
 
-	const oldOffer = reload({ ...worn, events: { nextDay: 8, pending: { kind: 'salvage-plates' } } });
-	const oldRepair = reload(resolveCompanyEvent(oldOffer, oldOffer.day, 'patch'));
-	expect(getOwnedMech(oldRepair, 'kestrel')?.integrity).toBe(80);
-	expect(getOwnedMech(oldRepair, 'warden')?.integrity).toBe(97.5);
+	expect(parseSavedCompany({ ...worn, events: { nextDay: 8, pending: { kind: 'salvage-plates' } } })).toBeUndefined();
+	expect(parseSavedCompany({ ...worn, events: { nextDay: 8, pending: { ...patch, rig: 'warden#2' } } })).toBeUndefined();
+	expect(parseSavedCompany({ ...worn, events: { nextDay: 8, pending: { ...patch, hull: 3 } } })).toBeUndefined();
 });
 
 test('a carrier salvage sale pays its own account and changes shared standing without repricing stocked contracts', function () {
-	const reputation = { freeholds: -19, combine: -19, accord: -19 };
-	const company = withPilots({ ...createCampaign(23, 'career'), day: 6, credits: 80_000, reputation, boardReputation: reputation,
+	const reputation = factionValues(-19);
+	const company = withPilots({ ...forecastCalendar(createCampaign(23, 'career'), 5), credits: 80_000, reputation, boardReputation: reputation,
 		leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 'flint');
-	const fleet = enableContractBoards(commissionCarrier(company, 'flint'));
+	const fleet = commissionCarrier(company, 'flint');
 	const offer = reload(advanceCalendarDay({ ...fleet, events: { nextDay: 7 } }));
 	const pending = offer.events?.pending;
 	if (offer.events?.shipId !== 'carrier-1' || pending?.variant !== 'tagged-pallet') throw new Error('Expected a registered cargo offer on the second carrier');
@@ -119,24 +120,25 @@ test('a carrier salvage sale pays its own account and changes shared standing wi
 	expect(shipAccount(returned, 'carrier-1')?.cash).toBe(0);
 });
 
-test('a claim never offers to change standing with an employer whose legacy quote is still staged', function () {
-	const reputation = { freeholds: -19, combine: -19, accord: -19 };
-	const company = { ...createCampaign(13, 'career'), day: 6, reputation, boardReputation: reputation };
+test('a salvage claim can change employer standing without repricing a staged posting', function () {
+	const reputation = factionValues(-19);
+	const company = { ...forecastCalendar(createCampaign(13, 'career'), 5), reputation, boardReputation: reputation };
 	const [posting] = getContracts(company);
 	if (!posting) throw new Error('Expected an existing contract quote');
-	const decks = function (state: Campaign) {
-		return Array.from({ length: 64 }, function (_, seed) { return eventCandidates(state, seed); }).flat();
-	};
-	const matches = function (event: NonNullable<Campaign['events']>['pending']) { return event?.variant === 'tagged-pallet' && event.faction === posting.employer; };
-	expect(decks(company).some(matches)).toBe(true);
-	const legacy = stageOperation(company, posting.id);
-	const variants = decks(legacy);
-	expect(variants.some(matches)).toBe(false);
+	const staged = stageOperation(company, posting.id);
+	const variants = Array.from({ length: 64 }, function (_, seed) { return eventCandidates(staged, seed); }).flat();
 	expect(variants.some(function (event) { return event.variant === 'sealed-crate'; })).toBe(true);
+	const claim = variants.find(function (event) { return event.variant === 'tagged-pallet' && event.faction === posting.employer; });
+	if (claim?.variant !== 'tagged-pallet') throw new Error('Missing claim from the staged employer');
+	const offer = reload({ ...staged, events: { nextDay: staged.day, pending: claim } });
+	const sale = reload(resolveCompanyEvent(offer, offer.day, 'broker'));
+	expect(sale.reputation[posting.employer]).toBe(-19 - claim.penalty);
+	expect(sale.operations?.[0]?.contract).toEqual(posting);
+	expect(reload(commitOperations(sale)).active).toEqual(posting);
 });
 
 test('a due debrief after a mixed operation day uses the actual rough sortie pair and survives reload', function () {
-	const starter: Campaign = { ...createCampaign(8, 'career'), day: 7, credits: 40_000,
+	const starter: Campaign = { ...forecastCalendar(createCampaign(8, 'career'), 6), credits: 40_000,
 		events: { nextDay: 8, last: { day: 1, kind: 'weather-window', title: 'One clear pass', choice: 'Relay the quick scan', outcome: '+70 CR' } } };
 	const company = withPilots(withRigs(withPods(starter, 3), 'warden', 'kestrel-b'), 'flint', 'kite');
 	const [live, crew] = getContracts(company);

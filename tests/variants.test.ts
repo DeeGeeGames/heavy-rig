@@ -86,7 +86,8 @@ test('Longbow auxiliary structure costs mass and mobility even with the secondar
 });
 
 test('separately purchased variants preserve independent equipment, reserves, damage and workshop orders', function () {
-	const purchased = buyFrame(buyFrame({ ...createCampaign(8), credits: 50000 }, 'kestrel-b'), 'kestrel-c');
+	const first = buyFrame({ ...createCampaign(8), credits: 50000 }, 'kestrel-b');
+	const purchased = buyFrame(first, 'kestrel-c');
 	const company = buyWeapon({ ...buyWeapon(purchased, 'stream-rockets'), companyReputation: 1_000 }, 'laser:t1');
 	expect(company.fleet.map(function (mech) { return mech.frameId; })).toEqual(['kestrel', 'kestrel-b', 'kestrel-c']);
 	expect(company.inventory['machine-gun']).toBe(4);
@@ -100,7 +101,7 @@ test('separately purchased variants preserve independent equipment, reserves, da
 	expect(deployed.deployed?.frameId).toBe('kestrel-b');
 	const damaged = checkpointDeployment(deployed, 23, 1);
 	expect(getOwnedMech(damaged, 'kestrel-b')?.integrity).toBe(23);
-	expect(getOwnedMech(damaged, 'kestrel-c')?.integrity).toBe(getFrameOffer(company, 'kestrel-c').integrity);
+	expect(getOwnedMech(damaged, 'kestrel-c')?.integrity).toBe(getFrameOffer(first, 'kestrel-c').integrity);
 	expect(getOwnedMech(damaged, 'kestrel')?.integrity).toBe(100);
 	const returned = abandonContract(parseCampaign(JSON.stringify(damaged)));
 	const repairing = queueRepair(returned, 'kestrel-b');

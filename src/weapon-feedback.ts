@@ -15,6 +15,6 @@ interface WeaponContact {
 	direction: SpatialPoint;
 }
 export type WeaponCue = WeaponContact & (
-	| { type: 'fire'; slot: number }
+	| { type: 'fire'; slot: number; recoil?: number }
 	| { type: 'impact'; surface: ImpactSurface; target?: FeedbackActor; normal?: SpatialPoint; affected?: readonly FeedbackActor[]; scuff?: true }
 );

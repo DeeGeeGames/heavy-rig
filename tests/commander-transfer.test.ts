@@ -3,6 +3,7 @@ import { RIG_RADIUS } from '../src/combat-spatial';
 import { terrainPathClear } from '../src/field-terrain';
 import { generateMissionField, missionObjective } from '../src/missions';
 import { strikeRig } from '../src/rig-armor';
+import { rigStats } from '../src/rig-stats';
 import { sceneryFlightBounds } from '../src/scenery-flight';
 import { createSituationMission, situationContract, type SituationSetup } from '../src/situation-sim';
 import { deathsStep, distance, enemiesStep, outcomeStep } from '../src/simulation';
@@ -125,8 +126,12 @@ test('a breached command drive changes the crossing estimate and the actual arri
 	if (!route || !commander?.catalog || !commander.loadout) throw new Error('Missing command rig transfer');
 	state.enemies = [commander];
 	state.time = route.crossing.time - 2.7;
-	commander.hp -= strikeRig(commander, commander.catalog.frameId, commander.loadout, commander.angle, 55, state.time,
+	expect(missionObjective(state)).toContain('Crossing in ~3s');
+	// Cross the break threshold even when this commander rolled plating.
+	const hit = 55 * rigStats(commander.build).armor;
+	commander.hp -= strikeRig(commander, commander.catalog.frameId, commander.loadout, commander.angle, hit, state.time,
 		{ x: Math.cos(commander.angle), y: Math.sin(commander.angle), elevation: 0 });
+	expect(commander.armor?.front).toBe(0);
 	expect(missionObjective(state)).toContain('Crossing in ~4s');
 	for (let tick = 0; tick < 240; tick++) {
 		state.time += 1 / 60;

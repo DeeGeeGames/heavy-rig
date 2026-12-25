@@ -1,15 +1,15 @@
 import { expect, test } from 'bun:test';
-import { acceptContract, createCampaign, enableContractBoards, getContracts, parseSavedCompany, reviewOperations, stageOperation } from '../src/campaign';
+import { acceptContract, createCampaign, ensureContractBoard, getContracts, parseSavedCompany, reviewOperations, stageOperation } from '../src/campaign';
 import { commissionCarrier } from '../src/carriers';
 import { commitFleetDay } from '../src/fleet-day';
 import { contractPolicyIssue, permitsFaction, setFactionRule } from '../src/fleet-policy';
 import { withPilots } from './company-fixture';
 
 test('faction rules persist by ship and role, apply at signing, and preserve signed contracts', function () {
-	const seed = withPilots({ ...createCampaign(318, 'career'), credits: 40_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } }, 'kite');
-	const fleet = enableContractBoards(commissionCarrier(seed, 'kite'));
+	const seed = withPilots({ ...createCampaign(179, 'career'), credits: 40_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } }, 'kite');
+	const fleet = ensureContractBoard({ ...commissionCarrier(seed, 'kite'), planetId: 'cinder', companyReputation: 1_800 }, 'cinder');
 	const job = getContracts(fleet)[0];
-	if (!job) throw new Error('Expected a local posting');
+	if (!job || job.nonState) throw new Error('Expected a mission against a rival faction');
 	const staged = stageOperation(fleet, job.id);
 	const protectedFront = setFactionRule(staged, 'company', 'opponent', job.opponent, false);
 	const issue = contractPolicyIssue(protectedFront, 'wayfarer', job);

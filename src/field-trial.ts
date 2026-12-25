@@ -12,10 +12,9 @@ export const DEFENSE_TRIAL_SEED = 110026;
 const createDefenseTrial = function (): State {
 	const seed = DEFENSE_TRIAL_SEED;
 	const contract: Contract = {
-		// Reuse the legacy roster for the exact six-contact playtest the owner tried.
-		id: `${seed}-0-galeward-defend-1`, seed, planetId: 'galeward', kind: 'defend', employer: 'accord', opponent: 'combine',
+		id: 'field-trial-galeward-defense', seed, planetId: 'galeward', kind: 'defend', employer: 'accord', opponent: 'combine',
 		title: 'Long approach', briefing: `${DEFENSE_APPROACH_BRIEFING} Hold against incoming sections, then extract.`,
-		tier: 1, requiredReputation: 0, reward: 0, favor: 0, hostility: 0,
+		tier: 3, requiredReputation: 0, reward: 0, favor: 0, hostility: 0,
 	};
 	const drop = { x: 1040, y: 2450 }, objective = { x: 3310, y: 2450 }, extraction = { x: 2830, y: 3110 };
 	const staging = [{ x: 5010, y: 2180 }, { x: 5080, y: 2980 }] as const;

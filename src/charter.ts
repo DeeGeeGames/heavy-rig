@@ -33,7 +33,7 @@ export const yardContract = function (id: string) {
 };
 
 export const charterOffers = function (campaign: Campaign, planetId: PlanetId): readonly Contract[] {
-	if (planetId !== 'meridian' || campaign.mode !== 'career' || !campaign.contractBoards) return [];
+	if (planetId !== 'meridian' || campaign.mode !== 'career') return [];
 	return !campaign.charter ? [opening] : campaign.charter === 'recovered' ? bids : [];
 };
 

@@ -37,7 +37,7 @@ export const isValidTransitRoute = function (origin: PlanetId, transit: CarrierT
 };
 const homeManifest = function (campaign: Campaign): Carrier {
 	const { fleet, pilots, transports, inventory, workOrders, selectedFrame, planetId, transit, preferredLineup } = campaign;
-	return { id: 'wayfarer', commanderId: 'player', planetId, fleet, pilots, transports, inventory, workOrders,
+	return { id: 'wayfarer', commanderId: 'player', planetId, ...(campaign.enhancements ? { enhancements: campaign.enhancements } : {}), fleet, pilots, transports, inventory, workOrders,
 		...(fleet.length ? { selectedFrame } : {}), ...(transit ? { transit } : {}), ...(preferredLineup ? { preferredLineup } : {}) };
 };
 const manifest = function (campaign: Campaign, id: CarrierId): Carrier | undefined {
@@ -58,7 +58,7 @@ export const carrierCompany = function (campaign: Campaign, id: CarrierId): Camp
 	if (id === 'wayfarer') return campaign;
 	const ship = manifest(campaign, id);
 	if (!ship) return;
-	const { preferredLineup: _homeLineup, transit: _homeTransit, repairDebt: _homeDebt, ...shared } = campaign;
+	const { preferredLineup: _homeLineup, transit: _homeTransit, enhancements: _homeGear, repairDebt: _homeDebt, launchCredit: _homeCredit, ...shared } = campaign;
 	const account = ship.account ?? newShipAccount(campaign.day);
 	return { ...shared, ...ship, credits: account.cash, upkeepOwed: account.arrears, [LOCAL_SHIP_FUNDS]: { account, companyRefund: 0 }, selectedFrame: ship.selectedFrame ?? ship.fleet[0]?.frameId ?? 'kestrel', lineup: ship.preferredLineup ?? defaultLineup(ship),
 		carriers: [homeManifest(campaign), ...(campaign.carriers ?? [])] };
@@ -68,7 +68,7 @@ const updatedManifest = function (ship: Carrier, local: Campaign): Carrier {
 	const { selectedFrame: _selection, preferredLineup: _preference, ...previous } = ship;
 	const { fleet, pilots, transports, inventory, workOrders, preferredLineup } = local;
 	const selectedFrame = getOwnedMech(local)?.frameId ?? fleet[0]?.frameId;
-	return { ...previous, fleet, pilots, transports, inventory, workOrders, ...(selectedFrame ? { selectedFrame } : {}),
+	return { ...previous, ...(local.enhancements ? { enhancements: local.enhancements } : {}), fleet, pilots, transports, inventory, workOrders, ...(selectedFrame ? { selectedFrame } : {}),
 		...(preferredLineup ? { preferredLineup } : {}) };
 };
 
@@ -81,7 +81,7 @@ export const mergeCarrier = function (campaign: Campaign, id: CarrierId, local: 
 	// directly. Market and Engineering already post their itemized entries.
 	const delta = local.credits - budget.account.cash;
 	const account = delta < 0 ? recordShipExpense(budget.account, 'other', -delta) : recordShipRevenue(budget.account, delta);
-	return { ...campaign, credits: Math.min(MAX_CREDITS, campaign.credits + budget.companyRefund), operations: local.operations,
+	return { ...campaign, credits: Math.min(MAX_CREDITS, campaign.credits + budget.companyRefund), operations: local.operations, ...(local.marketSerial ? { marketSerial: local.marketSerial } : {}),
 		...(local.pilotWins ? { pilotWins: local.pilotWins } : {}), ...(local.events ? { events: local.events } : {}),
 		...(local.relationships ? { relationships: local.relationships } : {}),
 		carriers: campaign.carriers.map(function (ship) { return ship.id === id ? { ...updatedManifest(ship, local), account } : ship; }) };
@@ -227,7 +227,7 @@ export const parseCarriers = function (raw: unknown, campaign: Campaign, require
 			|| transit !== undefined && (!isCarrierTransit(transit) || !isValidTransitRoute(planetId, transit))) return;
 		const account = parseShipAccount(ship['account'], campaign.day);
 		const holdings = parseHoldings(ship, campaign.day);
-		if (!account || !holdings) return;
+		if (!account || !holdings || holdings.workOrders.some(function (order) { return order.kind === 'repair' && order.payment?.deferred; })) return;
 		if (ship['account'] === undefined && (hasAccounts || campaign.committedCrew?.some(function (sortie) { return sortie.shipId === id && sortie.payShipAccount; })
 			|| holdings.workOrders.some(function (order) { return order.kind === 'repair' && order.payment?.paidByShip; }))) return;
 		if (!holdings.pilots.includes(commanderId) || (campaign.leadWins?.[commanderId] ?? 0) < COMMAND_LEAD_WINS

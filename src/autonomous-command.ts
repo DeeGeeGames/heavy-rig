@@ -5,6 +5,7 @@ import { carrierCompany, mergeCarrier, type Carrier, type CarrierId } from './ca
 import { infestationSites } from './infestation';
 import { frontDeadline, permitsAssignment } from './command-priority';
 import { defaultReserves } from './combat-resources';
+import { deploymentFee } from './deployment-fees';
 import { availableWeapons, buyFrame, buyTransport, buyWeaponForMount, deploymentIssue, MAX_DAY, monthlyUpkeep, queueRefit, queueRepair, quoteRepair, quoteTransportPurchase, setAmmunition, stageMountWeapon, workOrderFor, type OwnedMech } from './company';
 import { isAuthoredContract } from './contract-chains';
 import { forecastCrew } from './crew-resolution';
@@ -53,9 +54,9 @@ const fitWeapon = function (local: Campaign, rig: OwnedMech, reserve: number): C
 		}
 		if (pricePercent === null) continue;
 		const weapon = offered.filter(function (item) { return compatible(item.id); })
-			.sort(function (a, b) { return weaponOfferPrice(a.id, pricePercent) - weaponOfferPrice(b.id, pricePercent); })[0];
+			.sort(function (a, b) { return weaponOfferPrice(a.id, pricePercent, local) - weaponOfferPrice(b.id, pricePercent, local); })[0];
 		if (!weapon) continue;
-		const price = weaponOfferPrice(weapon.id, pricePercent);
+		const price = weaponOfferPrice(weapon.id, pricePercent, local);
 		cheapest = Math.min(cheapest, price);
 		if (local.credits < price + reserve) continue;
 		const purchase = buyWeaponForMount(local, rig.frameId, rig, slot, weapon.id);
@@ -139,7 +140,7 @@ const selectSquad = function (local: Campaign, floor: number, train: boolean): S
 const eligiblePostings = function (campaign: Campaign, shipId: CarrierId, planetId: PlanetId): Contract[] {
 	const reserved = Object.values(campaign.fleetOrders ?? {}).flatMap(function (order) { return order?.kind === 'travel' && order.postingId ? [order.postingId] : []; });
 	return getContracts(campaign, planetId).filter(function (contract) {
-		return permitsAssignment(campaign.directives?.[shipId], contract) && !isAuthoredContract(contract) && meetsContractTerms(campaign, contract) && !contractPolicyIssue(campaign, shipId, contract)
+		return contract.id !== campaign.signed?.contract.id && permitsAssignment(campaign.directives?.[shipId], contract) && !isAuthoredContract(contract) && meetsContractTerms(campaign, contract) && !contractPolicyIssue(campaign, shipId, contract)
 			&& !getPlannedOperation(campaign, contract.id) && !reserved.includes(contract.id);
 	});
 };
@@ -194,6 +195,8 @@ const dispatch = function (campaign: Campaign, local: Campaign, ship: Carrier, s
 		}
 	}
 	if (best) {
+		const fee = deploymentFee(local, squad);
+		if (fee > local.credits) return { campaign, needsFunds: true, message: `Deployment costs ${credits(fee)}, balance ${credits(local.credits)}. Holding for funds.` };
 		const next = muster(campaign, ship.id, best.contract, squad, lead.pilotId);
 		const operation = getPlannedOperation(next, best.contract.id);
 		if (next !== campaign && operation) return { campaign: next,
@@ -235,7 +238,7 @@ const planShip = function (campaign: Campaign, ship: Carrier): Choice {
 	const skill = getPilotStats(local, ship.commanderId).leadership;
 	const emergency = 20 + 6 * skill;
 	const training = campaign.directives?.[ship.id]?.kind === 'train';
-	const preventive = campaign.contractBoards ? training ? 90 : 65 + 3 * skill : emergency;
+	const preventive = training ? 90 : 65 + 3 * skill;
 	const service = maintenance(local, preventive);
 	// Keep working with a worn, serviceable rig if an elective overhaul is
 	// beyond the available cash. Holds never trigger automatic departures.

@@ -1,9 +1,8 @@
 import { expect, test } from 'bun:test';
-import { acceptContract, createCampaign, getContracts, parseSavedCompany, settleContract, travelTo } from '../src/campaign';
-import { assignPilot, assignRig, beginDeployment } from '../src/company';
+import { createCampaign, parseSavedCompany, travelTo } from '../src/campaign';
 import { changeRelationship, retireCouple } from '../src/pilot-relationships';
 import { dismissPilot, getPilot, getRecruitOffers, hirePilot } from '../src/pilots';
-import { answerDecision, withPods, withRigs } from './company-fixture';
+import { answerDecision } from './company-fixture';
 import { PLANETS } from '../src/universe';
 
 test('ports keep distinct applicants, and a dismissed hire can be rehired only at home after reloading', function () {
@@ -69,65 +68,15 @@ test('fresh hiring boards draw about one female applicant in ten across campaign
 	expect(female / total).toBeCloseTo(.10, 2);
 });
 
-test('an older company keeps recorded pilots and uses the new odds for unrecorded applicants', function () {
-	const a = 'recruit:317:meridian:3';
-	const b = 'recruit:317:meridian:4'; // A replacement already offered before the update.
-	const oldSave = {
-		...createCampaign(317, 'career'), legacyRecruitSlots: { meridian: 6, cinder: 4 }, credits: 20_000, pilots: ['player', a, b],
-		relationships: [
-			{ a: 'recruit:317:meridian:0', b: 'recruit:317:meridian:1', affinity: 2, romance: 'retired' },
-			{ a, b, affinity: 2, romance: 'committed' },
-		],
-	};
-	const company = parseSavedCompany(JSON.parse(JSON.stringify(oldSave)));
-	if (!company) throw new Error('Could not load a company with a previously retired couple');
-	expect(company).not.toHaveProperty('legacyRecruitSlots');
-	expect(getPilot(b)).toMatchObject({ name: 'Petra Lau', gender: 'female' });
-	expect(getRecruitOffers(dismissPilot(company, b))).toContainEqual(getPilot(b));
-	expect(getRecruitOffers({ ...company, planetId: 'cinder' })[0]).toMatchObject({ id: 'recruit-v2:317:cinder:0', gender: 'male' });
-	const retired = retireCouple(company, a, b);
-	const offers = getRecruitOffers(retired);
-	expect(offers.map(function ({ id, gender }) { return [id, gender]; })).toEqual([
-		['recruit-v2:317:meridian:2', 'female'], ['recruit-v2:317:meridian:5', 'male'],
-		['recruit-v2:317:meridian:6', 'male'], ['recruit-v2:317:meridian:7', 'male'],
-	]);
-	const reloaded = parseSavedCompany(JSON.parse(JSON.stringify(retired)));
-	if (!reloaded) throw new Error('Could not reload the updated board');
-	expect(getRecruitOffers(reloaded)).toEqual(offers);
+test('a current roster rejects retired registration formats and hires from another seed', function () {
+	const company = createCampaign(317, 'career');
+	for (const id of ['recruit:317:meridian:0', 'recruit-v2:318:meridian:0']) {
+		expect(parseSavedCompany({ ...company, pilots: ['player', id] })).toBeUndefined();
+		expect(parseSavedCompany({ ...company, pilotWins: { [id]: 1 } })).toBeUndefined();
+	}
 });
 
-test('a legacy hire with no prior service keeps their identity after dismissal and reload', function () {
-	const pilot = 'recruit:317:cinder:0';
-	const saved = parseSavedCompany({
-		...createCampaign(317, 'career'), planetId: 'cinder', credits: 20_000, pilots: ['player', pilot],
-	});
-	if (!saved) throw new Error('Could not load the older hire');
-	expect(getRecruitOffers(saved).some(function ({ id }) { return id === 'recruit-v2:317:cinder:0'; })).toBe(false);
-	const released = parseSavedCompany(JSON.parse(JSON.stringify(dismissPilot(saved, pilot))));
-	if (!released) throw new Error('Could not reload after dismissal');
-	expect(getRecruitOffers(released)).toContainEqual(getPilot(pilot));
-	expect(hirePilot(released, pilot).pilots).toContain(pilot);
-});
-
-test('a legacy pilot recorded only in a debrief can return after the next sortie', function () {
-	const pilot = 'recruit:317:meridian:0';
-	const start = withPods(withRigs({ ...createCampaign(317), credits: 20_000, pilots: ['player', pilot] }, 'warden'), 3);
-	const [first] = getContracts(start);
-	if (!first) throw new Error('Missing the first contract');
-	const accepted = acceptContract(start, first.id);
-	const assigned = assignRig(assignPilot(accepted, 1, pilot), 1, 'warden');
-	const released = dismissPilot(settleContract(beginDeployment(assigned), false), pilot);
-	const saved = parseSavedCompany({ ...released, pilotWins: undefined, pilotService: undefined });
-	if (!saved) throw new Error('Could not load an older debrief');
-	expect(saved.lastResult?.squad?.some(function ({ pilotId }) { return pilotId === pilot; })).toBe(true);
-	const [next] = getContracts(saved);
-	if (!next) throw new Error('Missing the next contract');
-	const settled = settleContract(acceptContract(saved, next.id), false);
-	expect(settled.lastResult?.squad?.some(function ({ pilotId }) { return pilotId === pilot; }) ?? false).toBe(false);
-	expect(getRecruitOffers(settled)).toContainEqual(getPilot(pilot));
-});
-
-test('a dismissed pilot from a legacy save can rejoin their partner at home, including before their first win', function () {
+test('a dismissed veteran can rejoin their partner at home, including before their first win', function () {
 	const company = { ...createCampaign(317, 'career'), pilots: ['player', 'kite', 'flint'] as const, credits: 10_000 };
 	const dating = changeRelationship(company, 'kite', 'flint', 1, 'dating');
 	const released = dismissPilot(travelTo(dating, 'cinder'), 'flint');

@@ -1,14 +1,14 @@
 import { withPilots, withRigs, withWeapons } from './company-fixture';
 import { expect, test } from 'bun:test';
-import { createCampaign, getContracts, parseCampaign } from '../src/campaign';
+import { createCampaign, getContracts, parseSavedCompany } from '../src/campaign';
 import { advanceDays, getOwnedMech, queueRefit } from '../src/company';
 import { forecastCrew, resolveCrew } from '../src/crew-resolution';
 import type { PilotAssignment } from '../src/pilots';
 
 test('a reinforced contract lowers both crew checks by the amounts shown before commitment', function () {
-	const company = withPilots({ ...createCampaign(317, 'career'), planetId: 'system-6', credits: 10_000 }, 'flint');
-	const job = getContracts(company).find(function (offer) { return offer.kind === 'raid' && offer.tier === 1; });
-	if (job?.risk?.zone !== 'hostile') throw new Error('Missing the enemy-side raid at Nacre Reach');
+	const company = withPilots({ ...createCampaign(0, 'career'), planetId: 'system-23', companyReputation: 4_000, credits: 10_000 }, 'flint');
+	const job = getContracts(company).find(function (offer) { return offer.kind === 'raid'; });
+	if (job?.risk?.zone !== 'hostile') throw new Error('Missing the enemy-side raid');
 	const { risk, ...terms } = job;
 	const lineup = [{ pilotId: 'flint', frameId: 'kestrel' }] as const;
 	const prior = resolveCrew(company, { ...terms, reward: job.reward - risk.hazardPay }, lineup, 'flint');
@@ -21,7 +21,7 @@ test('a reinforced contract lowers both crew checks by the amounts shown before 
 });
 
 test('a Tempest with zero ammunition contributes to the preview and the actual demolition check', function () {
-	const hired = withPilots(withRigs({ ...createCampaign(2, 'career'), credits: 40_000 }, 'warden-b'), 'flint');
+	const hired = withPilots(withRigs({ ...createCampaign(17, 'career'), credits: 40_000 }, 'warden-b'), 'flint');
 	const company = withWeapons(hired, 'machine-gun', 'ppc');
 	const lineup = [{ pilotId: 'flint', frameId: 'warden-b' }] as const;
 	const demolition = function (shoulder: 'ppc' | null) {
@@ -44,14 +44,18 @@ test('a Tempest with zero ammunition contributes to the preview and the actual d
 });
 
 test('a posting keeps its dice across reload, waiting, and lineup edits while readiness changes the odds', function () {
-	const company = withPilots(withRigs({ ...createCampaign(23), credits: 20_000 }, 'warden'), 'flint', 'kite');
+	const company = withPilots(withRigs({ ...createCampaign(318, 'career'), credits: 20_000 }, 'warden'), 'flint', 'kite');
 	const posting = getContracts(company).find(function (contract) { return contract.kind === 'defend' && contract.tier === 1; });
 	if (!posting) throw new Error('Defense fixture requires a local posting');
 	const lineup = [{ pilotId: 'flint', frameId: 'warden' }, { pilotId: 'kite', frameId: 'kestrel' }] as const satisfies readonly PilotAssignment[];
 	const comparison = forecastCrew(company, posting, lineup, 'flint');
 	const planned = resolveCrew(company, posting, lineup, 'flint');
-	const reloaded = parseCampaign(JSON.stringify(company));
-	expect(resolveCrew({ ...reloaded, day: reloaded.day + 1 }, posting, [...lineup].reverse(), 'flint')).toEqual(planned);
+	const reloaded = parseSavedCompany(JSON.parse(JSON.stringify(company)));
+	if (!reloaded) throw new Error('Crew and posting failed to reload');
+	const waited = advanceDays(reloaded, 1);
+	const retained = getContracts(waited).find(function (job) { return job.id === posting.id; });
+	if (!retained) throw new Error('The defense disappeared before its deadline');
+	expect(resolveCrew(waited, retained, [...lineup].reverse(), 'flint')).toEqual(planned);
 	expect(planned.objective.chance).toBe(comparison.objectiveChance);
 	expect(planned.extraction.chance).toBe(comparison.extractionChance);
 
@@ -69,7 +73,7 @@ test('a posting keeps its dice across reload, waiting, and lineup edits while re
 });
 
 test('changing only field lead changes extraction odds without rerolling the posting or changing the objective', function () {
-	const company = withPilots(withRigs({ ...createCampaign(23), credits: 20_000 }, 'warden'), 'flint', 'kite');
+	const company = withPilots(withRigs({ ...createCampaign(318, 'career'), credits: 20_000 }, 'warden'), 'flint', 'kite');
 	const worn = { ...company, fleet: company.fleet.map(function (rig) { return { ...rig, integrity: 60 }; }) };
 	const posting = getContracts(worn).find(function (contract) { return contract.kind === 'defend' && contract.tier === 1; });
 	if (!posting) throw new Error('Missing defense posting');

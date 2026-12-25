@@ -1,3 +1,4 @@
+import { rigStats } from './rig-stats';
 import { isContainment } from './infestation';
 import { getWeapon } from './arsenal';
 import type { Campaign } from './campaign';
@@ -52,24 +53,25 @@ const FIRE_WINDOW_SECONDS = 24;
 
 const weaponPressure = function (mech: OwnedMech) {
 	const frame = getFrame(rigFrameId(mech.frameId));
-	const mounts = loadedMounts(mech.loadout, mech.reserves);
+	const stats = rigStats(mech.build);
+	const mounts = loadedMounts(mech.loadout, mech.reserves, mech.build);
 	const pressure = mounts.filter(usableMount).reduce(function (total, mount) {
 		const weapon = getWeapon(mount.weapon);
 		// Beam ratings are per second. Pulsed weapons emit a finite number of projectiles per cycle.
-		const cycleRate = weapon.kind === 'laser' ? 1 : weapon.projectiles / weapon.interval;
+		const cycleRate = stats.fireRate * (weapon.kind === 'laser' ? 1 : weapon.projectiles / weapon.interval);
 		const fireRate = weapon.ammunition ? Math.min(cycleRate, mount.rounds / FIRE_WINDOW_SECONDS) : cycleRate;
 		const damage = weapon.damage * fireRate;
 		const heat = weapon.heat * fireRate / weapon.projectiles;
-		const precision = (weapon.range / 800) / (1 + 2 * weapon.spread);
+		const precision = (weapon.range / 800) / (1 + 2 * weapon.spread * stats.spread);
 		return { damage: total.damage + damage, precisionDamage: total.precisionDamage + damage * precision, heat: total.heat + heat };
 	}, { damage: 0, precisionDamage: 0, heat: 0 });
-	const heatBudget = frame.cooling + HEAT_LOCK / FIRE_WINDOW_SECONDS;
+	const heatBudget = frame.cooling * stats.cooling + HEAT_LOCK * (1 + stats.coolant) / FIRE_WINDOW_SECONDS;
 	const heatFactor = pressure.heat > heatBudget ? heatBudget / pressure.heat : 1;
 	return {
 		damage: pressure.damage * heatFactor,
 		precisionDamage: pressure.precisionDamage * heatFactor,
-		speed: frameWeight(frame.id, mounts).speed,
-		incomingDamage: frame.incomingDamage,
+		speed: frameWeight(frame.id, mounts).speed * stats.mobility,
+		incomingDamage: frame.incomingDamage / stats.armor,
 	};
 };
 
@@ -126,8 +128,7 @@ const assessCrew = function (campaign: Campaign, contract: Contract, lineup: rea
 	const lead = getPilotStats(campaign, leaderId);
 	const chief = lead.appointment === 'chief';
 	// The live board assumes an extraction team is already on standby.
-	// Leave legacy generated agreements on their original odds.
-	const baseObjective = campaign.contractBoards ? 68 - getContractTier(contract).weaponTier * 4 : 58;
+	const baseObjective = 68 - getContractTier(contract).weaponTier * 4;
 	const objectiveChance = percentage(baseObjective + (objectiveStrength - 1) * 36 - opposition * 8 + (chief ? LEAD_OBJECTIVE_BONUS : 0));
 	const baseExtractionChance = percentage(78 + (extractionStrength - 1) * 28 - opposition * 5);
 	const extractionChance = percentage(baseExtractionChance + (lead.leadership - 1) * 3);
@@ -183,7 +184,7 @@ export const resolveCrew = function (campaign: Campaign, contract: Contract, lin
 	// Suppression is shared across the formation. The total repair burden
 	// still rises with squad size, without multiplying incoming fire per rig.
 	const threat = getContractTier(contract).weaponTier;
-	const exposureShare = campaign.contractBoards ? (.66 + .18 * threat) / Math.sqrt(members.length) : 1;
+	const exposureShare = (.66 + .18 * threat) / Math.sqrt(members.length);
 	const damage = members.map(function (member) {
 		const severity = Math.max(0, (damageRoll(seed, member.frameId) - 22) * .42 + pressure);
 		const exposure = Math.max(.75, 1.15 - .15 * member.capability.mobility);

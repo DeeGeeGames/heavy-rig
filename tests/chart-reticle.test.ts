@@ -1,5 +1,38 @@
 import { expect, test } from 'bun:test';
-import { placeChartReticle } from '../src/chart-reticle';
+import { chartMarkerScale, chartPoint, chartZoomLimit, placeChartReticle } from '../src/chart-reticle';
+import { directionalControl } from '../src/menu-focus';
+import { PLANETS } from '../src/universe';
+
+test('keyboard and D-pad can reach every star and leave it at overview and detail scales', function () {
+	const compact = 240;
+	for (const width of [compact, 800, compact * chartZoomLimit(compact)]) {
+		const radius = 14 * chartMarkerScale(width);
+		const markers = PLANETS.map(function (world) {
+			const point = chartPoint(world.x, world.y);
+			const x = point.x / 100 * width, y = point.y / 100 * width * .66;
+			return { id: world.id, getBoundingClientRect: function () {
+				return { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius };
+			} };
+		});
+		const paths = new Map(markers.map(function (marker) {
+			const neighbors = new Set<typeof marker.id>();
+			for (const direction of ['left', 'right', 'up', 'down'] as const) {
+				const next = directionalControl(markers, marker, direction);
+				if (next) neighbors.add(next.id);
+			}
+			return [marker.id, neighbors] as const;
+		}));
+		// A reachable star can still trap the player if all its exits point back
+		// to the same small cluster. Check both directions from every start.
+		for (const start of paths.keys()) {
+			const reachable = new Set([start]);
+			for (const id of reachable) {
+				for (const next of paths.get(id) ?? []) reachable.add(next);
+			}
+			expect(reachable.size).toBe(PLANETS.length);
+		}
+	}
+});
 
 test('aiming past the camera stop reaches edge systems without exposing the void', function () {
 	const beforeEdge = placeChartReticle(.2, 1200, 600);

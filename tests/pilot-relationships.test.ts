@@ -38,7 +38,7 @@ test('trust changes dispatch odds only when the pair flies together and preserve
 });
 
 test('a committed couple can retire together between sorties and leave their rigs, assignments and service records consistent', function () {
-	const company = withPods(roster(), 3);
+	const company = withPods({ ...roster(), credits: 2_000 }, 3);
 	expect(canStartRomance(company, 'flint', 'kite')).toBe(true);
 	expect(canStartRomance(company, 'glass', 'flint')).toBe(false);
 	expect(canStartRomance(company, 'player', 'kite')).toBe(false);

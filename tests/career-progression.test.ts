@@ -3,7 +3,7 @@ import { setPriority } from '../src/command-priority';
 import { planAutonomousDay } from '../src/autonomous-command';
 import { transferShipFunds } from '../src/ship-finances';
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, commitOperations, createCampaign, enableContractBoards, getContracts, parseSavedCompany, reviewOperations, settleContract, stageOperation, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, commitOperations, createCampaign, getContracts, parseSavedCompany, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { charterOffers } from '../src/charter';
 import { advanceDays, forecastCalendar } from '../src/company';
 import { canSplit, formSquad } from '../src/quick-lineup';
@@ -20,7 +20,7 @@ const reload = function (company: Campaign): Campaign {
 	if (!restored) throw new Error('Failed to restore day ' + company.day);
 	return restored;
 };
-const career = function (seed = 17) { return enableContractBoards(createCampaign(seed, 'career')); };
+const career = function (seed = 17) { return createCampaign(seed, 'career'); };
 const win = function (company: Campaign, id: string) {
 	const active = reload(commitOperations(stageOperation(company, id)));
 	expect(active.active?.id).toBe(id);
@@ -151,11 +151,15 @@ test('each new expedition against a surviving mature colony gets a fresh determi
 });
 
 test('a commissioned ship honors its saved employer orders and stops buying assets after containment', function () {
-	const company = withPilots(withRigs(withPods({ ...career(1), credits: 100_000, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
+	// Both employers offer eligible Tier 4 work on arrival. Exchange pays more.
+	const contested = travelTo({ ...career(5202), credits: 100_000, companyReputation: 4_000, events: { nextDay: 13 } }, 'system-46');
+	const company = withPilots(withRigs(withPods({ ...contested, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
 	const ship = 'carrier-1';
 	const promoted = commissionCarrier(company, 'flint');
 	const loaded = transferAsset(transferAsset(promoted, 'wayfarer', ship, { kind: 'rig', id: 'warden' }), 'wayfarer', ship, { kind: 'transport', id: 'transport-2' });
-	const assigned = reload(setPriority(loaded, ship, 'freeholds'));
+	const ready = transferShipFunds(loaded, ship, 'grant', 1_000);
+	expect(planAutonomousDay(ready).campaign.operations?.[0]?.contract.employer).toBe('exchange');
+	const assigned = reload(setPriority(ready, ship, 'freeholds'));
 	const action = planAutonomousDay(assigned);
 	expect(action.campaign.operations?.[0]?.contract.employer).toBe('freeholds');
 	expect(parseSavedCompany({ ...assigned, directives: { 'carrier-2': { kind: 'train' } } })).toBeUndefined();

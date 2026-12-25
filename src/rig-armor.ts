@@ -1,3 +1,5 @@
+import { rigStats } from './rig-stats';
+import type { RigBuild } from './rigs';
 import { getWeapon, type WeaponMount } from './arsenal';
 import { HEAT_RECOVERY, usableMount } from './combat-resources';
 import type { FrameId } from './frames';
@@ -24,7 +26,7 @@ export const armorColor = function (integrity: number) {
 const BANK_OUTAGE = 12;
 const capacity = { front: 50, left: 23, right: 23, rear: 16 };
 const penetration = { front: 1.2, left: 1.4, right: 1.4, rear: 1.8 };
-interface Armored { armor?: RigArmor | undefined }
+interface Armored { build?: RigBuild | undefined; armor?: RigArmor | undefined }
 
 export const rigDriveFactor = function (body: Armored) { return body.armor?.front === 0 ? .7 : 1; };
 export const coolingFactor = function (body: Armored, locked: boolean) {
@@ -32,7 +34,7 @@ export const coolingFactor = function (body: Armored, locked: boolean) {
 };
 
 export const restartSeconds = function (body: Armored, heat: number, cooling: number) {
-	return Math.max(0, heat - HEAT_RECOVERY) / (cooling * coolingFactor(body, true));
+	return Math.max(0, heat - HEAT_RECOVERY) / (cooling * rigStats(body.build).cooling * coolingFactor(body, true));
 };
 
 // In the field's downward-positive Y axis the rig's left lies counterclockwise.
@@ -61,15 +63,16 @@ export const armWeapon = function (frame: FrameId, mounts: readonly WeaponMount[
 
 // A section measures wear in points of the same hull integrity used in Engineering.
 // Only damage beyond the break benefits from penetration, including a single large hit.
-export const strikeRig = function (body: Armored, frame: FrameId, mounts: readonly WeaponMount[], turret: number, damage: number, time: number, incoming?: SpatialPoint, called?: Arm) {
+export const strikeRig = function (body: Armored, frame: FrameId, mounts: readonly WeaponMount[], turret: number, damage: number, time: number, incoming?: SpatialPoint, called?: Arm, onPenetration?: (points: number) => void) {
 	if (!incoming || damage <= 0 || Math.hypot(incoming.x, incoming.y) <= Math.abs(incoming.elevation)) return damage;
 	const facing = presentedSection(turret, Math.atan2(incoming.y, incoming.x));
 	const previous = body.armor;
 	const aimed = called && facing === 'front' && previous?.[called] !== 0;
 	const section = aimed ? called : facing;
 	const before = previous?.[section] ?? 1;
-	const absorbed = Math.min(damage, before * capacity[section]);
-	const remaining = Math.max(0, before - damage / capacity[section]);
+	const maximum = capacity[section] * rigStats(body.build).armor;
+	const absorbed = Math.min(damage, before * maximum);
+	const remaining = Math.max(0, before - damage / maximum);
 	const armor = { front: 1, left: 1, right: 1, rear: 1, ...previous, [section]: remaining, lastHit: section, hitAt: time };
 	if (before > 0 && remaining === 0) {
 		const loss = section === 'left' || section === 'right' ? armWeapon(frame, mounts, section) : undefined;
@@ -83,5 +86,6 @@ export const strikeRig = function (body: Armored, frame: FrameId, mounts: readon
 		}
 		body.armor = { ...armor, breach: { section, at: time, ...(loss ? { slot: loss.slot } : {}) } };
 	} else body.armor = armor;
+	if (damage > absorbed) onPenetration?.(damage - absorbed);
 	return (absorbed + (damage - absorbed) * penetration[section]) * (aimed ? .65 : 1);
 };

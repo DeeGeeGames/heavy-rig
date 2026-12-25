@@ -222,7 +222,15 @@ export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDi
 		if (neighbor) { focusMenuControl(neighbor); return; }
 	}
 	const chart = root.querySelector<HTMLElement>('.territory-viewport');
+	if (chart && focused?.closest('.chart-tools')) {
+		const target = direction === 'up' ? root.querySelector<HTMLElement>('[data-pane-target="route"]:enabled')
+			: direction === 'down' ? chart.querySelector<HTMLElement>('[data-reticle-target]:enabled')
+				?? chart.querySelector<HTMLElement>('.system-marker[aria-pressed="true"]:enabled') : undefined;
+		if (target) { focusMenuControl(target); return; }
+	}
+	const layers = direction === 'up' && chart?.contains(focused) ? root.querySelector<HTMLElement>('[data-chart-layer]') : undefined;
 	if (chart && focused === chart) {
+		if (layers) { focusMenuControl(layers); return; }
 		moveMenuFocus(root, direction, [chart, ...items.filter(function (item) { return !chart.contains(item); })]);
 		return;
 	}
@@ -231,6 +239,8 @@ export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDi
 		// Moving across the zoomed chart pans the next system into view.
 		const marker = directionalControl(items.filter(function (item) { return chart.contains(item); }), focused, direction);
 		if (marker) { focusMenuControl(marker); return; }
+		// Layer controls are right-aligned and may be far from the topmost star.
+		if (layers) { focusMenuControl(layers); return; }
 	}
 	moveMenuFocus(root, direction, chart ? items.filter(function (item) { return !chart.contains(item) || centerInViewport(item, chart); }) : items);
 };

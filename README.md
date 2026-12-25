@@ -17,9 +17,22 @@ independently. Depth outlines separate ships from the planet below.
 **New Career** starts aboard the Wayfarer on **day 1 at Meridian with
 750 credits and one Kestrel**, with a Rattler machine gun on each mount.
 
-On the command deck, **Company log** shows your next opportunity, the ship's
-next bill, progress toward a second carrier and dated company firsts. The
-suggestion is optional. Your first job can be any available contract.
+On the command deck, **Company log** shows your next opportunity, solo launch
+quote for your first job, ship bills and company milestones. Open
+**Contracts → Contract board** on Meridian and choose a Tier 1 job. Review **Pilots → Squad**,
+then confirm the day in **Calendar**. Deployment costs **5 CR per ton** across
+the squad, including fitted weapons and loaded ammunition. The stock Kestrel A
+weighs 46.4 t and costs 232 CR to deploy. A stock Specter A costs 256 CR.
+Changes to the squad or reserves update the quote. Failure and abort forfeit
+the launch fee. Restarting the same deployment incurs no second fee.
+
+In both Career and Campaign, the starter is **Common** with three unspent
+tuning points, one empty enhancement slot and **no boost**. You can sprint
+and take contracts immediately. To add Dash, buy a **Boost module** in
+**Market → Gear**. Select the rig in **Rig Bay**, open **Workshop** there
+or in **Engineering**, choose **Fit**, then **Review** and confirm the paid
+installation. Advance **Calendar** one day. Budget for both the purchase and
+the refit before spending your launch money.
 
 **Second Seat** is a standing recovery offer from the Meridian yard. Extract
 to earn 1,200 CR plus the 300 CR command fee. The yard delivers a 65% Specter A
@@ -57,8 +70,7 @@ or **Contracts → Campaign contracts**. Ordinary contracts stay available.
 Chapter Two, **The Cinder Signal**, opens with a lead on a courier recorder.
 The chart highlights Cinder and leaves departure up to you. Extract with
 the recorder to receive competing defense and demolition offers. Failed
-story sorties stay open for retry. Older Campaign saves keep their existing
-opening and Cinder progress. **Training Mission** repeats the standalone
+story sorties stay open for retry. **Training Mission** repeats the standalone
 Rig Bay tutorial and escape without changing either company save.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
@@ -112,9 +124,9 @@ The ship header shows your funds and location in every department.
 | Calendar | Review fleet orders and advance time. |
 | Starmap | Inspect systems and plot travel. |
 | Contracts | Inspect briefings, stage local contracts, and review fleet orders in Operations. |
-| Rig Bay | Inspect and refit owned rigs and see their pilot assignments. |
-| Market | Buy weapons and equipped rigs, or sell spare weapons and bare hulls. |
-| Engineering | Schedule repairs, inspect or cancel work orders, and check upkeep. |
+| Rig Bay | Choose a rig, check its pilot, change weapons and open Workshop. |
+| Market | Buy or sell rigs, weapons and enhancement gear. |
+| Engineering | Tune rigs, fit gear, schedule repairs, review orders, repay loans and check upkeep. |
 | Pilots | Hire or dismiss pilots, review their records, and assign pilots and rigs in Squad. |
 
 Open **Calendar** to advance one day, stop at the next fleet event, or choose a
@@ -144,13 +156,11 @@ travel and deployment consequences above its action button.
 Stage a contract to open **Pilots → Squad**. Assign up to four pilots and rigs per contract.
 Each pilot and rig can deploy once per day. Hire squadmates for 500 CR each in
 Pilots. Each planet has its own pool of three to five applicants. Each new
-applicant has a 10% chance to be female. Pilots recorded in older saves keep
-their identities. A pilot you hire travels with the company. Dismissed pilots can be
-hired again at home.
+applicant has a 10% chance to be female. A pilot you hire travels with the
+company. Dismissed pilots can be hired again at home.
 Pilots have 48 × 56 pixel portraits in Recruitment and Roster. Their
 registration determines their features, so returning pilots keep the same face.
 The Company Commander keeps the helmet portrait.
-Pilots from older saves with a service record can also return at their home port.
 
 The first contract you stage on a ship uses its preferred lineup. The briefing
 shows which pilots, rigs and transports it will reserve. The Contract board lists
@@ -158,6 +168,15 @@ the pilots on each staged job. **Ready** applies to that squad. **Needs squad**
 means there are no pilots assigned. **Blocked** names the conflict.
 Use **Roster** or **Rig Bay** to find a pilot or rig’s contract, or switch
 between staged contracts at the top of **Pilots → Squad**.
+
+Squad and Calendar show the launch fee for each lineup. Add the weight
+of all deployed chassis, fitted weapons and selected ammunition, then
+multiply by **5 CR per ton** and round once to the nearest credit.
+Enhancements add no weight. A 100 t squad costs 500 CR. Each carrier
+pays for its own launches before departure, separately from monthly
+upkeep. Resuming a saved deployment keeps the original payment.
+On low-paying jobs, compare a solo launch with the cost of dropping a full
+lance. **Damage cover** can offset repairs if you expect a difficult fight.
 
 The Commander can lead one mission per day. Story contracts, Meridian yard
 offers and emergency recovery require the Commander. Benching the Commander
@@ -236,6 +255,51 @@ commander is inside the zone. Stragglers and disabled rigs are recovered with
 their recorded damage. A disabled commander ends the sortie, and all pilots
 survive.
 
+### Tuning and enhancements
+
+Each rig has its own permanent tuning budget and enhancement slots. Check the
+actual numbers on a listing. Two copies of one variant can have different
+capacities, fitted gear and tuning. Industrial dealers are more likely to
+carry high-rarity rigs. Even a remote settlement can turn up a Legendary.
+
+| Rarity | Tuning points | Slots | Hull resale rate |
+| --- | ---: | ---: | ---: |
+| Common | 1–3 | 1 | 50% |
+| Uncommon | 3–5 | 1–2 | 57.5% |
+| Rare | 5–7 | 2–3 | 65% |
+| Exceptional | 7–10 | 3–4 | 72.5% |
+| Legendary | 10–12 | 4–5 | 80% |
+
+In **Workshop**, spend up to five points each on Armor, Cooling, Mobility
+and Fire rate. Concentrating three points gives a 9% bonus to one stat.
+Spreading them across three stats gives 2% each. Higher levels take more
+credits and days. Removing a level takes as long as fitting it and costs
+half as much. Moving a point also costs the new installation fee. Review
+the itemized cost and completion day before committing.
+
+| Level | Total bonus | Installation as share of chassis price | Days for this level |
+| --- | ---: | ---: | ---: |
+| 1 | 2% | 5% | 1 |
+| 2 | 5% | 6.5% | 2 |
+| 3 | 9% | 8% | 3 |
+| 4 | 14% | 9.5% | 4 |
+| 5 | 20% | 11% | 5 |
+
+Gear comes in Standard, Improved and Advanced grades. Each item occupies
+one slot and adds no mass. Ammo reserves, auxiliary heat sinks and reinforced
+plating stack. Other systems are limited to one of each kind per rig. Choose
+between boost, emergency coolant, radar, targeting, missile guidance,
+stabilizers and ECM. To move gear between rigs, complete removal on the
+first rig before fitting it on the second. Each step takes a day. Removal
+costs 5% of item value and installation costs 10%.
+
+Penetrating hits can damage an enhancement and cut its effect in half.
+Repair damaged gear in Workshop. Destroyed gear stops working and must
+be scrapped to free the slot. Check condition before buying secondhand
+or deploying a recovered rig.
+
+### Weapons and refits
+
 You can buy multiple copies of a variant and manage each rig separately. Every
 market frame arrives with a complete weapon loadout and standard ammunition.
 The starting Kestrel has both Rattlers fitted. Purchases arrive
@@ -247,12 +311,11 @@ Weapons and their mount positions persist between sorties. Refits that change
 the fitted weapon models or positions can change the default fire groups.
 The same four buttons always operate groups 1–4.
 
-The Market’s **Sell** tab accepts spare copies of any model and tier for 50% of
-their standard catalogue price, rounded down to whole credits. A hull sells for 50% of its
-bare value after deducting the standard cost to restore its current condition,
-with a minimum payout of zero. All fitted weapons return to stores. For an intact
-Kestrel A with its starting fit, the hull brings in 3,500 CR and each of its two
-tier 0 Rattlers can then sell for 250 CR.
+The Market’s **Sell** tab pays 50% of catalogue price for spare weapons,
+rounded down. A rig's hull quote accounts for rarity, capacity, installed
+tuning and damage. Fitted weapons return to stores. Installed enhancements
+sell with the hull for half their current value. Remove any you want to keep
+in Workshop before selling the rig. Sell loose enhancements in **Market → Gear**.
 Sales take no calendar time. Selling a rig clears its assignments and requires
 another deployment-ready rig. Finish or cancel any work order on the hull first.
 
@@ -278,27 +341,44 @@ Recovering a wreck adds a one-time charge of 20% of its chassis price, bringing
 a full rebuild to 50%. Engineering charges when the repair is queued and refunds
 that payment on cancellation. The hull reaches the selected target on the due day.
 
-When the local faction is willing to do business and no rig can deploy or return
-to service from existing work, Engineering can finance the shortfall on one
-recovery order. The balance becomes due when
-the work finishes, and up to 25% of each successful contract payout goes
-toward it. Where there are no local contracts, Engineering reserves an
-affordable jump fare to paying work when possible.
+An independent lender offers the Wayfarer **one emergency loan at a time**,
+regardless of faction standing. Review the cash payment, amount borrowed,
+premium and total due before confirming.
+
+- **Engineering → Condition** can finance an armed wreck when no other
+  armed rig can return to service. Choose a target hull. The lender covers
+  the repair shortfall and reserves a solo launch, even where the local
+  faction refuses repairs. The loan starts when the work finishes.
+  Canceling before then refunds your payment and releases the loan offer.
+- **Starmap → Finance travel** pays the fare shortfall for a trip to
+  eligible work and departs immediately. If a rig is ready, the loan also
+  covers the cheapest solo launch. Postings may change in transit.
+- **Pilots → Squad → Finance launch** covers the shortfall for the
+  Commander's staged lineup. Reserved launch funds can only pay for
+  Commander-led deployments.
+
+The lender adds a one-time **20% premium** and withholds **20% of
+Wayfarer contract earnings** after sponsorship and before upkeep, up to
+the balance due. Borrowing 500 CR means repaying 600 CR. A 1,000 CR
+payout puts 200 CR toward that balance. Zero earnings and other carriers'
+operating accounts incur no deductions. Check the balance or pay any part
+early without penalty in **Engineering → Upkeep & log → Repay early**.
+If already in debt, check Contracts for full sponsorship.
 
 The Rig Bay keeps a color-coded hull gauge visible on every page, including
 phones: green for intact, amber for damaged, and red for critical or disabled
 frames. Open the repair estimate beside the gauge to see how your target affects
 the cost, remaining credits, and ready day before scheduling the work.
 
-A frame can have one repair or refit order at a time and cannot deploy while
+A frame can have one repair, refit or Workshop order at a time and cannot deploy while
 that work is underway. Different frames have separate crews and work in
 parallel. A damaged frame above 0% can deploy if it has at least one installed
 usable weapon with ammunition, or an energy weapon. A destroyed, unarmed, or completely dry frame cannot deploy. The Rig Bay requires staged
 loadout edits to be applied, queued, or discarded before launch.
 
 In **Calendar**, choose one day or the completion date of a specific Engineering order.
-Each shared campaign day advances work aboard every carrier, including ships in transit. Waiting
-does not reroll the board, but monthly upkeep can come due. Calendar time does not advance
+Each shared campaign day advances work aboard every carrier, including ships in transit. While you wait,
+postings can expire, fronts can shift and monthly upkeep can come due. Calendar time does not advance
 while the browser is idle. A staged contract can remain open
 while the crew finishes work; company changes and calendar advancement are
 locked during a deployment.
@@ -342,41 +422,62 @@ relief chart shows the generated terrain, roads, drop point, and objective sites
 Open a posting to read its briefing and stage the operation. Back returns to
 the same posting on the Board or the same story offer on Signal.
 
-The Starmap charts **79 systems** across the Wayfarer Reach. The Frontier
-Freeholds, Ferric Combine, and Signal Accord hold contiguous territories with
-irregular borders; outer systems can remain unclaimed. Select a star to inspect
-its controller, biome, and conflict status. Orange dashed rings mark conflict
-zones. Zoom with the controls or wheel, drag to pan, and use Intel's conflict
-buttons to cycle active fronts. Keyboard/controller focus reveals offscreen
-systems when zoomed. Phone layouts open system Intel as a separate page.
+The Starmap charts **160 systems** across the Wayfarer Reach. Six powers
+compete for territory — the Frontier Freeholds, Ferric Combine, Signal Accord,
+Vanguard Directorate, Meridian Exchange and Ashen Covenant. Starting a new
+Career or Campaign randomizes faction home ports and borders. A power that
+dominates a trade corridor in one run may be surrounded by rivals in the next.
+You always begin at Meridian, a secure port that can belong to any of the
+six powers. System names and jump distances stay the same. The
+default map shows ownership and conflict intensity. Use the wheel or zoom
+controls, drag to pan and open the legend to read the overlays.
 
-**Starmap → War reports** shows upcoming offensives, their supply bases,
-the time left to intervene and a forecast. The first assaults resolve on
-days 13, 19 and 25 of a fresh Career. Each faction can launch another
-offensive 18 days after its last one. An attacker that loses its supply base
-cannot press the attack. The defending faction can hold with a large enough
-local lead. Garrison pressure fades over 90 days. The factions resolve these
-operations even if the company stays in port.
+- **Difficulty** shows local tier bands and distinguishes eligible work,
+  locked jobs and empty boards. For low-risk work, look for an eligible
+  secure interior. Remote intel summarizes employers and tier access.
+  Exact objectives, pay and terms appear on the local board after arrival.
+- **Military intel** shows attack directions and trends. Open **War reports**
+  for targets, supply bases and deadlines. You can fight at the
+  objective or cut the supply line. Offensives continue while you wait.
+
+Check **War reports** for treaties, proxy sponsors and war exhaustion.
+Agreements can dissolve before their stated date. A defeated faction can
+organize raids from an occupied port. Support its resistance to improve the
+odds of liberation or back the garrison to suppress it.
+
+Military pressure falls with distance from assault targets and supply bases.
+Even on the same border, defended routes can stay quiet. The strongest local
+threat sets the pace. Overlap adds up to eight points, capped at 100.
+
+Local danger sets mission tiers. Raising company rank changes what you can
+accept. You can still find quiet systems after reaching the highest rank.
+A novice can travel to an active war and find every job locked.
+
+| Local danger | Mission tiers |
+| --- | --- |
+| Secure interior | 1–2 |
+| Outer settlement | 2–3 |
+| Outskirts | 3–4 |
+| Low conflict | 4–6 |
+| Moderate conflict | 5–7 |
+| High conflict | 7–9 |
+| Major hotspot | 8–10 |
 
 The briefing forecasts a win or loss and Calendar previews the combined effect
 of simultaneous victories. Extra ships and crews let you contest more places
 before the deadlines. Contract pay never sets the size of the territory change.
 
-Borders evolve as calendar days pass. New ordinary contracts
-show **Strategic impact** beside the pay. The briefing explains the target’s role on
-the front. A successful sortie shifts 2–7 local influence points toward the employer
-and away from its opponent. Failure or abort reverses 1–3 points. Each faction’s local
-influence is capped at ±18, affects nearby space, and persists across reloads.
-The debrief shows each sortie’s actual influence change and compares the front at
-departure and return. It calls out a change of control or a front going quiet after
-all player and crew sorties have settled. Previously agreed and authored contracts
-retain their six-point win and three-point reversal.
+Peaceful systems offer security work against criminals, smugglers and other
+independent forces. These opponents have no territorial claims or faction
+standing penalties. On military jobs, check the briefing for **Strategic
+impact** and diplomatic consequences. Allied, coalition and proxy relationships
+can affect other factions.
+The debrief reports the outcome and any change of control.
 
 Ordinary postings also show territorial risk from the employer’s perspective.
 On the **Friendly side**, the employer leads by at least six local influence points
 and offers standard pay against the usual opposition. On the **Enemy side**, the
-opponent leads by at least six points. Closer contests and unclaimed conflict
-zones count as the **Front line**.
+opponent leads by at least six points. Closer contests count as the **Front line**.
 
 Front-line contracts include **10% hazard pay** and add 10% more mobile hostiles,
 rounded to the nearest unit with a minimum of one extra. Enemy-side contracts
@@ -391,49 +492,60 @@ Its tanks arrive 18 seconds later on the next tank-bearing local defense you com
 to lead against it. The defense briefing identifies the delay. A crew can earn the
 disruption, and sending a crew to defend preserves it for a later player-led sortie.
 
-Only conflict zones post ordinary contracts. Most zones carry one to three jobs.
-Taking a job off the board uses its slot whether the sortie succeeds, fails, or
-is aborted. Slots refill one at a time, four to six calendar days after settlement.
-Staging, reloading, and jumping do not reroll offers. Story transmissions can offer
-work in quiet systems and do not use these slots. The two factions with competing local
-influence supply employers and opponents; briefings describe their settlement,
-industrial, or relay interests. Quiet interiors and unclaimed systems away from
-a contested front have no military work. Accepted contracts keep their factions,
-objective, and payment even as time moves the border. Unaccepted listings can
-change if the front breaks up or its participants change. Carriers travel **3.2 light-years per day**, rounding up to a whole day.
+Check expiry before waiting for repairs. Routine postings last 15–30 days
+and urgent military work lasts 5–10. Political changes can invalidate an
+offer sooner. Use **Sign for later** in a local briefing to reserve one
+posting while you refit or travel. Your captains leave it for you. Staging
+alone reserves a squad but does not protect the offer from expiry.
+A used slot normally refills four to six days after settlement,
+even on failure or abort. Story work uses separate offers. If an employer
+withdraws a signed assignment, review a replacement when available or
+collect 20% of the original fee before deductions without losing reputation.
+
+Carriers travel **3.2 light-years per day**, rounding up to a whole day.
 The fare is **250 CR per 25 light-years or part thereof**, payable at departure.
 Meridian to Cinder is 21 light-years and takes seven days for 250 CR.
-The Starmap shows the fare, duration and current eligible postings.
-Remote listings show today’s offers even when the carrier cannot afford passage. If a local board is depleted, it shows when the next posting is expected.
+The Starmap shows the fare, duration and current tier access. Review the
+local board on arrival. A depleted board shows when new work is expected.
 Resolve or remove a carrier's staged contracts before ordering that ship to travel.
-A named posting stays available to other ships during the trip. If it disappears,
-the arriving ship reports the missed order and holds. A confirmed jump follows the Wayfarer from its
+A confirmed jump follows the Wayfarer from its
 four-drive afterburn over the departure world to orbit at the destination.
 **Skip Jump** goes straight to the arrival Starmap or the plotted story signal.
 
-If the Wayfarer has no eligible local work, the command deck points out when
-a withdrawal from carrier accounts can cover the fare to work elsewhere.
-If the company cannot afford passage, look for **Lifeline** on the local board. Preparing the squad
-clears Hold. Lead the recovery yourself, collect the convoy data and extract
-for 800 CR plus the 200 CR lead fee. The job costs no faction standing and has
-no effect on borders. If the sortie fails, you can retry while stranded.
+### Recovery and sponsorship
 
-The Frontier Freeholds, Ferric Combine, and Signal Accord post work against
-one another. The briefing shows both sides, payment, and reputation changes
-before deployment. Committing the day charges 6–16 opposition standing per contract.
-Successful extraction earns 8–18 employer favor and the posted payment. Failure
-or abort earns neither and retains the original opposition penalty. Faction
-standing is bounded to −100…100 and gates employer access. Local-tier contracts
-remain available even with hostile factions. Standing at the time of posting
-adjusts the employer's base contract pay before territorial hazard pay. Existing
-offers keep their quoted rewards, and campaign story contracts keep their authored terms.
+If the Wayfarer runs out of eligible local work, check **Company log** for
+a route or funds you can withdraw from another carrier. If stranded, open
+**Contracts → Contract board** and look for **Lifeline**. Lead this independent
+job yourself. Recover the convoy data and extract for 800 CR plus the 200 CR
+lead fee before deductions. The job costs no standing and has no effect on
+borders. Retry while stranded.
+
+If you cannot afford to deploy, open an eligible local briefing before
+staging a squad. Choose **Full support** for full sponsorship. The sponsor
+covers a loaner and its launch for 50% of the payout, even with an existing
+loan. **Borrow rig** alone costs 35%
+and leaves you responsible for launch. If you cannot afford the trip,
+**Sponsor passage** on the Starmap takes 15% of your next payout. A full
+deal includes passage assistance. The loaner returns after success, failure
+or abort. Sponsorship leaves reputation and standing awards intact.
+
+### Faction standing
+
+The briefing shows both sides, payment and projected standing changes.
+Check **Contracts → Standings** to see where you stand with each employer.
+Standing ranges from −100 to +100 and affects base pay before hazard pay.
+Committing military work costs opposition standing. Successful extraction
+earns employer favor. Failure or abort keeps the original standing cost.
 
 The faction controlling the current system sets weapon and rig purchase prices
-and Engineering repair rates. Unclaimed systems charge standard prices. At −80
-standing or worse, a faction stops buying and selling equipment and refuses new
-repairs, including recovery repairs. Already queued work continues. Buyback
-prices are unchanged where trade is allowed. Check **Standings** for each
-faction's terms and **Starmap → Intel** for the destination's rates on arrival.
+and Engineering repair rates. Local specialties can carry discounts. A trade
+agreement reduces the local standing rate by five percentage points, down to
+a minimum of 50% of standard prices. At −80
+standing or worse, a faction stops buying and selling equipment and refuses
+new repairs. Already queued work continues and an independent recovery
+loan may still be available. Check **Standings** for each
+faction's terms and **Starmap → Intel** for the destination's current rates.
 
 | Standing | Label | Base contract pay | Purchase and repair prices |
 | --- | --- | ---: | ---: |
@@ -490,14 +602,18 @@ settlement includes the closing payroll and upkeep, then remits whole credits up
 to available cash. A loss produces zero payout. Each month starts a new profit
 calculation. Unpaid bills remain due and future receipts pay them first.
 
-Company reputation is separate, permanent progression earned only by successful
-extraction. New companies start at rank 1 with mission tier 1 and weapon tier 0.
-Failures, aborts, travel, waiting, and training grant no company reputation;
-failed work does not remove earned reputation. Rank thresholds are 0, 400, 1,000,
-1,800, 2,800, 4,000, 5,600, 7,600, 10,000, 12,800, 16,000, 20,000, 24,800, 30,400,
-and 36,800.
+### Company reputation and access
 
-| Company rank | Mission tier | Weapon quality | Reputation per extraction |
+New companies start at rank 1 with a base mission limit of Tier 1 and
+weapon quality 0. Successful extraction earns reputation. Failure loses
+half the usual award, rounded up. Abandoning a commitment loses the full
+award. Rank can fall. Victories recover lost progress faster until you
+regain your previous best. Waiting, travel and training earn nothing.
+
+Rank thresholds are 0, 400, 1,000, 1,800, 2,800, 4,000, 5,600, 7,600, 10,000,
+12,800, 16,000, 20,000, 24,800, 30,400 and 36,800.
+
+| Company rank | Base mission limit | Weapon quality | Base reputation per extraction |
 | --- | --- | --- | --- |
 | 1 | 1 · Local | 0 | 50 |
 | 2 | 2 · Patrolled | 0 | 65 |
@@ -510,32 +626,30 @@ and 36,800.
 | 12 | 9 · Elite | 4 | 330 |
 | 15 | 10 · Legendary | 5 | 450 |
 
-In conflict zones, the board lists postings at or below the tier unlocked by
-your company rank, with the toughest work first. Each posting still requires
-sufficient employer standing, and local work is available even at hostile
-standing. Lower-tier postings pay less than tougher postings of the same type.
-The briefing describes the opposing forces.
+Each employer adjusts the base mission limit. From −59 to −20 standing,
+subtract one tier. From −19 to +19, use the base limit. At +20 add one
+tier, and at +60 add two instead. Limits stay between Tier 1 and Tier 10.
+At −60 or worse that faction refuses ordinary work. Look for a reconciliation
+job in its territory to restore access. Travel stays open regardless of standing.
+
 Tiers 1–2 lean on vehicles and fixed defenses. Look for a Duel or a scout
 at a road outpost on Area Clearance jobs to face a rival rig early. Priority
 Target contracts mark a command helicopter at tier 1 and a command tank at
 tier 2. Heavy rigs and missile VTOLs enter at tier 7.
 Tougher contracts increase force size, vehicle and facility durability, enemy
 weapon quality, and payment. The selected game difficulty applies on top of
-contract tier. Existing generated contracts already accepted or staged under
-the six-tier curve keep their original terms and opposition.
+contract tier.
 
-The weapon catalogue stocks each model at the highest tier unlocked by your
+The weapon catalogue normally stocks each model at the tier unlocked by your
 company rank. The listing and item details show the tier alongside the name.
 
 Company rank determines which chassis price bands a dealer can offer. Each rig listing includes a
 complete random package compatible with its hardpoints, with standard ammunition
 and weapons at the highest unlocked quality or one quality below it. Rank 1
-packages contain only tier 0 weapons. Packages stay fixed during browsing,
-purchasing, waiting, and reload; a jump, settled contract, or quality unlock
-refreshes the offers. Package mass stays within 110% of recommended operating
-weight. Prices include equipment above the base chassis package value, and the
-confirmation and purchased rig match the displayed offer. Restocking leaves
-each owned rig's fitted weapons in place.
+packages contain only tier 0 weapons. Browsing and reloading preserve each
+offer. Buying a rig replaces that listing. A jump, settled contract or grade
+change can refresh stock. Package mass stays within 110% of recommended
+operating weight. Check the exact hull, loadout and price before confirming.
 
 | Contract | Surface objective |
 | --- | --- |
@@ -661,8 +775,9 @@ outposts on the outer roads, each with its own defenders.
 
 A sortie uses each assigned frame's saved integrity and installed weapons. There
 are **no random weapon drafts, combat repair/coolant pickups, or field-service
-upgrades**. Every rig carries two coolant charges. Cooling and venting
-manage reactor heat; neither repairs frame damage. Difficulty settings affect
+upgrades**. Fit **Emergency coolant** to avert one shutdown per sortie.
+It purges 50%, 75% or 100% of maximum heat according to grade. Venting
+early consumes the same charge. Training can supply practice charges. Difficulty settings affect
 the next deployment's hostile armor and damage.
 
 Company sorties save the committed day at launch. Pause keeps the live attempt
@@ -684,13 +799,11 @@ Each family shares its faceted body and articulated legs. Its cartridges and spe
 Longbow keeps its three original IDs. Rook Lancer and Escort, and Morrow Saturation and Pursuer, use distinct IDs to preserve the retired prototypes’ equipment contracts.
 Each variant has its own crew, equipment, ammunition settings, and condition;
 shared weapon inventory prevents double allocation. Dealer purchases include a
-complete random loadout within unlocked weapon quality. Dealer rigs arrive at
-30–95% hull integrity, with the estimated repair cost deducted from their price.
-The Market lists the hull condition, included weapons and ammunition, and loaded
-weight before purchase. Stock refreshes after a jump or contract settlement,
-not while browsing, waiting, buying, or reloading. The tables below describe
-baseline loadouts and base prices. Included weapons remain ordinary inventory copies that can be removed
-and refitted elsewhere.
+complete random loadout within unlocked weapon quality. Factory rigs arrive
+at full integrity with no tuning or enhancements. Secondhand rigs have
+30–95% integrity and can have tuning and gear, including damaged modules.
+Check the repair estimate alongside the fitted package and loaded weight.
+The tables below describe baseline loadouts and base prices.
 
 | Chassis | A | B | C |
 | --- | --- | --- | --- |
@@ -845,7 +958,7 @@ on the selected target. Trident missiles release the whole fan at once. Their
 base projectile speeds are 2,400 m/s and 2,160 m/s respectively, with a 2,000 m
 base range for both.
 
-Weapon quality runs from **tier 0 through tier 5**. The Market stocks eight
+Weapon quality runs from **tier 0 through tier 5**. The Market normally stocks eight
 models from the [weapon catalog](src/arsenal.ts), each at your company's highest unlocked grade.
 Weapons have no hull-style wear or repair costs. The item panel displays damage,
 firing cycle, range, sustained heat, projectile speed, and spread.
@@ -888,18 +1001,19 @@ within the displayed mount limit; energy and empty slots carry zero reserves.
 
 Each mount has its own cooldown. All installed weapons track the same turret
 and share reactor heat. Guided missiles need a target at least 1,000 m away.
-Lock takes 1.5s (0.8s on the Pursuer). Losing selection resets the lock
+Base lock time is 1.5s (0.8s on the Pursuer). The strongest nearby hostile
+ECM field delays acquisition against targets it covers. Losing selection resets the lock
 immediately. Missiles already in flight keep their guidance. If the target stays
 selected, a tracking interruption such as cover starts draining the lock after 0.3s.
 A missile whose target is lost continues straight. Rockets keep
 their launch heading. Cluster warheads deal 60% of direct damage to nearby
 frames; particle bolts hit each pierced frame once.
 
-At 100 heat, player, allied and enemy rigs shut down. Drive, steering, torso
+At 100 heat, a rig without a ready emergency coolant charge shuts down. Drive, steering, torso
 aim, weapons and coolant stay offline until automatic restart at 35 heat.
 Cooling speeds up by 50% during shutdown. A breached rear plate still slows
-cooling. Vent before reaching the limit. One charge purges 55 heat. Holding
-the control spends only one charge, and a cold reactor consumes none.
+cooling. Vent before reaching the limit to spend your charge manually.
+Training charges purge 55 heat. A cold reactor consumes none.
 There is no combat resupply.
 
 Enemy equipment follows the same weapon-family rules: scouts carry light ballistic
@@ -979,12 +1093,12 @@ and its roof autocannon is weapon 3.
 | Move sideways in Arcade or turn in Tank | A/D or left/right | Left stick left/right | Drag left stick left/right |
 | Aim independent turret | Mouse. Hold the reticle on a contact for guided fire | Right stick rotates or points, depending on torso aim setting | Tap a hostile or NEXT to track; empty ground aims manually |
 | Camera zoom | Mouse wheel | X / Square / Switch Y cycles zoom | Hold ZOOM and drag up or down |
-| Dash in supported Instant Action duels | Space | East face button | DASH |
+| Dash with a working Boost module | Space by default | East face button | DASH |
 | Fire group 1 | Left mouse / hold 1 or Space when dash is unavailable | RT / R2 | Arm Group 1; hold FIRE |
 | Fire group 2 | Right mouse / hold 2 or E | LT / L2 | Arm Group 2; hold FIRE |
 | Fire group 3 | Middle mouse / hold 3 or Q | RB / R1 | Arm Group 3; hold FIRE |
 | Fire group 4 | Back/thumb mouse / hold 4 or F | LB / L1 | Arm Group 4; hold FIRE |
-| Coolant purge | V | North face button | Vent coolant |
+| Vent an available coolant charge | V | North face button | VENT |
 | Pause / resume | Escape | Menu | Pause |
 | Ship Game Menu | Top-left menu icon or Escape at the department root | Menu / Options / + | Top-left menu icon |
 | Pilot Handbook aboard ship | H | Select / View or north face button | Menu → Pilot Handbook |
@@ -1070,8 +1184,11 @@ the legs. The short tick points along the legs. The four arcs around
 your rig track torso armor. Teal, yellow, orange and red show the progression
 from intact to breached.
 
-In Instant Action duels, Kestrel, Warden and Blackstep can dash in the
-direction held on the movement stick or keys. With no direction held, dash
+Any rig with a working **Boost module** can dash. Instant Action duels issue
+a Standard module. A damaged module gives half thrust and a destroyed or
+removed module disables Dash. Bind Dash in Settings. At the default keyboard
+bindings, Space fires group 1 until a working module takes it over for Dash.
+Choose a direction with the movement stick or keys. With no direction held, dash
 follows your current travel and does nothing at rest. The rig resumes its
 previous speed and throttle along the new heading. In Tank the legs turn
 during the dash, preserving reverse travel. Stop clears cruise.
@@ -1341,13 +1458,16 @@ The game adds no custom events and disables Google signals and ad personalizatio
 ### Save compatibility
 
 Campaign and Career use separate browser-local slots,
-`heavy-rig:company:campaign:v1` and `heavy-rig:company:career:v1`. Each
-retains a previous save for automatic recovery. Existing
-`heavy-rig:campaign:v8` saves open in their matching mode. Older companies
-without a mode open in the Campaign slot with their original progress. Existing
-in-flight companies keep their committed mission and restart from launch with
-their original hull condition and supplies. Older battlefield snapshots are
-ignored. Earlier v1–v7 namespaces are purged on save.
+`heavy-rig:company:campaign:v1` and `heavy-rig:company:career:v1`. The
+company inside a save or portable backup must be version 9. Earlier companies
+require a fresh start. Select **New Campaign** or **New Career** and confirm
+to replace that slot. Cancelling, backing out or restarting leaves the save
+untouched. Earlier single-slot data stays in place and is never imported.
+
+Each browser slot keeps a previous save. If the primary is unreadable and
+the backup is current, **Continue** asks before recovering that backup over
+the primary. A committed mission restarts from launch with its original hull
+condition, supplies and crew.
 Preferences remain under `heavy-rig:profile:v1`; historical classic records in
 that profile are retained but the classic operation is no longer a playable mode.
 

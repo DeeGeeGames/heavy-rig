@@ -1,12 +1,14 @@
+import { deploymentFee } from '../src/deployment-fees';
 import { expect, test } from 'bun:test';
-import { abandonContract, commitOperations, createCampaign, fieldLeadFee, getContracts, parseSavedCompany, settleContract, stageOperation, type Campaign } from '../src/campaign';
+import { ensureContractBoard, abandonContract, commitOperations, createCampaign, fieldLeadFee, getContracts, parseSavedCompany, settleContract, stageOperation, type Campaign } from '../src/campaign';
 import { commissionCarrier, transferAsset } from '../src/carriers';
-import { availableWeapons, checkpointDeployment, deploymentIssue, MAX_INVENTORY } from '../src/company';
+import { advanceDays, availableWeapons, checkpointDeployment, deploymentIssue, MAX_INVENTORY, queueWorkshop, quoteRigSale } from '../src/company';
 import { addRecoveredRig, setContractTerms } from '../src/contract-terms';
-import { generateMissionField, missionHostileCount, mobileOpposition } from '../src/missions';
-import { rigFrameId } from '../src/rigs';
-import { shipAccount } from '../src/ship-finances';
+import { salvageBuild, generateMissionField, missionHostileCount, mobileOpposition } from '../src/missions';
+import { rigFrameId, type Enhancement } from '../src/rigs';
+import { shipAccount, transferShipFunds } from '../src/ship-finances';
 import { CARRIER_RIG_BERTHS } from '../src/transports';
+import { gearValue, newPlan } from '../src/workshop';
 import { withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (campaign: Campaign): Campaign {
@@ -16,7 +18,7 @@ const reload = function (campaign: Campaign): Campaign {
 };
 
 test('salvage follows the target into a usable fitted rig with a unique identity and settles once after restart', function () {
-	const start = { ...createCampaign(25, 'career'), companyReputation: 1200 };
+	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-89', companyReputation: 1200 }, 'system-89');
 	const target = getContracts(start).find(function (job) { return job.kind === 'assassination' && job.tier === 3; });
 	if (!target) throw new Error('Missing priority target');
 	const staged = reload(setContractTerms(stageOperation(start, target.id), target.id, 'salvage'));
@@ -31,6 +33,7 @@ test('salvage follows the target into a usable fitted rig with a unique identity
 	expect(targetSpawn?.frameId).toBe(rigFrameId(receipt.rigId));
 	expect(receipt.rigId).toBe('kestrel#2');
 	expect(returned.fleet[1]).toMatchObject({ frameId: receipt.rigId, integrity: receipt.integrity, loadout: ['machine-gun:t1', 'machine-gun:t1'] });
+	expect(returned.fleet[1]?.build).toEqual(salvageBuild(target));
 	expect(receipt.integrity).toBeLessThan(100);
 	expect(deploymentIssue(returned, receipt.rigId)).toBeUndefined();
 	expect(returned.inventory['machine-gun:t1']).toBe(2);
@@ -49,17 +52,42 @@ test('salvage follows the target into a usable fitted rig with a unique identity
 	expect(cashed.lastResult?.termsReceipt).toEqual({ kind: 'full' });
 	expect(cashed.inventory).toEqual(full.inventory);
 	expect(cashed.fleet).toEqual(full.fleet);
-	expect(cashed.credits).toBe(full.credits + target.reward + fieldLeadFee(target));
+	expect(cashed.credits).toBe(full.credits - deploymentFee(full, full.lineup) + target.reward + fieldLeadFee(target));
+});
+
+test('recovered enhancements retain field damage and cannot yield spare copies when scrapped', function () {
+	const start = ensureContractBoard({ ...createCampaign(12, 'career'), planetId: 'system-131', companyReputation: 10_000 }, 'system-131');
+	const target = getContracts(start).find(function (job) { return job.kind === 'assassination' && job.tier === 7; });
+	const build = target && salvageBuild(target);
+	if (!target || !build || build.equipment.length < 2) throw new Error('Missing outfitted target');
+	const launched = commitOperations(setContractTerms(stageOperation(start, target.id), target.id, 'salvage'));
+	const damaged = { ...build, equipment: build.equipment.map(function (item, index): Enhancement {
+		return { ...item, condition: index === 0 ? 'damaged' : 'destroyed' };
+	}) };
+	const intact = settleContract(launched, true);
+	const recovered = reload(settleContract(launched, true, undefined, false, damaged));
+	const rig = recovered.fleet[1], survivor = damaged.equipment[0];
+	if (!rig || !survivor) throw new Error('Expected the damaged target aboard');
+	expect(rig.build).toEqual(damaged);
+	expect(intact.fleet[1]?.build).toEqual(build);
+	expect(recovered.credits).toBe(intact.credits);
+	expect(quoteRigSale(recovered, rig.frameId)?.extras).toBe(Math.floor(gearValue(survivor) / 2));
+	expect(settleContract(recovered, true)).toBe(recovered);
+	const order = queueWorkshop(recovered, rig.frameId, { ...newPlan(rig), remove: [1], repair: [0] });
+	const restored = reload(advanceDays(reload(order), 2));
+	expect(restored.fleet[1]?.build).toEqual({ ...build, equipment: build.equipment.slice(0, 1) });
+	expect(restored.enhancements ?? []).toEqual([]);
+	expect(restored.credits).toBeLessThan(recovered.credits);
 });
 
 test('concurrent terms separate crew salvage and ship income from the commanderâ€™s new damage benefit', function () {
-	const start = withPilots(withRigs(withPods({ ...createCampaign(1, 'career'), credits: 90_000, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
-	const commissioned = commissionCarrier(start, 'flint');
+	const start = withPilots(withRigs(withPods({ ...createCampaign(8, 'career'), credits: 90_000, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
+	const commissioned = transferShipFunds(commissionCarrier(start, 'flint'), 'carrier-1', 'grant', 1000);
 	const staffed = transferAsset(transferAsset(commissioned, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }), 'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
 	const stationed: Campaign = { ...staffed, fleet: staffed.fleet.map(function (rig) { return { ...rig, integrity: 80 }; }),
-		carriers: staffed.carriers?.map(function (ship) { return { ...ship, planetId: 'system-4' as const }; }) ?? [] };
+		carriers: staffed.carriers?.map(function (ship) { return { ...ship, planetId: 'iolith' as const }; }) ?? [] };
 	const [home] = getContracts(stationed);
-	const away = getContracts(stationed, 'system-4').find(function (job) { return job.tier === 1 && job.kind === 'demolition'; });
+	const away = getContracts(stationed, 'iolith').find(function (job) { return job.tier === 1 && job.kind === 'demolition'; });
 	if (!away || !home) throw new Error('Missing postings');
 	const staged = stageOperation(stageOperation(stationed, home.id), away.id, 'carrier-1');
 	const negotiated = setContractTerms(setContractTerms(staged, away.id, 'salvage'), home.id, 'cover');
@@ -67,26 +95,25 @@ test('concurrent terms separate crew salvage and ship income from the commanderâ
 	const result = reload(settleContract(checkpointDeployment(launched, 70, 2), true));
 	const [local, remote] = result.lastOperationDay ?? [];
 	expect(local?.termsReceipt).toEqual({ kind: 'cover', reimbursement: 120 });
-	expect(result.credits).toBe(stationed.credits + Math.round(home.reward * .85) + 120 + fieldLeadFee(home));
+	expect(result.credits).toBe(stationed.credits - deploymentFee(stationed, stationed.lineup) + Math.round(home.reward * .85) + 120 + fieldLeadFee(home));
 	expect(remote?.termsReceipt).toEqual({ kind: 'gear', weapon: 'machine-gun' });
 	expect(result.inventory).toEqual(stationed.inventory);
 	expect(result.carriers?.[0]?.inventory['machine-gun']).toBe((stationed.carriers?.[0]?.inventory['machine-gun'] ?? 0) + 1);
-	expect(shipAccount(result, 'carrier-1')?.cash).toBe(away.reward - 325);
+	expect(shipAccount(result, 'carrier-1')?.cash).toBe(1000 + away.reward - 325 - (shipAccount(result, 'carrier-1')?.current.expenses.deployment ?? 0));
 	expect(availableWeapons(result, 'machine-gun')).toBe(0);
 	const crewOnly = reload(commitOperations(setContractTerms(stageOperation(stationed, away.id, 'carrier-1'), away.id, 'salvage')));
 	expect(crewOnly.lastResult).toEqual(remote);
 	expect(crewOnly.credits).toBe(stationed.credits);
 });
 
-test('a settled Fireguard salvage agreement survives the addition of cheek guns and rocket pods', function () {
-	const reputation = { freeholds: 10, accord: 0, combine: 0 };
-	const start = { ...createCampaign(0, 'career'), companyReputation: 10_000, reputation, boardReputation: reputation };
+test('Fireguard settlement includes the actual auxiliary batteries in the salvage pool', function () {
+	const start = ensureContractBoard({ ...createCampaign(41, 'career'), planetId: 'system-69', companyReputation: 10_000 }, 'system-69');
 	const posting = getContracts(start).find(function (job) { return job.kind === 'clearance' && job.tier === 7; });
 	if (!posting) throw new Error('Missing Fireguard posting');
 	const staged = setContractTerms(stageOperation(start, posting.id), posting.id, 'salvage');
 	const returned = reload(settleContract(commitOperations(staged), true));
 	// Restoring a previous save validates both the original gear receipt and payout.
-	expect(returned.lastResult).toMatchObject({ payout: 5098, termsReceipt: { kind: 'gear', weapon: 'laser:t3' } });
+	expect(returned.lastResult).toMatchObject({ payout: 3240, termsReceipt: { kind: 'gear', weapon: 'stream-rockets:t3' } });
 });
 
 test('full stores never lose cash or duplicate gear, and choosing cash restores the original agreement', function () {
@@ -105,13 +132,13 @@ test('full stores never lose cash or duplicate gear, and choosing cash restores 
 	expect(result.inventory).toEqual(start.inventory);
 });
 
-test('a pre-rebalance Defense salvage receipt still matches the scout arriving after the helicopters', function () {
-	const start = { ...createCampaign(9, 'career'), companyReputation: 1200 };
+test('Defense salvage matches the scout arriving after the opening column', function () {
+	const start = ensureContractBoard({ ...createCampaign(2, 'career'), planetId: 'system-60', companyReputation: 1200 }, 'system-60');
 	const defense = getContracts(start).find(function (job) { return job.kind === 'defend' && job.tier === 3; });
 	if (!defense) throw new Error('Missing Defense contract');
 	const staged = setContractTerms(stageOperation(start, defense.id), defense.id, 'salvage');
 	const returned = reload(settleContract(commitOperations(staged), true));
-	expect(returned.lastResult?.termsReceipt).toEqual({ kind: 'rig', rigId: 'kestrel#2', integrity: 35 });
+	expect(returned.lastResult?.termsReceipt).toEqual({ kind: 'rig', rigId: 'kestrel#2', integrity: 34 });
 	const wave = Array.from({ length: missionHostileCount(defense) }, function (_, index) { return mobileOpposition(defense, index); });
 	expect(wave[0]?.kind).toBe('helicopter');
 	expect(wave.some(function (unit) { return unit.frameId === 'kestrel'; })).toBe(true);

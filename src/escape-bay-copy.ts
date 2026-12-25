@@ -76,7 +76,7 @@ export const bayPrompt = function (stage: BayStage, prompts: BayPrompts, practic
 			: readout.sprintArmed ? `Drive to sprint. ${sprintGoal}`
 				: sprint ? `${startSprint} ${sprintGoal}` : startSprint;
 	const recoverCue = acceptance ? `Release fire. Restart at ${HEAT_RECOVERY}% heat. Let the sights settle before firing again.`
-		: `Wait for automatic restart at ${HEAT_RECOVERY}% heat. Vent before shutdown next time.`;
+		: `Wait for automatic restart at ${HEAT_RECOVERY}% heat. ${prompts.coolantCharges ? 'Vent before shutdown next time.' : 'Use short bursts to stay cool.'}`;
 	const tanksLeft = `${readout.tanksRemaining} ${readout.tanksRemaining === 1 ? 'tank' : 'tanks'} left.`;
 	const turnCue = prompts.legControls === 'arcade' && (!gamepad || prompts.torsoAim === 'point')
 		? 'Stop moving to face the tank while aiming.' : 'Turn your legs if the tank is out of arc.';
@@ -252,12 +252,12 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 					{ action: 'Next', input: next, detail: 'Cycle contacts, including those off screen.' },
 				]),
 			],
-			note: acceptance ? `Destroy all three remote tanks. ${useVent} to shed heat before shutdown at ${HEAT_LOCK}%.`
+			note: acceptance ? `Destroy all three remote tanks. ${prompts.coolantCharges ? useVent : 'Pause between shots'} to shed heat before shutdown at ${HEAT_LOCK}%.`
 				: `Hold one trigger for ${BAY_FIRE_SECONDS} seconds to bring out the unmanned tanks, then destroy them all. If all weapons run dry, the bay reloads them.`,
 		};
 		case 'sprint': return {
 			title: 'Sprint',
-			controls: [{ action: 'Sprint', input: sprint ? `${sprint} (${holdSprint ? 'hold' : 'toggle'})` : 'Unbound', detail: sprint ? 'Drive to sprint. You move faster and build heat, but cannot fire while sprinting.' : 'Bind Sprint in Settings or switch to a controller or touch.' }],
+			controls: [{ action: 'Sprint', input: sprint ? `${sprint} (${holdSprint ? 'hold' : 'toggle'})` : 'Unbound', detail: sprint ? 'Sprint while driving, even without a Boost module. Sprint builds heat and disables weapons.' : 'Bind Sprint in Settings or switch to a controller or touch.' }],
 			note: acceptance ? `Sprint for ${BAY_SPRINT_SECONDS} seconds. Return to the service lift and stop to hand over B-17.`
 				: overheatSeen ? `Try a ${BAY_SPRINT_SECONDS}-second sprint before leaving the bay.` : 'Watch the heat gauge. Sprint until the reactor overheats.',
 		};
@@ -265,7 +265,7 @@ export const bayBriefingCopy = function (stage: BayBriefingStage, prompts: BayPr
 			title: 'Reactor shutdown',
 			controls: [
 				{ action: 'Shutdown', input: `${HEAT_LOCK}% heat`, detail: 'The rig stops. Steering, aiming, weapons and coolant go offline.' },
-				{ action: 'Vent', input: vent, detail: `${useVent} before shutdown to purge 55 heat with one coolant charge.` },
+				...(prompts.coolantCharges ? [{ action: 'Vent', input: vent, detail: `${useVent} before shutdown. A practice charge purges 55 heat.` }] : []),
 				{ action: 'Recover', input: `${HEAT_RECOVERY}% heat`, detail: 'Your rig restarts automatically. Press Stop to clear a saved Tank throttle.' },
 			],
 			note: acceptance ? 'Release the triggers. Let the sights settle before the next shot, then alternate the two arms.' : 'Sprinting and firing build heat in the same reactor.',

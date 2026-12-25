@@ -175,6 +175,9 @@ test('an overheated Warden stops mid-stride, drops its salvo and cannot spend co
 	expect(p.speed).toBe(0);
 	expect(p.windup).toBeUndefined();
 	const pose = [p.x, p.y, p.angle, p.turret];
+	// Simulate a range-issued charge becoming available during restart.
+	// Normal duel kits now contain boost instead of free coolant.
+	state.coolantCharges = 1;
 	const coolant = state.coolantCharges;
 	const shots = state.stats.shotsFired;
 	const held = { ...driving, heading: 0, aim: { x: 2400, y: 1900 }, coolant: true };

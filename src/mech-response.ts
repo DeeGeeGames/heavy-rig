@@ -69,7 +69,7 @@ export const sampleMechResponses = function (state: Pick<CombatStateView, 'time'
 			if (age >= duration) continue;
 			const mounts = responseFor(cue.shooter).mounts;
 			if ((mounts.get(cue.slot)?.time ?? -Infinity) >= cue.time) continue;
-			const distance = profile.stroke * (cue.heavy ? 1.4 : 1) * impulse(age, duration, cue.family === 'bullet' ? 0.016 : 0.026);
+			const distance = profile.stroke * (cue.recoil ?? 1) * (cue.heavy ? 1.4 : 1) * impulse(age, duration, cue.family === 'bullet' ? 0.016 : 0.026);
 			mounts.set(cue.slot, { time: cue.time, distance, direction: cue.direction });
 			continue;
 		}

@@ -638,3 +638,23 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	#game.has-mobile-fullscreen .workspace .career-stats { margin-inline-end: 40px; }
 	#game.has-mobile-fullscreen:has(.workspace:not([hidden])) #mobile-fullscreen { top: max(4px, env(safe-area-inset-top)); right: 6px; min-height: 22px; width: 35px; padding: 0; font-size: 9px; }
 }
+
+.workshop-title { display: grid; gap: 4px; padding: 10px 12px; border-left: 3px solid var(--cyan); background: #10262b; }
+.workshop-title b { font: 21px/1.1 var(--display); text-transform: uppercase; }
+.workshop-level, .workshop-module, .workshop-line { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 6px 10px; background: var(--console-steel); }
+.workshop-level>div, .workshop-module>div { flex: 1 1 105px; min-width: 0; }
+.workshop-level b, .workshop-module b { font: 19px/1.1 var(--display); letter-spacing: .02em; text-transform: uppercase; }
+.workshop-level small, .workshop-module small { display: block; margin-top: 3px; font: 11px/1.3 var(--mono); color: var(--cyan); }
+.workshop-level strong { min-width: 40px; text-align: center; font: 15px var(--mono); }
+.workspace .workshop-level button, .workspace .workshop-module button, .workspace .workshop-shop { min-width: 37px; min-height: 35px; padding: 5px 12px; font: 18px/1.15 var(--display); text-transform: uppercase; }
+.workspace .workshop-shop { width: 100%; }
+.workshop-module button[aria-pressed='true'] { color: var(--amber); border-color: var(--amber); }
+.workshop-line { font: 13px/1.35 var(--mono); border-bottom: 1px solid var(--border); }
+.workshop-line b { color: var(--amber); }
+.workshop-issue { flex: 1 0 100%; color: var(--amber); font: 12px/1.3 var(--mono); }
+.workshop-review { text-align: left; }
+.workshop-review p { margin: 8px 0 0; font: 15px/1.4 Arial, sans-serif; }
+@media (max-height: 480px) {
+	.workspace .workshop-level button, .workspace .workshop-module button { min-width: 32px; min-height: 28px; padding: 3px 9px; font-size: 16px; }
+	.workshop-level, .workshop-module { padding: 3px 6px; }
+}

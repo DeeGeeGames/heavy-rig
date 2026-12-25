@@ -2,7 +2,7 @@ import { MAX_CREDITS, type Campaign } from './campaign';
 import type { CarrierId } from './carriers';
 import { UPKEEP_MONTH_DAYS } from './company';
 
-export const SHIP_EXPENSES = ['repairs', 'payroll', 'rigUpkeep', 'transportUpkeep', 'travel', 'hires', 'equipment', 'rigs', 'transports', 'other'] as const;
+export const SHIP_EXPENSES = ['repairs', 'payroll', 'rigUpkeep', 'transportUpkeep', 'travel', 'deployment', 'hires', 'equipment', 'rigs', 'transports', 'other'] as const;
 export type ShipExpense = typeof SHIP_EXPENSES[number];
 export type PayoutPolicy = { readonly kind: 'limit'; readonly limit: number } | { readonly kind: 'share'; readonly percent: number };
 export interface ShipMonth {
@@ -26,7 +26,7 @@ export interface ShipAccount {
 }
 export type TransferDirection = 'grant' | 'withdraw';
 const newMonth = function (startDay: number, openingCash: number, openingArrears: number): ShipMonth {
-	return { startDay, openingCash, openingArrears, revenue: 0, expenses: { repairs: 0, payroll: 0, rigUpkeep: 0, transportUpkeep: 0, travel: 0, hires: 0, equipment: 0, rigs: 0, transports: 0, other: 0 },
+	return { startDay, openingCash, openingArrears, revenue: 0, expenses: { repairs: 0, payroll: 0, rigUpkeep: 0, transportUpkeep: 0, travel: 0, deployment: 0, hires: 0, equipment: 0, rigs: 0, transports: 0, other: 0 },
 		grants: 0, withdrawals: 0, payouts: 0 };
 };
 export const newShipAccount = function (day: number): ShipAccount {

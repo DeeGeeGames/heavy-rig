@@ -36,7 +36,7 @@ const pilots = {
 
 type NamedPilotId = keyof typeof pilots;
 export type PilotId = NamedPilotId | LocalPilotId;
-// The authored pilots remain the simulator roster and retain their identity in old saves.
+// The simulator roster includes authored veterans who may join a company.
 export const RECRUIT_IDS = ['flint', 'kite', 'glass', 'talon', 'brace', 'switch'] as const satisfies readonly PilotId[];
 export const SQUAD_SIZE = 4;
 const isNamedPilot = function (value: unknown): value is NamedPilotId {
@@ -103,25 +103,6 @@ export const recordPilotWins = function (campaign: Campaign, pilotIds: readonly 
 	return wins;
 };
 
-// Keep legacy identities in the service record after a report or lineup is replaced.
-export const rememberSavedRecruits = function (campaign: Campaign): Campaign {
-	const recorded = [
-		...campaign.pilots, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.pilots; }),
-		...(campaign.relationships ?? []).flatMap(function ({ a, b }) { return [a, b]; }),
-		...(campaign.pilotService ?? []).flatMap(function ({ pilot, pickup }) { return [pilot, pickup?.partner]; }),
-		...(campaign.preferredLineup ?? []).map(function ({ pilotId }) { return pilotId; }),
-		...(campaign.lastOperationDay ?? (campaign.lastResult ? [campaign.lastResult] : []))
-			.flatMap(function ({ squad }) { return squad?.map(function ({ pilotId }) { return pilotId; }) ?? []; }),
-	];
-	let wins: Campaign['pilotWins'];
-	for (const id of recorded) {
-		if (!id || campaign.pilotWins?.[id] !== undefined || readRegistration(id)?.registry !== 'recruit') continue;
-		wins ??= { ...campaign.pilotWins };
-		wins[id] = 0;
-	}
-	return wins ? { ...campaign, pilotWins: wins } : campaign;
-};
-
 export const getRecruitOffers = function (campaign: Campaign): readonly Pilot[] {
 	if (campaign.transit) return [];
 	const retired = retiredPilots(campaign);
@@ -130,8 +111,7 @@ export const getRecruitOffers = function (campaign: Campaign): readonly Pilot[] 
 		return (rescued || campaign.pilotWins?.[id] !== undefined) && pilots[id].home === campaign.planetId && !retired.has(id);
 	});
 	const assigned = new Set([...campaign.pilots, ...(campaign.carriers ?? []).flatMap(function (ship) { return ship.pilots; })]);
-	const known = new Set([...assigned, ...retired, ...Object.keys(campaign.pilotWins ?? {})]);
-	return [...veterans, ...localApplicants(campaign.seed, campaign.planetId, retired, known)]
+	return [...veterans, ...localApplicants(campaign.seed, campaign.planetId, retired)]
 		.filter(function (id) { return !assigned.has(id); }).map(getPilot);
 };
 
@@ -151,7 +131,7 @@ export const dismissPilot = function (campaign: Campaign, id: PilotId): Campaign
 	return {
 		...campaign, pilots: campaign.pilots.filter(function (pilotId) { return pilotId !== id; }),
 		lineup: release(campaign.lineup),
-		// A service record lets an authored veteran from an older save return home, even without a win.
+		// A service record lets an authored veteran return home, even without a win.
 		...(isNamedPilot(id) && campaign.pilotWins?.[id] === undefined ? { pilotWins: { ...campaign.pilotWins, [id]: 0 } } : {}),
 		...(campaign.preferredLineup ? { preferredLineup: release(campaign.preferredLineup) } : {}),
 		...(campaign.operations ? { operations: campaign.operations.map(function (operation) {
