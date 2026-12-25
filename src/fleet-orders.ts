@@ -1,6 +1,6 @@
 import { containmentOffer } from './infestation';
 import { charterOffers } from './charter';
-import { ensureContractBoard, getContracts, getTransmission, stageOperation, type Campaign } from './campaign';
+import { ensureContractBoard, getContracts, getPlannedOperation, getTransmission, postingBlocker, reservedForWayfarer, reviewOperations, stageOperation, type Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierName, isCarrierId, type CarrierId, type CarrierTransit } from './carriers';
 import { recordShipExpense, shipAccount, withShipAccount } from './ship-finances';
 import { contractPolicyIssue } from './fleet-policy';
@@ -8,7 +8,8 @@ import type { PlanetId } from './campaign-types';
 import { MAX_DAY } from './company';
 import { getJumpRoute, getPlanet, isPlanetId, tripDays } from './universe';
 
-export type FleetOrder = { readonly kind: 'hold' } | { readonly kind: 'travel'; readonly destination: PlanetId; readonly postingId?: string; readonly postingTitle?: string };
+export type FleetOrder = { readonly kind: 'hold' } | { readonly kind: 'travel'; readonly destination: PlanetId; readonly postingId?: string; readonly postingTitle?: string; readonly reserve?: true };
+export const RESERVATION_PREP_DAYS = 3;
 export interface FleetActivity {
 	readonly shipId: CarrierId;
 	readonly day: number;
@@ -39,8 +40,22 @@ export const fleetOrderIssue = function (campaign: Campaign, id: CarrierId, orde
 	if (order.postingId) {
 		const posting = namedPosting(campaign, id, order.destination, order.postingId);
 		if (!posting) return 'The named posting is unavailable.';
-		const policy = contractPolicyIssue(campaign, id, posting);
-		if (policy) return policy;
+		if (reservedForWayfarer(campaign, id, posting.id)) return 'Reserved for the Wayfarer.';
+		if (order.reserve) {
+			if (carrierIds(campaign).some(function (other) {
+				const target = getFleetOrder(campaign, other);
+				return other !== id && target?.kind === 'travel' && target.postingId === posting.id;
+			})) return 'Another carrier is already travelling to this posting.';
+			if (id !== 'wayfarer' || !posting.postedUnder) return 'Only the Wayfarer can reserve regular postings.';
+			if (campaign.signed) return 'Resolve the signed contract before reserving another.';
+			if (getPlannedOperation(campaign, posting.id)) return 'A squad is already staged for this posting.';
+			if (campaign.day + tripDays(ship.planetId, order.destination) + RESERVATION_PREP_DAYS > MAX_DAY) return 'The preparation window exceeds the campaign calendar.';
+			const blocked = postingBlocker(campaign, id, posting);
+			if (blocked) return blocked.reason;
+		} else {
+			const policy = contractPolicyIssue(campaign, id, posting);
+			if (policy) return policy;
+		}
 	}
 	if (ship.credits < getJumpRoute(ship.planetId, order.destination).fare) return `${carrierName(id)} has insufficient funds for the route fare.`;
 	return undefined;
@@ -58,10 +73,10 @@ export const setFleetOrder = function (campaign: Campaign, id: CarrierId, order:
 	if (fleetOrderIssue(campaign, id, order)) return campaign;
 	const previous = getFleetOrder(campaign, id);
 	if (previous === order || previous?.kind === 'hold' && order?.kind === 'hold' || previous?.kind === 'travel' && order?.kind === 'travel'
-		&& previous.destination === order.destination && previous.postingId === order.postingId) return campaign;
+		&& previous.destination === order.destination && previous.postingId === order.postingId && previous.reserve === order.reserve) return campaign;
 	if (order?.kind !== 'travel') return writeOrder(campaign, id, order);
 	// Track the advertised work throughout transit, even on an unnamed trip.
-	// The listings still expire and another ship can claim them first.
+	// A reservation binds the posting only when the fare is paid.
 	const stocked = ensureContractBoard(campaign, order.destination);
 	if (!order.postingId) return writeOrder(stocked, id, order);
 	const posting = namedPosting(stocked, id, order.destination, order.postingId);
@@ -80,6 +95,11 @@ export const fleetDepartureIssue = function (campaign: Campaign): string | undef
 	const due = departures(campaign);
 	if (due.some(function (flight) { return flight.transit.remainingDays < 1 || campaign.day + flight.transit.remainingDays > MAX_DAY; })) return 'A route is outside the campaign calendar.';
 	for (const { id, transit } of due) {
+		const order = getFleetOrder(campaign, id);
+		if (order?.kind === 'travel' && order.reserve) {
+			const issue = fleetOrderIssue(campaign, id, order);
+			if (issue) return issue;
+		}
 		const cash = shipAccount(campaign, id)?.cash ?? campaign.credits;
 		if (transit.fare > cash) return `${carrierName(id)} needs ${transit.fare.toLocaleString()} CR for departure and has ${cash.toLocaleString()} CR.`;
 	}
@@ -107,7 +127,13 @@ export const prepareFleetDepartures = function (campaign: Campaign): Campaign {
 		const account = shipAccount(next, flight.id);
 		const paid = account ? withShipAccount(next, flight.id, recordShipExpense(account, 'travel', flight.transit.fare))
 			: { ...next, credits: next.credits - flight.transit.fare };
-		return move(paid, flight.id, local.planetId, flight.transit);
+		const departed = move(paid, flight.id, local.planetId, flight.transit);
+		const order = getFleetOrder(next, flight.id);
+		if (order?.kind !== 'travel' || !order.reserve || !order.postingId) return departed;
+		const contract = namedPosting(next, flight.id, order.destination, order.postingId);
+		if (!contract) return next;
+		const reservedUntil = next.day + flight.transit.remainingDays + RESERVATION_PREP_DAYS;
+		return { ...departed, signed: { contract, reservedFrom: local.planetId, reservedUntil } };
 	}, campaign);
 };
 
@@ -143,16 +169,25 @@ export const progressFleetTravel = function (before: Campaign, advanced: Campaig
 		}
 		next = writeOrder(next, id, undefined);
 		if (!postingId) { report(id, 'arrival', `Arrived at ${planet}. Awaiting orders.`); continue; }
+		const reserved = order?.kind === 'travel' && order.reserve;
+		if (reserved && (next.signed?.contract.id !== postingId || next.signed.withdrawn)) {
+			report(id, 'missed', `Arrived at ${planet}. The employer withdrew the booking. Review cancellation terms.`);
+			continue;
+		}
 		const replacement = postingId.startsWith('brood:') ? containmentOffer(next, destination) : undefined;
 		const contract = replacement ?? namedPosting(next, id, destination, postingId);
 		if (contract) {
 			const staged = stageOperation(next, contract.id, id);
-			if (staged !== next) {
+			if (staged !== next && (!reserved || !reviewOperations(staged).issues.length)) {
 				next = staged;
 				const change = contract.id === postingId ? '' : ' Colony strength changed en route. Review the new terms before committing.';
 				report(id, 'staged', `Arrived at ${planet}. Staged “${contract.title}”.${change}`);
 				continue;
 			}
+		}
+		if (reserved) {
+			report(id, 'arrival', `Arrived at ${planet}. Prepare a squad for your reservation by day ${next.signed?.reservedUntil}.`);
+			continue;
 		}
 		next = writeOrder(next, id, { kind: 'hold' });
 		const target = order?.kind === 'travel' && order.postingTitle ? `“${order.postingTitle}”` : 'The ordered posting';
@@ -167,7 +202,8 @@ export const progressFleetTravel = function (before: Campaign, advanced: Campaig
 
 const object = function (value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); };
 const isOrder = function (order: unknown): order is FleetOrder {
-	return object(order) && (order['kind'] === 'hold' || order['kind'] === 'travel' && isPlanetId(order['destination'])
+	return object(order) && (order['kind'] === 'hold' && order['reserve'] === undefined || order['kind'] === 'travel' && isPlanetId(order['destination'])
+		&& (order['reserve'] === undefined || order['reserve'] === true && order['postingId'] !== undefined)
 		&& (order['postingId'] === undefined || typeof order['postingId'] === 'string' && order['postingId'].length > 0 && order['postingId'].length <= 256)
 		&& (order['postingTitle'] === undefined || order['postingId'] !== undefined && typeof order['postingTitle'] === 'string' && order['postingTitle'].length > 0 && order['postingTitle'].length <= 256));
 };
@@ -180,6 +216,11 @@ export const parseFleetOrders = function (raw: unknown, campaign: Campaign): Fle
 		const local = carrierCompany(campaign, id);
 		if (!local || local.transit && (order.kind !== 'travel' || local.transit.destination !== order.destination)
 			|| order.kind === 'travel' && order.destination === local.planetId && (!campaign.active || !order.postingId || id === 'wayfarer')) return;
+		if (order.kind === 'travel' && order.reserve) {
+			if (id !== 'wayfarer' || !local.transit && campaign.signed) return;
+			if (local.transit && (campaign.signed?.contract.id !== order.postingId || campaign.signed?.contract.planetId !== order.destination
+				|| campaign.signed.reservedFrom !== local.planetId || campaign.signed.reservedUntil !== campaign.day + local.transit.remainingDays + RESERVATION_PREP_DAYS)) return;
+		}
 		orders[id] = order;
 	}
 	return orders;

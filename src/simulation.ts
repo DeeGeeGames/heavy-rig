@@ -27,7 +27,7 @@ import { acquisitionSeconds } from './mission-layout-policy';
 import { huntingFlint, MERIDIAN_UPLOAD_SECONDS, meridianDispatch, meridianKill, meridianOperation, meridianPickup } from './meridian-field';
 import { creditWarzoneKill, warzoneQuota } from './warzone';
 import { recoveryFlightPlan, RESERVE_FLIGHT_SPEED, TRANSMITTER_HP } from './recovery-reserve';
-import { clearFieldDispatch, DEFENSE_SECTION_INTERVAL } from './defense-layout';
+import { clearFieldDispatch, defenseSectionInterval } from './defense-layout';
 import { boosting, boostProfile, boostStep, dashProgress, duelBoost, preparation, rivalResponse, showCharge, type Charge, type DuelPilot } from './duel-maneuver';
 import { duelIntegrity } from './duel';
 import { groundRigs, isEnemyMech, rigReleasePoint, slideAlongRigs } from './rig-contact';
@@ -42,7 +42,7 @@ import { aimSkill, assignCrew, crewSkills, earlyLaserAim, observeTarget, type En
 import { ENEMY_FIRING_MARGIN, planGroundTactics, type EnemyTactics } from './enemy-tactics';
 import { pilotApproach, pilotFire, type PilotDiscipline, type PilotIntent } from './pilot-tactics';
 import { dropRigPose, planRigDrop, rigReleaseTime, type DropPassenger } from './enemy-deployment';
-import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, vehicleNavigation, viewEdgeSpawn, type OutsideView, type PerimeterEntry } from './enemy-perimeter';
+import { advancePerimeterEntry, isFieldContact, planPerimeterEntry, vehicleNavigation, approachSpawn, type PerimeterEntry } from './enemy-perimeter';
 import { SQUAD_SIZE, type Pilot, type PilotExperienceBonus } from './pilots';
 import { pilotCombatMultiplier, type PilotCoordination } from './pilot-relationships';
 import { TANK_DELAY_SECONDS } from './strategic-impact';
@@ -2088,7 +2088,7 @@ const queueReinforcements = function (state: CombatStateView, spawns: readonly M
 		} else {
 			const perimeter = planPerimeterEntry(spawn, objective, field, terrain, state.player);
 			if (!perimeter || mission?.warzone && terrain && spawn.kind === 'tank' && !hasTerrainRoute(terrain, perimeter.end, objective, ENEMY_RADIUS)) return false;
-			const life = vehicleNotice + (delayTanks && spawn.kind === 'tank' ? TANK_DELAY_SECONDS : 0);
+			const life = vehicleNotice + (mission?.contract.fieldLayout === 'staged-defense' && mission.contract.tier === 1 ? warnings.length * 4 : 0) + (delayTanks && spawn.kind === 'tank' ? TANK_DELAY_SECONDS : 0);
 			warnings.push({ ...spawn, ...perimeter.end, perimeter, life, rosterIndex });
 		}
 	}
@@ -2131,7 +2131,7 @@ const dispatchWarzoneSection = function (state: CombatStateView, mission: Missio
 	state.spawnIn = 32;
 };
 
-export const spawningStep = function (state: CombatStateView, dt: number, outsideView?: OutsideView) {
+export const spawningStep = function (state: CombatStateView, dt: number) {
 	const mission = state.mission;
 	if (mission?.defenseArrivalRadius !== undefined) {
 		// Arrival is a one-way gate. Keep the full countdown on the arrival tick.
@@ -2162,7 +2162,7 @@ export const spawningStep = function (state: CombatStateView, dt: number, outsid
 			if (queueReinforcements(state, section, spawn.formation === undefined ? 3 : 10, startedAt)) {
 				state.spawned += count;
 				const interval = spawn.kind === 'siege' ? 28 : spawn.kind === 'striker' ? 16 : 8;
-				state.spawnIn = mission.contract.fieldLayout === 'staged-defense' ? DEFENSE_SECTION_INTERVAL
+				state.spawnIn = mission.contract.fieldLayout === 'staged-defense' ? defenseSectionInterval(mission.contract.tier)
 					: spawn.formation === undefined ? interval * (state.spawned % 3 === 0 ? 1.5 : 1) : 28;
 			} else state.spawnIn = 1;
 		} else {
@@ -2179,12 +2179,13 @@ export const spawningStep = function (state: CombatStateView, dt: number, outsid
 	for (const warning of state.warnings) {
 		warning.life -= dt;
 		if (warning.life > 0) continue;
-		const nearby = warning.perimeter && outsideView && isVehicleKind(warning.kind)
-			? viewEdgeSpawn(state.player, warning.perimeter.end, mission?.map ?? ARENA,
-				warning.kind === 'tank' ? groundNavigation(state) : vehicleNavigation(mission?.map.terrain, false),
-				relayPosition(state) ?? state.player, [...state.squadmates, ...state.enemies], warning.kind, outsideView)
+		const nearby = warning.perimeter && mission?.fog && isVehicleKind(warning.kind)
+			? approachSpawn(state.player, warning.perimeter.end, mission.map,
+				warning.kind === 'tank' ? groundNavigation(state) : vehicleNavigation(mission.map.terrain, false),
+				relayPosition(state) ?? state.player, [...state.squadmates, ...state.enemies], warning.kind,
+				function (at) { return pointInSquadSight(state, at); })
 			: undefined;
-		// Wide zoom can reveal the entire field. Keep the surveyed crossing as a fallback.
+		// If the squad covers every approach, enter from beyond the surveyed boundary.
 		const entry = nearby ? undefined : warning.perimeter;
 		let spawn = { ...warning, ...(nearby ?? entry?.start) };
 		if (warning.drop) {

@@ -1,8 +1,9 @@
+import { VISUAL_CONTACT_RANGE } from './battlefield-fog';
 import { ENEMY_RADIUS } from './combat-spatial';
 import { hasTerrainRoute, terrainPathClear, terrainPointClear, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { sceneryFlightBounds } from './scenery-flight';
 import { SILO_EXPOSED, type SiloTurret } from './silo-turret';
-import { VEHICLE_TARGET_ELEVATION, type VehicleKind } from './vehicle-dimensions';
+import type { VehicleKind } from './vehicle-dimensions';
 import type { EnemyKind, Point } from './simulation';
 
 export interface PerimeterEntry { start: Point; end: Point }
@@ -48,7 +49,7 @@ export const planPerimeterEntry = function (spawn: Point & { kind: EnemyKind }, 
 		const end = perimeterPoint(origin, dx, dy, bounds, inset);
 		if (field && !terrainPathClear(field, start, end, radius)) continue;
 		// Prefer the most distant open lane if the entire perimeter is close.
-		// Beyond a normal camera span, the section's route takes priority.
+		// Beyond that minimum separation, the section's route takes priority.
 		const standOff = Math.min(1050, Math.hypot(start.x - player.x, start.y - player.y));
 		const toSection = Math.hypot(end.x - spawn.x, end.y - spawn.y);
 		if (standOff > bestStandOff || standOff === bestStandOff && toSection < bestDistance) {
@@ -60,22 +61,19 @@ export const planPerimeterEntry = function (spawn: Point & { kind: EnemyKind }, 
 	return best;
 };
 
-export type OutsideView = (point: Point, elevation: number) => boolean;
-
-// Resolve at release, since the camera may have moved during the warning.
-// Prefer the announced lane, then fan out on either side if the player is
-// near a boundary or the approach is blocked.
-export const viewEdgeSpawn = function (player: Point, lane: Point, bounds: Bounds, field: ObstacleField | undefined,
-	objective: Point, occupied: readonly Point[], kind: VehicleKind, outsideView: OutsideView): Point | undefined {
+// Release behind the squad's sight line at a fixed world distance along the
+// announced approach. Fan out when a wingmate, terrain or the boundary blocks it.
+export const approachSpawn = function (player: Point, lane: Point, bounds: Bounds, field: ObstacleField | undefined,
+	objective: Point, occupied: readonly Point[], kind: VehicleKind, inSight: (at: Point) => boolean): Point | undefined {
 	const tank = kind === 'tank';
 	const bearing = Math.atan2(lane.y - player.y, lane.x - player.x);
 	for (let i = 0; i < 24; i++) {
 		const angle = bearing + (i % 2 ? i + 1 : -i) * Math.PI / 24;
 		const dx = Math.cos(angle), dy = Math.sin(angle);
-		for (let range = 320; ; range += 32) {
+		for (let range = VISUAL_CONTACT_RANGE + 60; ; range += 32) {
 			const at = { x: player.x + dx * range, y: player.y + dy * range };
 			if (at.x < 70 || at.y < 70 || at.x > bounds.width - 70 || at.y > bounds.height - 70) break;
-			if (!outsideView(at, VEHICLE_TARGET_ELEVATION[kind])) continue;
+			if (inSight(at)) continue;
 			if (Math.hypot(at.x - objective.x, at.y - objective.y) < 450
 				|| occupied.some(function (unit) { return Math.hypot(unit.x - at.x, unit.y - at.y) < 140; })) continue;
 			if (field && !terrainPointClear(field, at, tank ? ENEMY_RADIUS + 10 : 60)) continue;

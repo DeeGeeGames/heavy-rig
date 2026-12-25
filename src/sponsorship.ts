@@ -4,11 +4,22 @@ import { beginDeployment, createCompany, nextRigId, validShipLineup, type Compan
 import { deploymentFee } from './deployment-fees';
 import { fleetOrderIssue, setFleetOrder } from './fleet-orders';
 import { stockPackage } from './hardpoints';
+import { isLifeline } from './lifeline';
 import { isRigId, rigFrameId, starterBuild, type RigId } from './rigs';
 import { getJumpRoute, isPlanetId, tripDays } from './universe';
 import type { TransportId } from './transports';
 
-export type Sponsorship = { kind: 'travel' } | { kind: 'loaner' | 'full'; rig: RigId; pod?: TransportId; previous: Pick<CompanyState, 'selectedFrame' | 'lineup'> };
+const sortieShare = function (kind: 'loaner' | 'full', contract: Contract) {
+	return kind === 'loaner' ? 40 : isLifeline(contract) ? 50 : 65;
+};
+
+export type Sponsorship = { kind: 'travel' } | {
+	kind: 'loaner' | 'full';
+	sharePercent?: ReturnType<typeof sortieShare>;
+	rig: RigId;
+	pod?: TransportId;
+	previous: Pick<CompanyState, 'selectedFrame' | 'lineup'>;
+};
 
 export const sponsorTravel = function (campaign: Campaign, destination: PlanetId): Campaign {
 	if (!isPlanetId(destination) || campaign.sponsorship || campaign.active || campaign.transit) return campaign;
@@ -23,7 +34,14 @@ export const sponsorTravel = function (campaign: Campaign, destination: PlanetId
 };
 
 export const sponsorShare = function (deal: Sponsorship | undefined) {
-	return !deal ? 0 : deal.kind === 'travel' ? 15 : deal.kind === 'loaner' ? 35 : 50;
+	if (!deal) return 0;
+	if (deal.kind === 'travel') return 15;
+	// In-flight sorties saved before rates were recorded keep their signed terms.
+	return deal.sharePercent ?? (deal.kind === 'loaner' ? 35 : 50);
+};
+
+export const maximumSponsorDeduction = function (gross: number, contract: Contract) {
+	return Math.round(gross * sortieShare('full', contract) / 100);
 };
 
 export const repairRepaymentLimit = function (payout: number) { return Math.floor(payout / 5); };
@@ -54,17 +72,18 @@ export const sponsoredLaunch = function (campaign: Campaign, contract: Contract,
 	const loaner = makeLoaner(nextRigId(campaign, 'kestrel'));
 	const pod = campaign.transports.length ? undefined : freePod(campaign);
 	const previous = { selectedFrame: campaign.selectedFrame, lineup: campaign.lineup };
-	const sponsorship: Sponsorship = { kind, rig: loaner.frameId, previous, ...(pod ? { pod } : {}) };
 	const accepted = acceptContract(campaign, contract.id);
 	if (!accepted.active) return;
+	const sharePercent = sortieShare(kind, accepted.active);
+	const sponsorship: Sponsorship = { kind, sharePercent, rig: loaner.frameId, previous, ...(pod ? { pod } : {}) };
 	const issued: Campaign = { ...accepted, sponsorship, selectedFrame: loaner.frameId,
 		fleet: [...campaign.fleet, loaner], transports: pod ? [{ id: pod, kind: 'pod' }] : campaign.transports,
 		lineup: createCompany().lineup.map(function (seat) { return seat.pilotId === 'player' ? { ...seat, frameId: loaner.frameId } : seat; }) };
 	const fee = deploymentFee(issued, issued.lineup);
 	const launched = beginDeployment(issued);
 	if (!launched.deployed) return;
-	const gross = contract.reward + fieldLeadFee(contract);
-	return { launched, fee, ...contractPayment(gross, sponsorship, campaign.repairDebt) };
+	const gross = accepted.active.reward + fieldLeadFee(accepted.active);
+	return { launched, fee, sharePercent, ...contractPayment(gross, sponsorship, campaign.repairDebt) };
 };
 
 export const returnLoaner = function (campaign: Campaign): Campaign {
@@ -81,6 +100,7 @@ export const validSponsorship = function (value: unknown, company: Campaign): va
 	if (value.kind === 'travel') return !('rig' in value) && !('pod' in value);
 	if (value.kind !== 'loaner' && value.kind !== 'full' || !('rig' in value) || !isRigId(value.rig) || rigFrameId(value.rig) !== 'kestrel'
 		|| company.deployed?.frameId !== value.rig || company.deployed.wing.length || !company.active || company.committedCrew || company.liveTerms) return false;
+	if ('sharePercent' in value && value.sharePercent !== sortieShare(value.kind, company.active)) return false;
 	if (!('previous' in value) || !value.previous || typeof value.previous !== 'object') return false;
 	const previous = value.previous;
 	const fleet = company.fleet.filter(function (rig) { return rig.frameId !== value.rig; });

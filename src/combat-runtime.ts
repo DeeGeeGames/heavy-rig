@@ -1,4 +1,3 @@
-import type { OutsideView } from './enemy-perimeter';
 import { definePlugin, defineSystemRef } from 'ecspresso';
 import { updateBattlefieldIntel } from './battlefield-intel';
 import { artilleryStep, coolingStep, createState, deathsStep, effectsStep, enemiesStep, movementStep, outcomeStep, playerCombatTargets, projectilesStep, spawningStep, squadmatesStep, weaponsStep, type ArtilleryStrike, type CombatCollection, type CombatStateView, type CombatEvent, type CombatStats, type Controls, type Effect, type Point, type Shot, type Squadmate, type State, type Unit, type Warning, type Wreck } from './simulation';
@@ -67,7 +66,7 @@ const collection = function <T>(access: CollectionAccess<T>) {
 		},
 	};
 };
-export interface CombatHooks { outsideView?: OutsideView; beforeStep?: () => void; afterStep?: () => void }
+export interface CombatHooks { beforeStep?: () => void; afterStep?: () => void }
 export interface SquadOrderChange {
 	pilotId: string;
 	order?: SquadOrder;
@@ -349,7 +348,7 @@ export const createCombatRuntime = function () {
 					for (const mate of queries.squadmates) if (mate.components.squadmate.hp > 0) world.markChanged(mate.id, 'squadmate');
 				});
 			world.addSystem(refs.spawning).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.squadmates).withResources(['combatSession', 'combatOrdering', 'combatProgress', 'combatMission', 'combatConfig', 'combatFeedback'])
-				.setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; spawningStep(state, dt, hooks.outsideView); markAll('warning'); });
+				.setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; spawningStep(state, dt); markAll('warning'); });
 			world.addSystem(refs.enemies).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.spawning).withResources(['combatSession', 'combatOrdering', 'combatConfig', 'combatMission', 'combatFeedback', 'combatProgress'])
 				.addQuery('enemies', { with: ['enemy', 'position', 'heading', 'health', 'enemyWeapons', 'enemyReactor'] }).runWhenEmpty().setProcess(function ({ resources, dt }) { if (!resources.combatSession.active || !state) return; const current = state; trackSquadmateDamage(function () { enemiesStep(current, dt); }); markAll('enemy'); markAll('enemyWeapons'); markAll('enemyReactor'); });
 			world.addSystem(refs.intel).inPhase('fixedUpdate').inGroup(combatGroup).after(refs.enemies).withResources(['combatSession', 'combatMission', 'combatProgress', 'combatConfig'])

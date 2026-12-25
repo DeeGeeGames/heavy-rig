@@ -149,8 +149,27 @@ test('opening clearance work reserves rigs for Duels, with the battered Duel bou
 	}
 });
 
+test('a new company can deploy from an exhausted Meridian board until it reaches rank two', function () {
+	const company = createCampaign(refillScenarioSeed, 'career');
+	const [first, second] = twoOpenings(company);
+	const spent = settleContract(acceptContract(abandonContract(acceptContract(company, first.id)), second.id), true);
+	const [patrol] = getContracts(spent);
+	if (!patrol) throw new Error('Missing local security work');
+	expect(patrol).toMatchObject({ tier: 1, hostility: 0, favor: 0 });
+	const waiting = reload(advanceDays(stageOperation(spent, patrol.id), 1));
+	expect(getContracts(waiting)).toContainEqual(patrol);
+	const accepted = reload(advanceDays(acceptContract(spent, patrol.id), 1));
+	expect(accepted.active).toEqual(patrol);
+	const launch = reload(commitOperations(waiting));
+	expect(launch.deployed).toBeDefined();
+	const returned = reload(settleContract(launch, true));
+	expect(returned.reputation).toEqual(spent.reputation);
+	expect(returned.companyReputation).toBeGreaterThan(spent.companyReputation);
+	expect(getContracts({ ...spent, peakReputation: 400 })).toBeEmpty();
+});
+
 test('used slots persist through reload and refill one at a time while the ship is away', function () {
-	const company = enableContractBoards(createCampaign(refillScenarioSeed, 'career'));
+	const company = enableContractBoards({ ...createCampaign(refillScenarioSeed, 'career'), companyReputation: 400 });
 	const [first, second] = twoOpenings(company);
 	expect(getContracts(reload(removeOperation(stageOperation(company, first.id), first.id)))).toEqual([first, second]);
 	const committed = reload(acceptContract(company, first.id));
@@ -183,7 +202,7 @@ test('used slots persist through reload and refill one at a time while the ship 
 });
 
 test('a saved mixed sortie consumes both slots, with distinct refill dates', function () {
-	const company = withPilots(withRigs(withPods({ ...createCampaign(refillScenarioSeed, 'career'), credits: 50_000 }, 2), 'kestrel-b'), 'flint');
+	const company = withPilots(withRigs(withPods({ ...createCampaign(refillScenarioSeed, 'career'), companyReputation: 400, credits: 50_000 }, 2), 'kestrel-b'), 'flint');
 	const [live, crew] = twoOpenings(company);
 	const staged = stageOperation(stageOperation(company, live.id), crew.id);
 	const assigned = assignOperationSlot(staged, crew.id, 0, { pilotId: 'flint', frameId: 'kestrel-b' });

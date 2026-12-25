@@ -143,3 +143,20 @@ test('Defense salvage matches the scout arriving after the opening column', func
 	expect(wave[0]?.kind).toBe('helicopter');
 	expect(wave.some(function (unit) { return unit.frameId === 'kestrel'; })).toBe(true);
 });
+
+test('a paid Defense salvage receipt from the larger assault still reloads at its original price', function () {
+	const start = ensureContractBoard({ ...createCampaign(2654435761, 'career'), planetId: 'system-48', companyReputation: 18000 }, 'system-48');
+	const defense = getContracts(start).find(function (job) { return job.kind === 'defend' && job.tier === 6; });
+	if (!defense) throw new Error('Missing Defense contract');
+	// The original board quoted 3,840 CR plus 960 CR for fighting on hostile ground.
+	const prior: Campaign = { ...start, contractBoards: start.contractBoards.map(function (board) {
+		return { ...board, slots: board.slots.map(function (slot) {
+			if (!('id' in slot) || slot.id !== defense.id) return slot;
+			return { ...slot, reward: 4800, risk: { zone: 'hostile' as const, hazardPay: 960 } };
+		}) };
+	}) };
+	const staged = setContractTerms(stageOperation(reload(prior), defense.id), defense.id, 'salvage');
+	const returned = reload(settleContract(commitOperations(staged), true));
+	expect(returned.lastResult?.termsReceipt).toEqual({ kind: 'gear', weapon: 'laser:t2' });
+	expect(returned.lastResult?.payout).toBe(3060);
+});

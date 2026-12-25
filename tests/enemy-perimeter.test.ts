@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { pointInSquadSight } from '../src/battlefield-fog';
+import { createSituationMission } from '../src/situation-sim';
 import { advancePerimeterEntry, planPerimeterEntry } from '../src/enemy-perimeter';
 import { terrainPathClear, type FieldTerrain } from '../src/field-terrain';
 import { ARENA, combatTargets, createState, spawningStep } from '../src/simulation';
@@ -69,21 +71,26 @@ test('a sealed perimeter defers a vehicle instead of routing it through terrain'
 	expect(planPerimeterEntry({ x: 1500, y: 800, kind: 'tank' }, center, field, terrain, center)).toBeUndefined();
 });
 
-test('a vehicle uses the view at release and only crosses the perimeter when the whole field is visible', function () {
-	const release = function (visibleRange: number) {
-		const state = createState();
-		state.spawned = 2; state.spawnIn = 0;
-		spawningStep(state, .1, function () { return false; });
-		state.player.x -= 150;
-		const range = function (at: { x: number; y: number }) { return Math.hypot(at.x - state.player.x, at.y - state.player.y); };
-		spawningStep(state, 2, function (at, elevation) { return elevation > 100 && range(at) > visibleRange; });
-		const vehicle = state.enemies[0];
-		if (!vehicle) throw new Error('Expected a helicopter');
-		return { vehicle, distance: range(vehicle) };
-	};
-	const nearby = release(600);
-	expect(nearby.vehicle.entry).toBeUndefined();
-	expect(nearby.distance).toBeGreaterThan(600);
-	expect(nearby.distance).toBeLessThan(650);
-	expect(release(Infinity).vehicle.entry).toBeDefined();
+test('a reinforcement section enters behind squad sight even if a wingmate advances during its warning', function () {
+	const state = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 1, frame: 'warden',
+		wing: [{ pilotId: 'flint', frame: 'morrow' }] }, 123, 'standard');
+	const mission = state.mission, mate = state.squadmates[0];
+	if (!mission || !mate) throw new Error('Missing Defense squad');
+	Object.assign(state.player, mission.map.objective);
+	spawningStep(state, 1 / 60);
+	spawningStep(state, 9);
+	const lane = state.warnings[0]?.perimeter;
+	if (!lane) throw new Error('Missing first approach');
+	mate.x = (state.player.x + lane.end.x) / 2;
+	mate.y = (state.player.y + lane.end.y) / 2;
+	spawningStep(state, 2);
+	expect(state.enemies).toHaveLength(1);
+	spawningStep(state, 4);
+	expect(state.enemies).toHaveLength(2);
+	spawningStep(state, 4);
+	expect(state.enemies).toHaveLength(3);
+	for (const vehicle of state.enemies) {
+		expect(vehicle.entry).toBeUndefined();
+		expect(pointInSquadSight(state, vehicle)).toBe(false);
+	}
 });
