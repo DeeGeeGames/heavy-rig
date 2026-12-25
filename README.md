@@ -514,6 +514,8 @@ Wayfarer, open **Board intel + Reserve** to queue a trip for one eligible
 regular posting. Paying the fare holds it through arrival and three more
 days. If the employer withdraws, check the local board for a replacement
 within one tier or claim 20% of the fee capped at your fare before deductions.
+The same fare cap applies if a replacement is also withdrawn. Changing your
+faction rules updates the proposal when another eligible posting is available.
 A depleted board shows when new work is expected.
 Resolve or remove a carrier's staged contracts before ordering that ship to travel.
 A confirmed jump follows the Wayfarer from its

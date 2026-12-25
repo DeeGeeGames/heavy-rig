@@ -1,7 +1,7 @@
 import { isFactionId } from './universe';
 import { isContainment } from './infestation';
 import { isLocalDispatch } from './lifeline';
-import { getFaction, type Campaign } from './campaign';
+import { getFaction, reserveReplacement, type Campaign } from './campaign';
 import type { Contract, FactionId } from './campaign-types';
 import { carrierIds, isCarrierId, type CarrierId } from './carriers';
 
@@ -31,9 +31,9 @@ export const setFactionRule = function (campaign: Campaign, scope: PolicyScope, 
 	else delete rules[axis];
 	if (Object.keys(rules).length) policy[scope] = rules;
 	else delete policy[scope];
-	if (Object.keys(policy).length) return { ...campaign, factionPolicy: policy };
+	if (Object.keys(policy).length) return reserveReplacement({ ...campaign, factionPolicy: policy });
 	const { factionPolicy: _old, ...remaining } = campaign;
-	return remaining;
+	return reserveReplacement(remaining);
 };
 
 const record = function (raw: unknown): raw is Record<string, unknown> { return typeof raw === 'object' && raw !== null && !Array.isArray(raw); };

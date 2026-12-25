@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, ensureContractBoard, forecastArrival, getContracts, getTransmission, meetsContractTerms, nextContractPostingDay, parseSavedCompany, remoteIntel, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, ensureContractBoard, forecastArrival, getContracts, getTransmission, lifelineOffer, meetsContractTerms, nextContractPostingDay, parseSavedCompany, remoteIntel, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, forecastCalendar, spendableMaintenanceFunds } from '../src/company';
+import { advanceFleetDays } from '../src/fleet-day';
 import { setFleetOrder } from '../src/fleet-orders';
-import { factionValues, getSystemIntel, PLANETS } from '../src/universe';
+import { sponsorTravel } from '../src/sponsorship';
+import { factionValues, getJumpRoute, getSystemIntel, PLANETS } from '../src/universe';
 import { createMissionState } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
@@ -126,6 +128,23 @@ test('an unnamed trip keeps the advertised offer open through queuing, forecast 
 		expect(getContracts(arrival)).toEqual(advertised);
 		expect(getContracts(arrival).filter(function (job) { return meetsContractTerms(arrival, job); }).map(function (job) { return job.employer; })).toEqual(['exchange']);
 	}
+});
+
+test.each([
+	['cinder', 24, 740], ['system-21', 30, 250],
+] as const)('payroll en route to %s protects the onward fare in the forecast and on arrival', function (destination, day, credits) {
+	const start = { ...forecastCalendar(createCampaign(1, 'career'), day - 1), credits, events: { nextDay: day + 12 } };
+	const { fare } = getJumpRoute(start.planetId, destination);
+	const sponsored = credits < fare;
+	const forecast = forecastArrival(sponsored ? start : { ...start, credits: credits - fare }, destination);
+	const arrived = sponsored ? advanceFleetDays(sponsorTravel(start, destination)) : travelTo(start, destination);
+	expect(arrived.planetId).toBe(destination);
+	expect(arrived.credits).toBe(250);
+	expect(forecast.day).toBe(arrived.day);
+	expect(forecast.credits).toBe(arrived.credits);
+	expect(forecast.upkeepOwed).toBe(arrived.upkeepOwed);
+	expect(forecast.transit).toBeUndefined();
+	expect(lifelineOffer(forecast)).toBeUndefined();
 });
 
 test('opening clearance work reserves rigs for Duels, with the battered Duel bounty distinct from a full-strength Instant Action rival', function () {

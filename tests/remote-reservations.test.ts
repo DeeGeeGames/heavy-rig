@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { cancellationQuote, createCampaign, getContracts, parseSavedCompany, resolveCommitment, stageOperation, type Campaign } from '../src/campaign';
+import type { PlanetId } from '../src/campaign-types';
 import { advanceDays } from '../src/company';
 import { advanceFleetDays, commitFleetDay, waitForEngineering } from '../src/fleet-day';
 import { getFleetOrder, setFleetOrder } from '../src/fleet-orders';
@@ -70,4 +71,51 @@ test('a political withdrawal on a paid route offers comparable work or a single 
 	expect(paid.credits).toBe(company.credits);
 	expect(paid.signed).toBeUndefined();
 	expect(resolveCommitment(paid, target.id)).toBe(paid);
+});
+
+const withdrawnBooking = function (seed: number, destination: PlanetId) {
+	const company = { ...createCampaign(seed, 'career'), companyReputation: 40_000, events: { nextDay: 13 }, credits: 750 };
+	const target = getContracts(company, destination)[0];
+	if (!target) throw new Error('Missing remote posting');
+	const order = { kind: 'travel', destination, postingId: target.id, reserve: true } as const;
+	const arrived = reload(advanceFleetDays(setFleetOrder(company, 'wayfarer', order)));
+	const replacement = cancellationQuote(arrived)?.replacement;
+	if (!arrived.signed?.withdrawn || !replacement) throw new Error('Expected a withdrawal with a replacement');
+	return { company, arrived, target, replacement };
+};
+
+test('a second withdrawal after accepting a replacement still pays at most the original fare', function () {
+	const { company, arrived, target, replacement } = withdrawnBooking(0, 'system-47');
+	const fare = getJumpRoute(company.planetId, arrived.planetId).fare;
+	expect(arrived.credits).toBe(company.credits - fare);
+	expect(cancellationQuote(arrived)?.net).toBe(fare);
+	const blocked = setFactionRule(arrived, 'company', 'employer', replacement.employer, false);
+	expect(cancellationQuote(blocked)?.replacement).toBeUndefined();
+	const refunded = reload(resolveCommitment(blocked, target.id));
+	const reopened = setFactionRule(refunded, 'company', 'employer', replacement.employer, undefined);
+	expect(getContracts(reopened).some(function (job) { return job.id === replacement.id; })).toBe(false);
+	const reassigned = reload(resolveCommitment(arrived, target.id, replacement));
+	expect(reassigned.signed?.contract).toEqual(replacement);
+	const withdrawn = reload(advanceDays(reassigned, 1));
+	expect(withdrawn.signed?.withdrawn).toBe(true);
+	expect(cancellationQuote(withdrawn)?.net).toBe(fare);
+	const paid = reload(resolveCommitment(withdrawn, replacement.id));
+	expect(paid.credits).toBe(company.credits);
+	expect(paid.signed).toBeUndefined();
+});
+
+test('blocking a replacement employer immediately offers other eligible local work across reloads', function () {
+	const { arrived, target, replacement } = withdrawnBooking(19, 'system-48');
+	expect(replacement.employer).toBe('freeholds');
+	const restricted = setFactionRule(arrived, 'company', 'employer', replacement.employer, false);
+	const alternative = cancellationQuote(restricted)?.replacement;
+	if (!alternative) throw new Error('Missing alternative after blocking Freeholds');
+	expect(alternative.employer).toBe('accord');
+	expect(alternative.planetId).toBe(arrived.planetId);
+	expect(Math.abs(alternative.tier - target.tier)).toBeLessThanOrEqual(1);
+	const restored = reload(restricted);
+	expect(cancellationQuote(restored)?.replacement).toEqual(alternative);
+	const reassigned = reload(resolveCommitment(restored, target.id, alternative));
+	expect(reassigned.signed?.contract).toEqual(alternative);
+	expect(reassigned.credits).toBe(arrived.credits);
 });

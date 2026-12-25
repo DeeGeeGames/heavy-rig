@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, cancellationQuote, commitOperations, createCampaign, enableContractBoards, getContracts, lifelineOffer, parseSavedCompany, reconciliationOffer, resolveCommitment, settleContract, signForLater, stageOperation, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, cancellationQuote, commitOperations, createCampaign, enableContractBoards, forecastArrival, getContracts, lifelineOffer, parseSavedCompany, reconciliationOffer, resolveCommitment, settleContract, signForLater, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { buyFrame, forecastCalendar, MAX_INVENTORY, sellRig, setAmmunition } from '../src/company';
 import { charterOffers } from '../src/charter';
 import { commitFleetDay } from '../src/fleet-day';
@@ -54,6 +54,19 @@ test('a capture offers the original employer first and retires a declined replac
 	expect(won.lastResult?.contract.id).toBe(replacement.id);
 	expect(won.signed).toBeUndefined();
 	expect(resolveCommitment(won, job.id)).toBe(won);
+});
+
+test('the arrival forecast excludes a posting set aside for a withdrawal during travel', function () {
+	const start = { ...createCampaign(44, 'career'), companyReputation: 40_000, credits: 750, events: { nextDay: 13 } };
+	const job = getContracts(start)[0];
+	if (!job) throw new Error('Missing Meridian posting');
+	const signed = signForLater(start, job);
+	const forecast = forecastArrival({ ...signed, credits: 500 }, 'cinder');
+	const arrived = travelTo(signed, 'cinder');
+	const replacement = cancellationQuote(arrived)?.replacement;
+	if (!replacement) throw new Error('Expected a replacement at Cinder');
+	expect(cancellationQuote(forecast)?.replacement).toEqual(replacement);
+	expect(getContracts(forecast)).toEqual(getContracts(arrived));
 });
 
 test('a capture releases a waiting squad and refunds standing but cannot cancel a deployed mission', function () {
