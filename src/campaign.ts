@@ -461,13 +461,24 @@ export const postingBlocker = function (campaign: Campaign, shipId: CarrierId, c
 	return policy ? { reason: policy, policy: true } : undefined;
 };
 
-// Keep special access distinct from ordinary work at the same employer and
-// tier. Only these aggregates may be displayed before arrival.
+// Only the Wayfarer receives campaign signals. They have their own pane in
+// port, but count alongside the local board when looking for work elsewhere.
+export const systemPostings = function (campaign: Campaign, planetId: PlanetId, shipId: CarrierId) {
+	const jobs = boardPostings(campaign, planetId, shipId);
+	if (shipId === 'wayfarer') {
+		for (const { contract } of getTransmission(campaign)?.offers ?? []) {
+			if (contract.planetId === planetId) jobs.push(contract);
+		}
+	}
+	return jobs;
+};
+
+// Keep special access distinct from ordinary work at the same employer and tier.
 export const boardAvailability = function (campaign: Campaign, planetId: PlanetId, shipId: CarrierId) {
 	const groups = new Map<string, Map<MissionTier, boolean>>();
 	let eligible = false;
 	let ordinaryOpen = false;
-	const record = function (contract: Contract) {
+	for (const contract of systemPostings(campaign, planetId, shipId)) {
 		const employer = getFaction(contract.employer).shortName;
 		const signal = isAuthoredContract(contract);
 		const special = signal || contract.reconciliation || isCharter(contract) || isCivilRelief(contract);
@@ -479,12 +490,6 @@ export const boardAvailability = function (campaign: Campaign, planetId: PlanetI
 		groups.set(label, tiers);
 		eligible ||= open;
 		ordinaryOpen ||= open && !special;
-	};
-	for (const job of boardPostings(campaign, planetId, shipId)) record(job);
-	if (shipId === 'wayfarer') {
-		for (const { contract } of getTransmission(campaign)?.offers ?? []) {
-			if (contract.planetId === planetId) record(contract);
-		}
 	}
 	return { status: eligible ? 'eligible' : groups.size ? 'locked' : 'empty', specialOnly: eligible && !ordinaryOpen, groups } as const;
 };

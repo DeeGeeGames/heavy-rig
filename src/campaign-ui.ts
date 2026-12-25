@@ -4,7 +4,7 @@ import { squadShortage } from './quick-lineup';
 import { CARRIER_RIG_BERTHS } from './transports';
 import { rigName } from './rigs';
 import { getPilot } from './pilots';
-import { fleetOrderIssue, getFleetOrder, RESERVATION_PREP_DAYS } from './fleet-orders';
+import { fleetOrderIssue, getFleetOrder, RESERVATION_PREP_DAYS, setFleetOrder } from './fleet-orders';
 import { financePane, policyPane } from './fleet-command-ui';
 import { reviewFleetDay } from './fleet-day';
 import { carrierCommander, carrierCompany, carrierName, type CarrierId } from './carriers';
@@ -24,7 +24,7 @@ import { travelLoanQuote } from './deployment-fees';
 import { closePlanetDetails, renderTerritoryMap } from './territory-map';
 import { html, nothing } from 'lit-html';
 import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, workspaceBackTarget, type WorkspacePane } from './workspace';
-import { boardAvailability, boardPostings, forecastArrival, getContracts, boundedReputation, cancellationQuote, fieldLeadFee, postingBlocker, standingConsequences, canAcceptContract, canStageOperation, commanderConflict, stageOperation, remoteIntel, FACTIONS, getFaction, getPlanet, getPlannedOperation, getTransmission, nextContractPostingDay, requiresCommander, type Campaign, type FactionDefinition, type PlannedOperation } from './campaign';
+import { boardPostings, systemPostings, forecastArrival, getContracts, boundedReputation, cancellationQuote, fieldLeadFee, postingBlocker, standingConsequences, canAcceptContract, canStageOperation, commanderConflict, stageOperation, remoteIntel, FACTIONS, getFaction, getPlanet, getPlannedOperation, getTransmission, nextContractPostingDay, requiresCommander, type Campaign, type FactionDefinition, type PlannedOperation } from './campaign';
 import { factionStanding, localCommerce } from './faction-standing';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type MissionKind, type PlanetId } from './campaign-types';
 import { getAuthoredStep, isAuthoredContract, MERIDIAN_FREIGHT, MERIDIAN_RESCUE } from './contract-chains';
@@ -120,16 +120,22 @@ const hasTravelLoan = function (company: Campaign, destination: PlanetId) {
 	return available;
 };
 const arrivalIntel = function (company: Campaign, destination: PlanetId, shipId: CarrierId) {
-	const ship = carrierCompany(company, shipId);
+	// Lifeline depends on the funds left after departure and a completed order.
+	// Project an ordinary trip independently of any queued reservation.
+	const unqueued = getFleetOrder(company, shipId) ? setFleetOrder(company, shipId, undefined) : company;
+	const ship = carrierCompany(unqueued, shipId);
 	if (!ship || ship.transit || ship.planetId === destination) return '';
-	const forecast = forecastArrival(ship, destination);
-	if (forecast === ship) return '';
-	const { groups } = boardAvailability(forecast, destination, shipId);
-	const open = Array.from(groups.values()).flatMap(function (group) {
-		return Array.from(group).flatMap(function ([tier, available]) { return available ? [tier] : []; });
+	const { fare } = getJumpRoute(ship.planetId, destination);
+	const departure = ship.credits >= fare ? { ...ship, credits: ship.credits - fare } : ship;
+	const forecast = forecastArrival(departure, destination);
+	if (forecast === departure) return '';
+	const open = systemPostings(forecast, destination, shipId).filter(function (job) {
+		return !postingBlocker(forecast, shipId, job);
 	});
-	const tiers = [...new Set(open)].sort(function (a, b) { return a - b; });
-	return `Projected arrival · Day ${forecast.day} · ${tiers.length ? tiers.map(function (tier) { return 'T' + tier; }).join(' / ') + ' open' : 'No eligible postings'} without a reservation. Conditions may change.`;
+	const tiers = new Set(open.filter(function (job) { return !isLifeline(job); }).map(function (job) { return job.tier; }));
+	const offers = [...tiers].sort(function (a, b) { return a - b; }).map(function (tier) { return 'T' + tier; });
+	if (open.some(isLifeline)) offers.push('Lifeline (emergency recovery)');
+	return `Projected arrival · Day ${forecast.day} · ${offers.length ? offers.join(' / ') + ' open' : 'No eligible postings'} without a reservation. Conditions may change.`;
 };
 
 const remoteBookings = function (company: Campaign, destination: PlanetId, actions: BridgeActions) {
@@ -162,14 +168,14 @@ const nearbyWork = function (company: Campaign, origin: PlanetId, actions: Bridg
 		.sort(function (a, b) { return a.distanceLy - b.distanceLy; });
 	const choices = [];
 	for (const planet of closest) {
-		const job = boardPostings(company, planet.id, actions.shipId).find(function (posting) {
+		const job = systemPostings(company, planet.id, actions.shipId).find(function (posting) {
 			return !postingBlocker(company, actions.shipId, posting);
 		});
 		if (!job) continue;
 		choices.push(html`<button class="equipment-choice" data-nearby=${planet.id} @click=${function () {
 			actions.selectPlanet(planet.id);
 			actions.navigate('starmap', 'system');
-		}}><span><b>${planet.name} · T${job.tier} open now</b><small>${tripDays(origin, planet.id)} days · ${planet.fare.toLocaleString()} CR · Check arrival →</small></span></button>`);
+		}}><span><b>${planet.name} · T${job.tier} ${isAuthoredContract(job) ? 'campaign signal ' : ''}open now</b><small>${tripDays(origin, planet.id)} days · ${planet.fare.toLocaleString()} CR · Check arrival →</small></span></button>`);
 		if (choices.length === 3) break;
 	}
 	return choices;
