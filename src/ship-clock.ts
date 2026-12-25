@@ -7,7 +7,7 @@ import { boundedReputation, getFaction, getPlannedOperation, type Campaign } fro
 import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
 import { fleetUpkeepBreakdown, MAX_DAY, nextUpkeepDay } from './company';
 import { advanceFleetDays, canAdvanceFleet, fleetAdvanceLimit, reviewFleetDay, waitForEngineering } from './fleet-day';
-import { getFleetOrder, prepareFleetDepartures } from './fleet-orders';
+import { getFleetOrder, prepareFleetDepartures, RESERVATION_PREP_DAYS } from './fleet-orders';
 import { squadNames } from './contract-assignments';
 import { deploymentSummary, repairLoanTerms } from './deployment-fees';
 import { rigName } from './rigs';
@@ -74,19 +74,22 @@ const scheduledOrders = function (before: Campaign, prepared: Campaign) {
 		const leg = ship.transit;
 		if (!leg) continue;
 		const destination = getPlanet(leg.destination).name, day = before.day + leg.remainingDays;
+		const order = getFleetOrder(before, id);
+		const reserved = order?.kind === 'travel' && order.reserve;
 		if (!local.transit) {
 			fares += leg.fare;
 			const payer = id === 'wayfarer' ? 'Company funds' : `${name} funds`;
 			departures.push({ day: before.day, text: `${name} departs ${getPlanet(local.planetId).name} for ${destination}`,
 				detail: `Pay ${credits(leg.fare)} at departure. ${payer} go from ${credits(local.credits)} to ${credits(ship.credits)}.`
-					+ (id === 'wayfarer' && ship.credits < JUMP_FARE_PER_LEG ? ' No fare left for another jump. Postings may close en route. Check the local board for relief work if stranded.' : '') });
+					+ (id === 'wayfarer' && ship.credits < JUMP_FARE_PER_LEG && !reserved ? ' No fare left for another jump. Postings may close en route. Check the local board for relief work if stranded.' : '') });
 		}
-		const order = getFleetOrder(before, id);
 		const posting = order?.kind === 'travel' ? order.postingTitle : undefined;
+		const detail = !reserved ? `Check availability of “${posting}”.` : before.signed?.withdrawn ? 'Employer withdrew. Review compensation on arrival.'
+			: `“${posting}” reserved through day ${day + RESERVATION_PREP_DAYS} unless the employer withdraws.`;
 		stops.push({
 			target: { id: `arrival:${id}:${leg.destination}:${day}`, label: `${name} at ${destination}`,
 				detail: local.transit ? 'In transit' : 'Queued departure', day, scheduled: true },
-			event: { day, text: `${name} arrives at ${destination}`, ...(posting ? { detail: `Check availability of “${posting}”.` } : {}) },
+			event: { day, text: `${name} arrives at ${destination}`, ...(posting ? { detail } : {}) },
 			arrival: id, commandDestination: destination,
 		});
 	}
@@ -267,7 +270,7 @@ export const shipClockOutcome = function (before: Campaign, after: Campaign): st
 		if (bulletin) reasons.push(bulletin);
 	}
 	reasons.push(...frontNews(after, before.day));
-	if (after.signed?.withdrawn && !before.signed?.withdrawn) reasons.push(`Employer withdrew “${after.signed.contract.title}”. Review compensation in Contracts.`);
+	if (after.signed?.withdrawn && !before.signed?.withdrawn) reasons.push(`Employer withdrew “${after.signed.contract.title}”. Review compensation ${after.transit && after.signed.reservedUntil ? 'on arrival' : 'in Contracts'}.`);
 	if (after.active && !before.active) reasons.push(`Squad deployed on “${after.active.title}”.`);
 	for (const activity of after.lastFleetActivity ?? []) {
 		if (activity.day === after.day && activity.day > before.day && (activity.kind === 'arrival' || activity.kind === 'staged' || activity.kind === 'missed')) {

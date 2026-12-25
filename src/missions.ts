@@ -4,6 +4,7 @@ import { hostileBuild } from './hostile-build';
 import { placementBounds, surveyBarrier } from './barrier-shape';
 import { FIRST_RIG_TIER, FIRST_HEAVY_RIG_TIER, getContractTier, MISSION_TIERS, missionTierPressure } from './reputation';
 import { TERRITORIAL_RISK } from './contract-risk';
+import { priceAtPercent } from './faction-standing';
 import { pointInSquadSight } from './battlefield-fog';
 import { getPlanet, mixSeed, randomSource } from './universe';
 import { WEAPON_MODELS, weaponIdForTier, type WeaponId } from './arsenal';
@@ -83,13 +84,23 @@ export type MissionSpawn = Point & (
 );
 // Introduce armor late in the approach, then mix it into earlier sections.
 const flight = ['helicopter', 'helicopter', 'helicopter'] as const;
-const defenseWaves: Partial<Record<Contract['tier'], readonly MobileEnemyKind[]>> = {
+const armorEscort = ['tank', 'helicopter', 'helicopter'] as const;
+const heavySection = ['siege', 'striker', 'vtol'] as const;
+const heavyArmor = ['siege', 'striker', 'tank'] as const;
+const heavyScout = ['siege', 'scout', 'tank'] as const;
+const defenseWaves: Record<Contract['tier'], readonly MobileEnemyKind[]> = {
 	1: [...flight, ...flight, ...flight],
 	2: [...flight, ...flight, ...flight, 'tank'],
 	3: [...flight, ...flight, 'scout'],
 	4: [...flight, 'tank', 'helicopter', 'helicopter', ...flight, 'scout'],
 	5: ['tank', 'helicopter', 'helicopter', 'scout', 'helicopter', 'helicopter',
 		'tank', 'helicopter', 'helicopter', 'scout', 'helicopter', 'helicopter', 'striker'],
+	6: ['striker', 'helicopter', 'helicopter', ...armorEscort, 'scout', 'striker', 'tank',
+		...armorEscort, 'striker', 'helicopter', 'helicopter', 'scout'],
+	7: [...heavyArmor, ...armorEscort, 'scout', 'striker', 'vtol', ...armorEscort, ...heavyArmor, ...armorEscort],
+	8: [...heavySection, ...armorEscort, ...heavyScout, ...armorEscort, ...heavySection, ...armorEscort, ...heavyScout],
+	9: [...heavyArmor, ...armorEscort, ...heavySection, ...armorEscort, ...heavyArmor, ...armorEscort, ...heavySection],
+	10: [...heavySection, ...armorEscort, ...heavyScout, ...armorEscort, ...heavySection, ...armorEscort, ...heavyScout, 'tank'],
 };
 const defenseWave = function (contract: Contract) {
 	return contract.fieldLayout === 'staged-defense' ? defenseWaves[contract.tier] : undefined;
@@ -114,7 +125,7 @@ const regularMobileCount = function (contract: Contract): number {
 	if (isContainment(contract)) return 4 + contract.tier;
 	const level = getContractTier(contract);
 	const roster = contract.kind === 'defend' || contract.kind === 'clearance' ? level.assault : level.patrol;
-	if (contract.fieldLayout === 'staged-defense') return defenseWave(contract)?.length ?? level.assault + 9;
+	if (contract.fieldLayout === 'staged-defense') return defenseWaves[contract.tier].length;
 	if (contract.fieldLayout === 'spread-sites') {
 		const patrol = openingPatrol(contract);
 		if (patrol) return patrol.count;
@@ -127,15 +138,18 @@ const regularMobileCount = function (contract: Contract): number {
 	const reserved = artilleryPosting(contract) ? (contract.tier >= FIRST_HEAVY_RIG_TIER ? 2 : 1) : 0;
 	return roster - reserved;
 };
-export const territorialReinforcements = function (contract: Contract): number {
+const reinforcementsFor = function (contract: Contract, count: number): number {
 	if (isContainment(contract)) return 0;
 	const zone = contract.risk?.zone;
 	if (!zone || zone === 'friendly') return 0;
-	const share = regularMobileCount(contract) * TERRITORIAL_RISK[zone].premiumPercent / 100;
+	const share = count * TERRITORIAL_RISK[zone].premiumPercent / 100;
 	return Math.max(zone === 'hostile' ? 2 : 1, Math.round(share));
 };
-const mobileHostileCount = function (contract: Contract): number {
-	return regularMobileCount(contract) + territorialReinforcements(contract);
+export const territorialReinforcements = function (contract: Contract): number {
+	return reinforcementsFor(contract, regularMobileCount(contract));
+};
+const mobileHostileCount = function (contract: Contract, count = regularMobileCount(contract)): number {
+	return count + reinforcementsFor(contract, count);
 };
 // Sections deploy in groups of up to three. Start the roster with its new
 // threat so even the smallest fortified garrison fields it.
@@ -153,17 +167,8 @@ const formations: Readonly<Record<Contract['tier'], readonly MobileEnemyKind[]>>
 };
 const formationKind = function (contract: Contract, index: number): MobileEnemyKind {
 	if (contract.id === 'charter:accord' && index === 0) return 'scout';
-	// Additional approach sections bring supporting vehicles. Higher-tier
-	// assaults keep their tier's rig formations in the other sections.
-	let rosterIndex = index;
-	if (contract.fieldLayout === 'staged-defense' && contract.tier >= FIRST_RIG_TIER) {
-		if (Math.floor(index / 3) % 2 === 1) {
-			return index % 3 === 0 && formations[contract.tier].includes('tank') ? 'tank' : 'helicopter';
-		}
-		rosterIndex = Math.floor(index / 6) * 3 + index % 3;
-	}
 	const roster = formations[contract.tier];
-	return roster[rosterIndex % roster.length] ?? 'helicopter';
+	return roster[index % roster.length] ?? 'helicopter';
 };
 const mobileRosterKind = function (contract: Contract, index: number): MobileEnemyKind {
 	const wave = defenseWave(contract);
@@ -278,6 +283,7 @@ export const mobileOpposition = function (contract: Contract, index: number) {
 	const rival = contract.duel && commander ? duelRival(contract.tier) : undefined;
 	const kind: MobileEnemyKind = rival ? rival.kind : commander ? commandKind : patrolKind;
 	const lead = !commander && (kind === 'scout' || kind === 'striker') && (defenseWave(contract) || openingPatrol(contract))
+		&& index === salvageIndex(contract)
 		? originalLead(contract) : undefined;
 	const frameId = authored ? undefined : rival?.frame.id ?? (lead?.kind === kind ? lead.frameId : catalogFrame(contract, kind, random));
 	return { ...post, angle, radius, kind, commander, authored, frameId };
@@ -296,8 +302,22 @@ export const salvageIndex = function (contract: Contract): number {
 	if (!wave) return 0;
 	return wave.indexOf(originalLead(contract).kind);
 };
+// Old salvage receipts are replayed from the signed quote and the lead's build.
+// Keep the original equipment allowance for those agreements, including the
+// extra units bought by hazard pay. New postings and Instant Action use the live roster.
+const priorDefenseTerms = { 6: { reward: 3840, count: 19 }, 7: { reward: 4860, count: 20 } } as const;
+const buildRosterSize = function (contract: Contract): number {
+	const { tier, fieldLayout, standingPayPercent, reward, risk } = contract;
+	if (fieldLayout === 'staged-defense' && (tier === 6 || tier === 7) && standingPayPercent !== undefined) {
+		const prior = priorDefenseTerms[tier];
+		if (reward - (risk?.hazardPay ?? 0) === priceAtPercent(prior.reward, standingPayPercent)) {
+			return mobileHostileCount(contract, prior.count);
+		}
+	}
+	return mobileHostileCount(contract);
+};
 export const missionBuild = function (contract: Contract, frame: FrameId, index: number, commander = false) {
-	return hostileBuild(contract, frame, index, mobileHostileCount(contract), contractCrew(contract, index, commander).rank);
+	return hostileBuild(contract, frame, index, buildRosterSize(contract), contractCrew(contract, index, commander).rank);
 };
 export const salvageBuild = function (contract: Contract) {
 	const { frameId } = salvageLead(contract);

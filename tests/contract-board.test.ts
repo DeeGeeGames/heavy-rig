@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test';
-import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, ensureContractBoard, forecastArrival, getContracts, getTransmission, meetsContractTerms, nextContractPostingDay, parseSavedCompany, remoteIntel, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
+import { abandonContract, acceptContract, assignOperationSlot, commitOperations, createCampaign, enableContractBoards, ensureContractBoard, forecastArrival, getContracts, getTransmission, lifelineOffer, meetsContractTerms, nextContractPostingDay, parseSavedCompany, remoteIntel, removeOperation, reviewOperations, settleContract, stageOperation, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, forecastCalendar, spendableMaintenanceFunds } from '../src/company';
+import { advanceFleetDays } from '../src/fleet-day';
 import { setFleetOrder } from '../src/fleet-orders';
-import { factionValues, getSystemIntel, PLANETS } from '../src/universe';
+import { sponsorTravel } from '../src/sponsorship';
+import { factionValues, getJumpRoute, getSystemIntel, PLANETS } from '../src/universe';
 import { createMissionState } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
@@ -128,6 +130,23 @@ test('an unnamed trip keeps the advertised offer open through queuing, forecast 
 	}
 });
 
+test.each([
+	['cinder', 24, 740], ['system-21', 30, 250],
+] as const)('payroll en route to %s protects the onward fare in the forecast and on arrival', function (destination, day, credits) {
+	const start = { ...forecastCalendar(createCampaign(1, 'career'), day - 1), credits, events: { nextDay: day + 12 } };
+	const { fare } = getJumpRoute(start.planetId, destination);
+	const sponsored = credits < fare;
+	const forecast = forecastArrival(sponsored ? start : { ...start, credits: credits - fare }, destination);
+	const arrived = sponsored ? advanceFleetDays(sponsorTravel(start, destination)) : travelTo(start, destination);
+	expect(arrived.planetId).toBe(destination);
+	expect(arrived.credits).toBe(250);
+	expect(forecast.day).toBe(arrived.day);
+	expect(forecast.credits).toBe(arrived.credits);
+	expect(forecast.upkeepOwed).toBe(arrived.upkeepOwed);
+	expect(forecast.transit).toBeUndefined();
+	expect(lifelineOffer(forecast)).toBeUndefined();
+});
+
 test('opening clearance work reserves rigs for Duels, with the battered Duel bounty distinct from a full-strength Instant Action rival', function () {
 	for (const seed of [1, 4, 47324]) {
 		const company = enableContractBoards(createCampaign(seed, 'career'));
@@ -149,8 +168,27 @@ test('opening clearance work reserves rigs for Duels, with the battered Duel bou
 	}
 });
 
+test('a new company can deploy from an exhausted Meridian board until it reaches rank two', function () {
+	const company = createCampaign(refillScenarioSeed, 'career');
+	const [first, second] = twoOpenings(company);
+	const spent = settleContract(acceptContract(abandonContract(acceptContract(company, first.id)), second.id), true);
+	const [patrol] = getContracts(spent);
+	if (!patrol) throw new Error('Missing local security work');
+	expect(patrol).toMatchObject({ tier: 1, hostility: 0, favor: 0 });
+	const waiting = reload(advanceDays(stageOperation(spent, patrol.id), 1));
+	expect(getContracts(waiting)).toContainEqual(patrol);
+	const accepted = reload(advanceDays(acceptContract(spent, patrol.id), 1));
+	expect(accepted.active).toEqual(patrol);
+	const launch = reload(commitOperations(waiting));
+	expect(launch.deployed).toBeDefined();
+	const returned = reload(settleContract(launch, true));
+	expect(returned.reputation).toEqual(spent.reputation);
+	expect(returned.companyReputation).toBeGreaterThan(spent.companyReputation);
+	expect(getContracts({ ...spent, peakReputation: 400 })).toBeEmpty();
+});
+
 test('used slots persist through reload and refill one at a time while the ship is away', function () {
-	const company = enableContractBoards(createCampaign(refillScenarioSeed, 'career'));
+	const company = enableContractBoards({ ...createCampaign(refillScenarioSeed, 'career'), companyReputation: 400 });
 	const [first, second] = twoOpenings(company);
 	expect(getContracts(reload(removeOperation(stageOperation(company, first.id), first.id)))).toEqual([first, second]);
 	const committed = reload(acceptContract(company, first.id));
@@ -183,7 +221,7 @@ test('used slots persist through reload and refill one at a time while the ship 
 });
 
 test('a saved mixed sortie consumes both slots, with distinct refill dates', function () {
-	const company = withPilots(withRigs(withPods({ ...createCampaign(refillScenarioSeed, 'career'), credits: 50_000 }, 2), 'kestrel-b'), 'flint');
+	const company = withPilots(withRigs(withPods({ ...createCampaign(refillScenarioSeed, 'career'), companyReputation: 400, credits: 50_000 }, 2), 'kestrel-b'), 'flint');
 	const [live, crew] = twoOpenings(company);
 	const staged = stageOperation(stageOperation(company, live.id), crew.id);
 	const assigned = assignOperationSlot(staged, crew.id, 0, { pilotId: 'flint', frameId: 'kestrel-b' });

@@ -74,7 +74,7 @@ const departureAdvice = function (ship: Campaign) {
 	if (ship.transit || ship.active || ship.operations?.length) return [];
 	const solo = function (frameId: RigId) { return [{ pilotId: 'player', frameId }] as const; };
 	if (!ship.transports.length || !ship.fleet.some(function (mech) { return !deploymentIssue(ship, mech.frameId) && deploymentFee(ship, solo(mech.frameId)) <= ship.credits; })) {
-		return textItems('Short on funds or out of rigs? Open an eligible briefing in Contracts. Choose Full support for a loaner and launch at half pay.');
+		return textItems('Short on funds or out of rigs? Open an eligible briefing in Contracts. Full support covers the rig and launch for 65% of pay, or 50% on Lifeline.');
 	}
 	const rig = getOwnedMech(ship);
 	if (ship.completed || ship.failed || !rig || deploymentIssue(ship, rig.frameId)) return [];

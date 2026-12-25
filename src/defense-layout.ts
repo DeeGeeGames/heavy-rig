@@ -2,14 +2,17 @@ import type { TerrainMap } from './biome-layout';
 import type { MissionMap } from './campaign-types';
 import { RIG_RADIUS } from './combat-spatial';
 import { hasTerrainRoute, terrainPathClear, terrainPointClear, terrainWaypoint, type ObstacleField } from './field-terrain';
+import type { MissionTier } from './reputation';
 import type { CombatStateView, Point } from './simulation';
 import { mixSeed, randomSource } from './universe';
 
 export const DEFENSE_PACING = { arrivalRadius: 1000, firstWaveDelay: 9, minimumStandoff: 1600 } as const;
 export const DEFENSE_APPROACH_BRIEFING = `Approach the relay. Once your rig comes within ${DEFENSE_PACING.arrivalRadius} m, you have nine seconds to set up before the first enemy section is dispatched.`;
-export const DEFENSE_SECTION_INTERVAL = 52;
+export const defenseSectionInterval = function (tier: MissionTier) { return tier >= 6 ? 60 : 52; };
 const CLEAR_FIELD_DELAY = 8;
-export const STAGED_DEFENSE_BRIEFING = `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches every ${DEFENSE_SECTION_INTERVAL} seconds. Clear all incoming forces early and the next dispatch moves up to within ${CLEAR_FIELD_DELAY} seconds.`;
+export const stagedDefenseBriefing = function (tier: MissionTier) {
+	return `${DEFENSE_APPROACH_BRIEFING} Sections alternate between two approaches every ${defenseSectionInterval(tier)} seconds. Clear all incoming forces early and the next dispatch moves up to within ${CLEAR_FIELD_DELAY} seconds.`;
+};
 
 // Hold the regular spacing while there is still a committed drop, a delayed
 // tank or a unit moving in from outside the field. Never postpone a dispatch.

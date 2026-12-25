@@ -85,6 +85,25 @@ test('passage buys a paid transit leg and one launch without creating cash or al
 	expect(repayLoan(partial, 100)).toMatchObject({ credits: 1357, repairDebt: 0 });
 });
 
+test('a sponsored sortie honors its quote through reload, including loans signed under the old rates', function () {
+	const company = { ...createCampaign(23), repairDebt: 4000 };
+	for (const [kind, current, previous] of [['loaner', 40, 35], ['full', 65, 50]] as const) {
+		const quote = sponsoredLaunch(company, posting(company), kind);
+		if (!quote) throw new Error('Expected a sponsored sortie');
+		const live = reload(quote.launched);
+		const deal = live.sponsorship;
+		if (!deal || deal.kind !== kind) throw new Error('Sponsorship lost on reload');
+		expect(parseSavedCompany({ ...live, sponsorship: { ...deal, sharePercent: 15 } })).toBeUndefined();
+		const won = reload(settleContract(live, true));
+		expect(quote.share).toBe(Math.round(quote.gross * current / 100));
+		expect(won.lastResult).toMatchObject({ sponsorDeduction: quote.share, payout: quote.payout, repairRepayment: quote.withheld });
+		expect(won.credits).toBe(company.credits - quote.fee + quote.net);
+		const { sharePercent, ...legacy } = deal;
+		const old = reload(settleContract(reload({ ...live, sponsorship: legacy }), true));
+		expect(old.lastResult?.sponsorDeduction).toBe(Math.round(quote.gross * previous / 100));
+	}
+});
+
 test('a pending rebuild reserves the single loan and a fully sponsored mission consumes neither cash nor prepaid launch funds', function () {
 	const company = { ...createCampaign(23), credits: 0 };
 	const wreck = { ...company, fleet: company.fleet.map(function (rig) { return { ...rig, integrity: 0 }; }) };

@@ -34,7 +34,7 @@ export const carrierOrderSummary = function (company: Campaign, id: CarrierId): 
 	if (!local) return '';
 	const { transit } = local;
 	const order = getFleetOrder(company, id);
-	const target = order?.kind === 'travel' && order.postingId ? ` for ${order.postingTitle ?? 'requested posting'}` : '';
+	const target = order?.kind === 'travel' && order.postingId ? `${order.reserve ? ' · Reserve' : ' for'} ${order.postingTitle ?? 'requested posting'}` : '';
 	if (transit) return `En route to ${getPlanet(transit.destination).name}${target} · arrives day ${company.day + transit.remainingDays} · ${transit.remainingDays} ${transit.remainingDays === 1 ? 'day' : 'days'} remaining · ${transit.fare.toLocaleString()} CR paid`;
 	if (order?.kind === 'travel') {
 		if (local.planetId === order.destination && order.postingId) return `In orbit. Awaiting the signed sortie’s return${target}.`;

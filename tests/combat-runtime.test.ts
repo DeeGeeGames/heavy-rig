@@ -326,8 +326,8 @@ test('a defeated rig keeps its entity for the fall and immediately leaves combat
 	} finally { await world.dispose(); }
 });
 
-test('a live defense section survives pause and releases its two rigs and perimeter escort once each', async function () {
-	const initial = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 6, frame: 'warden', wing: [] }, 25, 'standard');
+test('a live defense section survives pause and releases its two rigs and unseen escort once each', async function () {
+	const initial = createSituationMission({ kind: 'defend', planetId: 'meridian', tier: 7, frame: 'warden', wing: [] }, 25, 'standard');
 	const relay = initial.mission?.map.objective;
 	if (!relay) throw new Error('Expected a defense relay');
 	const { world, combat, state } = await harness(initial);
@@ -347,11 +347,11 @@ test('a live defense section survives pause and releases its two rigs and perime
 		combat.setEnabled(true); advance(4.1);
 		expect(state.enemies.map(function (e) { return e.catalog?.frameId ?? e.kind; })).toEqual([first.frameId, second.frameId, support.kind]);
 		const escort = state.enemies[2], map = state.mission?.map;
-		if (!escort?.entry || !map) throw new Error('Expected an approaching escort');
-		expect(Math.min(escort.x, escort.y, map.width - escort.x, map.height - escort.y)).toBeLessThan(0);
-		expect(distance(escort, support.perimeter.start)).toBeLessThan(12);
+		if (!escort || !map) throw new Error('Expected an approaching escort');
+		expect(pointInSquadSight(state, escort)).toBe(false);
+		const initialDistance = distance(escort, relay);
 		advance(9);
-		expect(escort.entry).toBeUndefined();
+		expect(distance(escort, relay)).toBeLessThan(initialDistance);
 		expect(Math.min(escort.x, escort.y, map.width - escort.x, map.height - escort.y)).toBeGreaterThanOrEqual(35);
 		expect(state.spawned).toBe(3); expect(state.warnings).toHaveLength(0);
 	} finally { await world.dispose(); }

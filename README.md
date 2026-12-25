@@ -451,7 +451,11 @@ threat sets the pace. Overlap adds up to eight points, capped at 100.
 
 Local danger sets mission tiers. Raising company rank changes what you can
 accept. You can still find quiet systems after reaching the highest rank.
-A novice can travel to an active war and find every job locked.
+A novice can travel to an active war and find every job locked. Use **Find work**
+or check the nearby systems listed on a locked board. In Career, Meridian
+offers a Tier 1 independent patrol whenever regular Tier 1 work is unavailable
+until you first reach rank 2. The patrol pays 1,200 CR before fees and has no
+effect on faction standing or control.
 
 | Local danger | Mission tiers |
 | --- | --- |
@@ -505,8 +509,14 @@ collect 20% of the original fee before deductions without losing reputation.
 Carriers travel **3.2 light-years per day**, rounding up to a whole day.
 The fare is **250 CR per 25 light-years or part thereof**, payable at departure.
 Meridian to Cinder is 21 light-years and takes seven days for 250 CR.
-The Starmap shows the fare, duration and current tier access. Review the
-local board on arrival. A depleted board shows when new work is expected.
+Compare current openings with projected availability on arrival. On the
+Wayfarer, open **Board intel + Reserve** to queue a trip for one eligible
+regular posting. Paying the fare holds it through arrival and three more
+days. If the employer withdraws, check the local board for a replacement
+within one tier or claim 20% of the fee capped at your fare before deductions.
+The same fare cap applies if a replacement is also withdrawn. Changing your
+faction rules updates the proposal when another eligible posting is available.
+A depleted board shows when new work is expected.
 Resolve or remove a carrier's staged contracts before ordering that ship to travel.
 A confirmed jump follows the Wayfarer from its
 four-drive afterburn over the departure world to orbit at the destination.
@@ -523,8 +533,8 @@ borders. Retry while stranded.
 
 If you cannot afford to deploy, open an eligible local briefing before
 staging a squad. Choose **Full support** for full sponsorship. The sponsor
-covers a loaner and its launch for 50% of the payout, even with an existing
-loan. **Borrow rig** alone costs 35%
+covers a loaner and its launch for 65% of the payout, or 50% on Lifeline,
+even with an existing loan. **Borrow rig** alone costs 40%
 and leaves you responsible for launch. If you cannot afford the trip,
 **Sponsor passage** on the Starmap takes 15% of your next payout. A full
 deal includes passage assistance. The loaner returns after success, failure
@@ -756,10 +766,11 @@ clearing either setup step. Instant Action does not advance company progress.
 The Duel, commander transfer, Warzone and reserve flight variants can be selected directly.
 New Defense postings and Instant Action Defense use a roughly 4.4 km approach to
 one relay. Entering its 1,000 m perimeter starts a nine-second dispatch countdown.
-Sections alternate approaches every 52 seconds. Clear the field with no more
+Sections alternate approaches every 52 seconds at tiers 1–5 and every 60
+seconds from tier 6. Clear the field with no more
 units inbound and the next dispatch moves up to within eight seconds. Hostile transports land at a
 distance, unload their rigs by ramp, and lift away while those rigs advance.
-Tanks drive in from the map edge, while helicopters and VTOLs fly in. Previously
+Tanks and aircraft approach from beyond squad sight regardless of camera zoom. Previously
 accepted or staged Defense contracts retain their original layout. On offensive
 contracts the garrisons already hold their positions when you land. On Meridian, Garrison Defense puts
 the relay in a city square with several streets leading into it. On Cinder,

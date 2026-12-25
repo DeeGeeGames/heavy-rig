@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { pointInSquadSight } from '../src/battlefield-fog';
 import { acceptContract, commitOperations, createCampaign, fieldLeadFee, getContracts, MAX_CREDITS, parseSavedCompany, settleContract, stageOperation } from '../src/campaign';
 import type { MissionMap } from '../src/campaign-types';
 import { deploymentFee } from '../src/deployment-fees';
@@ -62,7 +63,9 @@ test('only squad kills past the quota earn bounties, including a multi-kill acro
 	spawningStep(state, 1 / 60);
 	expect(state.warnings.map(function (warning) { return warning.kind; })).toEqual(['tank', 'helicopter']);
 	spawningStep(state, 5);
-	expect(state.enemies.some(function (enemy) { return enemy.engaged && enemy.entry; })).toBe(true);
+	const arrivals = state.enemies.filter(function (enemy) { return enemy.engaged; });
+	expect(arrivals.map(function (enemy) { return enemy.kind; })).toEqual(['tank', 'helicopter']);
+	for (const enemy of arrivals) expect(pointInSquadSight(state, enemy)).toBe(false);
 	Object.assign(state.player, flat.extraction);
 	outcomeStep(state, 1);
 	expect(state.outcome).toBe('playing');

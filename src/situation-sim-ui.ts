@@ -2,7 +2,7 @@ import { html, nothing, render } from 'lit-html';
 import { getWeapon } from './arsenal';
 import { MISSION_KINDS, PLANETS } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type MissionKind } from './campaign-types';
-import { STAGED_DEFENSE_BRIEFING } from './defense-layout';
+import { stagedDefenseBriefing } from './defense-layout';
 import type { ChoicePicker } from './choice-picker';
 import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile } from './frame-tactics';
@@ -94,7 +94,7 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
 					${picker.field('situation-time-of-day', 'Time of day', setup.timeOfDay, times, function (timeOfDay) { update({ timeOfDay }); })}
 				</div>
-				<p class="situation-briefing">${contract.kind === 'defend' ? `${STAGED_DEFENSE_BRIEFING} ` : ''}${contract.briefing}</p>
+				<p class="situation-briefing">${contract.kind === 'defend' ? `${stagedDefenseBriefing(contract.tier)} ` : ''}${contract.briefing}</p>
 				${showSurvey() ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
 			</div>
 		`, root);
