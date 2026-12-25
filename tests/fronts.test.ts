@@ -38,13 +38,14 @@ test('multi-year campaigns keep the same bounded war through travel, daily play 
 });
 
 test('the same scheduled assault can be stopped at the target or cut off at its supply base', function () {
-	for (const [seed, planetId, outcome] of [[0, 'system-70', 'repulsed'], [2, 'system-125', 'cut']] as const) {
-		const company = enableContractBoards({ ...createCampaign(seed, 'career'), planetId, companyReputation: 400_000, credits: 20_000 });
-		const order = offensives(company)[0];
-		if (!order) throw new Error('Missing opening assault');
-		expect(outcome === 'cut' ? order.source : order.planetId).toBe(planetId);
+	const start = createCampaign(2, 'career');
+	const order = offensives(start)[0];
+	if (!order) throw new Error('Missing opening assault');
+	for (const [planetId, outcome] of [[order.planetId, 'repulsed'], [order.source, 'cut']] as const) {
+		const company = enableContractBoards({ ...start, planetId, companyReputation: 400_000, credits: 20_000 });
 		const job = getContracts(company).find(function (offer) { return offer.employer === order.defender && offer.opponent === order.attacker; });
 		if (!job) throw new Error('No defensive bid');
+		expect(job.planetId).toBe(planetId);
 		expect(contractOutlook(company, job)).toContain('day ' + order.deadline + ' assault');
 		const active = acceptContract(company, job.id);
 		const victory = settleContract(active, true);
@@ -111,11 +112,37 @@ test('loss of the last port leaves a playable resistance that can be suppressed 
 	expect(getSystemIntel(surrounded, cell.planetId).owner).toBe(cell.faction);
 });
 
+test('an earlier campaign keeps its resistance base when another power loses its last port', function () {
+	const start = createCampaign(106, 'career');
+	const war = start.universe.war;
+	if (!war) throw new Error('Missing starting garrisons');
+	// Elderholt was an Exchange base on this saved map. A new campaign with
+	// the same seed now assigns it to the Accord.
+	const territories = war.territories.map(function (port) {
+		if (port.planetId === 'system-80') return { ...port, owner: 'accord' as const };
+		return port.owner === 'exchange' || port.owner === 'accord' ? { ...port, owner: 'freeholds' as const } : port;
+	});
+	const resistance = [{ planetId: 'elderholt', faction: 'exchange', strength: 20 }] as const;
+	const influence = [
+		{ planetId: 'system-80', factionId: 'freeholds', value: 18 },
+		{ planetId: 'system-80', factionId: 'accord', value: -18 },
+	] as const;
+	const saved = parseSavedCompany({ ...start, universe: { ...start.universe, influence, war: { ...war, territories, resistance, offensives: [] } } });
+	if (!saved) throw new Error('Unable to restore the earlier front');
+	const after = forecastCalendar(saved, war.nextDay - saved.day);
+	const cells = after.universe.war?.resistance;
+	expect(cells?.find(function (cell) { return cell.faction === 'exchange'; })?.planetId).toBe('elderholt');
+	expect(cells).toHaveLength(2);
+	expect(parseSavedCompany(JSON.parse(JSON.stringify(after)))?.universe).toEqual(after.universe);
+});
+
 test('reinforcing a port taken by the player changes its garrison before planning the next assault', function () {
-	const company = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-70', companyReputation: 400_000, credits: 40_000 }, 'system-70');
-	const order = offensives(company)[0];
-	const job = getContracts(company).find(function (offer) { return offer.employer === order?.attacker; });
-	if (!order || !job) throw new Error('Missing intervention at the target');
+	const start = createCampaign(2, 'career');
+	const order = offensives(start)[0];
+	if (!order) throw new Error('Missing opening assault');
+	const company = ensureContractBoard({ ...start, planetId: order.planetId, companyReputation: 400_000, credits: 40_000 }, order.planetId);
+	const job = getContracts(company).find(function (offer) { return offer.employer === order.attacker; });
+	if (!job) throw new Error('Missing intervention at the target');
 	const won = settleContract(acceptContract(company, job.id), true);
 	const after = forecastCalendar(won, order.deadline - won.day);
 	const restored = parseSavedCompany(JSON.parse(JSON.stringify(after)));
@@ -127,22 +154,25 @@ test('reinforcing a port taken by the player changes its garrison before plannin
 });
 
 test('a proxy switching to the defender drops off the live assault and the eventual report', function () {
-	const before = forecastCalendar(createCampaign(3, 'career'), 1206);
-	const target = 'system-52';
-	expect(offensives(before).find(function (plan) { return plan.planetId === target; })?.sponsor).toBe('directorate');
+	const before = forecastCalendar(createCampaign(564, 'career'), 15);
+	const prior = offensives(before).find(function (plan) { return plan.attacker === 'directorate'; });
+	if (!prior) throw new Error('Missing Directorate assault');
+	const target = prior.planetId;
+	expect(prior.sponsor).toBe('exchange');
 	const after = forecastCalendar(before, 3);
 	const order = offensives(after).find(function (plan) { return plan.planetId === target; });
 	const job = getContracts(after, target).find(function (offer) { return offer.employer === order?.attacker; });
-	if (!order || !job) throw new Error('Expected the Freeholds assault still to be pending');
+	if (!order || !job) throw new Error('Expected the Directorate assault still to be pending');
 	expect(order.sponsor).toBeUndefined();
-	expect(diplomaticStanding(after.universe, job, true).directorate).toBeLessThan(0);
+	expect(offensives(after).find(function (plan) { return plan.attacker === prior.defender && plan.defender === prior.attacker; })?.sponsor).toBe('exchange');
+	expect(diplomaticStanding(after.universe, job, true).exchange).toBeLessThan(0);
 	const resolved = forecastCalendar(after, order.deadline - after.day);
 	expect(resolved.universe.war?.reports[0]?.planetId).toBe(target);
 	expect(resolved.universe.war?.reports[0]?.sponsor).toBeUndefined();
 });
 
 test('a proxy sponsor reacts to a strategic win once, including across a save and reload', function () {
-	const later = forecastCalendar(createCampaign(1, 'career'), 252);
+	const later = forecastCalendar(createCampaign(3, 'career'), 6);
 	const order = offensives(later).find(function (plan) { return plan.sponsor === 'exchange'; });
 	if (!order) throw new Error('Expected an Exchange-backed offensive');
 	const company = ensureContractBoard({ ...later, planetId: order.planetId, companyReputation: 400_000, credits: 20_000 }, order.planetId);

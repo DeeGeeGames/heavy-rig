@@ -3,22 +3,33 @@ import { guard } from 'lit-html/directives/guard.js';
 import { ref } from 'lit-html/directives/ref.js';
 import { contours } from 'd3-contour';
 import { focusMenuControl, menuControls } from './menu-focus';
-import { chartMarkerScale, chartPanLimit, chartZoomLimit, placeChartReticle } from './chart-reticle';
+import { chartMarkerScale, chartPanLimit, chartPoint, chartZoomLimit, placeChartReticle } from './chart-reticle';
 import { boardAvailability, FACTIONS, getFaction, type Campaign } from './campaign';
 import { carrierCompany, carrierName, type CarrierId } from './carriers';
 import type { PlanetId } from './campaign-types';
 import { offensives, type Offensive } from './fronts';
 import { infestationSites } from './infestation';
-import { FACTION_CENTERS, PLANETS, getPlanet, getSystemIntel, randomSource, territoryScores, tripDays, type SystemIntel, type TerritoryContext } from './universe';
+import { PLANETS, getPlanet, getSystemIntel, leadingFaction, randomSource, territoryScores, tripDays, type SystemIntel, type TerritoryContext } from './universe';
 
 const WIDTH = 1000; const HEIGHT = 660; const COLUMNS = 96; const ROWS = 64;
 const MIN_BAND_WIDTH = 560;
+
+const chartPlanet = function (id: PlanetId) {
+	const world = getPlanet(id);
+	return { ...world, ...chartPoint(world.x, world.y) };
+};
+const chartPlanets = PLANETS.map(function ({ id }) { return chartPlanet(id); });
+
+const samplePoint = function (index: number) {
+	return { x: (index % COLUMNS + .5) / COLUMNS * 100, y: (Math.floor(index / COLUMNS) + .5) / ROWS * 100 };
+};
 const territoryBorders = function (context: TerritoryContext) {
 	const fields = FACTIONS.map(function (faction) { return { faction, values: new Array<number>(COLUMNS * ROWS) }; });
 	// Each border is the zero contour of a faction's lead over its strongest
 	// rival. Compute the top two scores once per sample.
 	for (let index = 0; index < COLUMNS * ROWS; index++) {
-		const sample = territoryScores(context, (index % COLUMNS + .5) / COLUMNS * 100, (Math.floor(index / COLUMNS) + .5) / ROWS * 100);
+		const point = samplePoint(index);
+		const sample = territoryScores(context, point.x, point.y);
 		let highest = -Infinity; let runnerUp = -Infinity;
 		for (const { id } of FACTIONS) {
 			const score = sample[id];
@@ -33,12 +44,19 @@ const territoryBorders = function (context: TerritoryContext) {
 	const contour = contours().size([COLUMNS, ROWS]);
 	return fields.map(function ({ faction, values }) {
 		const shape = contour.contour(values, 0);
-		const path = shape.coordinates.flatMap(function (polygon) { return polygon.map(function (ring) { return ring.map(function (point, index) { return `${index ? 'L' : 'M'}${((point[0] ?? 0) / COLUMNS * WIDTH).toFixed(1)},${((point[1] ?? 0) / ROWS * HEIGHT).toFixed(1)}`; }).join('') + 'Z'; }); }).join('');
+		const path = shape.coordinates.flatMap(function (polygon) {
+			return polygon.map(function (ring) {
+				return ring.map(function ([column = 0, row = 0], index) {
+					const point = chartPoint(column / COLUMNS * 100, row / ROWS * 100);
+					return `${index ? 'L' : 'M'}${(point.x / 100 * WIDTH).toFixed(1)},${(point.y / 100 * HEIGHT).toFixed(1)}`;
+				}).join('') + 'Z';
+			});
+		}).join('');
 		return svg`<g style="--territory-color:${faction.color}"><path class="territory-glow" d=${path}/><path class="territory-border" d=${path}/></g>`;
 	});
 };
 const assaultPath = function (order: Offensive, orders: readonly Offensive[]) {
-	const base = getPlanet(order.source), target = getPlanet(order.planetId);
+	const base = chartPlanet(order.source), target = chartPlanet(order.planetId);
 	const x = base.x * WIDTH / 100, y = base.y * HEIGHT / 100;
 	const dx = target.x * WIDTH / 100 - x, dy = target.y * HEIGHT / 100 - y;
 	const length = Math.hypot(dx, dy);
@@ -75,15 +93,34 @@ const boardAccess = function (campaign: Campaign, shipId: CarrierId) {
 	boardCache.set(campaign, { shipId, boards });
 	return boards;
 };
+// The star positions stay fixed as the war changes. Find gaps wide enough
+// for a faction name once, then rank them against the live borders.
+const labelSpaces = Array.from({ length: COLUMNS * ROWS }, function (_, index) { return samplePoint(index); })
+	.flatMap(function (point) {
+		const { x, y } = chartPoint(point.x, point.y);
+		if (x < 9 || x > 91 || y < 3 || y > 97) return [];
+		if (chartPlanets.some(function (world) { return Math.abs(world.x - x) < 8 && Math.abs(world.y - y) < 3; })) return [];
+		const neighbors = chartPlanets.flatMap(function (port, slot) {
+			const range = Math.hypot(x - port.x, (y - port.y) * HEIGHT / WIDTH);
+			return range < 15 ? [{ slot, range }] : [];
+		}).sort(function (a, b) { return a.range - b.range; });
+		return [{ x, y, point, neighbors }];
+	});
 const survey = function (context: TerritoryContext) {
-	const systems = PLANETS.map(function (world) { return { world, intel: getSystemIntel(context, world.id) }; });
+	const systems = chartPlanets.map(function (world) { return { world, intel: getSystemIntel(context, world.id) }; });
 	const labels = FACTIONS.map(function (faction) {
-		// Anchor the label in a surviving holding, even after loss of the home region.
-		const center = FACTION_CENTERS[faction.id];
-		const distance = function ({ world }: typeof systems[number]) { return Math.hypot(world.x - center.x, world.y - center.y); };
-		const anchor = systems.filter(function ({ intel }) { return intel.owner === faction.id; })
-			.sort(function (a, b) { return distance(a) - distance(b); })[0]?.world;
-		return anchor ? html`<span class="territory-name" style="left:${anchor.x}%;top:${anchor.y < 9 ? anchor.y + 5 : anchor.y - 5}%;color:${faction.color}">${faction.insignia} ${faction.shortName}</span>` : nothing;
+		const holdings = systems.filter(function ({ intel }) { return intel.owner === faction.id; });
+		if (!holdings.length) return { faction, candidates: [] };
+		const centerX = holdings.reduce(function (sum, { world }) { return sum + world.x; }, 0) / holdings.length;
+		const centerY = holdings.reduce(function (sum, { world }) { return sum + world.y; }, 0) / holdings.length;
+		const candidates = labelSpaces.flatMap(function ({ x, y, point, neighbors }) {
+			const nearest = neighbors[0];
+			if (!nearest || systems[nearest.slot]?.intel.owner !== faction.id) return [];
+			const rival = neighbors.find(function ({ slot }) { return systems[slot]?.intel.owner !== faction.id; });
+			const cost = Math.hypot(x - centerX, (y - centerY) * HEIGHT / WIDTH) - 2 * (rival?.range ?? 15);
+			return [{ x, y, point, cost }];
+		}).sort(function (a, b) { return a.cost - b.cost; });
+		return { faction, candidates };
 	});
 	let borders: TemplateResult[] | undefined;
 	return { ...context, systems, labels, borders: function () { return borders ??= territoryBorders(context); } };
@@ -170,7 +207,7 @@ const updateTransform = function (root: HTMLElement, aim = false) {
 			reticle.style.transform = `translate(-50%, -50%) translate(${horizontal.reticle}px, ${vertical.reticle}px)`;
 			let closest: PlanetId | undefined;
 			let range = 14;
-			for (const planet of PLANETS) {
+			for (const planet of chartPlanets) {
 				const x = (planet.x / 100 - .5) * width + view.x;
 				const y = (planet.y / 100 - .5) * height + view.y;
 				if (Math.abs(x) > viewportWidth / 2 || Math.abs(y) > viewportHeight / 2) continue;
@@ -259,7 +296,7 @@ export const focusTerritoryMap = function (root: HTMLElement, planetId: PlanetId
 	const stage = root.querySelector<HTMLElement>('.territory-stage');
 	if (!stage?.clientWidth) return;
 	clearTerritoryReticle(root);
-	const planet = getPlanet(planetId); const view = viewFor(root);
+	const planet = chartPlanet(planetId); const view = viewFor(root);
 	const marker = stage.querySelector<HTMLButtonElement>(`[data-system="${planetId}"]:not(:disabled)`);
 	view.zoom = marker?.classList.contains('current-system') && stage.clientWidth >= MIN_BAND_WIDTH ? 1 : Math.max(1, 1400 / stage.clientWidth);
 	view.x = (.5 - planet.x / 100) * stage.clientWidth * view.zoom;
@@ -272,7 +309,7 @@ export const frameTransitRoute = function (root: HTMLElement, origin: PlanetId, 
 	const stage = root.querySelector<HTMLElement>('.territory-stage');
 	const viewport = root.querySelector<HTMLElement>('.territory-viewport');
 	if (!stage?.clientWidth || !stage.clientHeight || !viewport?.clientWidth || !viewport.clientHeight) return;
-	const from = getPlanet(origin), to = getPlanet(destination);
+	const from = chartPlanet(origin), to = chartPlanet(destination);
 	const width = Math.abs(to.x - from.x) / 100 * stage.clientWidth;
 	const height = Math.abs(to.y - from.y) / 100 * stage.clientHeight;
 	const view = viewFor(root);
@@ -296,8 +333,18 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 	const sites = infestationSites(campaign);
 	const shipName = carrierName(shipId);
 	const { planetId, transit } = carrierCompany(campaign, shipId) ?? campaign;
-	const current = getPlanet(planetId);
-	const course = getPlanet(transit?.destination ?? destination);
+	const current = chartPlanet(planetId);
+	const course = chartPlanet(transit?.destination ?? destination);
+	const captions = [current, course, ...storyPlanets.map(chartPlanet)];
+	const names = labels.map(function ({ faction, candidates }) {
+		const anchor = candidates.find(function ({ x, y, point }) {
+			return !captions.some(function (port) {
+				const captionY = port.y + (port.y > 90 ? -5 : 5);
+				return Math.abs(x - port.x) < 14 && Math.abs(y - captionY) < 5;
+			}) && leadingFaction(territoryScores(campaign, point.x, point.y)) === faction.id;
+		});
+		return anchor ? html`<span class="territory-name" style="left:${anchor.x}%;top:${anchor.y}%;color:${faction.color}">${faction.insignia} ${faction.shortName}</span>` : nothing;
+	});
 	const duration = tripDays(current.id, course.id);
 	const elapsed = transit ? duration - transit.remainingDays : 0;
 	const progress = duration ? elapsed / duration : 0;
@@ -428,7 +475,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${course.x * 10},${course.y * 6.6}"/>
 					${transit ? svg`<path class="traveled-course" d="M${current.x * 10},${current.y * 6.6} L${shipX * 10},${shipY * 6.6}"/>` : ''}
 				</svg>
-				${labels}
+				${names}
 				${transit ? html`<span class="transit-carrier" style="left:${shipX}%;top:${shipY}%;--heading:${Math.atan2(dy * HEIGHT, dx * WIDTH)}rad"><i></i><b>${shipName}</b></span>` : ''}
 				${systems.map(function ({ world, intel }) {
 					const faction = getFaction(intel.owner);

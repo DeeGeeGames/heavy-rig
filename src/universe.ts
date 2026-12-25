@@ -122,24 +122,7 @@ export const tripDays = function (origin: PlanetId, destination: PlanetId): numb
 export const createUniverse = function (): UniverseState { return { influence: [], boardDay: 1, boardVersion: 2 }; };
 
 export const GARRISON_DAYS = 90;
-
-export const homeFaction = function (seed: number, planet: PlanetDefinition): FactionId {
-	const phase = mixSeed(seed, 19) / 0xffffffff * Math.PI * 2;
-	const warped = {
-		x: planet.x + 3 * Math.sin(planet.y * .21 + phase) + 1.6 * Math.sin(planet.y * .61 - planet.x * .13),
-		y: planet.y + 3 * Math.sin(planet.x * .19 - phase) + 1.6 * Math.cos(planet.x * .54 + planet.y * .16),
-	};
-	let winner: FactionId = 'freeholds', best = Infinity;
-	for (const faction of FACTION_IDS) {
-		const range = distance(warped, FACTION_CENTERS[faction]);
-		if (range < best) { best = range; winner = faction; }
-	}
-	return winner;
-};
-
-export const openingTerritories = function (seed: number, day: number): readonly Garrison[] {
-	return PLANETS.map(function (world) { return { planetId: world.id, owner: homeFaction(seed, world), since: day }; });
-};
+export const FRONT_RANGE_LY = 16;
 
 // One table for border planning, supply reach and the system detail panel.
 // Values use the same rounded light-year units as the ship's jump quote.
@@ -151,6 +134,51 @@ const routes = new Map(PLANETS.map(function (world) {
 	return [world.id, row.filter(function (entry) { return entry.distanceLy <= JUMP_RANGE_LY; })];
 }));
 export const localRoutes = function (id: PlanetId) { return routes.get(id) ?? []; };
+
+// Leave each power a connected homeland. The wider Freeholds buffer keeps
+// opening assaults and their spillover away from Meridian's starter jobs.
+const homelands = FACTION_IDS.map(function (owner) {
+	const center = owner === 'freeholds' ? getPlanet('meridian') : FACTION_CENTERS[owner];
+	const radius = owner === 'freeholds' ? 30 : 17;
+	const ports = PLANETS.filter(function (world) { return distance(world, center) <= radius; });
+	return { owner, ports };
+});
+const homePorts = new Set(homelands.flatMap(function (home) { return home.ports.map(function (port) { return port.id; }); }));
+
+interface Claim { planetId: PlanetId; owner: FactionId; cost: number }
+
+export const openingTerritories = function (seed: number, day: number): readonly Garrison[] {
+	const random = randomSource(mixSeed(seed, 0x53494d));
+	const frontier = new Map<PlanetId, Claim>();
+	const owners = new Map<PlanetId, FactionId>();
+	// Each power starts its expansion from a different port, up to one
+	// jump ahead of its rivals. The first arrival controls the onward routes.
+	for (const { owner, ports } of homelands) {
+		const origin = ports[Math.floor(random() * ports.length)];
+		if (!origin) throw new Error(`No home ports for ${owner}`);
+		const delay = random() * JUMP_RANGE_LY;
+		for (const port of ports) frontier.set(port.id, { planetId: port.id, owner, cost: distance(origin, port) + delay });
+	}
+	while (frontier.size) {
+		let first: Claim | undefined;
+		for (const claim of frontier.values()) if (!first || claim.cost < first.cost) first = claim;
+		if (!first) break;
+		frontier.delete(first.planetId);
+		owners.set(first.planetId, first.owner);
+		for (const route of localRoutes(first.planetId)) {
+			if (route.distanceLy > FRONT_RANGE_LY) break;
+			if (owners.has(route.id) || homePorts.has(route.id)) continue;
+			// Local resistance varies along each supply route, bending the frontier.
+			const cost = first.cost + route.distanceLy * (.25 + random() * 1.5);
+			if (cost < (frontier.get(route.id)?.cost ?? Infinity)) frontier.set(route.id, { planetId: route.id, owner: first.owner, cost });
+		}
+	}
+	return PLANETS.map(function ({ id }) {
+		const owner = owners.get(id);
+		if (!owner) throw new Error(`No supply route to ${id}`);
+		return { planetId: id, owner, since: day };
+	});
+};
 
 const initialTerritories = new WeakMap<UniverseState, { seed: number; holdings: readonly Garrison[] }>();
 const holdings = function (context: TerritoryContext) {

@@ -1,7 +1,7 @@
 import type { Contract, FactionId } from './campaign-types';
 import { DOCTRINES } from './doctrine';
 import type { FrontReport, Garrison, Relation } from './fronts';
-import { FACTION_IDS, factionValues, localRoutes, relationBetween, type UniverseState } from './universe';
+import { FACTION_IDS, FRONT_RANGE_LY, factionValues, localRoutes, relationBetween, type UniverseState } from './universe';
 
 export type Agreement = {
 	readonly until: number;
@@ -20,7 +20,7 @@ export const politicalMap = function (territories: readonly Garrison[]) {
 		const adjacent = neighbors.get(owner);
 		for (const route of localRoutes(planetId)) {
 			const rival = territories[route.index]?.owner;
-			if (route.distanceLy <= 16 && rival && rival !== owner) adjacent?.add(rival);
+			if (route.distanceLy <= FRONT_RANGE_LY && rival && rival !== owner) adjacent?.add(rival);
 		}
 	}
 	return { size, neighbors };

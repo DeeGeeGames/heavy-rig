@@ -6,7 +6,7 @@ import { advanceDays, beginDeployment, checkpointDeployment, getOwnedMech, queue
 import { deploymentFee } from '../src/deployment-fees';
 
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
-const opening = function () { return { ...createCampaign(317, 'campaign'), introComplete: true, events: { nextDay: 13 } }; };
+const opening = function (seed = 317) { return { ...createCampaign(seed, 'campaign'), introComplete: true, events: { nextDay: 13 } }; };
 const offer = function (campaign: Campaign, kind: MissionKind) {
 	const step = getTransmission(campaign)?.offers.find(function (entry) { return entry.contract.kind === kind; });
 	if (!step) throw new Error(`Missing story offer: ${kind}`);
@@ -108,7 +108,7 @@ test('choosing a branch commits on acceptance and pays out its distinct ending o
 });
 
 test('failure and explicit abort allow a wrecked starter to repair and retry at zero credits', function () {
-	const start = opening();
+	const start = opening(0);
 	const arrived = { ...travelTo(start, 'cinder'), credits: deploymentFee(start, start.lineup) };
 	const recovery = offer(arrived, 'recovery').contract;
 	const launched = beginDeployment(acceptContract(arrived, recovery.id));

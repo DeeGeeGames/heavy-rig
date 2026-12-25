@@ -1,3 +1,13 @@
+// Use the same projection for borders, routes, markers and pilot controls.
+// Taper the displacement to zero at the frame. Jump quotes and supply lines
+// continue to use physical coordinates, including for in-flight saves.
+export const chartPoint = function (x: number, y: number) {
+	return {
+		x: x + Math.min(1, x / 10, (100 - x) / 10) * 1.8 * Math.sin(.18 * y + .08 * x),
+		y: y + Math.min(1, y / 10, (100 - y) / 10) * 2.9 * Math.sin(.27 * x - .06 * y),
+	};
+};
+
 export const chartPanLimit = function (chartSize: number, viewportSize: number) {
 	return Math.max(0, (chartSize - viewportSize) / 2);
 };

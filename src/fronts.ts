@@ -1,7 +1,7 @@
 import type { FactionId, PlanetId } from './campaign-types';
 import { DOCTRINES } from './doctrine';
 import { involves, openingRelations, politicalMap, support, updateRelations, type Agreement } from './diplomacy';
-import { FACTION_CENTERS, FACTION_IDS, GARRISON_DAYS, getPlanet, getSystemScores, homeFaction, isFactionId, isPlanetId, localRoutes, mixSeed, openingTerritories, PLANETS, randomSource, relationBetween, leadingFaction, type TerritoryContext, type UniverseState } from './universe';
+import { FACTION_CENTERS, FACTION_IDS, FRONT_RANGE_LY, GARRISON_DAYS, getPlanet, getSystemIntel, getSystemScores, isFactionId, isPlanetId, localRoutes, mixSeed, openingTerritories, PLANETS, randomSource, relationBetween, leadingFaction, type TerritoryContext, type UniverseState } from './universe';
 export { diplomaticStanding } from './diplomacy';
 
 export interface Offensive {
@@ -69,7 +69,7 @@ const plan = function (war: FrontWar, attacker: FactionId, deadline: number, ran
 		for (const { planetId, owner } of war.territories) {
 			if (owner !== defender || war.offensives.some(function (order) { return order.planetId === planetId; })) continue;
 			const base = localRoutes(planetId).find(function (route) { return war.territories[route.index]?.owner === attacker; });
-			if (!base || base.distanceLy > 16) continue;
+			if (!base || base.distanceLy > FRONT_RANGE_LY) continue;
 			const recent = war.reports.find(function (report) { return report.planetId === planetId; });
 			const counter = recent?.ownerBefore === attacker && recent.ownerAfter === defender;
 			const retaliate = attacker === 'covenant' || attacker === 'freeholds';
@@ -90,14 +90,22 @@ const plan = function (war: FrontWar, attacker: FactionId, deadline: number, ran
 const openingOrders = function (context: TerritoryContext): FrontWar {
 	const territories = openingTerritories(context.seed, context.day);
 	const random = randomSource(mixSeed(context.seed, context.day));
-	const relations = openingRelations(politicalMap(territories), context.day, random);
-	const offensives: Offensive[] = [];
-	const war: FrontWar = { territories, relations, offensives, nextDay: context.day + interval, reports: [], resistance: [] };
-	for (let deadline = war.nextDay; deadline <= context.day + mobilization; deadline += interval) {
-		const order = plan(war, actor(context.seed, deadline), deadline, random);
-		if (order) offensives.push(order);
+	const map = politicalMap(territories);
+	// A small power caught between several opening wars can have no civilian
+	// work at all. Try other mobilizations without changing anyone's holdings.
+	for (let attempt = 1; ; attempt++) {
+		const relations = openingRelations(map, context.day, random);
+		const offensives: Offensive[] = [];
+		const war: FrontWar = { territories, relations, offensives, nextDay: context.day + interval, reports: [], resistance: [] };
+		for (let deadline = war.nextDay; deadline <= context.day + mobilization; deadline += interval) {
+			const order = plan(war, actor(context.seed, deadline), deadline, random);
+			if (order) offensives.push(order);
+		}
+		const start = { ...context, universe: { ...context.universe, war } };
+		if (attempt >= 8 || FACTION_IDS.every(function (id) {
+			return territories.some(function (base) { return base.owner === id && !getSystemIntel(start, base.planetId).conflict; });
+		})) return war;
 	}
-	return war;
 };
 
 // The troops raised at mobilization stay in the field. Political backing
@@ -129,9 +137,9 @@ const resolveOffensive = function (context: TerritoryContext, order: Offensive):
 	return scores[defender] - scores[attacker] < strength * 2 ? report('advanced', strength) : report('repulsed', -2);
 };
 
-const newCell = function (seed: number, territories: readonly Garrison[], faction: FactionId, cells: readonly Resistance[]) {
-	const home = territories.find(function (territory) {
-		return homeFaction(seed, getPlanet(territory.planetId)) === faction
+const newCell = function (seed: number, faction: FactionId, cells: readonly Resistance[]) {
+	const home = openingTerritories(seed, 1).find(function (territory) {
+		return territory.owner === faction
 			&& !cells.some(function (cell) { return cell.planetId === territory.planetId; });
 	});
 	if (!home) return;
@@ -177,7 +185,9 @@ const turn = function (context: TerritoryContext, war: FrontWar) {
 	for (const power of FACTION_IDS) {
 		if (map.size[power]) continue;
 		const prior = war.resistance.find(function (entry) { return entry.faction === power; });
-		const local = prior ?? newCell(context.seed, territories, power, resistance);
+		// A saved cell can predate the current opening map. Reserve its port
+		// even when its faction comes later in the turn order.
+		const local = prior ?? newCell(context.seed, power, war.resistance);
 		if (local) resistance.push({ ...local, strength: Math.min(100, local.strength + (faction === power ? 8 : 1)) });
 	}
 	const relations = updateRelations(war.relations, map, day, report, random);

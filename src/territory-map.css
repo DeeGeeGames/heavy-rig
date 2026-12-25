@@ -21,8 +21,7 @@
 .using-gamepad .chart-pad-help { display: flex; }
 .using-gamepad .chart-pointer-help { display: none; }
 .territory-viewport { position: relative; flex: 1; min-height: 0; container-type: size; overflow: hidden; touch-action: none; cursor: grab; background:
-		repeating-linear-gradient(0deg, transparent 0 27px, #a4aed919 27px 28px),
-		repeating-linear-gradient(90deg, transparent 0 27px, #a4aed919 27px 28px),
+		radial-gradient(ellipse at 25% 80%, #324e6138, transparent 52%),
 		radial-gradient(ellipse at 50% 47%, #31364e, #151921 76%); }
 .territory-viewport:active { cursor: grabbing; }
 .territory-viewport:focus { outline: none; }

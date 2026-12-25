@@ -152,7 +152,7 @@ test('each new expedition against a surviving mature colony gets a fresh determi
 
 test('a commissioned ship honors its saved employer orders and stops buying assets after containment', function () {
 	// Both employers offer eligible Tier 4 work on arrival. Exchange pays more.
-	const contested = travelTo({ ...career(6), credits: 100_000, companyReputation: 4_000, events: { nextDay: 13 } }, 'system-46');
+	const contested = travelTo({ ...career(20), credits: 100_000, companyReputation: 4_000, events: { nextDay: 13 } }, 'system-46');
 	const company = withPilots(withRigs(withPods({ ...contested, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
 	const ship = 'carrier-1';
 	const promoted = commissionCarrier(company, 'flint');

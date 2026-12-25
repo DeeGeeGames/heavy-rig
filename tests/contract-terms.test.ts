@@ -18,7 +18,7 @@ const reload = function (campaign: Campaign): Campaign {
 };
 
 test('salvage follows the target into a usable fitted rig with a unique identity and settles once after restart', function () {
-	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-89', companyReputation: 1200 }, 'system-89');
+	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-68', companyReputation: 1200 }, 'system-68');
 	const target = getContracts(start).find(function (job) { return job.kind === 'assassination' && job.tier === 3; });
 	if (!target) throw new Error('Missing priority target');
 	const staged = reload(setContractTerms(stageOperation(start, target.id), target.id, 'salvage'));
@@ -107,7 +107,7 @@ test('concurrent terms separate crew salvage and ship income from the commanderâ
 });
 
 test('Fireguard settlement includes the actual auxiliary batteries in the salvage pool', function () {
-	const start = ensureContractBoard({ ...createCampaign(1, 'career'), planetId: 'system-84', companyReputation: 10_000 }, 'system-84');
+	const start = ensureContractBoard({ ...createCampaign(226, 'career'), planetId: 'system-78', companyReputation: 10_000 }, 'system-78');
 	const posting = getContracts(start).find(function (job) { return job.kind === 'clearance' && job.tier === 7; });
 	if (!posting) throw new Error('Missing Fireguard posting');
 	const staged = setContractTerms(stageOperation(start, posting.id), posting.id, 'salvage');
@@ -133,7 +133,7 @@ test('full stores never lose cash or duplicate gear, and choosing cash restores 
 });
 
 test('Defense salvage matches the scout arriving after the opening column', function () {
-	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-62', companyReputation: 1200 }, 'system-62');
+	const start = ensureContractBoard({ ...createCampaign(2, 'career'), planetId: 'system-60', companyReputation: 1200 }, 'system-60');
 	const defense = getContracts(start).find(function (job) { return job.kind === 'defend' && job.tier === 3; });
 	if (!defense) throw new Error('Missing Defense contract');
 	const staged = setContractTerms(stageOperation(start, defense.id), defense.id, 'salvage');

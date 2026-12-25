@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chartMarkerScale, chartZoomLimit, placeChartReticle } from '../src/chart-reticle';
+import { chartMarkerScale, chartPoint, chartZoomLimit, placeChartReticle } from '../src/chart-reticle';
 import { directionalControl } from '../src/menu-focus';
 import { PLANETS } from '../src/universe';
 
@@ -8,7 +8,8 @@ test('keyboard and D-pad can reach every star and leave it at overview and detai
 	for (const width of [compact, 800, compact * chartZoomLimit(compact)]) {
 		const radius = 14 * chartMarkerScale(width);
 		const markers = PLANETS.map(function (world) {
-			const x = world.x / 100 * width, y = world.y / 100 * width * .66;
+			const point = chartPoint(world.x, world.y);
+			const x = point.x / 100 * width, y = point.y / 100 * width * .66;
 			return { id: world.id, getBoundingClientRect: function () {
 				return { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius };
 			} };

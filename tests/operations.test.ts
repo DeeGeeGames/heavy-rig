@@ -81,7 +81,7 @@ test('a crew sortie that reopens the front suppresses an intermediate closure in
 });
 
 test('a successful crew raid disrupts the same local opponent for one later player-led tank defense', function () {
-	const start = veteran(31, 'system-95');
+	const start = veteran(916, 'system-35');
 	const company = assignOperationSlot(withPilots(start, 'flint'), undefined, 0, { pilotId: 'flint', frameId: 'kestrel' });
 	const raid = getContracts(company).find(isArmoredReserveRaid);
 	if (!raid) throw new Error('Missing reserve raid');
@@ -101,7 +101,7 @@ test('a successful crew raid disrupts the same local opponent for one later play
 	if (!defense?.delayedTanks) throw new Error('Expected a tagged tank defense');
 	expect(defense.opponent).toBe(raid.opponent);
 	expect(getContracts(earned).filter(function (job) { return job.delayedTanks; })).toEqual([defense]);
-	const elsewhere = getContracts(earned, 'system-77').find(defenseFieldsTanks);
+	const elsewhere = getContracts(earned, 'borealis').find(defenseFieldsTanks);
 	expect(elsewhere?.opponent).toBe(raid.opponent);
 	expect(elsewhere?.delayedTanks).toBeUndefined();
 	const planned = roundTrip(stageOperation(earned, defense.id));

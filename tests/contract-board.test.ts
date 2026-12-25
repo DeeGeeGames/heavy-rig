@@ -114,7 +114,7 @@ test('unvisited quiet systems advertise the same work until the individual posti
 });
 
 test('an unnamed trip keeps the advertised offer open through queuing, forecast and arrival', function () {
-	const fresh = createCampaign(1, 'career'), destination = 'system-47';
+	const fresh = createCampaign(20, 'career'), destination = 'system-46';
 	const reputation = { ...fresh.reputation, exchange: 20 };
 	const start = { ...fresh, companyReputation: 1000, reputation, boardReputation: reputation };
 	const advertised = getContracts(start, destination);

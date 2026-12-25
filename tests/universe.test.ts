@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { type Campaign, acceptContract, createCampaign, getContracts, parseCampaign, parseSavedCompany, settleContract, travelTo } from '../src/campaign';
+import type { FactionId } from '../src/campaign-types';
 import { advanceDays } from '../src/company';
-import { localRoutes, applyMissionInfluence, FACTION_IDS, getJumpRoute, getPlanet, getSystemIntel, missionInfluenceDelta, PLANETS, settleMissionTerritory, territoryScores } from '../src/universe';
+import { localRoutes, applyMissionInfluence, FACTION_IDS, FRONT_RANGE_LY, getJumpRoute, getPlanet, getSystemIntel, missionInfluenceDelta, PLANETS, settleMissionTerritory, territoryScores } from '../src/universe';
 import { strategicBriefing } from '../src/strategic-impact';
 
 describe('territory campaign', function () {
@@ -23,7 +24,7 @@ describe('territory campaign', function () {
 		const reachable = new Set<Campaign['planetId']>(['meridian']);
 		for (const world of reachable) for (const route of localRoutes(world)) reachable.add(route.id);
 		expect(reachable.size).toBe(PLANETS.length);
-		for (const seed of [0, 317, 0x7fffffff, 0xffffffff]) {
+		for (const seed of [0, 202, 317, 0x7fffffff, 0xffffffff]) {
 			const campaign = createCampaign(seed);
 			const intel = PLANETS.map(function (world) { return getSystemIntel(campaign, world.id); });
 			for (const id of FACTION_IDS) expect(intel.some(function (system) { return system.owner === id && !system.conflict; })).toBe(true);
@@ -34,6 +35,30 @@ describe('territory campaign', function () {
 			if (!restored) throw new Error('Failed to restore chart');
 			expect(intel).toEqual(PLANETS.map(function (world) { return getSystemIntel(restored, world.id); }));
 		}
+	});
+
+	test('new companies can start under different dominant powers with connected supply lines', function () {
+		const dominant = new Set<FactionId>();
+		for (const seed of [0, 1, 2, 488, 489]) {
+			const war = createCampaign(seed, 'career').universe.war;
+			if (!war) throw new Error('Missing starting garrisons');
+			expect(createCampaign(seed, 'campaign').universe.war).toEqual(war);
+			for (const faction of FACTION_IDS) {
+				const holdings = war.territories.filter(function (port) { return port.owner === faction; });
+				const home = holdings[0];
+				if (!home) throw new Error(`No starting port for ${faction}`);
+				const connected = new Set([home.planetId]);
+				for (const port of connected) {
+					for (const route of localRoutes(port)) {
+						if (route.distanceLy <= FRONT_RANGE_LY && war.territories[route.index]?.owner === faction) connected.add(route.id);
+					}
+				}
+				expect(connected.size).toBe(holdings.length);
+				// The diplomacy system treats 36 holdings as a coalition threat.
+				if (holdings.length >= 36) dominant.add(faction);
+			}
+		}
+		expect(dominant.size).toBeGreaterThan(1);
 	});
 
 	test('local work respects danger bands, distinguishes independent forces and targets the actual front', function () {

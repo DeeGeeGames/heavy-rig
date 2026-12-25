@@ -3,6 +3,7 @@ import { abandonContract, acceptContract, cancellationQuote, commitOperations, c
 import { buyFrame, forecastCalendar, MAX_INVENTORY, sellRig, setAmmunition } from '../src/company';
 import { charterOffers } from '../src/charter';
 import { commitFleetDay } from '../src/fleet-day';
+import { offensives } from '../src/fronts';
 import { getMarketFrames } from '../src/market';
 import { sponsoredLaunch, sponsorTravel } from '../src/sponsorship';
 import { factionValues, getSystemIntel } from '../src/universe';
@@ -13,9 +14,13 @@ const reload = function (company: Campaign) {
 	return saved;
 };
 
-const signAtFront = function (planetId: 'system-70' | 'system-4', day: number) {
-	const veteran = { ...createCampaign(0, 'career'), credits: 100_000, companyReputation: 40_000 };
-	const port = enableContractBoards({ ...forecastCalendar(veteran, day - 1), planetId });
+const signAtFront = function (cause: 'capture' | 'peace') {
+	const veteran = { ...createCampaign(9, 'career'), credits: 100_000, companyReputation: 40_000 };
+	const order = offensives(veteran)[0];
+	if (!order) throw new Error('Missing opening assault');
+	// The target falls as the supply base returns to peace on the same day.
+	const planetId = cause === 'capture' ? order.planetId : order.source;
+	const port = enableContractBoards({ ...forecastCalendar(veteran, order.deadline - veteran.day - 1), planetId });
 	const job = getContracts(port).find(function (offer) { return offer.strategy; });
 	if (!job) throw new Error('Expected a military posting');
 	const signed = reload(signForLater(port, job));
@@ -24,7 +29,7 @@ const signAtFront = function (planetId: 'system-70' | 'system-4', day: number) {
 };
 
 test('a capture offers the original employer first and retires a declined replacement across reloads', function () {
-	const { signed, job } = signAtFront('system-70', 3);
+	const { signed, job } = signAtFront('capture');
 	const abandoned = reload(resolveCommitment(signed, job.id));
 	expect(abandoned.credits).toBe(signed.credits);
 	expect(abandoned.companyReputation).toBeLessThan(signed.companyReputation);
@@ -52,7 +57,7 @@ test('a capture offers the original employer first and retires a declined replac
 });
 
 test('a capture releases a waiting squad and refunds standing but cannot cancel a deployed mission', function () {
-	const { signed, job } = signAtFront('system-70', 3);
+	const { signed, job } = signAtFront('capture');
 	const accepted = reload(acceptContract(signed, job.id));
 	expect(accepted.reputation[job.opponent]).toBeLessThan(signed.reputation[job.opponent]);
 	const released = reload(forecastCalendar(accepted, 1));
@@ -67,13 +72,16 @@ test('a capture releases a waiting squad and refunds standing but cannot cancel 
 	expect(cancellationQuote(win)).toBeUndefined();
 });
 
-test.each([['system-70', 3, 'capture'], ['system-4', 18, 'peace']] as const)('a withdrawal at %s during sponsored passage settles just once', function (planet, day, cause) {
-	const { signed, job } = signAtFront(planet, day);
+test.each(['capture', 'peace'] as const)('a withdrawal due to %s during sponsored passage settles just once', function (cause) {
+	const { signed, job } = signAtFront(cause);
 	const departing = reload(sponsorTravel({ ...signed, credits: 0, repairDebt: 3000 }, 'meridian'));
 	const changed = reload(commitFleetDay(departing));
-	const intel = getSystemIntel(changed, planet);
+	const intel = getSystemIntel(changed, job.planetId);
 	if (cause === 'capture') expect(intel.owner).not.toBe(job.postedUnder);
-	else expect(intel.conflict).toBe(false);
+	else {
+		expect(job.postedUnder).toBe(intel.owner);
+		expect(intel.conflict).toBe(false);
+	}
 	expect(changed.transit).toBeDefined();
 	expect(changed.signed?.withdrawn).toBe(true);
 	expect(cancellationQuote(changed)?.replacement).toBeUndefined();
