@@ -9,6 +9,7 @@ import { dismissPilot } from '../src/pilots';
 const frontPosting = function (kind: MissionKind, hostile = false) {
 	const start = { ...createCampaign(1), companyReputation: 36_800, credits: 100_000 };
 	for (const planet of PLANETS) {
+		if (kind === 'recovery' && planet.biome !== 'forest') continue;
 		const campaign = { ...start, planetId: planet.id };
 		const contract = getContracts(campaign).find(function (entry) {
 			return entry.kind === kind && entry.strategy && (!hostile || entry.risk?.zone === 'hostile');

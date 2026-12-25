@@ -18,7 +18,7 @@ const reload = function (campaign: Campaign): Campaign {
 };
 
 test('salvage follows the target into a usable fitted rig with a unique identity and settles once after restart', function () {
-	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-68', companyReputation: 1200 }, 'system-68');
+	const start = ensureContractBoard({ ...createCampaign(0, 'career'), planetId: 'system-89', companyReputation: 1200 }, 'system-89');
 	const target = getContracts(start).find(function (job) { return job.kind === 'assassination' && job.tier === 3; });
 	if (!target) throw new Error('Missing priority target');
 	const staged = reload(setContractTerms(stageOperation(start, target.id), target.id, 'salvage'));
@@ -56,7 +56,7 @@ test('salvage follows the target into a usable fitted rig with a unique identity
 });
 
 test('recovered enhancements retain field damage and cannot yield spare copies when scrapped', function () {
-	const start = ensureContractBoard({ ...createCampaign(17, 'career'), planetId: 'system-142', companyReputation: 10_000 }, 'system-142');
+	const start = ensureContractBoard({ ...createCampaign(12, 'career'), planetId: 'system-131', companyReputation: 10_000 }, 'system-131');
 	const target = getContracts(start).find(function (job) { return job.kind === 'assassination' && job.tier === 7; });
 	const build = target && salvageBuild(target);
 	if (!target || !build || build.equipment.length < 2) throw new Error('Missing outfitted target');
@@ -81,7 +81,7 @@ test('recovered enhancements retain field damage and cannot yield spare copies w
 });
 
 test('concurrent terms separate crew salvage and ship income from the commanderâ€™s new damage benefit', function () {
-	const start = withPilots(withRigs(withPods({ ...createCampaign(0, 'career'), credits: 90_000, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
+	const start = withPilots(withRigs(withPods({ ...createCampaign(8, 'career'), credits: 90_000, leadWins: { flint: 3 }, pilotWins: { flint: 3 } }, 2), 'warden'), 'flint');
 	const commissioned = transferShipFunds(commissionCarrier(start, 'flint'), 'carrier-1', 'grant', 1000);
 	const staffed = transferAsset(transferAsset(commissioned, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }), 'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
 	const stationed: Campaign = { ...staffed, fleet: staffed.fleet.map(function (rig) { return { ...rig, integrity: 80 }; }),
@@ -107,7 +107,7 @@ test('concurrent terms separate crew salvage and ship income from the commanderâ
 });
 
 test('Fireguard settlement includes the actual auxiliary batteries in the salvage pool', function () {
-	const start = ensureContractBoard({ ...createCampaign(226, 'career'), planetId: 'system-78', companyReputation: 10_000 }, 'system-78');
+	const start = ensureContractBoard({ ...createCampaign(41, 'career'), planetId: 'system-69', companyReputation: 10_000 }, 'system-69');
 	const posting = getContracts(start).find(function (job) { return job.kind === 'clearance' && job.tier === 7; });
 	if (!posting) throw new Error('Missing Fireguard posting');
 	const staged = setContractTerms(stageOperation(start, posting.id), posting.id, 'salvage');

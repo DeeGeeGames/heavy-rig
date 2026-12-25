@@ -39,6 +39,7 @@ export interface SystemIntel {
 	participants: readonly FactionId[];
 	conflict: boolean;
 }
+// Campaigns saved before home ports were recorded used these fixed regions.
 export const FACTION_CENTERS: Readonly<Record<FactionId, { x: number; y: number }>> = {
 	freeholds: { x: 16, y: 25 }, combine: { x: 50, y: 25 }, accord: { x: 50, y: 75 },
 	directorate: { x: 84, y: 25 }, exchange: { x: 16, y: 75 }, covenant: { x: 84, y: 75 },
@@ -59,7 +60,7 @@ export const randomSource = function (seed: number) {
 const generateSystems = function (): readonly PlanetDefinition[] {
 	const random = randomSource(0x48455659);
 	const anchors = new Map<number, PlanetDefinition>([
-		[34, { id: 'meridian', name: 'Meridian', description: 'Dust plains and relay yards on the Freeholds water routes.', economy: 'settlement', biome: 'badlands', color: COLORS.badlands, x: 15, y: 25 }],
+		[34, { id: 'meridian', name: 'Meridian', description: 'Dust plains and relay yards along the old water routes.', economy: 'settlement', biome: 'badlands', color: COLORS.badlands, x: 15, y: 25 }],
 		[36, { id: 'cinder', name: 'Cinder', description: 'Volcanic flats and ore processors at the industrial frontier.', economy: 'industry', biome: 'volcanic', color: COLORS.volcanic, x: 29, y: 25 }],
 		[51, { id: 'borealis', name: 'Borealis', description: 'Frozen basins and listening posts above the southern marches.', economy: 'relay', biome: 'tundra', color: COLORS.tundra, x: 22, y: 37 }],
 		[69, { id: 'brackwater', name: 'Brackwater', description: 'Levees connect reed islands and pump stations in a tidal delta.', economy: 'settlement', biome: 'wetlands', color: COLORS.wetlands, x: 34, y: 45 }],
@@ -135,29 +136,67 @@ const routes = new Map(PLANETS.map(function (world) {
 }));
 export const localRoutes = function (id: PlanetId) { return routes.get(id) ?? []; };
 
-// Leave each power a connected homeland. The wider Freeholds buffer keeps
-// opening assaults and their spillover away from Meridian's starter jobs.
-const homelands = FACTION_IDS.map(function (owner) {
-	const center = owner === 'freeholds' ? getPlanet('meridian') : FACTION_CENTERS[owner];
-	const radius = owner === 'freeholds' ? 30 : 17;
-	const ports = PLANETS.filter(function (world) { return distance(world, center) <= radius; });
-	return { owner, ports };
+export interface FactionHome {
+	readonly owner: FactionId;
+	readonly planetId: PlanetId;
+}
+
+// Keep assaults and spillover away from starter jobs, whoever controls Meridian.
+// Other homes need six neighboring supply ports. An interior site works too.
+// With this spacing even the last faction has at least three sites on this chart.
+const starter = getPlanet('meridian');
+const starterRadius = 30;
+const homeCandidates = PLANETS.filter(function (port) {
+	return distance(port, starter) > starterRadius + FRONT_RANGE_LY
+		&& localRoutes(port.id).filter(function (route) { return route.distanceLy <= FRONT_RANGE_LY; }).length >= 7;
 });
-const homePorts = new Set(homelands.flatMap(function (home) { return home.ports.map(function (port) { return port.id; }); }));
+
+export const openingHomes = function (seed: number): readonly FactionHome[] {
+	const draw = randomSource(mixSeed(seed, 0x484f4d45));
+	const sites = [starter];
+	let candidates = homeCandidates;
+	while (sites.length < FACTION_IDS.length) {
+		const site = candidates[Math.floor(draw() * candidates.length)];
+		if (!site) throw new Error('No room for another faction home');
+		sites.push(site);
+		candidates = candidates.filter(function (port) { return distance(site, port) > 2 * FRONT_RANGE_LY; });
+	}
+	const remaining = [...FACTION_IDS];
+	return sites.map(function (site) {
+		const [owner] = remaining.splice(Math.floor(draw() * remaining.length), 1);
+		if (!owner) throw new Error('No faction for home port');
+		return { owner, planetId: site.id };
+	});
+};
+
+interface Homeland {
+	owner: FactionId;
+	origin?: PlanetDefinition;
+	ports: readonly PlanetDefinition[];
+}
+const legacyHomelands = FACTION_IDS.map(function (owner) {
+	const center = owner === 'freeholds' ? starter : FACTION_CENTERS[owner];
+	const radius = owner === 'freeholds' ? starterRadius : 17;
+	return { owner, ports: PLANETS.filter(function (world) { return distance(world, center) <= radius; }) };
+});
 
 interface Claim { planetId: PlanetId; owner: FactionId; cost: number }
 
-export const openingTerritories = function (seed: number, day: number): readonly Garrison[] {
+const expandTerritories = function (seed: number, day: number, homelands: readonly Homeland[]): readonly Garrison[] {
+	const homePorts = new Set<PlanetId>();
 	const random = randomSource(mixSeed(seed, 0x53494d));
 	const frontier = new Map<PlanetId, Claim>();
 	const owners = new Map<PlanetId, FactionId>();
 	// Each power starts its expansion from a different port, up to one
 	// jump ahead of its rivals. The first arrival controls the onward routes.
-	for (const { owner, ports } of homelands) {
-		const origin = ports[Math.floor(random() * ports.length)];
+	for (const { owner, ports, origin: home } of homelands) {
+		const origin = home ?? ports[Math.floor(random() * ports.length)];
 		if (!origin) throw new Error(`No home ports for ${owner}`);
 		const delay = random() * JUMP_RANGE_LY;
-		for (const port of ports) frontier.set(port.id, { planetId: port.id, owner, cost: distance(origin, port) + delay });
+		for (const port of ports) {
+			homePorts.add(port.id);
+			frontier.set(port.id, { planetId: port.id, owner, cost: distance(origin, port) + delay });
+		}
 	}
 	while (frontier.size) {
 		let first: Claim | undefined;
@@ -179,6 +218,18 @@ export const openingTerritories = function (seed: number, day: number): readonly
 		return { planetId: id, owner, since: day };
 	});
 };
+
+export const openingTerritories = function (seed: number, day: number, homes = openingHomes(seed)) {
+	const homelands = homes.map(function ({ owner, planetId }) {
+		const origin = getPlanet(planetId);
+		const radius = origin === starter ? starterRadius : FRONT_RANGE_LY;
+		const ports = PLANETS.filter(function (world) { return distance(world, origin) <= radius; });
+		return { owner, origin, ports };
+	});
+	return expandTerritories(seed, day, homelands);
+};
+
+export const legacyTerritories = function (seed: number) { return expandTerritories(seed, 1, legacyHomelands); };
 
 const initialTerritories = new WeakMap<UniverseState, { seed: number; holdings: readonly Garrison[] }>();
 const holdings = function (context: TerritoryContext) {

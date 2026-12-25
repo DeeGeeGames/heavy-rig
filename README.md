@@ -424,12 +424,13 @@ the same posting on the Board or the same story offer on Signal.
 
 The Starmap charts **160 systems** across the Wayfarer Reach. Six powers
 compete for territory — the Frontier Freeholds, Ferric Combine, Signal Accord,
-Vanguard Directorate, Meridian Exchange and Ashen Covenant. Each new Career
-or Campaign gives the factions different starting territories. A power that
-dominates a trade corridor in one run may hold only a few ports in the next.
-Meridian starts in the Freeholds interior. System names and jump distances
-stay the same. The default map shows ownership and conflict intensity. Use
-the wheel or zoom controls, drag to pan and open the legend to read the overlays.
+Vanguard Directorate, Meridian Exchange and Ashen Covenant. Starting a new
+Career or Campaign randomizes faction home ports and borders. A power that
+dominates a trade corridor in one run may be surrounded by rivals in the next.
+You always begin at Meridian, a secure port that can belong to any of the
+six powers. System names and jump distances stay the same. The
+default map shows ownership and conflict intensity. Use the wheel or zoom
+controls, drag to pan and open the legend to read the overlays.
 
 - **Difficulty** shows local tier bands and distinguishes eligible work,
   locked jobs and empty boards. For low-risk work, look for an eligible

@@ -8,12 +8,12 @@ import { dayFrontChange } from '../src/universe';
 import { withPilots, withPods, withRigs } from './company-fixture';
 
 const twoFronts = function (): Campaign {
-	const company = { ...createCampaign(55, 'career'), credits: 90_000, companyReputation: 5_600, leadWins: { flint: 3 }, pilotWins: { flint: 3 } };
+	const company = { ...createCampaign(891, 'career'), credits: 90_000, companyReputation: 5_600, leadWins: { flint: 3 }, pilotWins: { flint: 3 } };
 	const starter = withPilots(withRigs(withPods(company, 2), 'warden'), 'flint', 'kite');
 	const commissioned = commissionCarrier(starter, 'flint');
 	const stationed = transferAsset(transferAsset(commissioned, 'wayfarer', 'carrier-1', { kind: 'rig', id: 'warden' }), 'wayfarer', 'carrier-1', { kind: 'transport', id: 'transport-2' });
 	const funded = transferShipFunds(stationed, 'carrier-1', 'grant', 1_000);
-	return { ...funded, planetId: 'system-25', carriers: (funded.carriers ?? []).map(function (ship) { return { ...ship, planetId: 'system-7' }; }) };
+	return { ...funded, planetId: 'system-130', carriers: (funded.carriers ?? []).map(function (ship) { return { ...ship, planetId: 'system-150' }; }) };
 };
 
 const reload = function (campaign: Campaign): Campaign {

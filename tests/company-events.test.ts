@@ -61,7 +61,7 @@ test('the first event has a grace period, route forecasts never roll events, and
 });
 
 test('accepted contracts finish before an overdue decision is raised, and a long wait never builds a backlog', function () {
-	const company = createCampaign(19, 'career');
+	const company = createCampaign(1, 'career');
 	const posting = getContracts(company)[0];
 	if (!posting) throw new Error('Expected a local contract');
 	const active = reload(advanceDays(acceptContract(company, posting.id), 60));

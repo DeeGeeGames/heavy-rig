@@ -89,8 +89,8 @@ test.each(['route', 'contract'] as const)('a carrier becoming ready midway pause
 			reserves: rig.reserves.map(function (rounds, slot) { return slot === 0 ? 0 : rounds; }) };
 		return queueRefit({ ...local, fleet: [unfitted] }, rig.frameId, rig.loadout, rig.reserves);
 	});
-	const start = nextOrder === 'contract' ? refitting : setFactionRule(setFactionRule(refitting, 'carrier-1', 'employer', 'freeholds', false),
-		'carrier-1', 'employer', 'accord', false);
+	const start = nextOrder === 'contract' ? refitting
+		: setFactionRule(refitting, 'carrier-1', 'employer', firstContract(refitting).employer, false);
 	const ordered = setFleetOrder(start, 'wayfarer', { kind: 'travel', destination: 'cinder' });
 	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Cinder'); });
 	if (!target) throw new Error('Missing home arrival');
@@ -128,7 +128,7 @@ test.each(['route', 'contract'] as const)('a carrier becoming ready midway pause
 });
 
 test('live orders disclose a separate carrier departure and standing cost, then lock the committed day until return', function () {
-	const start = { ...fleet(), planetId: 'cinder' as const, companyReputation: 1_800 };
+	const start = { ...fleet(0), planetId: 'cinder' as const, companyReputation: 1_800 };
 	const contract = firstContract(start);
 	expect(contract.hostility).toBeGreaterThan(0);
 	const ordered = setFleetOrder(start, 'carrier-1', { kind: 'travel', destination: 'system-33' });

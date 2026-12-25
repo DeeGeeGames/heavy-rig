@@ -6,7 +6,7 @@ import { forecastCrew, resolveCrew } from '../src/crew-resolution';
 import type { PilotAssignment } from '../src/pilots';
 
 test('a reinforced contract lowers both crew checks by the amounts shown before commitment', function () {
-	const company = withPilots({ ...createCampaign(17, 'career'), planetId: 'system-60', companyReputation: 4_000, credits: 10_000 }, 'flint');
+	const company = withPilots({ ...createCampaign(0, 'career'), planetId: 'system-23', companyReputation: 4_000, credits: 10_000 }, 'flint');
 	const job = getContracts(company).find(function (offer) { return offer.kind === 'raid'; });
 	if (job?.risk?.zone !== 'hostile') throw new Error('Missing the enemy-side raid');
 	const { risk, ...terms } = job;

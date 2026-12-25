@@ -94,7 +94,7 @@ test('the yard discount matches Engineering in both dealer quotes while leaving 
 	const { pricePercent } = localCommerce(yard);
 	if (pricePercent === null) throw new Error('Expected Meridian trading to be available');
 	const catalogue = getFrameOffer(yard, 'kestrel-b', pricePercent);
-	expect(catalogue).toMatchObject({ factory: false, integrity: 61, price: 7573, restorationCost: 758 });
+	expect(catalogue).toMatchObject({ factory: false, integrity: 61, price: 9357, restorationCost: 842 });
 	expect(getFrameOffer(yard, 'kestrel-b')).toEqual(catalogue);
 	const alternate = settleContract(launch(freight, MERIDIAN_TITLE), true);
 	const undiscounted = getFrameOffer(alternate, 'kestrel-b', pricePercent);

@@ -1,3 +1,4 @@
+import { DOCTRINES } from '../src/doctrine';
 import { deploymentFee, financeLaunch } from '../src/deployment-fees';
 import { meetsContractTerms } from '../src/campaign';
 import { answerDecision, withPilots, withRigs, withWeapons } from './company-fixture';
@@ -44,7 +45,7 @@ test('an embargo stops local trade but an independent lender can rebuild the sol
 		return rig.frameId === 'kestrel' ? { ...rig, integrity: 60 } : rig;
 	}) }, 'laser');
 	const owner = getSystemIntel(company, company.planetId).owner;
-	const [weapon] = getMarketWeapons(company);
+	const weapon = getMarketWeapons(company).find(function (item) { return !DOCTRINES[owner].weapons.includes(item.modelId); });
 	if (!owner || !weapon) throw new Error('Expected a controlled port with stock');
 	const atStanding = function (score: number): Campaign { return { ...company, reputation: { freeholds: -100, combine: -100, accord: -100, directorate: -100, exchange: -100, covenant: -100, [owner]: score } }; };
 	const ally = atStanding(100);

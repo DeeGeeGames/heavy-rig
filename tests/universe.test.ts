@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { type Campaign, acceptContract, createCampaign, getContracts, parseCampaign, parseSavedCompany, settleContract, travelTo } from '../src/campaign';
 import type { FactionId } from '../src/campaign-types';
 import { advanceDays } from '../src/company';
-import { localRoutes, applyMissionInfluence, FACTION_IDS, FRONT_RANGE_LY, getJumpRoute, getPlanet, getSystemIntel, missionInfluenceDelta, PLANETS, settleMissionTerritory, territoryScores } from '../src/universe';
+import { localRoutes, applyMissionInfluence, FACTION_IDS, FRONT_RANGE_LY, getJumpRoute, getPlanet, getSystemIntel, leadingFaction, missionInfluenceDelta, PLANETS, settleMissionTerritory, territoryScores } from '../src/universe';
 import { strategicBriefing } from '../src/strategic-impact';
 
 describe('territory campaign', function () {
@@ -61,6 +61,28 @@ describe('territory campaign', function () {
 		expect(dominant.size).toBeGreaterThan(1);
 	});
 
+	test('any power can hold Meridian or start surrounded in the interior', function () {
+		const starters = new Set<FactionId>(), surrounded = new Set<FactionId>();
+		for (const seed of [7, 12, 19, 24, 31, 40, 51, 94]) {
+			const company = createCampaign(seed, 'career');
+			const owner = getSystemIntel(company, 'meridian').owner;
+			starters.add(owner);
+			expect(getContracts(company).some(function (job) { return job.employer === owner && job.tier === 1; })).toBe(true);
+			const border = new Set<FactionId>();
+			for (let i = 0; i <= 100; i++) {
+				for (const [x, y] of [[0, i], [100, i], [i, 0], [i, 100]] as const) {
+					border.add(leadingFaction(territoryScores(company, x, y)));
+				}
+			}
+			for (const id of FACTION_IDS) {
+				const holdings = company.universe.war?.territories.filter(function (port) { return port.owner === id; });
+				if (holdings?.length && holdings.length <= 18 && !border.has(id)) surrounded.add(id);
+			}
+		}
+		expect(starters.size).toBe(FACTION_IDS.length);
+		expect(surrounded.size).toBe(FACTION_IDS.length);
+	});
+
 	test('local work respects danger bands, distinguishes independent forces and targets the actual front', function () {
 		for (const seed of [1, 317, 0xffffffff]) {
 			const campaign = createCampaign(seed);
@@ -92,7 +114,7 @@ describe('territory campaign', function () {
 	});
 
 	test('wins can change control, losses help the opponent, and influence survives reload', function () {
-		const world = getPlanet('system-125');
+		const world = getPlanet('system-102');
 		const campaign = { ...createCampaign(2), planetId: world.id, companyReputation: 400_000 };
 		const contract = getContracts(campaign).find(function (entry) { return entry.employer !== getSystemIntel(campaign, world.id).owner; });
 		if (!contract) throw new Error('Missing counteroffensive');
@@ -125,7 +147,7 @@ describe('territory campaign', function () {
 	});
 
 	test('the debrief records a captured supply base and no territorial claim for non-state work', function () {
-		const company = { ...createCampaign(2, 'career'), planetId: 'system-125' as const, companyReputation: 400_000 };
+		const company = { ...createCampaign(2, 'career'), planetId: 'system-102' as const, companyReputation: 400_000 };
 		const counter = getContracts(company).find(function (job) { return job.employer === 'accord'; });
 		if (!counter) throw new Error('Missing counteroffensive');
 		const active = acceptContract(company, counter.id);

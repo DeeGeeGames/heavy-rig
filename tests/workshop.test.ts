@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { reserveCapacity } from '../src/arsenal';
 import { createCampaign, parseSavedCompany, travelTo, type Campaign } from '../src/campaign';
 import { advanceDays, buyEnhancement, buyFrame, cancelWorkOrder, deploymentIssue, getOwnedMech, queueWorkshop, quoteRigSale, sellEnhancement, sellRig, sellWeapon, setAmmunition } from '../src/company';
+import { localCommerce } from '../src/faction-standing';
 import { getFrameOffer } from '../src/market';
 import { isRigBuild, starterBuild, type Enhancement, type RigBuild, type RigId } from '../src/rigs';
 import { adjustedHull, newPlan, quoteWorkshop } from '../src/workshop';
@@ -103,7 +104,7 @@ test('tuning depth determines refit price and elapsed time, and forged capacity 
 
 test('deepest dealer discount cannot finance a profitable hull sale after stripping every included weapon', function () {
 	const initial = createCampaign(0, 'career');
-	const reputation = { ...initial.reputation, freeholds: 100 };
+	const reputation = { ...initial.reputation, [localCommerce(initial).faction]: 100 };
 	const start = { ...initial, credits: 200_000, reputation, boardReputation: reputation };
 	const offer = getFrameOffer(start, 'kestrel');
 	const purchased = reload(buyFrame(start, 'kestrel'));

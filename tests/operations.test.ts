@@ -27,7 +27,7 @@ const monthEnd = function (): Campaign {
 
 test('a local plan locks travel while arrival forecasts account for expiry on a known board', function () {
 	const destination = 'system-45';
-	const company = ensureContractBoard(createCampaign(1, 'career'), destination);
+	const company = ensureContractBoard(createCampaign(1039, 'career'), destination);
 	const [local] = getContracts(company);
 	if (!local) throw new Error('Missing local posting');
 	const staged = stageOperation(company, local.id);
@@ -62,7 +62,7 @@ test('a staged defense remains in Operations when its posting expires and is rep
 });
 
 test('a crew sortie that reopens the front suppresses an intermediate closure in the day debrief', function () {
-	const start = veteran(1, 'system-45');
+	const start = veteran(42, 'system-35');
 	const company = withPilots(withRigs(withPods(start, 2), 'kestrel-b'), 'flint');
 	const board = getContracts(company);
 	const defense = board.find(function (job) { return job.kind === 'defend'; });
@@ -81,7 +81,7 @@ test('a crew sortie that reopens the front suppresses an intermediate closure in
 });
 
 test('a successful crew raid disrupts the same local opponent for one later player-led tank defense', function () {
-	const start = veteran(916, 'system-35');
+	const start = veteran(16, 'system-96');
 	const company = assignOperationSlot(withPilots(start, 'flint'), undefined, 0, { pilotId: 'flint', frameId: 'kestrel' });
 	const raid = getContracts(company).find(isArmoredReserveRaid);
 	if (!raid) throw new Error('Missing reserve raid');
@@ -101,7 +101,7 @@ test('a successful crew raid disrupts the same local opponent for one later play
 	if (!defense?.delayedTanks) throw new Error('Expected a tagged tank defense');
 	expect(defense.opponent).toBe(raid.opponent);
 	expect(getContracts(earned).filter(function (job) { return job.delayedTanks; })).toEqual([defense]);
-	const elsewhere = getContracts(earned, 'borealis').find(defenseFieldsTanks);
+	const elsewhere = getContracts(earned, 'system-97').find(defenseFieldsTanks);
 	expect(elsewhere?.opponent).toBe(raid.opponent);
 	expect(elsewhere?.delayedTanks).toBeUndefined();
 	const planned = roundTrip(stageOperation(earned, defense.id));
@@ -120,7 +120,7 @@ test('a successful crew raid disrupts the same local opponent for one later play
 });
 
 test('agreed defense and raid layouts survive staging and a mixed-day commitment across reloads', function () {
-	const company = withPilots(withRigs(withPods(veteran(17, 'system-60'), 2), 'kestrel-b'), 'kite');
+	const company = withPilots(withRigs(withPods(veteran(15, 'system-60'), 2), 'kestrel-b'), 'kite');
 	const offers = getContracts(company);
 	const crew = offers.find(function (job) { return job.kind === 'raid'; });
 	const live = offers.find(function (job) { return job.kind === 'defend'; });

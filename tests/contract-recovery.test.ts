@@ -15,7 +15,7 @@ const reload = function (company: Campaign) {
 };
 
 const signAtFront = function (cause: 'capture' | 'peace') {
-	const veteran = { ...createCampaign(9, 'career'), credits: 100_000, companyReputation: 40_000 };
+	const veteran = { ...createCampaign(95, 'career'), credits: 100_000, companyReputation: 40_000 };
 	const order = offensives(veteran)[0];
 	if (!order) throw new Error('Missing opening assault');
 	// The target falls as the supply base returns to peace on the same day.
@@ -127,7 +127,7 @@ test('isolated, insolvent commanders can lose a loaner and reconcile without lea
 		if (!sortie) throw new Error('No reconciliation route');
 		state = reload(settleContract(reload(sortie.launched), true));
 	}
-	expect(state.reputation.freeholds).toBe(-50);
+	expect(state.reputation[getSystemIntel(stranded, stranded.planetId).owner]).toBe(-50);
 	expect(reconciliationOffer(state, state.planetId)).toBeUndefined();
 	expect(getContracts(state).some(function (offer) { return sponsoredLaunch(state, offer, 'full'); })).toBe(true);
 });

@@ -23,7 +23,7 @@ const restore = function (company: Campaign): Campaign {
 };
 
 test('a missed booking with no onward fare can be recovered locally through reload, failure and a paid return to work', function () {
-	const fresh = { ...createCampaign(40, 'career'), credits: 250, events: { nextDay: 20 } };
+	const fresh = { ...createCampaign(19, 'career'), credits: 250, events: { nextDay: 20 } };
 	expect(lifelineOffer({ ...fresh, credits: 0 })).toBeUndefined();
 	const destination = 'cinder';
 	const target = getContracts(fresh, destination)[0];

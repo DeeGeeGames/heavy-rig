@@ -6,7 +6,7 @@ import { contractPolicyIssue, permitsFaction, setFactionRule } from '../src/flee
 import { withPilots } from './company-fixture';
 
 test('faction rules persist by ship and role, apply at signing, and preserve signed contracts', function () {
-	const seed = withPilots({ ...createCampaign(318, 'career'), credits: 40_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } }, 'kite');
+	const seed = withPilots({ ...createCampaign(179, 'career'), credits: 40_000, leadWins: { kite: 3 }, pilotWins: { kite: 3 } }, 'kite');
 	const fleet = ensureContractBoard({ ...commissionCarrier(seed, 'kite'), planetId: 'cinder', companyReputation: 1_800 }, 'cinder');
 	const job = getContracts(fleet)[0];
 	if (!job || job.nonState) throw new Error('Expected a mission against a rival faction');

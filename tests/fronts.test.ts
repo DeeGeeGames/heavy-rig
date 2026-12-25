@@ -3,7 +3,7 @@ import { acceptContract, createCampaign, enableContractBoards, ensureContractBoa
 import { advanceDays, forecastCalendar } from '../src/company';
 import { contractOutlook, frontNews } from '../src/front-intel';
 import { advanceFronts, diplomaticStanding, isFrontWar, offensives } from '../src/fronts';
-import { FACTION_IDS, GARRISON_DAYS, applyMissionInfluence, getSystemIntel, getSystemScores, localRoutes, type TerritoryContext } from '../src/universe';
+import { FACTION_IDS, GARRISON_DAYS, applyMissionInfluence, getSystemIntel, getSystemScores, legacyTerritories, localRoutes, type TerritoryContext } from '../src/universe';
 
 test('multi-year campaigns keep the same bounded war through travel, daily play and reloads', function () {
 	const start = enableContractBoards(createCampaign(3, 'career'));
@@ -19,15 +19,23 @@ test('multi-year campaigns keep the same bounded war through travel, daily play 
 	expect(daily.universe.war).toEqual(later.universe.war);
 	expect(start.universe.war?.reports).toHaveLength(0);
 	const war = later.universe.war;
-	if (!war) throw new Error('Missing war state');
+	if (!war?.homes) throw new Error('Missing faction homes');
+	expect(start.universe.war?.homes).toEqual(war.homes);
 	expect(war.offensives.length).toBeLessThanOrEqual(FACTION_IDS.length);
 	expect(war.relations).toHaveLength(15);
 	expect(war.reports.length).toBeLessThanOrEqual(30);
 	expect(war.reports.some(function (report) { return report.ownerBefore !== report.ownerAfter; })).toBe(true);
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(later)));
 	if (!saved) throw new Error('Campaign failed to restore');
+	expect(saved.universe.war?.homes).toEqual(war.homes);
 	expect(advanceFronts(saved, saved.day + 45)).toEqual(advanceFronts(later, later.day + 45));
+	const [first, second, ...others] = war.homes;
+	if (!first || !second) throw new Error('Missing rival home ports');
 	for (const invalid of [
+		{ ...war, homes: [first, ...others] },
+		{ ...war, homes: [first, { ...second, owner: first.owner }, ...others] },
+		{ ...war, homes: [first, { ...second, planetId: first.planetId }, ...others] },
+		{ ...war, homes: [first, { ...second, planetId: 'unknown' }, ...others] },
 		{ ...war, offensives: [...war.offensives, war.offensives[0]] },
 		{ ...war, relations: [...war.relations.slice(1), war.relations[1]] },
 		{ ...war, territories: [...war.territories.slice(1), war.territories[1]] },
@@ -79,15 +87,26 @@ test('after reinforcements withdraw an unchallenged capture holds without compan
 test('loss of the last port leaves a playable resistance that can be suppressed or win back a foothold', function () {
 	const start = createCampaign(0, 'career');
 	const war = start.universe.war, order = offensives(start)[0];
-	if (!war || !order) throw new Error('Missing opening assault');
+	if (!war?.homes || !order) throw new Error('Missing opening assault or home ports');
+	// The saved home differs from what today's generator assigns this seed.
+	const homes = war.homes.map(function (home) {
+		return home.owner === order.defender ? { ...home, planetId: 'system-95' as const } : home;
+	});
+	const attackerHome = homes.find(function (home) { return home.owner === order.attacker; });
+	if (!attackerHome) throw new Error('Missing occupying faction home');
 	const territories = war.territories.map(function (base) {
 		return base.owner === order.defender && base.planetId !== order.planetId ? { ...base, owner: order.attacker } : base;
 	});
-	const last = { ...start, universe: { ...start.universe, war: { ...war, territories, offensives: [order] } } };
-	const occupied = { ...start, day: order.deadline, universe: advanceFronts(last, order.deadline) };
-	const cell = occupied.universe.war?.resistance[0];
-	if (!cell) throw new Error('Lost power has no resistance');
+	const last = parseSavedCompany({ ...start, universe: { ...start.universe, war: { ...war, homes, territories, offensives: [order] } } });
+	if (!last) throw new Error('Unable to reload the last port');
+	const occupied = { ...last, day: order.deadline, universe: advanceFronts(last, order.deadline) };
+	const occupation = occupied.universe.war;
+	const cell = occupation?.resistance[0];
+	if (!occupation || !cell) throw new Error('Lost power has no resistance');
 	expect(cell.faction).toBe(order.defender);
+	expect(cell.planetId).toBe('system-95');
+	const displaced = { ...cell, planetId: attackerHome.planetId };
+	expect(isFrontWar({ ...occupation, resistance: [displaced] }, occupied.day)).toBe(false);
 	expect(offensives(occupied).some(function (plan) { return plan.attacker === cell.faction || plan.defender === cell.faction; })).toBe(false);
 	expect(getContracts(occupied, cell.planetId).map(function (job) { return job.employer; })).toContain(cell.faction);
 	const branch = function (won: boolean) {
@@ -114,11 +133,11 @@ test('loss of the last port leaves a playable resistance that can be suppressed 
 
 test('an earlier campaign keeps its resistance base when another power loses its last port', function () {
 	const start = createCampaign(106, 'career');
-	const war = start.universe.war;
-	if (!war) throw new Error('Missing starting garrisons');
-	// Elderholt was an Exchange base on this saved map. A new campaign with
-	// the same seed now assigns it to the Accord.
-	const territories = war.territories.map(function (port) {
+	if (!start.universe.war) throw new Error('Missing starting garrisons');
+	const { homes: _homes, ...war } = start.universe.war;
+	// A saved Exchange cell at Elderholt already occupies the Accord's
+	// first choice on the pre-shuffle map.
+	const territories = legacyTerritories(start.seed).map(function (port) {
 		if (port.planetId === 'system-80') return { ...port, owner: 'accord' as const };
 		return port.owner === 'exchange' || port.owner === 'accord' ? { ...port, owner: 'freeholds' as const } : port;
 	});
@@ -129,15 +148,17 @@ test('an earlier campaign keeps its resistance base when another power loses its
 	] as const;
 	const saved = parseSavedCompany({ ...start, universe: { ...start.universe, influence, war: { ...war, territories, resistance, offensives: [] } } });
 	if (!saved) throw new Error('Unable to restore the earlier front');
+	expect(saved.universe.war?.homes).toBeUndefined();
 	const after = forecastCalendar(saved, war.nextDay - saved.day);
 	const cells = after.universe.war?.resistance;
 	expect(cells?.find(function (cell) { return cell.faction === 'exchange'; })?.planetId).toBe('elderholt');
+	expect(cells?.find(function (cell) { return cell.faction === 'accord'; })?.planetId).toBe('system-64');
 	expect(cells).toHaveLength(2);
 	expect(parseSavedCompany(JSON.parse(JSON.stringify(after)))?.universe).toEqual(after.universe);
 });
 
 test('reinforcing a port taken by the player changes its garrison before planning the next assault', function () {
-	const start = createCampaign(2, 'career');
+	const start = createCampaign(1, 'career');
 	const order = offensives(start)[0];
 	if (!order) throw new Error('Missing opening assault');
 	const company = ensureContractBoard({ ...start, planetId: order.planetId, companyReputation: 400_000, credits: 40_000 }, order.planetId);
@@ -154,15 +175,15 @@ test('reinforcing a port taken by the player changes its garrison before plannin
 });
 
 test('a proxy switching to the defender drops off the live assault and the eventual report', function () {
-	const before = forecastCalendar(createCampaign(564, 'career'), 15);
-	const prior = offensives(before).find(function (plan) { return plan.attacker === 'directorate'; });
-	if (!prior) throw new Error('Missing Directorate assault');
+	const before = forecastCalendar(createCampaign(34_110, 'career'), 12);
+	const prior = offensives(before).find(function (plan) { return plan.attacker === 'accord'; });
+	if (!prior) throw new Error('Missing Accord assault');
 	const target = prior.planetId;
 	expect(prior.sponsor).toBe('exchange');
 	const after = forecastCalendar(before, 3);
 	const order = offensives(after).find(function (plan) { return plan.planetId === target; });
 	const job = getContracts(after, target).find(function (offer) { return offer.employer === order?.attacker; });
-	if (!order || !job) throw new Error('Expected the Directorate assault still to be pending');
+	if (!order || !job) throw new Error('Expected the Accord assault still to be pending');
 	expect(order.sponsor).toBeUndefined();
 	expect(offensives(after).find(function (plan) { return plan.attacker === prior.defender && plan.defender === prior.attacker; })?.sponsor).toBe('exchange');
 	expect(diplomaticStanding(after.universe, job, true).exchange).toBeLessThan(0);
@@ -172,7 +193,7 @@ test('a proxy switching to the defender drops off the live assault and the event
 });
 
 test('a proxy sponsor reacts to a strategic win once, including across a save and reload', function () {
-	const later = forecastCalendar(createCampaign(3, 'career'), 6);
+	const later = forecastCalendar(createCampaign(104, 'career'), 6);
 	const order = offensives(later).find(function (plan) { return plan.sponsor === 'exchange'; });
 	if (!order) throw new Error('Expected an Exchange-backed offensive');
 	const company = ensureContractBoard({ ...later, planetId: order.planetId, companyReputation: 400_000, credits: 20_000 }, order.planetId);

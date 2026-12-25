@@ -7,6 +7,7 @@ import { commitFleetDay } from '../src/fleet-day';
 import { getFleetOrder, setFleetOrder } from '../src/fleet-orders';
 import { setFactionRule } from '../src/fleet-policy';
 import { shipAccount, transferShipFunds } from '../src/ship-finances';
+import { getSystemIntel } from '../src/universe';
 import { withPilots, withPods, withRigs } from './company-fixture';
 
 const fleet = function (): Campaign {
@@ -72,7 +73,8 @@ test('unfunded commanders hold until they can pay their own launch costs and boo
 test('standing Hold and faction rules override available work and underfunded route requests persist across reload', function () {
 	const start = fleet();
 	const held = setFleetOrder(start, 'carrier-1', { kind: 'hold' });
-	const scoped = setFactionRule(setFactionRule(held, 'company', 'opponent', 'accord', false), 'carrier-2', 'employer', 'freeholds', false);
+	const owner = getSystemIntel(start, start.planetId).owner;
+	const scoped = setFactionRule(setFactionRule(held, 'company', 'opponent', 'freeholds', false), 'carrier-2', 'employer', owner, false);
 	const projected = planAutonomousDay(scoped);
 	expect(projected.campaign.operations).toBeUndefined();
 	expect(projected.decisions[0]?.message).toContain('under standing orders');
@@ -85,7 +87,7 @@ test('standing Hold and faction rules override available work and underfunded ro
 	const route = getFleetOrder(planAutonomousDay(funded).campaign, 'carrier-2');
 	expect(route?.kind).toBe('travel');
 	if (route?.kind !== 'travel') throw new Error('Funded carrier did not find a route');
-	expect(getContracts(funded, route.destination).some(function (job) { return job.employer !== 'freeholds' && job.opponent !== 'accord'; })).toBe(true);
+	expect(getContracts(funded, route.destination).some(function (job) { return job.employer !== owner && job.opponent !== 'freeholds'; })).toBe(true);
 });
 
 test('commander readiness distinguishes a funded repair from an unaffordable repair without using company cash', function () {
