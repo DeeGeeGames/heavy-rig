@@ -8,6 +8,7 @@ import { getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { HARROW_MAX_RANGE, HARROW_MIN_RANGE, mortarProfile } from './frame-tactics';
 import { renderHangarStage } from './hangar-stage-ui';
 import { createStarterLoadout } from './hardpoints';
+import { directionalControl, focusMenuControl, hasNavigationFocus, menuControls, type MenuDirection } from './menu-focus';
 import { getPilot, RECRUIT_IDS, SQUAD_SIZE } from './pilots';
 import { MISSION_TIERS } from './reputation';
 import { MISSILE_MIN_RANGE } from './simulation';
@@ -107,6 +108,15 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 			}),
 		];
 	};
+	const selectSlot = function (index: number) {
+		if (index === activeSlot) return;
+		activeSlot = index;
+		refreshTeam();
+	};
+	const focusEditor = function () {
+		const field = team.querySelector<HTMLButtonElement>('.instant-inspection-actions button:enabled');
+		if (field) focusMenuControl(field);
+	};
 	const refreshTeam = function () {
 		const roster = members();
 		const selected = roster[activeSlot] ?? roster[0];
@@ -136,7 +146,8 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 							const thumbnail = frameId && thumbnails.get(frameId);
 							return html`<button id=${`instant-slot-${index + 1}`} type="button"
 								aria-pressed=${activeSlot === index} data-menu-initial=${activeSlot === index ? '' : nothing}
-								@click=${function () { activeSlot = index; refreshTeam(); }}>
+								@focus=${function (event: FocusEvent) { if (hasNavigationFocus(event.currentTarget)) selectSlot(index); }}
+								@click=${function () { selectSlot(index); if (team.closest('.using-gamepad')) focusEditor(); }}>
 								<span class="instant-slot-number">${String(index + 1).padStart(2, '0')}</span>
 								<span class="instant-slot-thumb">${thumbnail ? html`<img src=${thumbnail} alt="">` : frameId ? '◇' : '+'}</span>
 								<span><b>${callsign}</b><small>${rig ? `${rig.chassisName} ${rig.variant}` : 'Add pilot'}</small></span>
@@ -170,6 +181,36 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 	refresh();
 	refreshTeam();
 	return {
+		stepSlot(delta: number) {
+			const slots = team.querySelectorAll<HTMLButtonElement>('.instant-roster-slots button');
+			const index = (activeSlot + delta + slots.length) % slots.length;
+			const slot = slots[index];
+			if (!slot) return;
+			selectSlot(index);
+			focusMenuControl(slot);
+		},
+		moveTeamFocus(direction: MenuDirection) {
+			const current = document.activeElement;
+			if (!(current instanceof HTMLElement) || !team.contains(current)) return false;
+			const roster = team.querySelector<HTMLElement>('.instant-roster-slots');
+			if (!roster) return false;
+			const slots = menuControls(roster);
+			const index = slots.indexOf(current);
+			// Compact layouts have two columns of slots. Cross the row first.
+			if (direction === 'right' && index >= 0) {
+				const next = directionalControl(slots, current, direction);
+				if (next) focusMenuControl(next);
+				else { selectSlot(index); focusEditor(); }
+				return true;
+			}
+			const actions = current.closest<HTMLElement>('.instant-inspection-actions');
+			const slot = slots[activeSlot];
+			if (direction === 'left' && slot && actions && !directionalControl(menuControls(actions), current, direction)) {
+				focusMenuControl(slot);
+				return true;
+			}
+			return false;
+		},
 		showInspection(visible: boolean) {
 			if (visible === inspectionVisible) return;
 			inspectionVisible = visible;

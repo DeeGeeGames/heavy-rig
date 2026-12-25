@@ -6,6 +6,11 @@ interface MenuItem { getBoundingClientRect(): Bounds }
 export const availableMenuControl = function (item: HTMLElement) {
 	return !item.matches(':disabled') && !item.closest('[hidden], [inert]') && item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible';
 };
+// Keyboard and controller navigation share a highlight, including when the
+// player changes devices between moving to a row and paging through its details.
+export const hasNavigationFocus = function (target: EventTarget | null) {
+	return target instanceof HTMLElement && target.matches('.using-gamepad :focus, :focus-visible');
+};
 export const menuControls = function (root: HTMLElement): HTMLElement[] {
 	return [...root.querySelectorAll<HTMLElement>('button, a[href], input, select, [tabindex="0"]')].filter(availableMenuControl);
 };
@@ -60,6 +65,42 @@ export const menuScrollArea = function (root: HTMLElement) {
 		if (pane && scrollsVertically(pane)) return pane;
 	}
 	return [root, ...root.querySelectorAll<HTMLElement>('div, section, nav, aside')].find(scrollsVertically);
+};
+
+// A visible detail pager takes precedence over its companion catalogue.
+// When both panes scroll, jump within the focused list.
+export const menuPageList = function (root: HTMLElement) {
+	const focused = document.activeElement;
+	if (!(focused instanceof HTMLElement) || !root.contains(focused)) return;
+	const list = focused.closest<HTMLElement>('.choice-options')
+		?? focused.closest('.workspace-pane[data-scrollable="true"]')?.querySelector<HTMLElement>('.paged-content');
+	if (!list || !root.contains(list) || !scrollsVertically(list)) return;
+	if ([...root.querySelectorAll<HTMLElement>('.page-controls')].some(availableMenuControl)) return;
+	return list;
+};
+
+export const jumpMenuList = function (list: HTMLElement, delta: number) {
+	const current = document.activeElement;
+	const distance = list.clientHeight * delta;
+	if (!(current instanceof HTMLElement) || !list.contains(current)) { list.scrollTop += distance; return; }
+	const from = current.getBoundingClientRect();
+	let best: HTMLElement | undefined;
+	let score = Infinity;
+	for (const item of menuControls(list)) {
+		if (item.matches('.choice-cancel')) continue;
+		const rect = item.getBoundingClientRect();
+		const offset = rect.top - from.top;
+		if (offset * delta <= 1) continue;
+		const cost = Math.abs(offset - distance) + Math.abs(rect.left - from.left) * .1;
+		if (cost < score) { best = item; score = cost; }
+	}
+	// Text or unavailable offers can extend beyond the last enabled row.
+	if (!best) {
+		if (!list.matches('.choice-options')) list.scrollTop += distance;
+		return;
+	}
+	list.scrollTop += best.getBoundingClientRect().top - from.top;
+	focusMenuControl(best);
 };
 
 const verticallyVisible = function (target: HTMLElement, viewport: DOMRect) {

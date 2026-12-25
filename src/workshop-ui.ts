@@ -137,12 +137,13 @@ export const workshopPane = function (campaign: Campaign, actions: CompanyAction
 	` };
 };
 
-export const gearPanes = function (campaign: Campaign, actions: CompanyActions, commerce: string, selected: Enhancement | undefined, inspect: (item: Enhancement, event: Event) => void, back: () => void): WorkspacePane[] {
+export const gearPanes = function (campaign: Campaign, actions: CompanyActions, commerce: string, selected: Enhancement | undefined, select: (item: Enhancement) => (event: Event) => void, back: () => void): WorkspacePane[] {
 	const stock = getMarketEnhancements(campaign);
 	const offer = stock.find(function (listing) { return selected && sameGear(selected, listing.item); }) ?? stock[0];
 	const catalogue: WorkspacePane = { id: 'catalogue', label: 'Enhancements', scrollable: true, items: [...textItems(commerce), ...stock.map(function ({ item, price }) {
+		const inspect = select(item);
 		return html`<button class="catalogue-item" data-market-gear=${item.kind} aria-pressed=${offer?.item === item}
-			@click=${function (event: Event) { inspect(item, event); }}><span><b>${gearName(item)}</b><small>${gearEffect(item)}</small></span><span>${credits(price)}</span></button>`;
+			@focus=${inspect} @click=${inspect}><span><b>${gearName(item)}</b><small>${gearEffect(item)}</small></span><span>${credits(price)}</span></button>`;
 	})] };
 	if (!offer) return [catalogue];
 	const { item, price } = offer;
