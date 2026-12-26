@@ -1,13 +1,14 @@
 import { html, nothing } from 'lit-html';
-import { getFaction, type Campaign } from './campaign';
+import { mapFaction } from './starmap-palette';
+import type { Campaign } from './campaign';
 import type { Contract, FactionId, PlanetId } from './campaign-types';
 import { advanceFronts, offensives, type FrontReport, type Offensive, type Relation } from './fronts';
 import { GARRISON_DAYS, getPlanet, getSystemIntel, getSystemScores, settleMissionTerritory, tripDays, type TerritoryContext } from './universe';
 import type { WorkspacePane } from './workspace';
 
-const name = function (id: FactionId) { return getFaction(id).shortName; };
+const name = function (id: FactionId) { return mapFaction(id).shortName; };
 const banner = function (id: FactionId) {
-	const faction = getFaction(id);
+	const faction = mapFaction(id);
 	return html`<b style="color:${faction.color}">${faction.insignia} ${faction.shortName}</b>`;
 };
 const treaty = function ({ a, b, agreement }: Relation) {
@@ -134,7 +135,7 @@ export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetI
 	const cells = war?.resistance ?? [];
 	const active = orders.map(function (order) {
 		const target = getPlanet(order.planetId), base = getPlanet(order.source);
-		const attacker = getFaction(order.attacker);
+		const attacker = mapFaction(order.attacker);
 		const held = getSystemIntel(company, order.source).owner === order.attacker;
 		const owner = getSystemIntel(company, target.id).owner;
 		const days = order.deadline - company.day;
@@ -172,7 +173,7 @@ export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetI
 		}),
 		html`<h3 class="front-history">Diplomacy &amp; mobilization</h3>`,
 		html`<div class="front-orders">${relations.map(function (pair) {
-			return html`<article class="front-order" style="--front-color:${getFaction(pair.a).color}">
+			return html`<article class="front-order" style="--front-color:${mapFaction(pair.a).color}">
 				<p>${banner(pair.a)} · ${banner(pair.b)}</p>
 				<p class="front-estimate">${pair.agreement ? treaty(pair) : pair.phase.toUpperCase() + ' · Since day ' + pair.since}</p>
 				<p class="front-position">${pair.agreement ? 'Until day ' + pair.agreement.until : `Hostility ${pair.hostility}% · Exhaustion ${pair.exhaustion}%`}</p>
@@ -181,7 +182,7 @@ export const frontPane = function (company: Campaign, selectPlanet: (id: PlanetI
 		...(last.length ? [html`<h3 class="front-history">Field dispatches</h3>`] : []),
 		...last.map(function (report) {
 			return html`<button class="front-dispatch" data-front-report=${report.planetId} ?disabled=${Boolean(company.active)} @click=${function () { selectPlanet(report.planetId); }}>
-				<small>Day ${report.deadline}</small><span>${reportText(report)}</span>${report.ownerAfter !== report.ownerBefore && report.ownerAfter ? html`<b style="color:${getFaction(report.ownerAfter).color}">${name(report.ownerAfter)} control</b>` : nothing}
+				<small>Day ${report.deadline}</small><span>${reportText(report)}</span>${report.ownerAfter !== report.ownerBefore && report.ownerAfter ? html`<b style="color:${mapFaction(report.ownerAfter).color}">${name(report.ownerAfter)} control</b>` : nothing}
 			</button>`;
 		}),
 	] };

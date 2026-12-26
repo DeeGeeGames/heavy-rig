@@ -1,3 +1,4 @@
+import { mapFaction } from './starmap-palette';
 import { baseReward } from './contract-terms';
 import { planAssignmentChange, squadNames, squadStatus, squadSummary, type AssignmentChange } from './contract-assignments';
 import { squadShortage } from './quick-lineup';
@@ -189,8 +190,8 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const warning = [infestationIntel(company, destination), frontIntel(company, destination)].filter(Boolean).join(' ');
 	const postingIntel = remoteIntel(company, destination, actions.shipId);
 	const projected = arrivalIntel(company, destination, actions.shipId);
-	const owner = getFaction(intel.owner);
-	const resistance = intel.resistance ? getFaction(intel.resistance) : undefined;
+	const owner = mapFaction(intel.owner);
+	const resistance = intel.resistance ? mapFaction(intel.resistance) : undefined;
 	const control = html`<p class="system-control" style="color:${owner.color}">${owner.insignia} ${owner.name} · ${planet.economy}</p>
 		${resistance ? html`<p class="system-control" style="color:${resistance.color}">${resistance.insignia} ${resistance.name} resistance</p>` : nothing}`;
 	const pressure = html`<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>Pressure ${intel.trend}${intel.conflict ? ' · ' + intel.participants.map(function (id) { return getFaction(id).shortName; }).join(' / ') : ''}</p>`;
