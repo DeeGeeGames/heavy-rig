@@ -1,10 +1,11 @@
+import { CONFLICT_COLOR, mapFaction, mapFactions } from './starmap-palette';
 import { html, nothing, render, svg, type TemplateResult } from 'lit-html';
 import { guard } from 'lit-html/directives/guard.js';
 import { ref } from 'lit-html/directives/ref.js';
 import { contours } from 'd3-contour';
 import { focusMenuControl, menuControls } from './menu-focus';
 import { chartMarkerScale, chartPanLimit, chartPoint, chartZoomLimit, placeChartReticle } from './chart-reticle';
-import { boardAvailability, FACTIONS, getFaction, type Campaign } from './campaign';
+import { boardAvailability, type Campaign } from './campaign';
 import { carrierCompany, carrierName, type CarrierId } from './carriers';
 import type { PlanetId } from './campaign-types';
 import { offensives, type Offensive } from './fronts';
@@ -23,15 +24,46 @@ const chartPlanets = PLANETS.map(function ({ id }) { return chartPlanet(id); });
 const samplePoint = function (index: number) {
 	return { x: (index % COLUMNS + .5) / COLUMNS * 100, y: (Math.floor(index / COLUMNS) + .5) / ROWS * 100 };
 };
+const contourPath = function (values: number[], project: typeof chartPoint) {
+	const shape = contours().size([COLUMNS, ROWS]).contour(values, 0);
+	return shape.coordinates.flatMap(function (polygon) {
+		return polygon.map(function (ring) {
+			return ring.map(function ([column = 0, row = 0], index) {
+				const point = project(column / COLUMNS * 100, row / ROWS * 100);
+				return `${index ? 'L' : 'M'}${(point.x / 100 * WIDTH).toFixed(1)},${(point.y / 100 * HEIGHT).toFixed(1)}`;
+			}).join('') + 'Z';
+		});
+	}).join('');
+};
+
+// Sample in projected space so the perimeter follows the displayed systems.
+// Nearby conflicts reinforce one another. Quiet systems push the edge back,
+// and the background threshold keeps isolated fronts local.
+const conflictZones = function (systems: readonly { world: typeof chartPlanets[number]; intel: SystemIntel }[]) {
+	const radius = 76;
+	const values = Array.from({ length: COLUMNS * ROWS }, function (_, index) {
+		const point = samplePoint(index);
+		let pressure = -.42;
+		for (const { world, intel } of systems) {
+			const dx = (point.x - world.x) * WIDTH / 100;
+			const dy = (point.y - world.y) * HEIGHT / 100;
+			const weight = 1 - (dx * dx + dy * dy) / (radius * radius);
+			if (weight > 0) pressure += (intel.conflict ? 1 : -.5) * weight ** 3;
+		}
+		return pressure;
+	});
+	const path = contourPath(values, function (x, y) { return { x, y }; });
+	return svg`<path class="conflict-zone" d=${path}/>`;
+};
 const territoryBorders = function (context: TerritoryContext) {
-	const fields = FACTIONS.map(function (faction) { return { faction, values: new Array<number>(COLUMNS * ROWS) }; });
+	const fields = mapFactions.map(function (faction) { return { faction, values: new Array<number>(COLUMNS * ROWS) }; });
 	// Each border is the zero contour of a faction's lead over its strongest
 	// rival. Compute the top two scores once per sample.
 	for (let index = 0; index < COLUMNS * ROWS; index++) {
 		const point = samplePoint(index);
 		const sample = territoryScores(context, point.x, point.y);
 		let highest = -Infinity; let runnerUp = -Infinity;
-		for (const { id } of FACTIONS) {
+		for (const { id } of mapFactions) {
 			const score = sample[id];
 			if (score > highest) { runnerUp = highest; highest = score; }
 			else if (score > runnerUp) runnerUp = score;
@@ -41,17 +73,8 @@ const territoryBorders = function (context: TerritoryContext) {
 			values[index] = score - (score === highest ? runnerUp : highest);
 		}
 	}
-	const contour = contours().size([COLUMNS, ROWS]);
 	return fields.map(function ({ faction, values }) {
-		const shape = contour.contour(values, 0);
-		const path = shape.coordinates.flatMap(function (polygon) {
-			return polygon.map(function (ring) {
-				return ring.map(function ([column = 0, row = 0], index) {
-					const point = chartPoint(column / COLUMNS * 100, row / ROWS * 100);
-					return `${index ? 'L' : 'M'}${(point.x / 100 * WIDTH).toFixed(1)},${(point.y / 100 * HEIGHT).toFixed(1)}`;
-				}).join('') + 'Z';
-			});
-		}).join('');
+		const path = contourPath(values, chartPoint);
 		return svg`<g style="--territory-color:${faction.color}"><path class="territory-glow" d=${path}/><path class="territory-border" d=${path}/></g>`;
 	});
 };
@@ -63,7 +86,7 @@ const assaultPath = function (order: Offensive, orders: readonly Offensive[]) {
 	// Opposing attacks can share one route. Offset each to its own right
 	// so that the two sets of chevrons remain legible.
 	const opposed = orders.some(function (other) { return other.source === order.planetId && other.planetId === order.source; });
-	return svg`<g class="offensive-vector" transform="translate(${x} ${y}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) translate(0 ${opposed ? 9 : 0})" stroke=${getFaction(order.attacker).color}>
+	return svg`<g class="offensive-vector" transform="translate(${x} ${y}) rotate(${Math.atan2(dy, dx) * 180 / Math.PI}) translate(0 ${opposed ? 9 : 0})" stroke=${mapFaction(order.attacker).color}>
 		<line x2=${length}/>
 		<path d="M-8 -6L-2 0 -8 6 M0 -6L6 0 0 6" transform="translate(${length * .5} 0)"/>
 	</g>`;
@@ -108,7 +131,7 @@ const labelSpaces = Array.from({ length: COLUMNS * ROWS }, function (_, index) {
 	});
 const survey = function (context: TerritoryContext) {
 	const systems = chartPlanets.map(function (world) { return { world, intel: getSystemIntel(context, world.id) }; });
-	const labels = FACTIONS.map(function (faction) {
+	const labels = mapFactions.map(function (faction) {
 		const holdings = systems.filter(function ({ intel }) { return intel.owner === faction.id; });
 		if (!holdings.length) return { faction, candidates: [] };
 		const centerX = holdings.reduce(function (sum, { world }) { return sum + world.x; }, 0) / holdings.length;
@@ -123,7 +146,7 @@ const survey = function (context: TerritoryContext) {
 		return { faction, candidates };
 	});
 	let borders: TemplateResult[] | undefined;
-	return { ...context, systems, labels, borders: function () { return borders ??= territoryBorders(context); } };
+	return { ...context, systems, labels, borders: function () { return borders ??= [...territoryBorders(context), conflictZones(systems)]; } };
 };
 let lastSurvey: ReturnType<typeof survey> | undefined;
 const chartSurvey = function ({ seed, day, universe }: TerritoryContext) {
@@ -398,7 +421,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 		}
 		root.dispatchEvent(new CustomEvent('workspacechange', { bubbles: true }));
 	};
-	return html`<div class="territory-chart">
+	return html`<div class="territory-chart" style="--conflict-color:${CONFLICT_COLOR}">
 		<div class="chart-caption">
 			<span class="chart-title">WAYFARER REACH <small>DAY ${String(campaign.day).padStart(3, '0')}</small></span>
 			<span class="chart-pad-help"><span>LEFT STICK · AIM</span><span>RIGHT STICK ↑↓ · ZOOM</span><span>D-PAD ↑ · LAYERS</span><span><span data-controller-button="0"></span> INSPECT</span></span>
@@ -467,7 +490,12 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					updateTransform(root);
 				}}>
 				<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="territory-field" aria-hidden="true">
-					<defs><pattern id="chart-grid" width="100" height="66" patternUnits="userSpaceOnUse"><path d="M100 0H0V66" fill="none" stroke="#b4d4dd" stroke-opacity=".07"/></pattern></defs>
+					<defs>
+						<pattern id="conflict-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+							<path d="M4 0V9" stroke="var(--conflict-color)" stroke-opacity=".38" stroke-width="1.5"/>
+						</pattern>
+						<pattern id="chart-grid" width="100" height="66" patternUnits="userSpaceOnUse"><path d="M100 0H0V66" fill="none" stroke="#b4d4dd" stroke-opacity=".07"/></pattern>
+					</defs>
 					<rect width="1000" height="660" fill="url(#chart-grid)"/>
 					<g class="territory-regions"></g>
 					${guard([], function () { return stars; })}
@@ -478,7 +506,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 				${names}
 				${transit ? html`<span class="transit-carrier" style="left:${shipX}%;top:${shipY}%;--heading:${Math.atan2(dy * HEIGHT, dx * WIDTH)}rad"><i></i><b>${shipName}</b></span>` : ''}
 				${systems.map(function ({ world, intel }) {
-					const faction = getFaction(intel.owner);
+					const faction = mapFaction(intel.owner);
 					const story = storyPlanets.includes(world.id);
 					const attacks = orders.filter(function (order) { return order.planetId === world.id; });
 					const supplies = orders.filter(function (order) { return order.source === world.id; });
@@ -488,12 +516,12 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 						: transit && world.id === transit.destination ? `ETA day ${campaign.day + transit.remainingDays}` : '';
 					const label = story || routeNote || world.id === destination;
 					const jobs = access?.get(world.id);
-					const resistance = view.military && intel.resistance ? getFaction(intel.resistance) : undefined;
+					const resistance = view.military && intel.resistance ? mapFaction(intel.resistance) : undefined;
 					const title = [
 						world.name, faction.shortName, `${intel.danger} ${intel.intensity}/100`,
 						jobs && `New work forecast T${tierBand(intel)} · ${jobs.label}`,
 						view.military && `Pressure ${intel.trend}`, resistance && `${resistance.shortName} resistance`,
-						...attacks.map(function (order) { return `${getFaction(order.attacker).shortName} from ${getPlanet(order.source).name} · Day ${order.deadline}`; }),
+						...attacks.map(function (order) { return `${mapFaction(order.attacker).shortName} from ${getPlanet(order.source).name} · Day ${order.deadline}`; }),
 						...supplies.map(function (order) { return `Supplies assault on ${getPlanet(order.planetId).name}`; }),
 						story && 'Campaign signal', site && `Infestation ${site.strength}/3`,
 					].filter(Boolean).join(' · ');
@@ -513,7 +541,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 						<span class=${label ? '' : 'minor-system-name'}>${world.name}
 							${routeNote ? html`<small>${routeNote}</small>` : nothing}
 							${story ? html`<small class="signal-label">◆ SIGNAL</small>` : nothing}
-							${attacks.map(function (order) { return html`<small class="assault-label">${getFaction(order.attacker).shortName} · DAY ${order.deadline}</small>`; })}
+							${attacks.map(function (order) { return html`<small class="assault-label">${mapFaction(order.attacker).shortName} · DAY ${order.deadline}</small>`; })}
 						</span>
 					</button>`;
 				})}
@@ -526,11 +554,11 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 			${details}
 		</aside>
 		<div class="chart-legend" ?data-expanded=${view.legend}>
-			<div class="chart-powers">${FACTIONS.map(function (faction) {
+			<div class="chart-powers">${mapFactions.map(function (faction) {
 				return html`<span style="color:${faction.color}"><b>${faction.insignia}</b>${faction.shortName}</span>`;
 			})}</div>
 			<div class="chart-keys">
-				<span>Intensity</span><span>● Quiet</span><span data-heat="low">◌ Low</span><span data-heat="moderate">○ Moderate</span>
+				<span class="conflict-key">Conflict zone</span><span>Intensity</span><span>● Quiet</span><span data-heat="low">◌ Low</span><span data-heat="moderate">○ Moderate</span>
 				<span data-heat="high">◉ High</span><span data-heat="major">◎ Major</span>
 				${view.difficulty ? html`<span class="tier-key">Tier forecast</span><span>Live board</span><span data-eligibility="eligible">Eligible</span><span data-eligibility="locked">Locked</span><span data-eligibility="empty">Empty</span>` : nothing}
 				${view.military ? html`<span class="supply-key">◇ Supply</span><span class="assault-key">» [ ] Assault</span>
