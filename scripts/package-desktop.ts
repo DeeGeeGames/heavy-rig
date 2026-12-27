@@ -63,3 +63,10 @@ try {
 } finally {
 	await rm(temporary, { recursive: true, force: true });
 }
+
+// Both editions ship an English UI. Keep Chromium's fallback locale.
+const locales = join(projectRoot, 'desktop-dist', `heavy-rig-${target}-x64`, 'locales');
+if (!await Bun.file(join(locales, 'en-US.pak')).exists()) throw new Error('Missing Chromium en-US locale');
+for await (const pack of new Bun.Glob('*.pak').scan(locales)) {
+	if (pack !== 'en-US.pak') await rm(join(locales, pack));
+}
