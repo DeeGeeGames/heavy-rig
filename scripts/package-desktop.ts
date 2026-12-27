@@ -27,6 +27,7 @@ try {
 		})
 		.transform(await index.text());
 	await Bun.write(index, html);
+	await rm(join(game, 'preview.png'), { force: true });
 	const git = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: projectRoot, stderr: 'ignore' });
 	const revision = git.success ? git.stdout.toString().trim() : 'unknown';
 	const shell = await Bun.build({
@@ -49,6 +50,11 @@ try {
 		main: 'main.cjs',
 	}));
 	await packageSteamInput(target, projectRoot, steamInput, nativeModules);
+	// Koffi loads JavaScript from its source tree. Strip build inputs by file type.
+	const developmentFiles = new Bun.Glob('**/*.{map,d.ts,cc,h,hh,inc,asm,S,def}');
+	for await (const file of developmentFiles.scan(nativeModules)) {
+		await rm(join(nativeModules, file));
+	}
 	const packager = Bun.spawn([
 		process.execPath, 'x', '--no-install', 'electron-packager', stage, manifest.name,
 		`--platform=${target}`, '--arch=x64', `--electron-version=${manifest.devDependencies.electron}`,
