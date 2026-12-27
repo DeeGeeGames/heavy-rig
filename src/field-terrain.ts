@@ -218,9 +218,13 @@ export const terrainWaypoint = function (terrain: ObstacleField, from: Point, to
 
 export const terrainShotContact = function (terrain: FieldTerrain, from: SpatialPoint, to: SpatialPoint) {
 	let first: { fraction: number; obstacle: TerrainObstacle; normal: SpatialPoint } | undefined;
+	const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
+	const top = Math.min(from.y, to.y), bottom = Math.max(from.y, to.y);
 	for (const obstacle of terrain.obstacles) {
 		if (obstacle.kind === 'fissure' || obstacle.kind === 'channel') continue;
 		const box = bounds(obstacle, 0);
+		// Keep grazing shots, but skip interval calculations for disjoint footprints.
+		if (right < box.left || left > box.right || bottom < box.top || top > box.bottom) continue;
 		const x = axisInterval(from.x, to.x - from.x, box.left, box.right);
 		const y = axisInterval(from.y, to.y - from.y, box.top, box.bottom);
 		if (!x || !y || Math.max(0, x[0], y[0]) > Math.min(1, x[1], y[1])) continue;

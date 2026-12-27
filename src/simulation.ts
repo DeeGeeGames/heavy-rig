@@ -2176,7 +2176,9 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 			} else state.spawnIn = 1;
 		}
 	}
-	for (const warning of state.warnings) {
+	const warnings = state.warnings;
+	let spawned = false;
+	for (const warning of warnings) {
 		warning.life -= dt;
 		if (warning.life > 0) continue;
 		const nearby = warning.perimeter && mission?.fog && isVehicleKind(warning.kind)
@@ -2204,9 +2206,9 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 			enemy.hullAngle = enemy.angle = Math.atan2(entry.end.y - entry.start.y, entry.end.x - entry.start.x);
 		} else if (warning.drop) enemy.hullAngle = enemy.angle = warning.drop.flight.heading;
 		state.enemies.push(enemy);
+		spawned = true;
 	}
-	state.warnings = state.warnings.filter(function (warning) { return warning.life > 0; });
-
+	if (spawned) state.warnings = warnings.filter(function (warning) { return warning.life > 0; });
 };
 
 const reloadingAllBelts = function (loadout: readonly WeaponMount[]) {
@@ -2931,10 +2933,17 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 	const weapon = shot.weapon && getWeapon(shot.weapon);
 	burst(state, point, size, weapon?.modelId === 'plasma-cannon' || weapon?.kind === 'pulse-laser' ? weapon.color : color, { ...(weapon ? { modelId: weapon.modelId } : {}), ...(feedback ? { feedback } : {}) }); state.events.push('impact');
 };
+interface ProjectileContact { target: CombatTarget; volume: HitVolume }
 export const projectilesStep = function (state: CombatStateView, dt: number) {
+	const shots = state.shots;
+	if (!shots.length) return;
 	const terrain = state.mission?.map.terrain;
-	const friendlies = state.shots.some(function (shot) { return shot.kind === 'enemy' || shot.owner !== undefined; }) ? friendlyContacts(state) : [];
-	for (const shot of state.shots) {
+	const friendlies = shots.some(function (shot) { return shot.kind === 'enemy' || shot.owner !== undefined; }) ? friendlyContacts(state) : [];
+	// Targets stay in place during this step, but an earlier shot may have killed one.
+	const hostiles = shots.some(function (shot) { return shot.kind !== 'enemy' && shot.owner === undefined; })
+		? combatTargets(state).map(function (target) { return { target, volume: targetVolume(target, terrain) }; }) : [];
+	let expired = false;
+	for (const shot of shots) {
 		const catalog = shot.owner !== undefined && shot.kind !== 'enemy';
 		const family = feedbackFamily(shot.kind === 'enemy' && shot.weapon ? getWeapon(shot.weapon).kind : shot.kind);
 		const travel = Math.min(dt, Math.max(0, shot.life)); shot.life -= dt;
@@ -2952,8 +2961,8 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 				const target = friendlies.find(function (contact) { return contact.id === shot.target && contactAlive(contact); });
 				if (target) steerShot(shot, origin, target.volume, travel);
 			} else {
-				const target = combatTargets(state).find(function (candidate) { return candidate.id === shot.target; });
-				if (target) steerShot(shot, origin, targetVolume(target, terrain), travel);
+				const contact = hostiles.find(function ({ target }) { return target.id === shot.target && target.body.hp > 0; });
+				if (contact) steerShot(shot, origin, contact.volume, travel);
 			}
 		}
 		const incoming = { x: -shot.vx, y: -shot.vy, elevation: -(shot.vElevation ?? 0) };
@@ -2994,7 +3003,13 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 			}
 		} else {
 			const playerFire = shot.squadmateId === undefined;
-			const hits = combatTargets(state).filter(function (target) { return !shot.hitIds?.includes(target.id); }).map(function (target) { return { target, entry: hitVolumeFraction(origin, end, targetVolume(target, terrain)) }; }).filter(function (candidate): candidate is { target: CombatTarget; entry: number } { return candidate.entry !== undefined && candidate.entry <= groundHit && candidate.entry < coverHit; }).sort(function (a, b) { return a.entry - b.entry || a.target.id - b.target.id; });
+			const hits: (ProjectileContact & { entry: number })[] = [];
+			for (const { target, volume } of hostiles) {
+				if (target.body.hp <= 0 || shot.hitIds?.includes(target.id)) continue;
+				const entry = hitVolumeFraction(origin, end, volume);
+				if (entry !== undefined && entry <= groundHit && entry < coverHit) hits.push({ target, volume, entry });
+			}
+			hits.sort(function (a, b) { return a.entry - b.entry || a.target.id - b.target.id; });
 			for (const hit of hits) {
 				const impact = pointAlong(origin, end, hit.entry);
 				// A faster ballistic round crosses a longer segment. Its armor facing
@@ -3002,10 +3017,10 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 				hurtTarget(state, hit.target, shot.damage, shot.kind === 'bullet' || shot.kind === 'cannon' ? impact : origin, playerFire, incoming, shot.called);
 				if (playerFire && (!shot.hitIds || shot.hitIds.length === 0)) state.stats.shotsHit++;
 				if (shot.hitIds) shot.hitIds.push(hit.target.id); else stopFraction = hit.entry;
-				const affected = shot.splash ? splashDamage(state, impact, shot, hit.target.id) : undefined;
+				const affected = shot.splash ? splashDamage(state, hostiles, impact, shot, hit.target.id) : undefined;
 				const armor = hit.target.kind === 'enemy';
 				projectileImpact(state, shot, family, impact, shot.splash ?? (shot.kind === 'ppc' ? 55 : shot.kind === 'cannon' ? 45 : 20), shot.kind === 'ppc' ? '#b1a0ff' : '#ffd28b',
-					{ surface: armor ? 'armor' : 'concrete', normal: volumeNormal(targetVolume(hit.target, terrain), impact), target: armor ? hit.target.id : undefined, affected });
+					{ surface: armor ? 'armor' : 'concrete', normal: volumeNormal(hit.volume, impact), target: armor ? hit.target.id : undefined, affected });
 				if (playerFire && shot.kind === 'ppc' && (!shot.weapon || getWeapon(shot.weapon).size === 'medium')) state.shake = Math.max(state.shake, 2);
 				if (!shot.hitIds) break;
 			}
@@ -3013,7 +3028,7 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const surfaceHit = Math.min(groundHit, coverHit);
 		if (Number.isFinite(surfaceHit) && stopFraction === undefined) {
 			const impact = pointAlong(origin, end, surfaceHit); stopFraction = surfaceHit;
-			const affected = shot.splash && shot.kind !== 'enemy' ? (catalog ? splashFriendly(state, friendlies, impact, shot) : splashDamage(state, impact, shot)) : undefined;
+			const affected = shot.splash && shot.kind !== 'enemy' ? (catalog ? splashFriendly(state, friendlies, impact, shot) : splashDamage(state, hostiles, impact, shot)) : undefined;
 			const obstacle = cover?.fraction === surfaceHit ? cover : undefined;
 			const kind = obstacle?.obstacle.kind;
 			const surface = kind && fieldStructureKinds.has(kind) ? 'concrete' : kind === 'tree' ? 'wood' : 'ground';
@@ -3022,8 +3037,9 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		}
 		shot.age = (shot.age ?? 0) + travel * (stopFraction ?? 1);
 		if (stopFraction !== undefined) { shot.life = 0; Object.assign(shot, pointAlong(origin, end, stopFraction)); }
+		if (shot.life <= 0) expired = true;
 	}
-	state.shots = state.shots.filter(function (shot) { return shot.life > 0; });
+	if (expired) state.shots = shots.filter(function (shot) { return shot.life > 0; });
 };
 const splashFriendly = function (state: CombatStateView, contacts: readonly FriendlyContact[], impact: SpatialPoint, shot: Shot, directId?: number) {
 	const terrain = state.mission?.map.terrain;
@@ -3038,12 +3054,11 @@ const splashFriendly = function (state: CombatStateView, contacts: readonly Frie
 	}
 	return affected;
 };
-const splashDamage = function (state: CombatStateView, impact: SpatialPoint, shot: Shot, directId?: number) {
+const splashDamage = function (state: CombatStateView, contacts: readonly ProjectileContact[], impact: SpatialPoint, shot: Shot, directId?: number) {
 	const terrain = state.mission?.map.terrain;
 	const affected: FeedbackActor[] = [];
-	for (const nearby of combatTargets(state)) {
-		const volume = targetVolume(nearby, terrain);
-		if (nearby.id === directId || spatialDistance(volume, impact) >= (shot.splash ?? 0) + (nearby.kind === 'structure' ? nearby.radius : 0)) continue;
+	for (const { target: nearby, volume } of contacts) {
+		if (nearby.id === directId || nearby.body.hp <= 0 || spatialDistance(volume, impact) >= (shot.splash ?? 0) + (nearby.kind === 'structure' ? nearby.radius : 0)) continue;
 		// Trace toward the blast so its own wall face is the permitted endpoint.
 		if (terrain && (terrainShotFraction(terrain, volume, impact) ?? 1) < 1 - 1e-8) continue;
 		if (nearby.kind === 'enemy') affected.push(nearby.id);
@@ -3053,9 +3068,9 @@ const splashDamage = function (state: CombatStateView, impact: SpatialPoint, sho
 };
 
 export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: Wreck, enemy: Unit) => void = function (wreck) { state.wrecks.push(wreck); }) {
-	let pruneWarzone = false;
+	let defeated = false;
 	for (const enemy of state.enemies) if (enemy.hp <= 0) {
-		if (state.mission?.warzone) pruneWarzone = true;
+		defeated = true;
 		if (state.mission?.meridian) meridianKill(state.mission, enemy.id, state.time);
 		state.kills++; state.stats.killScore += enemy.commander ? 1800 : ENEMY_STATS[enemy.kind].score;
 		if (enemy.commander) state.stats.commanderDestroyed = true;
@@ -3084,8 +3099,9 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 		}
 		leaveWreck(wreck, enemy);
 	}
+	if (!defeated) return;
 	state.enemies = state.enemies.filter(function (enemy) { return enemy.hp > 0; });
-	if (pruneWarzone) {
+	if (state.mission?.warzone) {
 		// Unlimited reserves must not retain every wreck.
 		const wrecks = state.wrecks;
 		if (wrecks.length > 40) {
@@ -3097,8 +3113,13 @@ export const deathsStep = function (state: CombatStateView, leaveWreck: (wreck: 
 };
 
 export const effectsStep = function (state: CombatStateView, dt: number) {
-	state.effects = state.effects.filter(function (effect) { effect.life -= dt; return effect.life > 0; });
-
+	const effects = state.effects;
+	let expired = false;
+	for (const effect of effects) {
+		effect.life -= dt;
+		if (effect.life <= 0) expired = true;
+	}
+	if (expired) state.effects = effects.filter(function (effect) { return effect.life > 0; });
 };
 
 const updateRecoveryFlight = function (state: CombatStateView, mission: MissionRuntime) {
