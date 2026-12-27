@@ -58,6 +58,18 @@ test('3D swept collision hits fast acquired rounds and intercepts a closer unit 
 	}
 });
 
+test('a later round passes through a scout killed earlier in the same tick and excludes it from splash', function () {
+	const state = setup();
+	const front = enemy(1, 1000, 'scout'), rear = enemy(2, 1060, 'scout');
+	front.hp = 10;
+	state.enemies = [front, rear];
+	const shot = { x: 970, y: front.y, elevation: 36, vx: 4800, vy: 0, life: 1, target: undefined, damage: 10 };
+	state.shots = [{ ...shot, kind: 'bullet' }, { ...shot, kind: 'rocket', splash: 110 }];
+	projectilesStep(state, 1 / 60);
+	expect(front.hp).toBe(0);
+	expect(rear.hp).toBe(990);
+});
+
 test('target elevation preserves turret traverse and dead acquisition returns to horizontal fire', function () {
 	const state = setup(); const target = enemy(1, 500, 'vtol'); state.enemies = [target];
 	acquireMissileTarget(state, 1);

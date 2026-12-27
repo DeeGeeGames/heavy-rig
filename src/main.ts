@@ -120,6 +120,11 @@ const element = function (id: string): HTMLElement {
 	if (!(value instanceof HTMLElement)) throw new Error(`Missing interface element: ${id}`);
 	return value;
 };
+// Replacing even identical text invalidates styles before the next canvas
+// text measurement or HUD layout read. Keep unchanged labels intact.
+const setHudText = function (node: Element, text: string) {
+	if (node.textContent !== text) node.textContent = text;
+};
 const inputElement = function (id: string): HTMLInputElement {
 	const value = element(id);
 	if (!(value instanceof HTMLInputElement)) throw new Error(`Missing input: ${id}`);
@@ -367,7 +372,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.radarButton.hidden = !available;
 		ui.radarButton.setAttribute('aria-expanded', String(open));
 		ui.radar.hidden = !open;
-		if (available && navigation.screen === 'playing') radarLabel.textContent = `${String(fieldContacts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`;
+		if (available && navigation.screen === 'playing') setHudText(radarLabel, `${String(fieldContacts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`);
 		if (open && navigation.screen === 'playing') {
 			const room = ui.weapons.getBoundingClientRect().top - ui.strip.getBoundingClientRect().bottom - 6;
 			ui.radar.style.maxHeight = `${Math.max(0, Math.floor(room))}px`;
@@ -2990,7 +2995,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		touchHeadlights.hidden = !touchLayout || state.mission?.map.timeOfDay !== 'night' || !playing() || p.hp <= 0;
 		touchHeadlights.toggleAttribute('disabled', p.overheated);
 		touchHeadlights.setAttribute('aria-pressed', String(p.headlightsOn && !p.overheated));
-		touchHeadlightsState.textContent = p.headlightsOn && !p.overheated ? 'ON' : 'OFF';
+		setHudText(touchHeadlightsState, p.headlightsOn && !p.overheated ? 'ON' : 'OFF');
 		syncFireGroups();
 		const showRelay = !training && (!state.mission || state.mission.contract.kind === 'defend');
 		const pickup = sortieEnding?.owner === state && sortieEnding.kind === 'pickup' ? sortieEnding : undefined;
@@ -3025,9 +3030,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			radio.dataset['line'] = transmission;
 		}
 		radio.hidden = !transmission;
-		ui.phase.textContent = task.title;
+		setHudText(ui.phase, task.title);
 		const rivalCue = duelCue(state, inputMode);
-		ui.status.textContent = escapeRadio ? 'Head southeast to the green beacon.' : drill && inputMode === 'touch' ? touchDrillCue[drill] : rivalCue ? `${task.detail} · ${rivalCue}` : task.detail;
+		setHudText(ui.status, escapeRadio ? 'Head southeast to the green beacon.' : drill && inputMode === 'touch' ? touchDrillCue[drill] : rivalCue ? `${task.detail} · ${rivalCue}` : task.detail);
 		if (bayHoldProgress) {
 			const progress = bayPractice?.direction?.progress ?? bayLesson?.holdProgress;
 			bayHoldProgress.hidden = progress === undefined || !playing();
@@ -3047,15 +3052,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.scope.hidden = !target;
 		render(target ? targetReadout(state, target, touchLayout ? 'STOP' : combatPrompt('stop'), solutions) : nothing, ui.scope);
 		render(armorGauge(p.armor, state.time), ui.armor);
-		ui.stripHull.textContent = `${Math.max(0, Math.ceil(p.hp))}%`;
+		setHudText(ui.stripHull, `${Math.max(0, Math.ceil(p.hp))}%`);
 		ui.stripHullFill.style.width = `${Math.max(0, p.hp)}%`;
-		ui.stripHeat.textContent = `${Math.ceil(p.heat)}%`;
+		setHudText(ui.stripHeat, `${Math.ceil(p.heat)}%`);
 		ui.stripHeatFill.style.width = `${p.heat}%`;
 		ui.stripHeatFill.style.background = p.heat > 80 ? 'var(--danger)' : 'var(--amber)';
 		const backing = p.arcadeBacking || p.throttle < 0;
-		ui.stripDrive.textContent = p.overheated ? 'OFFLINE' : `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`;
+		setHudText(ui.stripDrive, p.overheated ? 'OFFLINE' : `${Math.abs(p.throttle) < 0.005 ? 'N' : backing ? 'REV' : 'FWD'} ${Math.round(Math.abs(p.throttle) * 100)}%`);
 		ui.stripRelay.hidden = !showRelay;
-		if (showRelay) ui.stripRelay.textContent = `Relay ${Math.max(0, Math.ceil(state.relay))}%`;
+		if (showRelay) setHudText(ui.stripRelay, `Relay ${Math.max(0, Math.ceil(state.relay))}%`);
 		const boost = pickup ? undefined : duelBoost(state);
 		boostPanel.hidden = !boost || touchLayout;
 		touchDash.hidden = !boost;
@@ -3067,19 +3072,19 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const dashIndex = combatBindings().dash;
 			const key = inputMode !== 'gamepad' ? keysForPrompt('dash').map(keyLabel).join(' / ').toUpperCase() || 'UNBOUND' : glyphs ? glyphs[dashIndex]?.label ?? 'UNBOUND'
 				: controllerButtonLabel(controllerFamily, dashIndex);
-			boostStatus.textContent = `DASH +${boost.heat}% HEAT · ${status} · ${key}`;
+			setHudText(boostStatus, `DASH +${boost.heat}% HEAT · ${status} · ${key}`);
 			boostPanel.toggleAttribute('data-hot', p.overheated || lock);
 			touchDash.toggleAttribute('disabled', p.overheated || recovery > 0);
 			touchDash.toggleAttribute('data-hot', p.overheated || lock);
-			dashStatus.textContent = status === 'READY' ? `+${boost.heat}%` : status === 'WILL SHUT DOWN' ? 'HOT!' : status;
+			setHudText(dashStatus, status === 'READY' ? `+${boost.heat}%` : status === 'WILL SHUT DOWN' ? 'HOT!' : status);
 		}
 		const sprintStatus = p.overheated ? 'LOCK' : sprinting ? 'ACTIVE' : sprint.requested ? 'ARMED' : 'OFF';
 		const sprintArmed = !touchLayout && sprintStatus === 'ARMED';
-		ui.stripDriveLabel.textContent = p.armor?.front === 0 ? 'Drive −30%' : arcadeThrottle.decay ? sprintArmed ? 'Sprint armed' : 'Drive' : sprintArmed ? 'Decay off · Sprint armed' : 'Decay off';
+		setHudText(ui.stripDriveLabel, p.armor?.front === 0 ? 'Drive −30%' : arcadeThrottle.decay ? sprintArmed ? 'Sprint armed' : 'Drive' : sprintArmed ? 'Decay off · Sprint armed' : 'Decay off');
 		touchSprint.setAttribute('aria-pressed', String(sprint.requested));
 		touchSprint.toggleAttribute('disabled', p.overheated || bayLesson?.canSprint === false);
 		const touchSprintStatus = touchSprint.querySelector('small');
-		if (touchSprintStatus) touchSprintStatus.textContent = sprintStatus;
+		if (touchSprintStatus) setHudText(touchSprintStatus, sprintStatus);
 		container.classList.toggle('reactor-locked', p.overheated);
 		container.classList.toggle('hull-critical', p.hp < 30);
 		const hardpoints = getHardpoints(state.frame);
@@ -3107,7 +3112,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			if (badge) {
 				const sequence = members.map(function (member) { return member.number; }).join(group.mode === 'link' ? '+' : '→');
 				const mode = group.mode.toUpperCase();
-				badge.textContent = !multiple ? '' : !touchLayout ? `${mode} ${sequence}` : members.length > 5 ? `${mode} ×${members.length}` : sequence;
+				setHudText(badge, !multiple ? '' : !touchLayout ? `${mode} ${sequence}` : members.length > 5 ? `${mode} ×${members.length}` : sequence);
 			}
 			button.disabled = Boolean(bayLesson && !bayLesson.canFire || drill && drill !== 'combined' && slot !== drillSlot);
 			const dry = !mount.offline && !usableMount(mount);
@@ -3141,17 +3146,17 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const name = !same ? 'MIXED' : showCount ? `${members.length}×${model}` : touchLayout ? model : `${row.name} · T${weapon.tier}`;
 			const title = button.querySelector('b');
 			if (title) {
-				title.textContent = touchLayout ? `${index + 1}·${name}` : `${index + 1} · ${name}`;
+				setHudText(title, touchLayout ? `${index + 1}·${name}` : `${index + 1} · ${name}`);
 				title.classList.toggle('compact', touchLayout && name.length >= 7);
 			}
 			const prompt = button.querySelector<HTMLElement>('.weapon-prompt');
 			if (prompt) render(touchLayout || button.disabled ? '' : combatPrompt(binding.action), prompt);
 			const rounds = members.reduce(function (total, member) { return total + member.mount.rounds; }, 0);
 			const ammunitionLabel = same ? weapon.ammunition ? `${rounds}${touchLayout ? '' : ' RDS'}` : 'ENERGY' : `${ready.length}/${members.length} ONLINE`;
-			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) ammunition.textContent = touchLayout && !multiple ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel;
+			const ammunition = button.querySelector('.weapon-ammo'); if (ammunition) setHudText(ammunition, touchLayout && !multiple ? `${ammunitionLabel} T${weapon.tier}` : ammunitionLabel);
 			const status = button.disabled ? 'DRILL LOCK' : mount.offline ? `OFF ${Math.ceil(mount.cooldown)}s` : dry ? 'NO AMMO' : reloading ? `RELOAD ${mount.cooldown.toFixed(1)}s` : p.overheated ? 'SHUTDOWN' : sprinting ? (touchLayout ? 'SPRINT' : 'SPRINT LOCK') : tooClose ? 'TOO CLOSE' : warning ? warning : charging ? 'CHARGING' : mortarStatus ?? (belt !== undefined ? `BELT ${belt}` : mount.cooldown > 0 ? `CD ${mount.cooldown.toFixed(1)}s` : firing ? 'FIRING' : 'READY');
 			button.dataset['resourceState'] = dry ? 'dry' : p.overheated || sprinting || mount.offline ? 'heat' : warning || tooClose ? 'range' : mount.cooldown > 0 ? 'cooldown' : 'ready';
-			const label = button.querySelector('em'); if (label) label.textContent = status;
+			const label = button.querySelector('em'); if (label) setHudText(label, status);
 			const progress = mount.offline ? 0 : reloading ? 1 - mount.cooldown * rigStats(p.build).fireRate / BELT_RELOAD : belt !== undefined ? belt / BELT_SIZE : charge ? chargeProgress(charge, state.time) : charging ? laserElapsed / LASER_CHARGE_SECONDS : Math.max(0, 1 - mount.cooldown * rigStats(p.build).fireRate / Math.max(.01, mountInterval(state.frame, slot, weapon)));
 			const fill = button.querySelector('i'); if (fill) fill.style.width = `${progress * 100}%`;
 			button.style.setProperty('--weapon-color', weapon.color);
@@ -3160,23 +3165,23 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const coolantLocked = p.overheated || state.coolantCharges <= 0 || Boolean(drill && drill !== 'coolant');
 		element('coolant').toggleAttribute('disabled', coolantLocked);
 		element('touch-coolant').toggleAttribute('disabled', coolantLocked);
-		element('touch-coolant-value').textContent = emergency && state.coolantCharges ? 'AUTO' : p.build && !emergency ? 'NO KIT' : `${state.coolantCharges} LEFT`;
+		setHudText(element('touch-coolant-value'), emergency && state.coolantCharges ? 'AUTO' : p.build && !emergency ? 'NO KIT' : `${state.coolantCharges} LEFT`);
 		const touchFiring = touchMountReady && active('touch-fire') && !p.overheated && !sprinting;
 		touchFireButton.classList.toggle('firing', touchFiring);
 		touchFireButton.toggleAttribute('disabled', p.overheated || sprinting || !GROUPS.some(function (index) {
 			const button = weaponButtons[index];
 			return armedTouchTriggers.has(index) && button && !button.hidden && !button.disabled && fireGroups.assigned(index).some(function (row) { return usableMount(row.mount); });
 		}));
-		element('touch-fire-status').textContent = p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD';
-		ui.coolant.textContent = emergency && state.coolantCharges ? 'AUTO' : p.build && !emergency ? '—' : `×${state.coolantCharges}`;
+		setHudText(element('touch-fire-status'), p.overheated || sprinting || bayLesson && !bayLesson.canFire ? 'LOCKED' : 'HOLD');
+		setHudText(ui.coolant, emergency && state.coolantCharges ? 'AUTO' : p.build && !emergency ? '—' : `×${state.coolantCharges}`);
 		element('open-squad-orders').hidden = !canIssueSquadOrders();
 		const occupied = Object.values(combatBindings());
 		for (const [button, node] of [[DPAD_UP, radarShortcut], [VIEW_BUTTON, ordersShortcut]] as const) {
 			render(inputMode === 'gamepad' && !touchLayout && !occupied.includes(button) ? renderControllerButton(controllerFamily, button, gameplayGlyphs()) : nothing, node);
 		}
-		ui.message.textContent = !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
+		setHudText(ui.message, !playing() ? '' : inputMode === 'gamepad' && currentPad?.connected && !currentPad.ready ? 'RELEASE CONTROLLER INPUTS TO ARM CONTROLS'
 			: p.overheated && !bayHeatDrill ? `SHUTDOWN / RESTART AT ${HEAT_RECOVERY}%` : breachWarning(state) || (showRelay && state.relay < 30 ? 'RELAY INTEGRITY CRITICAL'
-				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? rivalCue.toUpperCase() || `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : '');
+				: sprinting && !bayHeatDrill ? 'SPRINT ACTIVE / WEAPONS OFFLINE' : missileRangeWarning ? rivalCue.toUpperCase() || `MISSILE TARGET TOO CLOSE / ${MISSILE_MIN_RANGE} M MIN` : !drill && !escape && state.time < messageUntil ? message : ''));
 		const coolantPrompt = element('coolant').querySelector<HTMLElement>('.combat-prompt');
 		if (coolantPrompt) render(touchLayout || coolantLocked ? nothing : combatPrompt('coolant'), coolantPrompt);
 		updateRadar();
@@ -3633,9 +3638,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				marker.style.left = `${rect.left - field.left + lockScreen.x}px`;
 				marker.style.top = `${rect.top - field.top + lockScreen.y}px`;
 			}
-			touchTargetStatus.textContent = state.player.overheated ? 'WEAPONS OFFLINE'
+			setHudText(touchTargetStatus, state.player.overheated ? 'WEAPONS OFFLINE'
 				: locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
-				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE';
+				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE');
 			const noContacts = !contacts.length && !playerCombatTargets(state).length;
 			for (const action of ['touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', noContacts);
 		} else world.disableSystemGroup(presentation.rendererGroup);
