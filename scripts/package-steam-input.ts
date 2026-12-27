@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { steamInputLayouts } from './steam-input-layout';
 
 type Target = 'linux' | 'win32';
@@ -33,7 +33,16 @@ const copyRuntime = async function (target: Target, root: string, destination: s
 		for (const name of modules) {
 			const directory = join(destination, name);
 			await mkdir(dirname(directory), { recursive: true });
-			await cp(join(moduleRoot, name), directory, { recursive: true, dereference: true });
+			const source = join(moduleRoot, name);
+			await cp(source, directory, {
+				recursive: true,
+				dereference: true,
+				filter(path) {
+					if (dirname(path) === join(source, 'prebuilds')) return basename(path) === `${target}-x64`;
+					// Electron's Linux x64 executable uses glibc.
+					return path !== join(source, 'musl_x64');
+				},
+			});
 		}
 	} finally {
 		if (temporary) await rm(temporary, { recursive: true, force: true });
