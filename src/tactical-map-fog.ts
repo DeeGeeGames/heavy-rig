@@ -37,15 +37,23 @@ export const drawTacticalMapFog = function (ctx: CanvasRenderingContext2D, missi
 	if (mask.time !== time) {
 		let changed = false;
 		const coverOffset = fog.lastSeen.length * 4;
-		fog.lastSeen.forEach(function (seen, index) {
-			const alpha = index * 4 + 3;
-			const grey = seen < 0 ? 0 : Math.round(255 * (1 - fogFreshness(seen, time)));
-			const cover = seen < 0 ? 255 : Math.round(grey * .2);
-			if (image.data[alpha] === grey && image.data[coverOffset + alpha] === cover) return;
-			image.data[alpha] = grey;
-			image.data[coverOffset + alpha] = cover;
-			changed = true;
-		});
+		// Fractional map edges can sample a neighbouring cell. Skip the rest
+		// of the padding used only by the 3D scenery.
+		const { borderCells, columns, rows, lastSeen } = fog;
+		const skip = Math.max(0, borderCells - 1);
+		for (let row = skip; row < rows - skip; row++) {
+			const end = (row + 1) * columns - skip;
+			for (let index = row * columns + skip; index < end; index++) {
+				const seen = lastSeen[index] ?? -1;
+				const alpha = index * 4 + 3;
+				const grey = seen < 0 ? 0 : Math.round(255 * (1 - fogFreshness(seen, time)));
+				const cover = seen < 0 ? 255 : Math.round(grey * .2);
+				if (image.data[alpha] === grey && image.data[coverOffset + alpha] === cover) continue;
+				image.data[alpha] = grey;
+				image.data[coverOffset + alpha] = cover;
+				changed = true;
+			}
+		}
 		if (changed) ink.putImageData(image, 0, 0);
 		mask.time = time;
 	}
