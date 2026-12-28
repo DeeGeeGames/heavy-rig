@@ -182,7 +182,6 @@
 #title-mode-heading { margin: 0; font-size: 16px; }
 #title-mode-back { min-height: 44px; padding: 0 12px; border: 0; background: #0e1824cc; color: var(--hangar-ui-amber); font: 700 13px var(--mono); text-transform: uppercase; }
 #title-mode-back:is(:hover, :focus) { color: var(--hangar-ui-ink); background: var(--hangar-ui-amber); }
-.title-backups button { justify-content: center; }
 #title-file-status { margin: 5px 0; line-height: 1.5; }
 
 @media (orientation: portrait) {

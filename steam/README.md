@@ -43,16 +43,14 @@ local assets and Quit against its unpacked package using a temporary profile.
 Desktop saves and settings persist in the Heavy Rig application profile
 (`%APPDATA%\heavy-rig` on Windows, `${XDG_CONFIG_HOME:-$HOME/.config}/heavy-rig`
 on Linux). Browser and standalone desktop builds still use their own local
-storage. Use Back up and Restore in the matching Career or Campaign menu to move a company between
-builds. When launched through Steam, Campaign and Career use the account-scoped
+storage. When launched through Steam, Campaign and Career use the account-scoped
 files below. Actual transfer requires the Steamworks configuration and client
 acceptance described here.
 
 ## Steam Cloud company saves
 
 The full-game Steam App ID (`5769650`) reads and writes `steam-saves/<64-bit Steam ID>/campaign.json`
-and `career.json` beneath the application profile. Both use the same versioned
-format as manual company backups. Writes happen at the existing save points,
+and `career.json` beneath the application profile. Both use the versioned company save format. Writes happen at the existing save points,
 even offline if Steam can identify the account. The first Steam account on an
 existing installation copies only compatible version 9 companies into missing
 slots. The original desktop data is left intact. A downloaded Steam file takes
@@ -164,6 +162,14 @@ confirm its Build ID on the demo's Steamworks Builds page and install the
 same build through Steam. The workflow cannot set `default`, submit for
 review, or release the demo. It does not update the paid app or the web build.
 
+## Company name entry
+
+In the full Campaign, reach Iona’s company registration after the opening sortie.
+Use the D-pad to focus Company name and confirm to open Steam’s floating keyboard.
+Check that the field stays visible, text goes into it, and closing the keyboard
+lets you continue. Repeat with an empty name and with the overlay disabled.
+The keyboard uses the Steam session independently of the controller layout.
+
 ## Steam Deck controller layouts
 
 Use Steam Input’s **Gamepad** template as the default. It keeps Heavy Rig’s
@@ -272,7 +278,7 @@ emulation. Do not use the Deck fullscreen flag to label external controllers.
 - Test the Steam-installed Windows and native SteamOS builds. Confirm Linux
   launches with unmodified depot permissions and the sandbox enabled. Check a
   fresh start and first run in Offline Mode, menu and sortie audio, controller
-  detection, autosave across exit and restart, backup/restore, and returning
+  detection, autosave across exit and restart, and returning
   from a sortie. A host Linux launch does not establish Steam Runtime support.
 - In Deck Gaming Mode at 1280 × 800, use the built-in controls from first launch
   through the ship, a live sortie, and Quit. Check grip/remapping expectations,

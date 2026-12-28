@@ -70,6 +70,14 @@ const controls: DesktopControls = {
 	...(process.argv.includes('--heavy-rig-input-diagnostics') ? {
 		reportControllerInput: function (sample: string) { ipcRenderer.send('heavy-rig:controller-input', sample); },
 	} : {}),
+	...(process.argv.includes('--heavy-rig-steam-keyboard') ? {
+		steamKeyboard: {
+			show: function (x, y, width, height) {
+				return ipcRenderer.sendSync('heavy-rig:steam-keyboard', x, y, width, height) === true;
+			},
+			dismiss: function () { ipcRenderer.send('heavy-rig:dismiss-keyboard'); },
+		},
+	} : {}),
 	...(process.argv.includes('--heavy-rig-steam-input') ? { steamInput: steamInput() } : {}),
 	...(process.argv.includes('--heavy-rig-steam-saves') ? { steamCompanySaves } : {}),
 };
