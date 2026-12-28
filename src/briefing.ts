@@ -1,6 +1,7 @@
-import { contractCopy, getFaction } from './campaign';
+import { contractCopy } from './campaign';
 import type { Contract } from './campaign-types';
-import { MERIDIAN_DEED, MERIDIAN_FREIGHT, MERIDIAN_RESCUE, MERIDIAN_TITLE } from './contract-chains';
+import { missionTransmission } from './mission-transmissions';
+import { type AuthoredStep, MERIDIAN_DEED, MERIDIAN_FREIGHT, MERIDIAN_RESCUE, MERIDIAN_TITLE } from './contract-chains';
 import { MERIDIAN_UPLOAD_SECONDS, meridianOperation } from './meridian-field';
 import { acquisitionSeconds } from './mission-layout-policy';
 import { selectedVariant } from './mission-variants';
@@ -51,44 +52,44 @@ const primaryOrders = function (contract: Contract): Orders {
 
 // Posted jobs store context and instructions together. Only separate an exact
 // known suffix so unfamiliar or historical rules always stay in field intel.
-export const briefingContent = function (contract: Contract, story?: { contact: string; pitch: string; contract: Contract }) {
+export const briefingContent = function (contract: Contract, story?: AuthoredStep) {
 	const orders = primaryOrders(contract);
-	const dispatch = function (contact: string, pitch: string, details: Orders, intel = '') {
-		return { orders: details, transmission: { contact, pitch }, intel };
+	const transmission = missionTransmission(contract, story);
+	const dispatch = function (details: Orders, intel = '') {
+		return { orders: details, transmission, intel };
 	};
 	switch (contract.id) {
-		case 'charter:recovery': return dispatch('Meridian Yard', 'A salvage crew left a flight recorder in the dry wash.', {
+		case 'charter:recovery': return dispatch({
 			steps: ['Hold the cache for 5 uninterrupted seconds.', 'Extract with the recorder.'],
 			requirement: 'Keep 1 rig berth and 1 pod bay free.',
 			benefit: 'Specter A at 65% integrity and its drop pod. Cash pays on extraction even without salvage space.',
 		});
-		case 'charter:freeholds': return dispatch('Meridian Yard', 'The recorder proves the yard still belongs to its crews. An Accord scout rig is hunting the witnesses.', {
+		case 'charter:freeholds': return dispatch({
 			steps: ['Destroy the Accord scout rig.', 'Extract.'], benefit: 'The yard will vouch for you with the Freeholds.',
 		});
-		case 'charter:accord': return dispatch('Meridian Yard', 'The Accord wants the yard for a relay station.', {
+		case 'charter:accord': return dispatch({
 			steps: ['Destroy the registry before the crews file their claim.', 'Extract.'],
 		}, 'Expect a Freeholds scout rig on patrol.');
 	}
-	if (isContainment(contract)) return dispatch('Colony dispatch', 'A burrowing swarm has cut the evacuation route.', {
+	if (isContainment(contract)) return dispatch({
 		steps: ['Kill the marked matriarch.', 'Extract.'],
 	}, 'Drones will rush your squad. Leave a clear path back to pickup.');
-	if (isLifeline(contract)) return dispatch('Local dispatch', 'A relief convoy lost its route data.', {
+	if (isLifeline(contract)) return dispatch({
 		...orders, optional: 'Take out the helicopters or sprint for pickup once the data is secure.',
 	});
-	if (isMeridianPatrol(contract)) return dispatch('Local dispatch', 'Smugglers stole a freight manifest.', orders, 'Independent security work available until rank 2.');
-	if (contract.reconciliation) return dispatch(getFaction(contract.employer).name, 'Return the stolen cargo and we’ll reopen negotiations.', {
+	if (isMeridianPatrol(contract)) return dispatch(orders, 'Independent security work available until rank 2.');
+	if (contract.reconciliation) return dispatch({
 		...orders, steps: ['Hold the smugglers’ cache for 5 uninterrupted seconds.', 'Extract with the stolen cargo.'],
 	});
-	if (story) return dispatch(story.contact, story.pitch, meridianOperation(contract) ? orders : { steps: story.contract.briefing.split(/(?<=\.) /) });
+	if (story) return dispatch(meridianOperation(contract) ? orders : { steps: story.contract.briefing.split(/(?<=\.) /) });
 	const variant = selectedVariant(contract);
 	const instructions = variant?.briefing(contract.tier, contract) ?? contractCopy(contract.kind, contract.tier, contract).briefing;
-	const context = contract.briefing.endsWith(instructions) ? contract.briefing.slice(0, -instructions.length).trim() : '';
-	const transmission = context ? { contact: contract.nonState ? 'Local dispatch' : getFaction(contract.employer).name, pitch: context } : undefined;
-	const known = Boolean(context) || contract.briefing === instructions;
+	const known = contract.briefing.endsWith(instructions);
+	const intel = known ? contract.briefing.slice(0, -instructions.length).trim() : contract.briefing;
 	// Variant copy is authored as complete instructions, including timing,
 	// alternate extraction routes and bounty terms. Keep every sentence up front.
-	if (variant) return { orders: { steps: instructions.split(/(?<=\.) /) }, transmission, intel: known ? '' : contract.briefing };
-	const sites = contract.kind === 'raid' && contract.fieldLayout === 'spread-sites'
+	if (variant) return dispatch({ steps: instructions.split(/(?<=\.) /) }, intel);
+	const sites = known && contract.kind === 'raid' && contract.fieldLayout === 'spread-sites'
 		? 'Targets include the tank farm, pump yard, freight depot and transfer station.' : '';
-	return { orders, transmission, intel: known ? sites : contract.briefing };
+	return dispatch(orders, [intel, sites].filter(Boolean).join(' '));
 };

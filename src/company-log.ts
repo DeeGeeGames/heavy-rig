@@ -8,6 +8,7 @@ import { distinctions } from './company-records';
 import { deploymentFee, deploymentSummary } from './deployment-fees';
 import { offensives } from './fronts';
 import { infestationSites, invasionBulletin } from './infestation';
+import { getContact } from './mission-contacts';
 import { getRecruitOffers } from './pilots';
 import { companyRank, reputationProgress } from './reputation';
 import { rigName, spentPoints, type RigId } from './rigs';
@@ -49,7 +50,7 @@ export const nextObjective = function (ship: Campaign, id: CarrierId): Objective
 	if (signal && (signal.offers.length || ship.meridian?.b17 === 'pending')) {
 		const next = signal.offers[0];
 		const title = signal.offers.length > 1 ? signal.title : next?.contract.title ?? 'Blackstep B-17 salvage';
-		return { title, detail: next ? getPlanet(next.contract.planetId).name + ' · ' + next.pitch : 'Decide what to do with the wreck.', screen: 'bridge', view: 'transmission', action: 'Campaign' };
+		return { title, detail: next ? `${getPlanet(next.contract.planetId).name} · ${getContact(next.contact).name} · “${next.pitch}”` : 'Decide what to do with the wreck.', screen: 'bridge', view: 'transmission', action: 'Campaign' };
 	}
 	if (yard && !ship.charter) return { ...board, title: 'Second Seat', detail: 'Recover the recorder on Meridian for a damaged Specter A, a drop pod and 1,200 CR.' };
 	if (ship.fleet.length > 1 && ship.pilots.length === 1 && getRecruitOffers(ship).some(function (offer) { return offer.price <= ship.credits; })) {

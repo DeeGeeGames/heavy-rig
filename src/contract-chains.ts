@@ -1,11 +1,13 @@
+import type { ContactId } from './mission-contacts';
 import type { Contract } from './campaign-types';
 
-interface AuthoredStep {
+export interface AuthoredStep {
 	readonly contract: Readonly<Contract>;
-	readonly contact: string;
+	readonly contact: ContactId;
 	readonly label: string;
 	readonly pitch: string;
 	readonly success: string;
+	readonly reply?: string;
 	readonly next: readonly string[];
 }
 
@@ -38,7 +40,7 @@ const openingChain: ContractChain = {
 				title: 'Recover the courier recorder', briefing: 'Find the courier cache. Hold inside its marker for five seconds, then extract with the recorder.',
 				tier: 1, requiredReputation: -100, reward: 1500, favor: 8, hostility: 6,
 			},
-			contact: 'Iona Vale · Wayfarer Signals',
+			contact: 'iona',
 			label: 'Recovery',
 			pitch: 'A courier went down on Cinder. The Accord is paying for its recorder. I pinned the drop site on your chart.',
 			success: 'Vale decoded the recorder. It holds an evacuation route and the coordinates of a Combine fuel works.',
@@ -50,8 +52,9 @@ const openingChain: ContractChain = {
 				title: 'Keep the evacuation relay live', briefing: 'Hold the relay against the Combine assault. Keep it transmitting until the attackers are down, then extract.',
 				tier: 1, requiredReputation: -100, reward: 1400, favor: 10, hostility: 6,
 			},
-			contact: 'Tamsin Roe · Freeholds Dispatch',
+			contact: 'roe',
 			label: 'Defense',
+			reply: 'The last pilot asked me to pass along a message. All she could get out was “thank you.”',
 			pitch: 'Keep the relay live and our evac ships can use the direct route off Cinder.',
 			success: 'Roe confirms the last evac ship cleared Cinder. The relay is still open for the next convoy.',
 			next: [],
@@ -62,8 +65,9 @@ const openingChain: ContractChain = {
 				title: 'Destroy the Combine fuel works', briefing: 'Destroy the marked fuel works and extract. You can bypass the garrison.',
 				tier: 1, requiredReputation: -100, reward: 1800, favor: 8, hostility: 8,
 			},
-			contact: 'Marek Sen · Accord Field Office',
+			contact: 'sen',
 			label: 'Demolition',
+			reply: 'Their patrols just went quiet. I’d say we have the lane to ourselves.',
 			pitch: 'Destroy the fuel works and cut off Combine patrols. The evac ships will have to take the long route.',
 			success: 'Sen confirms the works are down. The Accord secured the supply lane and the evac ships diverted.',
 			next: [],
@@ -87,7 +91,7 @@ const meridianChain: ContractChain = {
 				title: 'A Debt Owed', reward: 1200, favor: 6, hostility: 3,
 				briefing: 'Destroy the damaged Kestrel hunting Flint. Hold at her beacon for five seconds, then extract. The yard covers all new damage, even on a failed run. Keep a rig berth and a pod bay free for her salvage.',
 			},
-			contact: 'Iona Vale · Wayfarer Signals',
+			contact: 'iona',
 			label: 'Rescue',
 			pitch: 'Mara Venn opened your cell. She took the other rig and drew the patrol away from you. Her beacon just went stationary at the freight terminal.',
 			success: 'Flint made it aboard. She saw the Blackstep fire on the convoy. The rig carried your test credentials, but someone else was in the seat.',
@@ -99,7 +103,7 @@ const meridianChain: ContractChain = {
 				title: 'Freight Run', reward: 1800, favor: 8, hostility: 6,
 				briefing: 'Reach dispatch to release three haulers. Escort at least two to the landing yard and extract. Expect light rigs, armor and aircraft. Negotiate salvage for a T1 Rattler that fits either escape rig.',
 			},
-			contact: 'Mara “Flint” Venn · Test Pilot',
+			contact: 'flint',
 			label: 'Escort',
 			pitch: 'Voss has the yard locked down. These drivers know a way through. Get them to the landing yard and they’ll tell us what happened to my recording.',
 			success: 'The drivers got Flint’s recording onto a courier bound for Cinder. Back on Meridian, the yard crews have one chance to file their deed before Voss seizes the registry.',
@@ -111,8 +115,9 @@ const meridianChain: ContractChain = {
 				title: 'Hold the Deed', reward: 1650, favor: 14, hostility: 8,
 				briefing: 'Reach the uplink to start the filing. Keep it intact for 30 seconds, then extract. The yard grants 20% off repairs on Meridian. Warden’s Blackstep B-17 is optional. Destroy it to claim the wreck.',
 			},
-			contact: 'Tamsin Roe · Freeholds Dispatch',
+			contact: 'roe',
 			label: 'Hold the Deed',
+			reply: 'You should hear the shift whistle. Nobody wants to let go of the cord.',
 			pitch: 'That deed has every shift worker’s name on it. Give us thirty seconds on the air and this yard belongs to the people who built it.',
 			success: 'The registry accepted the deed. The crews own their yard and will repair your rigs at a discount on Meridian. Vale just picked up a distress call from Cinder.',
 			next: [RECORDER],
@@ -123,8 +128,9 @@ const meridianChain: ContractChain = {
 				title: 'Clear the Title', reward: 2700, favor: 8, hostility: 12,
 				briefing: 'Destroy the registry and extract. Warden’s Blackstep B-17 is an optional target. Bring it down to recover the wreck. The Accord opens its specialist energy stock on Meridian.',
 			},
-			contact: 'Marek Sen · Accord Field Office',
+			contact: 'sen',
 			label: 'Clear the Title',
+			reply: 'Try looking up your warrant, Commander. You’ll find a very ordinary blank page.',
 			pitch: 'The Accord needs that yard for a relay. Erase the workers’ claim and we’ll bury your warrant. Our weapons desk can supply energy arms a tier ahead of the local market.',
 			success: 'The crews lost the yard. Sen suppressed the warrant and opened the Accord weapons desk on Meridian. Vale just picked up a distress call from Cinder.',
 			next: [RECORDER],

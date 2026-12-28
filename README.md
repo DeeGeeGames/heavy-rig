@@ -421,6 +421,11 @@ relief chart shows the generated terrain, roads, drop point, and objective sites
 Open a posting to read its briefing and stage the operation. Back returns to
 the same posting on the Board or the same story offer on Signal.
 
+Each posting shows who sent it and who pays. Open **Transmission** on a
+small screen to read the contact’s side of the job. Primary orders, pay and
+standing changes are listed separately. Some contacts also send a personal
+message in the debrief.
+
 The Starmap charts **160 systems** across the Wayfarer Reach. Six powers
 compete for territory — the Frontier Freeholds, Ferric Combine, Signal Accord,
 Vanguard Directorate, Meridian Exchange and Ashen Covenant. Starting a new

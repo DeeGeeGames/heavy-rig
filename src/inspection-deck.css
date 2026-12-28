@@ -143,7 +143,16 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'mark type' 'mark title' 'mark employer' 'terms terms';
 	transition: none; border: 0; border-inline-start: 4px solid var(--border); background: var(--console-row); padding: 9px 14px; gap: 4px 11px;
 }
-#bridge .contract-card > .faction-emblem { grid-area: mark; align-self: center; --emblem-size: clamp(34px, 3.5vw, 46px); }
+.sender-badge { position: relative; display: block; flex: none; margin-inline-end: 4px; }
+.sender-badge .pilot-portrait { display: block; width: 48px; height: 56px; }
+.sender-badge .faction-emblem { position: absolute; bottom: -2px; right: -5px; --emblem-size: 21px; padding: 2px; }
+#bridge .contract-card > .sender-badge { grid-area: mark; align-self: center; }
+#bridge .contract-card:not([aria-pressed='true']) .contract-employer strong { color: var(--paper); }
+@media (min-width: 960px) and (min-height: 700px) {
+	#bridge .contract-card > .contract-employer strong { font-size: 12px; }
+	.signal-contact .sender-badge .pilot-portrait { width: 72px; height: 84px; }
+	.signal-contact .sender-badge .faction-emblem { --emblem-size: 26px; }
+}
 #bridge .contract-card > .contract-type { grid-area: type; }
 #bridge .contract-card > b { grid-area: title; }
 #bridge .contract-card > .contract-employer { grid-area: employer; color: var(--muted); }
@@ -243,8 +252,10 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#mechbay .hangar-heading .eyebrow { font-size: 9px; }
 	#mechbay .hangar-heading h2 { margin: 1px 0; }
 	#mechbay .hangar-service .hull-integrity-heading > strong { font-size: 19px; }
-	#bridge .contract-card { padding: 3px 7px; grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: 'mark type employer' 'mark title title' 'terms terms terms'; gap: 1px 5px; }
-	#bridge .contract-card > .contract-employer { text-align: end; font-size: 8px; }
+	#bridge .contract-card { padding: 3px 7px; gap: 1px 6px; }
+	#bridge .contract-card > .contract-employer { font-size: 9px; }
+	.sender-badge .pilot-portrait { width: 36px; height: 42px; }
+	.sender-badge .faction-emblem { --emblem-size: 17px; }
 	#bridge .contract-card .contract-bottom { margin: 0; padding: 0; }
 	#bridge .survey-scene header strong { font-size: 23px; }
 	#bridge .survey-scale { padding: 2px 5px; }
@@ -314,7 +325,7 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	border-bottom: 2px solid var(--amber);
 }
 #bridge .orders-header h2 { font: 36px/1 var(--display); margin: 3px 0; }
-.orders-header strong, .orders-pay small, .orders-grid h4, .orders-radio small {
+.orders-header strong, .orders-pay small, .orders-grid h4, .contact-message small {
 	display: block; font: bold 11px/1.35 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cyan);
 }
 .orders-header strong, .orders-grid li strong, .orders-grid .orders-risk { color: var(--amber); }
@@ -331,9 +342,20 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .orders-grid .briefing-factions { grid-template-columns: 1fr; }
 .orders-warning { background: #302921; color: var(--amber); padding: 9px 14px; font: bold 13px/1.35 var(--mono); }
 .orders-radio { background: repeating-linear-gradient(0deg,#0b1621 0 2px,#0d1a25 2px 4px); border-block: 1px solid var(--border); }
-.orders-radio > div { padding: 12px 14px; }
 .orders-radio button { display: none; }
-.orders-radio blockquote { margin: 6px 0 0; font: italic 16px/1.4 Georgia, serif; color: var(--muted); }
+.contact-message { display: flex; align-items: center; gap: 13px; padding: 10px 14px; }
+.contact-message .pilot-portrait { width: 60px; height: 70px; }
+.contact-message small b { color: var(--paper); }
+.contact-message blockquote { margin: 4px 0 0; font: italic 16px/1.4 Georgia, serif; color: var(--paper); }
+#result .contact-message { padding: 6px 9px; gap: 9px; background: var(--hangar-ui-floor); border-inline-start: 2px solid var(--cyan); }
+#result .contact-message .pilot-portrait { width: 36px; height: 42px; }
+#result .contact-message blockquote { font-size: 14px; }
+#result .contact-message small { font-size: 10px; }
+@media (max-height: 360px) {
+	#result .contact-message { padding-block: 2px; }
+	#result .contact-message .pilot-portrait { width: 30px; height: 35px; }
+	#result .contact-message blockquote { margin-top: 1px; font: italic 13px/1.15 Georgia, serif; }
+}
 #bridge .orders-section { margin: 12px 0 3px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
 @container (max-width: 555px) {
 	.orders-grid { grid-template-columns: 1fr; font-size: 13px; }
@@ -347,5 +369,10 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	.orders-radio button { display: flex; width: 100%; justify-content: space-between; align-items: center; text-align: left; padding: 9px; font: 13px var(--mono); color: var(--cyan); }
 	.orders-radio button::after { content: '−'; }
 	.orders-radio button[aria-expanded='false']::after { content: '+'; }
-	.orders-radio button[aria-expanded='false'] + div, .orders-radio small { display: none; }
+	.orders-radio button[aria-expanded='false'] + div { display: none; }
+	.orders-radio .contact-message { padding: 7px 9px; gap: 8px; align-items: flex-start; }
+	.orders-radio .pilot-portrait { width: 42px; height: 49px; }
+	.orders-radio blockquote { font-size: 15px; }
+	.orders-radio small { font-size: 10px; }
+	.orders-radio small b { display: none; }
 }
