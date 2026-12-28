@@ -294,11 +294,58 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 @media (max-height: 280px) and (orientation: landscape) {
 	#game .workspace .bridge-header { height: 29px; padding: 0; align-items: center; }
 	#game .workspace .ship-bridge-return { height: 26px; min-height: 26px; padding-block: 0; }
-	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item:first-child { display: flex; flex-direction: column-reverse; gap: 1px; }
 	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item h2 { margin: 0; font: 19px/1 var(--display); }
 	#bridge[data-view='briefing'] [data-pane='briefing'] .page-item .eyebrow { font-size: 8px; letter-spacing: .02em; line-height: 1.1; }
 	#mechbay .company-mount { padding-block: 2px; grid-template-columns: 19px minmax(0,1fr) 12px; }
 	#mechbay .company-mount > span:nth-child(2) { display: flex; flex-direction: column; }
 	#mechbay .company-mount b { order: -1; font: 17px/1.1 var(--display); }
 	#mechbay .company-mount .hardpoint-location, #mechbay .company-mount em { font-size: 8px; line-height: 1.1; }
+}
+
+/* Keep the survey alongside the orders. Size the dossier by its available column. */
+@media (min-width: 960px) {
+	#bridge.workspace.paired-workspace[data-view='briefing'] > .workspace-body { grid-template-columns: minmax(0, 1.28fr) minmax(0, .72fr); }
+}
+#bridge [data-pane='briefing'] > .pane-heading { display: none; }
+#bridge [data-pane='briefing'] .paged-content { container-type: inline-size; padding-right: 4px; }
+.orders-header {
+	display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 14px;
+	background: linear-gradient(90deg, #07141dfc, #091626a8 55%, #07141d44), url('../public/brand/meridian-dusk.webp') center 52%/cover;
+	border-bottom: 2px solid var(--amber);
+}
+#bridge .orders-header h2 { font: 36px/1 var(--display); margin: 3px 0; }
+.orders-header strong, .orders-pay small, .orders-grid h4, .orders-radio small {
+	display: block; font: bold 11px/1.35 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cyan);
+}
+.orders-header strong, .orders-grid li strong, .orders-grid .orders-risk { color: var(--amber); }
+.orders-pay { text-align: right; background: #091620e6; padding: 6px 10px; border-right: 3px solid var(--cyan); font: 26px/1.1 var(--display); white-space: nowrap; }
+.orders-pay small { font-size: 10px; white-space: normal; }
+.orders-grid { display: grid; grid-template-columns: 1.1fr 1fr; font: 15px/1.36 Arial, sans-serif; background: var(--panel); }
+.orders-grid > div { padding: 12px 14px; min-width: 0; }
+.orders-grid > div + div { background: #91b2ba0c; border-left: 1px solid var(--border); }
+#bridge .orders-grid h3, #bridge .orders-section { font: 21px/1.06 var(--display); text-transform: uppercase; margin: 0 0 7px; }
+.orders-grid h4 { margin: 10px 0 3px; }
+.orders-grid ol { margin: 0; padding-left: 31px; list-style: decimal-leading-zero; }
+.orders-grid li { padding: 4px 0 4px 3px; }
+.orders-grid li::marker { color: var(--cyan); font: bold 13px var(--mono); }
+.orders-grid .briefing-factions { grid-template-columns: 1fr; }
+.orders-warning { background: #302921; color: var(--amber); padding: 9px 14px; font: bold 13px/1.35 var(--mono); }
+.orders-radio { background: repeating-linear-gradient(0deg,#0b1621 0 2px,#0d1a25 2px 4px); border-block: 1px solid var(--border); }
+.orders-radio > div { padding: 12px 14px; }
+.orders-radio button { display: none; }
+.orders-radio blockquote { margin: 6px 0 0; font: italic 16px/1.4 Georgia, serif; color: var(--muted); }
+#bridge .orders-section { margin: 12px 0 3px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+@container (max-width: 555px) {
+	.orders-grid { grid-template-columns: 1fr; font-size: 13px; }
+	.orders-header, .orders-grid > div { padding: 7px 9px; }
+	#bridge .orders-header h2 { font-size: 25px; }
+	.orders-pay { font-size: 20px; padding: 4px; max-width: 110px; }
+	.orders-grid > div + div { border: 0; }
+	.orders-grid li { padding-block: 2px; }
+	.orders-grid h4 { margin-top: 5px; }
+	#bridge .orders-grid h3 { font-size: 17px; margin-bottom: 3px; }
+	.orders-radio button { display: flex; width: 100%; justify-content: space-between; align-items: center; text-align: left; padding: 9px; font: 13px var(--mono); color: var(--cyan); }
+	.orders-radio button::after { content: '−'; }
+	.orders-radio button[aria-expanded='false']::after { content: '+'; }
+	.orders-radio button[aria-expanded='false'] + div, .orders-radio small { display: none; }
 }

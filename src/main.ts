@@ -1822,6 +1822,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				refreshCampaign();
 				const bridge = element('bridge');
 				inspectWorkspacePane(bridge, 'briefing', opener);
+				bridge.querySelector('[data-pane="briefing"] .paged-content')?.scrollTo(0, 0);
 			},
 			plotStoryCourse: function (planet) {
 				if (campaign.active) return;
