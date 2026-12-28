@@ -168,7 +168,6 @@
 
 #game[data-screen='intro'] .intro-screen.on-bridge {
 	background: linear-gradient(180deg, #09101d55, #090f1be8), url('../public/assets/bridge/wayfarer.webp') center / cover;
-	image-rendering: pixelated;
 }
 #story-stage { width: min(720px, 100%); }
 #story-stage .story-slate {
@@ -185,7 +184,7 @@
 #story-contact { margin-bottom: 7px; }
 :is(#story-contact, #chapter-radio) img {
 	width: clamp(52px, 11dvh, 96px); aspect-ratio: 1; object-fit: cover;
-	background: #303e49; image-rendering: pixelated; border-right: 1px solid var(--hangar-ui-edge);
+	background: #303e49; border-right: 1px solid var(--hangar-ui-edge);
 }
 :is(#story-contact, #chapter-radio) b { font: 700 clamp(19px, 3vw, 27px)/1.1 var(--display); text-transform: uppercase; letter-spacing: .045em; }
 :is(#story-contact, #chapter-radio) > div { padding-block: 7px; }

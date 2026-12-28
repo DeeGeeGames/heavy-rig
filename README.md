@@ -7,12 +7,9 @@ Command the HRV Wayfarer, purchase frames and weapons, schedule repairs and
 refits, accept faction contracts, and extract from surface missions. Persistent
 throttle and independent turret tracking remain the combat core.
 
-GPU sprite stacks follow each moving part of a rig in the Rig Bay, during
-launch and on the battlefield. The legs use the live gait and the pelvis and
-upper torso turn independently without snapping to fixed angles. Banded
-lighting picks out road markings, terrain and industrial roofs. The Wayfarer,
-shuttles, dropships and pods use stacked hulls. The hatches and ramps move
-independently. Depth outlines separate ships from the planet below.
+The Rig Bay, launch sequence and battlefield render the same painted 3D rigs
+with anti-aliasing. The legs follow the live gait while the pelvis and torso
+turn independently. Wayfarer and its transports use articulated 3D models.
 
 **New Career** starts aboard the Wayfarer on **day 1 at Meridian with
 750 credits and one Kestrel**, with a Rattler machine gun on each mount.
@@ -74,7 +71,7 @@ story sorties stay open for retry. **Training Mission** repeats the standalone
 Rig Bay tutorial and escape without changing either company save.
 
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
-and explosions play out in the pixel-art Meridian Dusk loop. Choose **Career**
+and explosions play out in the Meridian Dusk loop. Choose **Career**
 to start a new company aboard the Wayfarer or continue an existing one.
 **Campaign** opens its own menu in the full game. Each mode has its own save.
 **Instant Action** is a separate title-screen option
@@ -160,7 +157,7 @@ Each pilot and rig can deploy once per day. Hire squadmates for 500 CR each in
 Pilots. Each planet has its own pool of three to five applicants. Each new
 applicant has a 10% chance to be female. A pilot you hire travels with the
 company. Dismissed pilots can be hired again at home.
-Pilots have 48 × 56 pixel portraits in Recruitment and Roster. Their
+Pilots have 96 × 112 painted portraits in Recruitment and Roster. Their
 registration determines their features, so returning pilots keep the same face.
 The Company Commander keeps the helmet portrait.
 
@@ -1324,12 +1321,6 @@ Each family shares a rigid gait and sockets for its variant weapons. Weapon and
 cooling effects follow their posed anchors. Hostile walkers and vehicles have
 their own models.
 
-`src/stack-plates.ts` samples rigid parts at 160 layers per model unit, about
-the height of a Warden. The renderer submits occupied texels as point sprites.
-Turntables and the battlefield share samples while each WebGL context owns
-its GPU buffers. Original meshes still supply shadows and line-of-sight geometry.
-The standalone model studies retain the painted finish for inspecting the source meshes.
-
 `models-preview.html` shows all 30 playable models and seven hostiles with
 walk, reverse, turn, independent aim, firing, playback and orbit controls.
 **Circle walk** repeats the silhouette test with two torso sweeps per lap.
@@ -1533,6 +1524,6 @@ distant scout. Try a shot at the near scout, then zoom out to acquire and fire
 at the distant one. Guided missiles won't launch inside 1,000 m. Unguided
 rockets don't use this limit.
 
-Open `/?rig-test=kestrel` to compare the sprite stacks with the
+Open `/?rig-test=kestrel` to compare the painted models with the
 legacy **Blue Kestrel · legacy solid ink** view. Enable that view to compare
 **Lighter gun housing** and the old **Baked yard** at the same speed and zoom.

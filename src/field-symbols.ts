@@ -48,32 +48,39 @@ export const fieldBracket = function (ctx: CanvasRenderingContext2D, anchor: Poi
 // A partial diamond closes from all four tips. Leave a visible gap until
 // the guidance system confirms the lock, including at minimum zoom.
 export const fieldDiamond = function (ctx: CanvasRenderingContext2D, anchor: Point, radius: number, color: string, weight: number, closure = 1) {
-	const x = Math.round(anchor.x), y = Math.round(anchor.y), r = Math.round(radius);
-	const extent = closure >= 1 ? r : Math.max(1, Math.min(Math.floor(r * closure / 2), Math.floor(r / 2) - weight - 1));
-	for (const border of [1, 0]) {
-		ctx.fillStyle = border ? symbolInk : color;
-		const half = weight + border - 1;
-		for (let row = -r; row <= r; row++) {
-			const dx = r - Math.abs(row);
-			if (Math.min(dx, Math.abs(row)) > extent) continue;
-			ctx.fillRect(x - dx - half, y + row, half * 2 + 1, 1);
-			if (dx !== 0) ctx.fillRect(x + dx - half, y + row, half * 2 + 1, 1);
-		}
+	const { x, y } = anchor;
+	const extent = closure >= 1 ? radius / 2 : Math.max(1, Math.min(radius * closure / 2, radius / 2 - weight - 1));
+	ctx.save();
+	ctx.beginPath();
+	for (const side of [-1, 1]) {
+		const inset = side * (radius - extent);
+		ctx.moveTo(x - extent, y + inset);
+		ctx.lineTo(x, y + side * radius);
+		ctx.lineTo(x + extent, y + inset);
+		ctx.moveTo(x + inset, y - extent);
+		ctx.lineTo(x + side * radius, y);
+		ctx.lineTo(x + inset, y + extent);
 	}
+	ctx.strokeStyle = symbolInk;
+	ctx.lineWidth = weight + 2;
+	ctx.stroke();
+	ctx.strokeStyle = color;
+	ctx.lineWidth = weight;
+	ctx.stroke();
+	ctx.restore();
 };
 
-// Square-ended scanlines give small blips, charge flares and navigation
-// markers the same stepped silhouette without filtering text or the map.
 export const fieldDisc = function (ctx: CanvasRenderingContext2D, anchor: Point, radius: number, color: string, hollow = false) {
-	const x = Math.round(anchor.x), y = Math.round(anchor.y), r = Math.max(1, Math.round(radius));
-	ctx.fillStyle = color;
-	for (let row = -r; row <= r; row++) {
-		const half = Math.floor(Math.sqrt((r + .25) ** 2 - row * row));
-		const inner = hollow && Math.abs(row) < r ? Math.floor(Math.sqrt((r - .75) ** 2 - row * row)) : -1;
-		if (inner < 0) ctx.fillRect(x - half, y + row, 2 * half + 1, 1);
-		else {
-			ctx.fillRect(x - half, y + row, half - inner, 1);
-			ctx.fillRect(x + inner + 1, y + row, half - inner, 1);
-		}
+	ctx.beginPath();
+	ctx.arc(anchor.x, anchor.y, Math.max(1, radius), 0, Math.PI * 2);
+	if (hollow) {
+		ctx.save();
+		ctx.strokeStyle = color;
+		ctx.lineWidth = 1;
+		ctx.stroke();
+		ctx.restore();
+	} else {
+		ctx.fillStyle = color;
+		ctx.fill();
 	}
 };

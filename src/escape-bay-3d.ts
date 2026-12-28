@@ -1,4 +1,5 @@
-import { BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, NearestFilter, PlaneGeometry, SRGBColorSpace } from 'three';
+import { finishMiniature } from './painted-miniature';
+import { BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { MissionMap, MissionRuntime } from './campaign-types';
 import { BAY_GATE_WIDTH, BAY_PARKING, BAY_START_PAD_EDGE, BAY_START_PAD_SIZE, rangeTargets } from './escape-bay';
 import type { TerrainBakeSource } from './terrain-bake';
@@ -144,10 +145,10 @@ export const createPerimeterLights = function () {
 const paintBayFloor = function (map: MissionMap) {
 	if (typeof document === 'undefined') return undefined;
 	const canvas = document.createElement('canvas');
-	canvas.width = map.width; canvas.height = map.height;
+	canvas.width = 1536; canvas.height = Math.round(canvas.width * map.height / map.width);
 	const ctx = canvas.getContext('2d');
 	if (!ctx) return undefined;
-	// Stamp the deck in whole world units, with a sunward lip and inset bolts.
+	ctx.scale(canvas.width / map.width, canvas.height / map.height);
 	ctx.fillStyle = '#262f41'; ctx.fillRect(0, 0, map.width, map.height);
 	for (let y = 0; y < map.height; y += 70) for (let x = 0; x < map.width; x += 76) {
 		ctx.fillStyle = (x + y) % 5 ? '#455165' : '#495669';
@@ -176,7 +177,6 @@ const paintBayFloor = function (map: MissionMap) {
 	}
 	ctx.fillStyle = '#beae89'; ctx.font = 'bold 17px monospace'; ctx.textAlign = 'center'; ctx.fillText('BAY EXIT', x, 188);
 	const texture = new CanvasTexture(canvas); texture.colorSpace = SRGBColorSpace;
-	texture.magFilter = NearestFilter;
 	return texture;
 };
 
@@ -212,6 +212,7 @@ export const createEscapeBayInterior = function (initial: MissionRuntime, bay: B
 	box(art, steel, map.width / 2, 0, map.height - 5, map.width, 8, 10);
 	box(art, brass, map.width - 12, 0, map.height / 2, 4, .6, map.height - 26);
 	box(art, brass, map.width / 2, 0, map.height - 12, map.width - 26, .6, 4);
+	finishMiniature(root, 'structure');
 	const bakeSource: TerrainBakeSource = { art: [art], ground: slab };
 	return {
 		root, bakeSource, buildingCover: [], owner: initial,

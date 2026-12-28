@@ -2,7 +2,7 @@
 
 ## Wayfarer bridge
 
-The pixel-art bridge deck was created with ImageGen. The live view through its
+The painted bridge deck was created with ImageGen. The live view through its
 window uses the same procedural planet relief as the jump sequence.
 
 ## Orbital jump sound

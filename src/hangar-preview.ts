@@ -4,8 +4,7 @@ import { FRAME_RIGS } from './frame-rig';
 import { getFrame, type FrameId } from './frames';
 import { weaponNumber } from './hardpoints';
 import { createGait } from './gait';
-import { createFieldMech } from './mech-3d';
-import { createActorStacks } from './stack-renderer';
+import { createMech } from './mech-3d';
 import { configureHangarCamera, createHangarLift, HANGAR_DECK_HEIGHT, HANGAR_RIG_SCALE } from './hangar-lift';
 import { configureMiniatureRenderer } from './painted-miniature';
 import { getLiveryPreset, supportsMechSkin, type LiveryPresetId } from './mech-skin';
@@ -13,13 +12,12 @@ import { getLiveryPreset, supportsMechSkin, type LiveryPresetId } from './mech-s
 // This view owns no campaign state, input listeners, or animation loop. Its
 // caller renders only while the preview is visible and disposes it on teardown.
 export const createHangarPreview = function (canvas: HTMLCanvasElement) {
-	const renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true });
+	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
 	const scene = new Scene();
 	const turntable = new Group();
 	scene.add(turntable);
 	const camera = new PerspectiveCamera(33, 1, 1, 2200);
 	const key = new DirectionalLight('#ffe2b8', 3.2);
-	const stacks = createActorStacks(scene, camera, key);
 	const rim = new DirectionalLight('#a2acda', 1.6);
 	const marker = canvas.parentElement?.querySelector<HTMLElement>('.mount-pin');
 	const liftCanvas = canvas.parentElement?.querySelector<HTMLCanvasElement>('.hangar-lift');
@@ -27,7 +25,7 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 	const thumbnailCanvas = drawLift ? document.createElement('canvas') : undefined;
 	const thumbnailInk = thumbnailCanvas?.getContext('2d');
 	let shownSlot: number | null = null;
-	let model: ReturnType<typeof createFieldMech> | undefined;
+	let model: ReturnType<typeof createMech> | undefined;
 	let selectedFrame: FrameId | undefined;
 	let selectedSlots = 'all';
 	let invalidated = true;
@@ -59,7 +57,6 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 		disposed = true;
 		canvas.removeEventListener('webglcontextlost', contextLost);
 		canvas.removeEventListener('webglcontextrestored', contextRestored);
-		stacks.dispose();
 		model?.dispose();
 		model = undefined;
 		key.shadow.dispose();
@@ -73,7 +70,7 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 		const slots = equippedSlots?.join(',') ?? 'all';
 		const finish = supportsMechSkin(frameId) ? skin : 'original';
 		if (disposed || frameId === selectedFrame && slots === selectedSlots && finish === selectedSkin) return;
-		const next = createFieldMech(undefined, false, frameId, finish === 'B-17' ? B17_PAINT : getLiveryPreset(finish).finish);
+		const next = createMech(undefined, false, frameId, finish === 'B-17' ? B17_PAINT : getLiveryPreset(finish).finish);
 		try {
 			next.pose(createGait({ x: 0, y: 0, angle: 0 }, getFrame(frameId).size, FRAME_RIGS[frameId]), 0,
 				{ recoil: 0, hit: 0, heat: 0, time: 0, ...(equippedSlots ? { equippedSlots } : {}) });
@@ -91,15 +88,12 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 			} else bounds.setFromObject(next.root);
 		}
 		catch (error: unknown) { next.dispose(); throw error; }
-		// Only the selected rig needs GPU buffers on this canvas.
-		stacks.clear();
 		model?.dispose();
 		model = next;
 		selectedFrame = frameId;
 		selectedSlots = slots;
 		selectedSkin = finish;
 		turntable.add(next.root);
-		stacks.add(next.root);
 		invalidated = true;
 		failed = false;
 		renderer.shadowMap.needsUpdate = true;
@@ -164,13 +158,14 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 				if (!model) setFrame('warden');
 				configureHangarCamera(camera, 1 / HANGAR_RIG_SCALE);
 				turntable.rotation.y = 0;
-				renderer.setSize(124, 100, false);
+				const scale = 2;
+				renderer.setSize(124 * scale, 100 * scale, false);
 				renderer.shadowMap.needsUpdate = true;
-				stacks.draw(renderer);
+				renderer.render(scene, camera);
 				// Shared crop keeps visible size meaningful even at roster scale.
-				thumbnailCanvas.width = 74;
-				thumbnailCanvas.height = 82;
-				thumbnailInk.drawImage(canvas, 25, 9, 74, 82, 0, 0, 74, 82);
+				thumbnailCanvas.width = 74 * scale;
+				thumbnailCanvas.height = 82 * scale;
+				thumbnailInk.drawImage(canvas, 25 * scale, 9 * scale, thumbnailCanvas.width, thumbnailCanvas.height, 0, 0, thumbnailCanvas.width, thumbnailCanvas.height);
 				return thumbnailCanvas.toDataURL();
 			} catch (error: unknown) {
 				console.warn('Rig thumbnail unavailable', error);
@@ -186,9 +181,7 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 			const w = canvas.clientWidth;
 			const h = canvas.clientHeight;
 			if (w <= 0 || h <= 0) return;
-			// Keep the fitted hardware readable at small sizes and bound
-			// the texel footprint when an inspection panel is enlarged.
-			const density = Math.min(1, 400 / h, 496 / w);
+			const density = Math.max(1, Math.min(window.devicePixelRatio, 2));
 			const rasterWidth = Math.max(1, Math.round(w * density));
 			const rasterHeight = Math.max(1, Math.round(h * density));
 			const reframe = invalidated || canvas.width !== rasterWidth || canvas.height !== rasterHeight;
@@ -206,8 +199,8 @@ export const createHangarPreview = function (canvas: HTMLCanvasElement) {
 					renderer.shadowMap.needsUpdate = true;
 				}
 				if (reframe || turned) {
-					stacks.draw(renderer);
-					drawLift?.(turntable.rotation.y);
+					renderer.render(scene, camera);
+					drawLift?.(turntable.rotation.y, rasterWidth, rasterHeight);
 					invalidated = false;
 					canvas.dataset['hangarState'] = 'rendered';
 				}

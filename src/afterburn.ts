@@ -5,7 +5,6 @@ import {
 import { createWayfarer } from './launch-ships';
 import { createTransportBay } from './transport-bay';
 import type { OwnedTransport } from './transports';
-import { createFlightFrame } from './flight-frame';
 import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
 import type { PlanetDefinition } from './universe';
 
@@ -24,13 +23,11 @@ const createPlumeMaterial = function (headTaper: number, strength = { value: 1 }
 			varying vec2 at;
 			uniform float strength, headTaper;
 			void main() {
-				vec2 cell = (floor(at * vec2(96., 24.)) + .5) / vec2(96., 24.);
-				float tail = 1. - cell.x;
-				float width = (.20 + .77 * sqrt(cell.x)) * (1. - .13 * cos(tail * 25.));
-				float radius = abs(2. * cell.y - 1.) / width;
-				float glow = .12 * step(radius, .85) + .25 * step(radius, .56) + .37 * step(radius, .29) + .26 * step(radius, .11);
-				glow *= min(1., floor(cell.x * 10.) / 6.);
-				float core = step(radius, .26) * floor(cell.x * 5.) * .25;
+				float tail = 1. - at.x;
+				float width = (.20 + .77 * sqrt(at.x)) * (1. - .13 * cos(tail * 25.));
+				float radius = abs(2. * at.y - 1.) / width;
+				float glow = pow(max(0., 1. - radius), 1.6) * smoothstep(0., .62, at.x);
+				float core = (1. - smoothstep(.08, .45, radius)) * at.x;
 				vec3 tint = mix(vec3(.26,.43,1.), vec3(1.,.87,.64), core * core);
 				gl_FragColor = vec4(tint, strength * glow * smoothstep(0., headTaper, tail));
 				#include <colorspace_fragment>
@@ -53,8 +50,6 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 	const carrier = createWayfarer();
 	const bay = createTransportBay(carrier.bay, aboard, []);
 	scene.add(carrier.root);
-	const frameRenderer = createFlightFrame(scene, camera, key);
-	frameRenderer.add(carrier.root);
 	const map = createOrbitPlate(origin.biome, orbitalPlanetSeed(origin), 'broadside');
 	const plateMaterial = new MeshBasicMaterial({ map, toneMapped: false });
 	const plate = new Mesh(new PlaneGeometry(1, 1), plateMaterial);
@@ -100,10 +95,10 @@ export const createAfterburn = function (origin: PlanetDefinition, aboard: reado
 			for (const streak of wake.children) streak.scale.set((950 + 1850 * leap) * (1 - .32 * fade), 220 - 111 * fade, 1);
 			wakeStrength.value = 1 - fade;
 		}
-		frameRenderer.render(renderer, width, height);
+		renderer.render(scene, camera);
 	};
 	return { render, dispose: function () {
-		frameRenderer.dispose(); bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();
+		bay.dispose(); carrier.dispose(); ribbon.dispose(); nozzle.dispose(); trace.dispose();
 		map.dispose();
 		plate.geometry.dispose(); plateMaterial.dispose(); scene.clear();
 	} };

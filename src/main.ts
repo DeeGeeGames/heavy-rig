@@ -1,3 +1,4 @@
+import { mountTitleSignals } from './title-signals';
 import { rigFrame, rigStats } from './rig-stats';
 import { armorGauge, breachWarning, solutionWarning, targetReadout } from './combat-readout';
 import { canCommitFleetDay, reviewFleetDay } from './fleet-day';
@@ -232,6 +233,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const abort = new AbortController(); const listenerOptions = { signal: abort.signal };
 	onCleanup(function () { abort.abort(); });
 	onCleanup(disconnectPilotPortraits);
+	mountTitleSignals(element('title'), abort.signal);
 	const commandDeck = mountCommandDeck(element('command-deck'), abort.signal);
 	const jumpPanel = element('jump');
 	const releaseJump = function () {
@@ -863,7 +865,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const startLaunch = function () {
 		cinematicElapsed = 0;
 		presentation.setLaunchTime(0);
-		// Bake the fleet and embark the squad before the 17-second clock
+		// Prepare the fleet and embark the squad before the 17-second clock
 		// starts so the first close-up runs for its full duration.
 		if (state.mission) presentation.prepare(state, aim, gaits);
 		audio.beginSortie(); transition(navigation.setScreen('launch')); unlockSound();

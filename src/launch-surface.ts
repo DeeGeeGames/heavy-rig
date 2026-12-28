@@ -19,7 +19,6 @@ import { LAUNCH_TIMING } from './launch-timing';
 import { viewScale } from './projection-3d';
 import { EXTRACTION_RADIUS } from './missions';
 import { angleDelta, combatTargets, type CombatStateView, type Point } from './simulation';
-import type { StackViews } from './stack-renderer';
 
 const { touchdown, lift, end: handoff } = LAUNCH_TIMING;
 const lastPose = handoff - .125;
@@ -307,12 +306,11 @@ const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPa
 	};
 };
 
-const createSurfaceShip = function (scene: Scene, map: MissionMap, site: LandingSite, name: string, kind?: TransportKind, stacks?: StackViews) {
+const createSurfaceShip = function (scene: Scene, map: MissionMap, site: LandingSite, name: string, kind?: TransportKind) {
 	const ship = createCompanyTransport(kind);
 	const vertical = kind === 'pod';
 	const root = new Group(); root.name = name; scene.add(root); root.add(ship.root);
 	ship.root.rotation.y = Math.PI / 2 - site.heading;
-	stacks?.add(ship.root);
 	const shadow = createDropshipShadow(ship.root.rotation.y, kind); root.add(shadow.root);
 	const dustShape = new IcosahedronGeometry(1, 0);
 	const dustPaint = new MeshBasicMaterial({ color: SURFACE_PALETTES[map.biome].dust, transparent: true, opacity: .38, depthWrite: false });
@@ -355,13 +353,12 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 		return { flightGround, airborne, travel, bank: ship.root.rotation.z };
 	};
 	return { update, padHeight, dispose: function () {
-		stacks?.remove(ship.root);
 		root.removeFromParent(); ship.dispose(); dust.dispose(); dustShape.dispose(); dustPaint.dispose(); shadow.dispose(); root.clear();
 	} };
 };
 
-export const createSurfaceLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, { site, paths, closeAt } = planLaunchLanding(state, map), roster = [playerActor(state), ...state.squadmates.map(wingActor)], kind?: TransportKind, stacks?: StackViews) {
-	const ship = createSurfaceShip(scene, map, site, 'mission-landing', kind, stacks);
+export const createSurfaceLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, { site, paths, closeAt } = planLaunchLanding(state, map), roster = [playerActor(state), ...state.squadmates.map(wingActor)], kind?: TransportKind) {
+	const ship = createSurfaceShip(scene, map, site, 'mission-landing', kind);
 	const { padHeight } = ship;
 	const tracks = roster.map(function ({ frame }, index) {
 		const path = paths[index];
@@ -414,9 +411,9 @@ export const PICKUP_BOARD_AT = touchdown + 1.125 - LAUNCH_TIMING.approach;
 export const PICKUP_LIFT_AT = 7.25;
 export const PICKUP_DURATION = PICKUP_LIFT_AT + handoff - lift;
 
-const createPickupCraft = function (scene: Scene, state: CombatStateView, map: MissionMap, roster: readonly { actor: SurfaceActor; index: number }[], plan: ReturnType<typeof planSurfaceLanding>, kind?: TransportKind, stacks?: StackViews) {
+const createPickupCraft = function (scene: Scene, state: CombatStateView, map: MissionMap, roster: readonly { actor: SurfaceActor; index: number }[], plan: ReturnType<typeof planSurfaceLanding>, kind?: TransportKind) {
 	const { site, paths } = plan;
-	const ship = createSurfaceShip(scene, map, site, 'mission-pickup', kind, stacks);
+	const ship = createSurfaceShip(scene, map, site, 'mission-pickup', kind);
 	const origin = site.at(0, 0), ramp = site.at(0, DROPSHIP_DECK.toe);
 	const capsuleCenter = site.at(0, podBerthZ);
 	const close = PICKUP_LIFT_AT - .125;
@@ -537,9 +534,9 @@ const combineFlights = function (flights: readonly ReturnType<typeof createPicku
 	};
 };
 
-export const createFleetLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, manifest: ReturnType<typeof planInsertion>, stacks?: StackViews) {
+export const createFleetLanding = function (scene: Scene, state: CombatStateView, map: MissionMap, manifest: ReturnType<typeof planInsertion>) {
 	const flights = manifest.map(function ({ kind, plan, roster }) {
-		const flight = createSurfaceLanding(scene, state, map, plan, roster.map(function (member) { return member.actor; }), kind, stacks);
+		const flight = createSurfaceLanding(scene, state, map, plan, roster.map(function (member) { return member.actor; }), kind);
 		return { ...flight, update: function (time: number, w: number, h: number) {
 			const frame = flight.update(time, w, h);
 			const poses: (LandingRig | undefined)[] = [];
@@ -550,9 +547,9 @@ export const createFleetLanding = function (scene: Scene, state: CombatStateView
 	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
 };
 
-export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[] = [], stacks?: StackViews) {
+export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[] = []) {
 	const extraction = state.mission ? missionPickup(state.mission) : map.extraction;
 	const manifest = planComplement(state, extraction === map.extraction ? map : { ...map, extraction }, craft, 'pickup');
-	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, kind, stacks); });
+	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, kind); });
 	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
 };

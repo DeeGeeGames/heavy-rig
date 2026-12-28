@@ -530,7 +530,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 .pilot-record:focus-within { border-inline-start-color: var(--amber); background: var(--console-row); }
 .pilot-identity { display: flex; align-items: center; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
 .pilot-portrait {
-	flex: none; box-sizing: content-box; width: 48px; height: 56px; object-fit: contain; image-rendering: pixelated;
+	flex: none; box-sizing: content-box; width: 48px; height: 56px; object-fit: contain;
 	border: 1px solid var(--hangar-ui-rail);
 	background:
 		linear-gradient(#9dcade14 1px, transparent 1px) center / 8px 8px,
