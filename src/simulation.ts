@@ -559,24 +559,43 @@ export const coneBearing = function (p: RigBody, aim: AimPoint): number | undefi
 	const steering = aim.steeringToAim && outsideCursorDeadZone(p, aim.mouseGround, aim);
 	return x === p.x && y === p.y ? undefined : playerConeHeading(p.angle, p.turret, Math.atan2(y - p.y, x - p.x), steering);
 };
-const assistAngle = function (p: RigBody, point: Point, bearing: number) {
-	const delta = Math.abs(angleDelta(bearing, Math.atan2(point.y - p.y, point.x - p.x)));
-	return delta <= CONE_HALF_ANGLE + 1e-9 && inFiringArc(p, p.angle, point) ? delta : Infinity;
+// The cone is drawn on terrain. Follow the isometric camera ray through
+// the airframe to that surface, keeping physical arc and range checks in world space.
+const conePoint = function (state: CombatStateView, target: CombatTarget): Point {
+	if (target.kind !== 'enemy' || (target.body.kind !== 'helicopter' && target.body.kind !== 'vtol')) return target.body;
+	const terrain = state.mission?.map.terrain;
+	const center = enemyVolume(target.body, terrain);
+	const elevation = Math.min(0, terrain?.elevation?.minHeight ?? 0);
+	const drop = center.elevation - elevation;
+	const end = { x: center.x - drop, y: center.y - drop, elevation };
+	const hit = terrain?.elevation && groundContact(terrain, center, end);
+	return hit ? pointAlong(center, end, hit.fraction) : end;
 };
-// The cursor can move ahead of the torso. A linked shot must wait until
-// the same contact is inside both the requested cone and mount traverse.
-const coneAligned = function (p: RigBody, aim: AimPoint, point: Point) {
+const assistAngle = function (p: RigBody, body: Point, point: Point, bearing: number) {
+	// An aircraft passing overhead can project ahead of rear-facing guns.
+	// Forward-only mounts cannot converge back through the chassis.
+	if ((body.x - p.x) * Math.cos(bearing) + (body.y - p.y) * Math.sin(bearing) <= 0) return Infinity;
+	const delta = Math.abs(angleDelta(bearing, Math.atan2(point.y - p.y, point.x - p.x)));
+	return delta <= CONE_HALF_ANGLE + 1e-9 ? delta : Infinity;
+};
+// The cursor can move ahead of the torso. Wait for both cones to cover the contact.
+const coneAligned = function (state: CombatStateView, aim: AimPoint, target: CombatTarget) {
+	const p = state.player;
 	const bearing = coneBearing(p, aim);
-	return bearing !== undefined && Number.isFinite(assistAngle(p, point, bearing))
-		&& (bearing === p.turret || Number.isFinite(assistAngle(p, point, p.turret)));
+	if (bearing === undefined || !inFiringArc(p, p.angle, target.body)) return false;
+	const point = conePoint(state, target);
+	return Number.isFinite(assistAngle(p, target.body, point, bearing))
+		&& (bearing === p.turret || Number.isFinite(assistAngle(p, target.body, point, p.turret)));
 };
 export const coneTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean, bearing = state.player.turret): number | undefined {
 	const p = state.player;
 	let best: number | undefined;
 	let angle = Infinity;
 	let range = Infinity;
-	for (const { id, body } of playerCombatTargets(state)) {
-		const delta = assistAngle(p, body, bearing);
+	for (const target of playerCombatTargets(state)) {
+		const { id, body } = target;
+		if (!inFiringArc(p, p.angle, body)) continue;
+		const delta = assistAngle(p, body, conePoint(state, target), bearing);
 		if (!Number.isFinite(delta) || delta > angle) continue;
 		const separation = distance(p, body);
 		if (!separation || delta === angle && separation >= range || !inRange(body, separation)) continue;
@@ -1418,7 +1437,7 @@ export const playerFiringSolution = function (state: CombatStateView, targetId =
 			const separation = distance(p, at);
 			if (!inFiringArc(p, p.angle, at)) return 'ARC';
 			if (!withinWeaponRange(separation, range)) return 'FAR';
-			if (aim && usesCone(aim) && !coneAligned(p, aim, target.body)) return 'TRACK';
+			if (aim && usesCone(aim) && !coneAligned(state, aim, target)) return 'TRACK';
 			if (mortar) {
 				if (!groundArtilleryTarget(target)) return 'GROUND';
 				if (separation < HARROW_MIN_RANGE) return 'MIN';
@@ -1765,7 +1784,7 @@ export const weaponsStep = function (state: CombatStateView, controls: Controls,
 	// Movement can carry the torso past a contact between sampling and firing.
 	const { targetId, ...unguided } = controls;
 	const input: Controls = targetId !== undefined && usesCone(controls.aim) && !playerCombatTargets(state).some(function (target) {
-		return target.id === targetId && coneAligned(state.player, controls.aim, target.body);
+		return target.id === targetId && coneAligned(state, controls.aim, target);
 	}) ? unguided : controls;
 	// Keep contact inspection responsive even when the mounts are offline.
 	// Normally fireRigWeapons updates the selected contact for direct aim.
