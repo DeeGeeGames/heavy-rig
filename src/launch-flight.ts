@@ -3,7 +3,6 @@ import {
 	Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, MathUtils, Mesh, MeshBasicMaterial,
 	PerspectiveCamera, PlaneGeometry, Scene, Vector3, type WebGLRenderer,
 } from 'three';
-import { createFlightFrame } from './flight-frame';
 import { createOrbitPlate, orbitalPlanetSeed } from './orbit-plate';
 import { createLaunchBooth } from './launch-booth';
 import { FRAME_RIGS } from './frame-rig';
@@ -14,7 +13,7 @@ import { createWayfarer } from './launch-ships';
 import { createTransportBay, departureInterval, podDropDelay } from './transport-bay';
 import type { OwnedTransport } from './transports';
 import { descentStart, LAUNCH_TIMING } from './launch-timing';
-import { createFieldMech } from './mech-3d';
+import { createMech } from './mech-3d';
 import type { MechFinish } from './mech-skin';
 import type { CombatStateView } from './simulation';
 import { getPlanet } from './universe';
@@ -62,16 +61,13 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 	scene.add(overhead, key, fill);
 
 	scene.add(carrier.root);
-	const frameRenderer = createFlightFrame(scene, camera, key);
-	frameRenderer.add(carrier.root);
 	const crew = new Group(); ship.root.add(crew);
-	const rigs: ReturnType<typeof createFieldMech>[] = [];
+	const rigs: ReturnType<typeof createMech>[] = [];
 	const bounds = new Box3();
 	let shoulderHeight = 0;
 	let manifest: CombatStateView | undefined, livery: MechFinish | undefined;
 	const emptyBerths = function () {
 		for (const rig of rigs.splice(0)) {
-			frameRenderer.remove(rig.root);
 			rig.dispose();
 		}
 	};
@@ -84,13 +80,12 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 		for (const [i, entry] of entries.slice(0, berths.length).entries()) {
 			const berth = berths[i];
 			if (!berth) throw new Error('Missing deployment berth');
-			const rig = createFieldMech(undefined, false, entry.frame, b17Pilot && b17Pilot === entry.pilotId ? B17_PAINT : skin);
+			const rig = createMech(undefined, false, entry.frame, b17Pilot && b17Pilot === entry.pilotId ? B17_PAINT : skin);
 			rigs.push(rig);
 			const heading = Math.PI / 2;
 			const gait = createGait({ x: 0, y: 0, angle: heading }, getFrame(entry.frame).size, FRAME_RIGS[entry.frame]);
 			rig.pose(gait, heading, { time: 0, heat: 0, hit: 0, recoil: 0, equippedSlots: entry.loadout.map(function (mount, index) { return mount.slot ?? index; }) });
 			if (berth.z <= commander.z) shoulderHeight = Math.max(shoulderHeight, bounds.setFromObject(rig.root, true).max.y);
-			frameRenderer.add(rig.root);
 			rig.root.position.set(berth.x, DROPSHIP_DECK.height, berth.z); crew.add(rig.root);
 		}
 		if (manifest !== state) {
@@ -122,7 +117,7 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			redCabinLight.near = (20 + 900 * ramp) * cabinScale;
 			redCabinLight.far = (470 + 1500 * ramp) * cabinScale;
 			// A full shuttle puts the lens just inside the armor behind
-			// the front berth. Clip those two-sided texels clear of the lens.
+			// the front berth. Clip those armor panels clear of the lens.
 			camera.near = (leadKind === 'shuttle' && rigs.length > 1 ? 24 : 2) * cabinScale;
 			key.color.set(ramp > .15 ? '#ffe1b7' : '#ef8672');
 			overhead.groundColor.set('#836e62');
@@ -209,10 +204,10 @@ export const createLaunchFlight = function (berths: readonly LaunchBerth[], { ab
 			booth?.setVisible(seconds >= LAUNCH_TIMING.deck && seconds < podRelease);
 			const field = 2 * plateDepth * Math.tan(camera.fov * Math.PI / 360);
 			const cover = Math.max(1, camera.aspect / 1.75); plate.scale.set(field * cover * 1.75, field * cover, 1);
-			frameRenderer.render(renderer, width, height);
+			renderer.render(scene, camera);
 		},
 		dispose: function () {
-			emptyBerths(); frameRenderer.dispose(); booth?.dispose(); bay.dispose(); carrier.dispose();
+			emptyBerths(); booth?.dispose(); bay.dispose(); carrier.dispose();
 			plateMaterial.map?.dispose(); plateMaterial.dispose(); plateGeometry.dispose(); key.shadow.dispose(); scene.clear();
 		},
 	};

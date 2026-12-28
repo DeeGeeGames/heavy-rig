@@ -2,8 +2,6 @@ import type { HairColor } from './hair-color';
 
 export const width = 96;
 export const height = 112;
-export const portraitWidth = width / 2;
-export const portraitHeight = height / 2;
 
 export const donors = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export type Donor = typeof donors[number];

@@ -8,8 +8,7 @@ import { getFrame } from './frames';
 import { advanceGait, createGait, mechScale, rampSurface } from './gait';
 import { createStarterLoadout } from './hardpoints';
 import { createDropship } from './launch-ships';
-import type { StackViews } from './stack-renderer';
-import { createFieldMech } from './mech-3d';
+import { createMech } from './mech-3d';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { missionMechFinish, SKIN_PALETTES, type MechFinish } from './mech-skin';
 import type { CombatStateView, Point, Warning } from './simulation';
@@ -23,9 +22,8 @@ const shipColors = function (finish: MechFinish) {
 	return { steel: palette.primary[1], accent: palette.secondary[1] };
 };
 
-const createFlightView = function (parent: Group, flight: DropFlight, finish: MechFinish, boundary: Plane[], viewWidth: number, stacks?: StackViews) {
-	const ship = createDropship(shipColors(finish), Boolean(stacks));
-	stacks?.add(ship.root);
+const createFlightView = function (parent: Group, flight: DropFlight, finish: MechFinish, boundary: Plane[], viewWidth: number) {
+	const ship = createDropship(shipColors(finish));
 	const shadow = createDropshipShadow(Math.PI / 2 - flight.heading);
 	shadow.root.material.clippingPlanes = boundary;
 	parent.add(ship.root, shadow.root);
@@ -42,13 +40,13 @@ const createFlightView = function (parent: Group, flight: DropFlight, finish: Me
 			if (!ship.root.visible) shadow.root.visible = false;
 			return true;
 		},
-		dispose: function () { stacks?.remove(ship.root); ship.root.removeFromParent(); ship.dispose(); shadow.dispose(); },
+		dispose: function () { ship.root.removeFromParent(); ship.dispose(); shadow.dispose(); },
 	};
 };
 
-const createPassengerView = function (parent: Group, warning: Warning, drop: DropPassenger, finish: MechFinish, time: number, stacks?: StackViews) {
+const createPassengerView = function (parent: Group, warning: Warning, drop: DropPassenger, finish: MechFinish, time: number) {
 	const frame = warning.frameId ? getFrame(warning.frameId) : undefined;
-	const model = createFieldMech(frame ? undefined : warning.kind, Boolean(warning.commander), frame?.id, finish);
+	const model = createMech(frame ? undefined : warning.kind, Boolean(warning.commander), frame?.id, finish);
 	const size = frame?.size ?? mechScale(warning.kind);
 	const rig = frame ? FRAME_RIGS[frame.id] : STANDARD_LEG_RIG;
 	const advancePose = frame && getMechAssetBinding(frame.id)?.advancePose;
@@ -59,7 +57,6 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 	const initial = dropRigPose(drop, time);
 	let gait = createGait({ x: initial.x, y: initial.y, angle }, size, rig);
 	let authored: AuthoredPoseContext | undefined;
-	stacks?.add(model.root);
 	parent.add(model.root);
 	return {
 		update: function (time: number, pose: ReturnType<typeof dropRigPose>, visible: boolean) {
@@ -83,11 +80,11 @@ const createPassengerView = function (parent: Group, warning: Warning, drop: Dro
 			model.pose(gait, angle, { time, recoil: 0, heat: 0, hit: 0, terrain,
 				...(authored ? { authoredPose: authored } : {}), ...(slots ? { equippedSlots: slots } : {}) });
 		},
-		dispose: function () { stacks?.remove(model.root); model.dispose(); },
+		dispose: model.dispose,
 	};
 };
 
-export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: () => number, stacks?: StackViews) {
+export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: () => number) {
 	const flights = new Map<DropFlight, ReturnType<typeof createFlightView>>();
 	const passengers = new Map<Warning, ReturnType<typeof createPassengerView>>();
 	let owner: CombatStateView | undefined;
@@ -105,12 +102,12 @@ export const createEnemyDropshipViews = function (parent: Group, wideViewWidth: 
 				const drop = warning.drop;
 				if (!drop) continue;
 				const finish = missionMechFinish(state.mission?.contract);
-				if (!flights.has(drop.flight)) flights.set(drop.flight, createFlightView(parent, drop.flight, finish, boundary, wideViewWidth(), stacks));
+				if (!flights.has(drop.flight)) flights.set(drop.flight, createFlightView(parent, drop.flight, finish, boundary, wideViewWidth()));
 				const pose = dropRigPose(drop, state.time);
 				if (!pose.visible) continue;
 				let view = passengers.get(warning);
 				if (!view) {
-					view = createPassengerView(parent, warning, drop, finish, state.time, stacks);
+					view = createPassengerView(parent, warning, drop, finish, state.time);
 					passengers.set(warning, view);
 				}
 				view.update(state.time, pose, inSight(pose));

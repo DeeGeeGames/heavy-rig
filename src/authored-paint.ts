@@ -1,4 +1,3 @@
-import { stackPaint } from './stack-paint';
 import { Color, type IUniform, type Mesh, type MeshStandardMaterial, type Object3D, type Vector2 } from 'three';
 import type { AuthoredChassis } from './authored-mech';
 import { paintColorForZone, type PaintSide, type PaintZone, type SolidMechPaint } from './mech-paint';
@@ -83,17 +82,6 @@ vec3 solidArmorColor(vec2 plate, vec3 position) {
 	return partPaint;
 }`;
 	const shade = masked ? 'plate.y' : '(plate.y < 1. ? .79 : 1.)';
-	stackPaint.set(material, {
-		uniforms,
-		shader: `${coat}
-			attribute vec3 plateCorner;
-			vec3 stackCoat(vec3 paint, vec3 local) {
-				vec2 plate = mechPlate(sourceColor);
-				if (plate.x < .5) return paint;
-				${stripe ? 'if (abs(local.x + .5 * local.z) < .042) return vec3(.98, .97, .94);' : ''}
-				return sRGBTransferOETF(vec4(solidArmorColor(plate, plateCorner) * ${shade}, 1.)).rgb;
-			}`,
-	});
 	material.onBeforeCompile = function (shader) {
 		Object.assign(shader.uniforms, uniforms);
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${coat}`)

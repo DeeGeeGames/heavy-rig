@@ -64,7 +64,7 @@ export const paintJumpStars = function (ctx: CanvasRenderingContext2D, frame: Br
 		ctx.fillRect(0, 0, 384, 92);
 	}
 	ctx.save();
-	ctx.lineCap = 'butt';
+	ctx.lineCap = 'round';
 	for (const star of stars) {
 		const progress = (star.depth + frame.distance * (.61 + .73 * star.shade)) % 1;
 		const depth = progress ** 1.17;
@@ -77,8 +77,9 @@ export const paintJumpStars = function (ctx: CanvasRenderingContext2D, frame: Br
 			trail(ctx, x, y, dx * length * .4, dy * length * .4, `rgb(211 235 255 / ${alpha})`, .6);
 		} else {
 			ctx.fillStyle = `rgb(179 204 230 / ${alpha})`;
-			const size = star.shade > .7 ? 1 : .5;
-			ctx.fillRect(Math.round(2 * x) / 2, Math.round(2 * y) / 2, size, size);
+			ctx.beginPath();
+			ctx.arc(x, y, .32 + .24 * star.shade, 0, Math.PI * 2);
+			ctx.fill();
 		}
 	}
 	ctx.restore();

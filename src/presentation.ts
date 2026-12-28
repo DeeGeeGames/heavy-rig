@@ -1,6 +1,5 @@
 import type { RigBuild } from './rigs';
 import { B17_PAINT } from './mech-paint';
-import { createStackRenderer } from './stack-renderer';
 import { isVehicleKind } from './enemy-vehicles';
 import { enemySpotted } from './battlefield-intel';
 import { pointInSquadSight } from './battlefield-fog';
@@ -14,7 +13,7 @@ import { BufferGeometry, Color, DirectionalLight, Fog, HemisphereLight, Line, Li
 import { createGait, createEnemyGait, mechScale, type Gaits, type GaitSurface } from './gait';
 import { getFrame, type FrameId } from './frames';
 import { FRAME_RIGS } from './frame-rig';
-import { createFieldMech, weaponRecoil } from './mech-3d';
+import { createMech, weaponRecoil } from './mech-3d';
 import { sampleMechResponses, type MechResponse } from './mech-response';
 import { drawOverlay, type ScreenRect } from './overlay';
 import { alignCamera, reticleRay, toGround, toScreen, viewScale } from './projection-3d';
@@ -59,7 +58,7 @@ interface CombatEntities {
 	entityForSquadmate: (pilotId: string) => number | undefined;
 }
 interface MechView {
-	model: ReturnType<typeof createFieldMech>;
+	model: ReturnType<typeof createMech>;
 	headlights?: ReturnType<typeof createRigHeadlights>;
 	kind: EnemyKind | undefined;
 	commander: boolean;
@@ -133,7 +132,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		const ctx = labels.getContext('2d'); if (!ctx) throw new Error('Overlay unavailable');
 		const radarCanvas = canvas.parentElement?.querySelector('#tactical-radar');
 		const radar = radarCanvas instanceof HTMLCanvasElement ? radarCanvas.getContext('2d') : null;
-		const renderer = new WebGLRenderer({ canvas, antialias: false });
+		const renderer = new WebGLRenderer({ canvas, antialias: true });
 		// Dispose GPU allocations and listeners without losing the canvas context;
 		// the same DOM canvas must remain usable when the application hot reloads.
 		allocated.push(function () { renderer.dispose(); });
@@ -150,8 +149,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		sun.shadow.mapSize.set(1536, 1536); sun.shadow.camera.near = 10;
 		sun.shadow.normalBias = 1.5; sun.shadow.radius = 2.65; sun.shadow.intensity = .92; scene.add(sun, sun.target);
 		const fitShadows = createBattlefieldShadowFit(sun);
-		const stacks = createStackRenderer(renderer, scene, camera, sun);
-		allocated.push(stacks.dispose);
 		const fill = new DirectionalLight('#bedbfb', daylight.fill); scene.add(fill, fill.target);
 		const assistCone = createAssistCone(); allocated.push(assistCone.dispose); scene.add(assistCone.mesh);
 		const firingArc = createFiringArc(); allocated.push(firingArc.dispose); scene.add(firingArc.mesh);
@@ -176,7 +173,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		};
 		let playerSkin: MechFinish = 'original';
 		const centeredCamera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 6000);
-		const objects = createWorldObjects(scene, function () { return (centeredCamera.right - centeredCamera.left) * zoom / Math.min(zoom, MIN_COMBAT_ZOOM); }, stacks);
+		const objects = createWorldObjects(scene, function () { return (centeredCamera.right - centeredCamera.left) * zoom / Math.min(zoom, MIN_COMBAT_ZOOM); });
 		allocated.push(function () { objects.dispose(); });
 		let cameraOffset: Point = { x: 0, y: 0 };
 		let cameraTerrain: FieldTerrain | undefined;
@@ -236,7 +233,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					objects.disableTerrainBake();
 					legacy.render(scene, camera, width, height, frame);
 				}
-			} else stacks.draw(objects.buildingCover, objects.headlightTerrain);
+			} else renderer.render(scene, camera);
 			const cover = objects.buildingCover;
 			if (cover && overlay.player && player.hp > 0 && launchTime === undefined && !pickup) {
 				playerContour.draw(overlay.player.model.root, cover, camera, width, height);
@@ -255,14 +252,13 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			.install(function (world, onCleanup) {
 				if (views) throw new Error('Presentation is already attached to a world');
 				world.installPlugin(createRenderer3DPlugin({ systemGroup: rendererGroup, renderer, scene, camera, startLoop: false, renderFrame }));
-				world.registerDispose('mechView', function ({ value }) { stacks.remove(value.model.root); value.headlights?.dispose(); value.model.dispose(); });
+				world.registerDispose('mechView', function ({ value }) { value.headlights?.dispose(); value.model.dispose(); });
 				const releaseView = function (id: number) { world.removeComponent(id, 'group'); world.removeComponent(id, 'mechView'); };
 				const ensure: ViewBindings['ensure'] = function (id, kind, commander = false, frame = 'warden', skin = 'original', entryPlanes, siloWeapon) {
 					const previous = world.getComponent(id, 'mechView');
 					if (previous && previous.kind === kind && previous.commander === commander && previous.frame === frame && previous.skin === skin && previous.siloWeapon === siloWeapon) return previous;
 					if (previous) releaseView(id);
-					const view: MechView = { model: createFieldMech(kind, commander, frame, skin, entryPlanes, siloWeapon), kind, commander, frame, skin, siloWeapon, damage: {} };
-					stacks.add(view.model.root);
+					const view: MechView = { model: createMech(kind, commander, frame, skin, entryPlanes, siloWeapon), kind, commander, frame, skin, siloWeapon, damage: {} };
 					world.addComponents(id, { ...createGroupComponents(view.model.root), mechView: view });
 					return view;
 				};
@@ -456,11 +452,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			prepare: function (state: CombatStateView, aim: AimPoint, gaits: Gaits, attract = false, obstructions: readonly ScreenRect[] = [], couchMode = false, hangar = false, defeatElapsed = 0, pickupElapsed?: number, showIndicatorInfo = false) {
 				if (disposed || !views || !combat || width <= 0 || height <= 0) { overlay = undefined; return; }
 				if (launchOwner && launchOwner !== state) releaseLaunch();
-				if (launchTime !== undefined && launchOwner !== state) {
-					stacks.preload(state.frame);
-					for (const mate of state.squadmates) stacks.preload(mate.frameId);
-					for (const enemy of state.enemies) if (enemy.catalog) stacks.preload(enemy.catalog.frameId);
-				}
 				if (pickup && (pickup.owner !== state || pickupElapsed === undefined)) releasePickup();
 				if (launchTime !== undefined && state.mission) {
 					launchOwner = state;
@@ -475,9 +466,9 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 						return;
 					}
 					if (flight) { flight.dispose(); flight = undefined; }
-					surface ??= createFleetLanding(scene, state, state.mission.map, launchPlan, stacks);
+					surface ??= createFleetLanding(scene, state, state.mission.map, launchPlan);
 				}
-				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, state.mission.contract.id === 'intro-escape' ? escapeShuttle : complements.get(state)?.assigned, stacks) };
+				if (pickupElapsed !== undefined && state.mission) pickup ??= { owner: state, view: createSurfacePickup(scene, state, state.mission.map, state.mission.contract.id === 'intro-escape' ? escapeShuttle : complements.get(state)?.assigned) };
 				const extraction = pickupElapsed === undefined ? undefined : pickup?.view.update(pickupElapsed, width, height);
 				const landing = extraction ?? (launchTime !== undefined ? surface?.update(launchTime, width, height) : undefined);
 				if (comparison && comparison.state !== state) comparison = undefined;
@@ -503,8 +494,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					hemisphere.color.set(lighting.hemisphere); hemisphere.intensity = lighting.ambient;
 				}
 				if (state !== previousState || state.time < previousStateTime) {
-					stacks.reset();
-					if (!state.mission || state.mission.warzone || state.mission.contract.kind === 'defend') stacks.prepareDropship();
 					if (player) player.damage = {};
 					relayHp = undefined; relayHitAt = -10;
 				}
@@ -577,7 +566,6 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				for (const { id, components: { enemy } } of views.enemies()) {
 					// Brood have articulated world models independent of the vehicle views.
 					if (enemy.brood || !enemySpotted(state, enemy)) {
-						if (enemy.catalog) stacks.preload(enemy.catalog.frameId);
 						views.hide(id); continue;
 					}
 					const view = views.ensure(id, enemy.catalog ? undefined : enemy.kind, Boolean(enemy.commander), enemy.catalog?.frameId ?? 'warden', state.mission?.meridian?.b17Id === enemy.id ? B17_PAINT : opponentFinish,
