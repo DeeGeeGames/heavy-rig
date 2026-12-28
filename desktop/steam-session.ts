@@ -18,9 +18,15 @@ export const installedSteamLaunch = function (resources: string, environment: Re
 };
 
 export const openSteamSession = async function ({ path, appId }: NonNullable<ReturnType<typeof installedSteamLaunch>>) {
-	const { SteamworksSDK } = await import('steamworks-ffi-node');
+	const { SteamworksSDK, EFloatingGamepadTextInputMode } = await import('steamworks-ffi-node');
 	const steam = SteamworksSDK.getInstance();
 	steam.setSdkPath(join(path, 'sdk'));
 	if (!steam.init({ appId })) throw new Error('Steamworks initialization failed.');
-	return { steam, path, close: function () { steam.shutdown(); } };
+	return {
+		steam, path,
+		showKeyboard: function (x: number, y: number, width: number, height: number) {
+			return steam.utils.showFloatingGamepadTextInput(EFloatingGamepadTextInputMode.SingleLine, x, y, width, height);
+		},
+		close: function () { steam.shutdown(); },
+	};
 };

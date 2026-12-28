@@ -70,7 +70,7 @@ import { isDifficulty, readProfile, saveProfile, type Settings } from './profile
 import { sponsoredLaunch, sponsorTravel } from './sponsorship';
 import { abandonContract, cancellationQuote, canAcceptContract, resolveCommitment, signForLater, assignOperationLead, assignOperationSlot, assignOperationTransports, CAMPAIGN_STORAGE_KEY, createCampaign, createMeridianCampaign, recordMeridianEscape, resolveBlackstepSalvage, enableContractBoards, getFaction, getPlanet, getPlannedOperation, getTransmission, removeOperation, settleContract, stageOperation, type Campaign, type CampaignResult } from './campaign';
 import { companySlots, createCompanySession, slotName } from './company-session';
-import { companySlotKey, exportCompanyBackup, importCompanyBackup, type CompanySlot, type SlotSave } from './company-saves';
+import { companySlotKey, type CompanySlot, type SlotSave } from './company-saves';
 import type { Difficulty } from './operation';
 import { clearTerritoryReticle, closePlanetDetails, focusTerritoryMap, frameTransitRoute, handleTerritoryZoomKey, moveTerritoryReticle, selectTerritoryReticle } from './territory-map';
 import { infestationIntel, invasionBulletin, isContainment, nextHatching, WARNING_DAY } from './infestation';
@@ -587,7 +587,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const company = save.company;
 		element('title-mode-heading').textContent = mode;
 		element('title-continue').hidden = !company;
-		element('title-export').hidden = !company;
 		if (company) {
 			const deployment = company.deployed && company.active ? ` · ${company.active.title} · Restart sortie` : '';
 			const storage = !companies.isSaved(titleGroup) ? ' · Session only · storage unavailable' : save.requiresReplacement ? ' · Confirm backup recovery' : save.recovered ? ' · Backup recovered' : '';
@@ -789,7 +788,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 		const pauseCopy = finishingSortie ? sortieEnding?.kind === 'pickup' ? 'Extraction in progress. Resume to finish the pickup.' : 'Your rig was disabled. Resume to finish the sortie.'
 			: practice ? 'Change loadout to start a fresh run. Reset Range refills your selected ammunition and coolant.'
-			: campaign.deployed && !training && !escape && !situationSim && !campaignSaved ? 'Storage unavailable. Download a company backup from the title screen before closing this tab.'
+			: campaign.deployed && !training && !escape && !situationSim && !campaignSaved ? 'Storage unavailable. Progress lasts for this session only.'
 			: '';
 		element('pause-copy').textContent = pauseCopy;
 		element('pause-copy').hidden = !pauseCopy;
@@ -989,6 +988,22 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			syncScreen();
 		});
 	};
+	const steamKeyboard = desktop?.steamKeyboard;
+	let keyboardShown = false;
+	const showCompanyKeyboard = function () {
+		if (!steamKeyboard) return;
+		focusMenuControl(companyName);
+		const bounds = companyName.getBoundingClientRect();
+		const pixels = function (size: number) { return Math.max(0, Math.round(size * window.devicePixelRatio)); };
+		keyboardShown = steamKeyboard.show(pixels(bounds.left), pixels(bounds.top), pixels(bounds.width), pixels(bounds.height));
+		element('name-keyboard-status').hidden = keyboardShown;
+	};
+	companyName.addEventListener('blur', function () {
+		if (document.activeElement === companyName) return;
+		if (keyboardShown) steamKeyboard?.dismiss();
+		keyboardShown = false;
+		element('name-keyboard-status').hidden = true;
+	}, listenerOptions);
 	const currentDialogue = function () {
 		if (navigation.auxiliary === 'dialogue') return fieldDialogue?.sequence;
 		if (navigation.screen === 'intro' && !navigation.auxiliary) return introDialogue;
@@ -1289,7 +1304,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		campaign = next;
 		if (installedChanged) resetEditor();
 		if (campaignSaved && !companies.saved && campaign.deployed) {
-			message = 'DEVICE STORAGE UNAVAILABLE · BACK UP FROM THE TITLE SCREEN BEFORE CLOSING'; messageUntil = state.time + 8;
+			message = 'DEVICE STORAGE UNAVAILABLE · PROGRESS IS TEMPORARY'; messageUntil = state.time + 8;
 		}
 		campaignSaved = companies.saved;
 		if (isShipScreen(navigation.screen) || notice !== undefined) showShipToast(notice ?? '', campaignSaved ? 'saved' : 'unsaved');
@@ -1982,7 +1997,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			confirmLeaveEscape(true);
 			return;
 		}
-		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. On the title screen, choose your mode and select Back up before closing this tab.';
+		const storage = campaignSaved ? 'Company progress is saved on this device.' : 'Storage unavailable. Progress lasts for this session only.';
 		confirm(toTitle, 'RETURN TO TITLE', storage + (hasRefitDraft() ? ' Your unqueued refit draft is kept in this session.' : ''), 'RETURN TO TITLE?');
 	};
 	const leaveTraining = function () { if (trainingOrigin === 'title') toTitle('title-training'); else navigateShip(trainingOrigin); };
@@ -2119,7 +2134,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const mode = slotName(slot);
 		const copy = save.requiresReplacement || !save.company
 			? `${replacementWarning(save)} Permanently replace this save with a new ${mode} company?`
-			: `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start? ${steamSaves ? 'Steam Cloud can sync this replacement to other devices. ' : ''}Use Back up to keep a copy first.`;
+			: `Replace your day ${save.company.day} ${mode} company${steamSaves ? '' : ' on this device'} with a fresh start?${steamSaves ? ' Steam Cloud can sync this replacement to other devices.' : ''}`;
 		confirm(function () { start('replace'); }, `START NEW ${mode.toUpperCase()}`, copy, `REPLACE ${mode.toUpperCase()} COMPANY?`);
 	};
 	listen('title-campaign', function () { if (!demo) openTitleGroup('campaign'); });
@@ -2136,45 +2151,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		confirm(function () { continueCompany(save, 'recover'); }, 'REPLACE AND CONTINUE',
 			`${replacementWarning(save)} Replace this save with the day ${save.company.day} company from this ${source}?`, `RECOVER ${slotName(save.slot).toUpperCase()}?`);
 	});
-	listen('title-export', function () {
-		if (!titleGroup || titleGroup === 'simulator') return;
-		const slot = titleGroup;
-		if (companies.changed(companies.get(slot))) refreshSlot(slot);
-		const save = companies.get(slot);
-		const text = exportCompanyBackup(save);
-		if (!save.company || !text) { refreshTitleCompany(); titleFileStatus('This company has no save to back up.'); return; }
-		const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-		const link = document.createElement('a');
-		link.href = url; link.download = `heavy-rig-${slot}-day-${save.company.day}.json`;
-		link.click(); setTimeout(function () { URL.revokeObjectURL(url); }, 0);
-		titleFileStatus(desktop ? `Use the save dialog to keep your ${slotName(slot)} backup.` : `${slotName(slot)} backup downloaded.`);
-	});
-	const importFile = inputElement('title-import-file');
-	listen('title-import', function () { importFile.click(); });
-	importFile.addEventListener('change', async function () {
-		const file = importFile.files?.[0];
-		importFile.value = '';
-		const slot = titleGroup;
-		if (!file || !slot || slot === 'simulator') return;
-		const contents = await file.text().catch(function () { return ''; });
-		if (stopped || navigation.screen !== 'title' || titleGroup !== slot || navigation.auxiliary) return;
-		const backup = importCompanyBackup(contents);
-		if (!backup) { titleFileStatus('This backup is incompatible or unreadable. Your saves are unchanged.'); return; }
-		if (backup.slot !== slot) { titleFileStatus(`Open ${slotName(backup.slot)} to restore this backup.`); return; }
-		const save = companies.get(backup.slot);
-		if (showSteamSaveIssue(save)) return;
-		const name = slotName(backup.slot);
-		const warning = save.requiresReplacement ? ` ${replacementWarning(save)} This replaces that save.`
-			: save.company ? ` This replaces the day ${save.company.day} ${name} company${steamSaves ? '. Steam Cloud can sync this replacement to other devices.' : ' on this device.'}` : '';
-		confirm(function () {
-			void selectCompany(save, function () {
-				if (!replaceCampaign(backup.company)) return;
-				destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; resetEditor();
-				companies.close(); openTitleGroup(backup.slot);
-				titleFileStatus(companies.saved ? `${name} restored to day ${campaign.day}.` : `${name} restored for this session. Device storage is unavailable.`);
-			}, 'replace');
-		}, 'RESTORE BACKUP', `Restore the day ${backup.company.day} ${name} company from this file?${warning}`, `RESTORE ${name.toUpperCase()}?`);
-	}, listenerOptions);
 	listen('title-situation', function () {
 		if (alphaNoticePending || navigation.screen !== 'title' || navigation.auxiliary || titleGroup) return;
 		if (profile.instantActionBriefed || companies.get('campaign').company?.introComplete) showSituationSetup();
@@ -3365,7 +3341,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (mapActive) moveTerritoryReticle(root, pad.menuX, pad.menuY, pad.scroll, dt);
 				if (pad.confirm && !(mapActive && selectTerritoryReticle(root))) {
 					const current = document.activeElement;
-					if (!(current instanceof HTMLElement) || !selectMenuControl(root, current)) {
+					if (current === companyName && root.contains(companyName) && availableMenuControl(companyName)) showCompanyKeyboard();
+					else if (!(current instanceof HTMLElement) || !selectMenuControl(root, current)) {
 						if (root.classList.contains('workspace')) focusWorkspace(root);
 						else { const first = menuControls(root)[0]; if (first) focusMenuControl(first); }
 					}

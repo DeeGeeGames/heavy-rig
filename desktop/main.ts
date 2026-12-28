@@ -113,6 +113,7 @@ if (!app.requestSingleInstanceLock()) {
 				sandbox: true,
 				additionalArguments: [
 					...(inputDiagnostics ? ['--heavy-rig-input-diagnostics'] : []),
+					...(!HEAVY_RIG_DEMO && session ? ['--heavy-rig-steam-keyboard'] : []),
 					...(steamInput ? ['--heavy-rig-steam-input'] : []),
 					...(steamCloud ? ['--heavy-rig-steam-saves'] : []),
 				],
@@ -161,6 +162,19 @@ if (!app.requestSingleInstanceLock()) {
 		ipcMain.on('heavy-rig:quit', function (event) {
 			if (fromGame(event)) app.quit();
 		});
+		if (!HEAVY_RIG_DEMO && session) {
+			const pixel = function (value: unknown): value is number {
+				return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 0x7fffffff;
+			};
+			ipcMain.on('heavy-rig:steam-keyboard', function (event, x: unknown, y: unknown, width: unknown, height: unknown) {
+				event.returnValue = fromGame(event) && window.isFocused() && pixel(x) && pixel(y)
+					&& pixel(width) && width > 0 && pixel(height) && height > 0
+					&& session.showKeyboard(x, y, width, height);
+			});
+			ipcMain.on('heavy-rig:dismiss-keyboard', function (event) {
+				if (fromGame(event)) session.steam.utils.dismissFloatingGamepadTextInput();
+			});
+		}
 		if (steamCloud) {
 			// Synchronous transactions preserve the game's checkpoint and quit semantics.
 			ipcMain.on('heavy-rig:steam-company', function (event, operation: unknown, slot: unknown, expected: unknown, next: unknown, replaceRejected: unknown) {

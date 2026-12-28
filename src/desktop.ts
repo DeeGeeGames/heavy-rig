@@ -8,6 +8,10 @@ export interface DesktopControls {
 	readonly toggleFullscreen: () => void;
 	readonly onFullscreenChanged: (listener: (active: boolean) => void) => () => void;
 	readonly reportControllerInput?: (sample: string) => void;
+	readonly steamKeyboard?: {
+		readonly show: (x: number, y: number, width: number, height: number) => boolean;
+		readonly dismiss: () => void;
+	};
 	readonly steamInput?: { readonly snapshot: (context: SteamInputContext) => readonly SteamPad[] };
 	readonly steamCompanySaves?: SteamCompanySaves;
 }

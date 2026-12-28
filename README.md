@@ -76,7 +76,7 @@ Rig Bay tutorial and escape without changing either company save.
 The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
 and explosions play out in the pixel-art Meridian Dusk loop. Choose **Career**
 to start a new company aboard the Wayfarer or continue an existing one.
-**Campaign** opens its own menu in the full game. Each mode has its own save and backup actions.
+**Campaign** opens its own menu in the full game. Each mode has its own save.
 **Instant Action** is a separate title-screen option
 for a one-off sortie. **Training** contains **Training Mission** and **Test a
 loadout**. Guided drills are available from the firing range setup. The arrow
@@ -105,8 +105,7 @@ straight to full screen, select **Full** on the title screen or use
 
 Once ready, you can cold-launch, load a company, or play Instant Action and
 Training without a connection. The first visit downloads about 41 MB. Saves
-remain local to your browser or app profile. Choose your mode and select **Back up** to export
-a backup before clearing site data or moving to another profile.
+remain local to your browser or app profile. Clearing site data removes local saves.
 
 When **Update ready** appears on the title screen, select **Restart game**.
 Close other Heavy Rig tabs or app windows if prompted. The game only offers
@@ -1475,7 +1474,7 @@ The game adds no custom events and disables Google signals and ad personalizatio
 
 Campaign and Career use separate browser-local slots,
 `heavy-rig:company:campaign:v1` and `heavy-rig:company:career:v1`. The
-company inside a save or portable backup must be version 9. Earlier companies
+company inside a save must be version 9. Earlier companies
 require a fresh start. Select **New Campaign** or **New Career** and confirm
 to replace that slot. Cancelling, backing out or restarting leaves the save
 untouched. Earlier single-slot data stays in place and is never imported.
@@ -1487,12 +1486,9 @@ condition, supplies and crew.
 Preferences remain under `heavy-rig:profile:v1`; historical classic records in
 that profile are retained but the classic operation is no longer a playable mode.
 
-**Back up** in the Career or Campaign menu downloads a portable
-copy, including any committed mission to restart. **Restore** checks that the backup
-matches the selected mode and previews the day before replacing that slot. Different tabs can play different companies.
+Different tabs can play different companies.
 If a tab loses ownership of its save, it must reload before writing again.
-If device storage is unavailable, play continues in memory and backups can
-still be downloaded. Local saves belong to the browser and origin that created
+If device storage is unavailable, progress lasts only for the current session. Local saves belong to the browser and origin that created
 them. Saves from the earlier Iron Wake on experiments.deegeegames.com are
 not transferred automatically.
 
