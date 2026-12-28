@@ -5,11 +5,11 @@ import { enemyVolume } from '../src/combat-spatial';
 import { createFireGroups, type GroupControls } from '../src/fire-groups';
 import { stockPackage } from '../src/hardpoints';
 import { alignCamera, reticleRay, toScreen } from '../src/projection-3d';
-import { artilleryAimStatus, createState, movementStep, mouseAim, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
+import { artilleryAimStatus, coneTarget, createState, movementStep, mouseAim, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
 
 const dt = 1 / 60;
 const width = 1280, height = 800;
-const target = function (kind: 'scout' | 'helicopter', x: number): Unit {
+const target = function (kind: 'scout' | 'helicopter' | 'vtol', x: number): Unit {
 	return { id: 1, x, y: 600, kind, hp: 600, maxHp: 600, angle: 0, cooldown: Infinity, heavy: false };
 };
 const rayAt = function (screen: Point, camera: OrthographicCamera) {
@@ -126,4 +126,39 @@ test('a stationary cursor assists a near miss, loses a contact outside the cone 
 	tick();
 	expect(state.player.targetId).toBeUndefined();
 	expect(state.shots[0]?.target).toBe(scout.id);
+});
+
+test('mouse and controller cones acquire the visible aircraft and fire at its true height', function () {
+	for (const kind of ['helicopter', 'vtol'] as const) for (const controller of [false, true]) {
+		const state = createState();
+		const aircraft = target(kind, 1100);
+		state.enemies = [aircraft];
+		Object.assign(state.player, { x: 700, y: 600, angle: 0, turret: 0 });
+		const camera = new OrthographicCamera();
+		alignCamera(camera, width, height, state);
+		const visible = function () { return true; };
+		expect(coneTarget(state, visible)).toBeUndefined();
+		const screen = toScreen(aircraft, camera, width, height, enemyVolume(aircraft).elevation);
+		const ray = rayAt({ x: screen.x, y: screen.y - 45 }, camera);
+		expect(reticleContact(state, ray)).toBeUndefined();
+		const mouse = mouseAim(state, ray, visible);
+		state.player.turret = Math.atan2(ray.end.y - state.player.y, ray.end.x - state.player.x);
+		const aim: Controls['aim'] = controller ? { x: ray.end.x, y: ray.end.y, controller: true } : mouse.aim;
+		const id = controller ? coneTarget(state, visible) : mouse.id;
+		expect(id).toBe(aircraft.id);
+		expect(playerFiringSolution(state, id, aim)[0]?.status).toBe('READY');
+		weaponsStep(state, { aim, targetId: aircraft.id, drive: 0, turn: 0, stop: false, fire: [true, false, false, false], coolant: false }, dt);
+		projectilesStep(state, .3);
+		expect(aircraft.hp).toBeLessThan(aircraft.maxHp);
+	}
+});
+
+test('an overhead projection cannot turn forward-only guns back through the chassis', function () {
+	const state = createState();
+	Object.assign(state.player, { x: 700, y: 600, angle: -Math.PI / 4, turret: -3 * Math.PI / 4 });
+	const aircraft = target('helicopter', 775);
+	aircraft.y = 675;
+	state.enemies = [aircraft];
+	expect(coneTarget(state, function () { return true; })).toBeUndefined();
+	expect(playerFiringSolution(state, aircraft.id, { x: 638, y: 538, controller: true })[0]?.status).toBe('TRACK');
 });
