@@ -89,6 +89,8 @@ import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { getSystemIntel, tripDays } from './universe';
 import { deploymentSummary, financeLaunch, financeTravel, launchLoanQuote, loanSummary, repayLoan, travelLoanQuote } from './deployment-fees';
+import { contactReply } from './mission-contact-ui';
+import { getContact } from './mission-contacts';
 import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
@@ -2550,7 +2552,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		terminalUntil = now + 1600;
 		element('result-title').textContent = `DAY ${first.day} DEBRIEF`;
 		element('result-story').hidden = !step;
-		element('result-story').textContent = step ? first.won ? step.success : `${step.contact} is holding the job for you. Retry from Campaign contracts when ready.` : '';
+		element('result-story').textContent = step ? first.won ? step.success : `${getContact(step.contact).name} is holding the job for you. Retry from Campaign contracts when ready.` : '';
 		element('result-copy').textContent = `${won} of ${results.length} contracts completed. All pilots recovered.`;
 		element('result-difficulty').textContent = '';
 		element('result-score').textContent = `${payment.toLocaleString()} CR`;
@@ -2568,6 +2570,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>
 				<small>${netPayment(mission).toLocaleString()} CR · ${standing} · ${mission.companyReputation > 0 ? '+' : ''}${mission.companyReputation} company reputation</small>
 			</article>
+			${contactReply(campaign.story, mission)}
 			${isContainment(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'One nest eliminated.' : 'The brood held the site.'} ${campaign.day === mission.day ? infestationIntel(campaign, contract.planetId) || 'System cleared.' : ''}</p>` : ''}
 			${isCharter(contract) ? html`<p class="day-report-checks" data-dialog-text>${charterReport(campaign, mission)}</p>` : ''}
 			${isLifeline(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'Outstanding bills are paid from company funds at day’s end.' : 'Check the local board for another job. Lifeline stays available while stranded.'}</p>` : ''}
@@ -2610,7 +2613,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		terminalUntil = now + 1600;
 		element('result-title').textContent = won ? 'CONTRACT COMPLETE.' : aborted ? 'CONTRACT ABORTED.' : 'CONTRACT FAILED.';
 		element('result-story').hidden = !step;
-		element('result-story').textContent = step ? won ? step.success : `${step.contact} is holding the job for you. Retry from Campaign contracts when ready.` : '';
+		element('result-story').textContent = step ? won ? step.success : `${getContact(step.contact).name} is holding the job for you. Retry from Campaign contracts when ready.` : '';
 		const failure = aborted ? 'The company withdrew.' : report ? objectiveLoss() : 'The sortie was lost.';
 		element('result-copy').textContent = won
 			? `${getPlanet(contract.planetId).name} extraction complete.`
@@ -2623,7 +2626,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').hidden = false;
 		element('result-stats').replaceChildren(...stats.map(function ([value, label]) { const node = document.createElement('div'); const strong = document.createElement('b'); const small = document.createElement('small'); strong.textContent = value ?? ''; small.textContent = label ?? ''; node.append(strong, small); return node; }));
 		const upgrades = element('result-upgrades');
-		reportContent(html`${dangerReport(before, contract.planetId)}${frontReport(result)}${territoryReport(result)}${diplomacyReport(result)}${fieldLeadReport(result)}${transportReport(result)}${deductionsReport(result)}${loanBalanceReport()}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
+		reportContent(html`${contactReply(campaign.story, result)}${dangerReport(before, contract.planetId)}${frontReport(result)}${territoryReport(result)}${diplomacyReport(result)}${fieldLeadReport(result)}${transportReport(result)}${deductionsReport(result)}${loanBalanceReport()}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
 		const funds = step || isLifeline(contract) ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
 		const consequence = contract.nonState ? contract.nonState + ' · no opposing faction penalty.' : isLifeline(contract) ? 'Local relief · No standing cost.' : `${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
 		upgrades.textContent = isContainment(contract) ? invasionBulletin(campaign) : `${funds}DAY ${result.day} · ${companyReputation > 0 ? '+' : ''}${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${consequence}`;

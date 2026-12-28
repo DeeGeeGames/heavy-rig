@@ -3,7 +3,7 @@ import type { Campaign } from './campaign';
 import { createDialogue } from './dialogue';
 import { DEMO_INTRO_LINES, DEMO_SADDLE_LINES, INTRO_LINES, SADDLE_LINES } from './intro';
 import { bindPilotPortrait } from './pilot-portraits/portrait';
-import { getPilot } from './pilots';
+import { getContact } from './mission-contacts';
 
 type BridgeScene = NonNullable<NonNullable<Campaign['meridian']>['scene']>;
 export type NarrativePart = 'before' | 'after' | 'cold' | 'incident' | BridgeScene;
@@ -88,12 +88,12 @@ export const isRegistration = function (line: string) { return line === register
 
 const contact = function (speaker: string) {
 	switch (speaker) {
-		case 'Flint': return { name: 'Mara “Flint” Venn', role: 'Test pilot', pilot: getPilot('flint') };
-		case 'Iona': return { name: 'Iona Vale', role: 'Wayfarer signals', pilot: { id: 'iona', gender: 'female' } } as const;
-		case 'Voss': return { name: 'Halden Voss', role: 'Combine director', pilot: { id: 'voss', gender: 'male' } } as const;
-		case 'Cockpit': return { name: speaker, role: 'Onboard systems', pilot: undefined };
-		case 'Unknown': return { name: 'Unknown', role: 'Broken signal', pilot: undefined };
-		default: return { name: speaker, role: 'Meridian', pilot: undefined };
+		case 'Flint': return getContact('flint');
+		case 'Iona': return getContact('iona');
+		case 'Voss': return getContact('voss');
+		case 'Cockpit': return { name: speaker, role: 'Onboard systems' };
+		case 'Unknown': return { name: speaker, role: 'Broken signal' };
+		default: return { name: speaker, role: 'Meridian' };
 	}
 };
 
@@ -111,7 +111,7 @@ export const storyDialogue = function (lines: readonly string[], pacing: 'timed'
 };
 
 export const renderContact = function (root: HTMLElement, speaker: string, message?: string) {
-	const { name, role, pilot } = contact(speaker);
-	render(html`${pilot ? html`<img ${bindPilotPortrait(pilot)} alt="">` : ''}
-		<div><b>${name}</b>${message ? html`<span>${message}</span>` : html`<small>${role}</small>`}</div>`, root);
+	const sender = contact(speaker);
+	render(html`${'id' in sender ? html`<img ${bindPilotPortrait(sender)} alt="">` : ''}
+		<div><b>${sender.name}</b>${message ? html`<span>${message}</span>` : html`<small>${sender.role}</small>`}</div>`, root);
 };

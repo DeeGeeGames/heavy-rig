@@ -1,10 +1,11 @@
+import type { ContactId } from '../mission-contacts';
 import type { PilotId } from '../pilots';
 import { mixSeed, randomSource } from '../universe';
 import { femaleDonors, femaleHairStyles, type FemalePortraitRecipe } from './female';
 import { hairColors } from './hair-color';
 import { at, donors, type PortraitRecipe } from './model';
 
-export type PortraitId = PilotId | 'iona' | 'voss';
+export type PortraitId = PilotId | ContactId;
 
 const hair = [-1, 0, 1, 2, 3, 5, 6, 7] as const;
 const facialHair = [-1, 1, 3, 6] as const;

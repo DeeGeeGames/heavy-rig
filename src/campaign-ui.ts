@@ -19,6 +19,9 @@ import { isCharter } from './charter';
 import { contractOutlook, frontIntel, frontPane } from './front-intel';
 import { missionOpposition } from './missions';
 import { briefingContent } from './briefing';
+import { getContact, type MissionContact } from './mission-contacts';
+import { contactMessage, contactPortrait } from './mission-contact-ui';
+import { missionTransmission } from './mission-transmissions';
 import { keyed } from 'lit-html/directives/keyed.js';
 import { DEFENSE_APPROACH_BRIEFING, stagedDefenseBriefing } from './defense-layout';
 import { PLANETS, getJumpRoute, getSystemIntel, tripDays, FLEET_LY_PER_DAY, JUMP_FARE_PER_LEG, JUMP_RANGE_LY } from './universe';
@@ -44,6 +47,10 @@ const signed = function (value: number) { return `${value > 0 ? '+' : ''}${value
 
 const factionEmblem = function (faction: FactionDefinition) {
 	return html`<svg class="faction-emblem" viewBox="0 0 40 40" fill="currentColor" style="color:${faction.color}" aria-hidden="true"><use href=${`./brand/faction-emblems.svg#${faction.id}`}></use></svg>`;
+};
+
+const senderBadge = function (sender: MissionContact, employer?: FactionDefinition) {
+	return html`<span class="sender-badge">${contactPortrait(sender)}${employer ? factionEmblem(employer) : nothing}</span>`;
 };
 
 const standingText = function (value: number) { return `${factionStanding(value).label} ${signed(value)}`; };
@@ -362,19 +369,21 @@ const stagingActions = function (company: Campaign, contract: Contract, offer: L
 const transmissionPane = function (root: HTMLElement, campaign: Campaign, transmission: NonNullable<ReturnType<typeof getTransmission>>, actions: BridgeActions, plans: ReadonlyMap<string, ContractReview>): WorkspacePane {
 	const { title, last, offers, committed } = transmission;
 	const active = campaign.active;
-	const retry = committed && !active;
+	const retry = committed && !active ? offers[0] : undefined;
 	const playerFrame = campaign.lineup[0]?.frameId;
 	const damaged = playerFrame ? (getOwnedMech(campaign, playerFrame)?.integrity ?? 100) < 100 : false;
 	const choice = offers.length > 1;
 	const towPending = campaign.meridian?.b17 === 'pending';
 	const fullBay = campaign.fleet.length >= CARRIER_RIG_BERTHS;
-	const opening = !last && !committed ? offers[0] : undefined;
 	const board = function () { selectWorkspacePane(root, 'board', true); };
+	const opening = !last && !committed ? offers[0] : undefined;
+	const heading = html`<div class="signal-heading"><span class="eyebrow">${offers.length ? 'WAYFARER / CAMPAIGN SIGNAL' : 'WAYFARER / SIGNAL CLOSED'}</span><h2>${title}</h2></div>`;
 	return {
 		id: 'transmission', label: 'Campaign contracts',
 		items: [
-			html`<div class="signal-heading"><span class="eyebrow">${offers.length ? 'WAYFARER / CAMPAIGN SIGNAL' : 'WAYFARER / SIGNAL CLOSED'}</span><h2>${title}</h2>${opening ? html`<p class="workspace-copy">${opening.pitch}</p>` : ''}</div>`,
-			...(retry ? textItems(`The contact is holding the job for you. Retry when ready.${damaged ? ' Check the repair quote in Engineering.' : ''}`) : last ? textItems(last.success) : []),
+			// Keep the opening speaker and their reason for the trip on the first page.
+			...(opening ? [] : [heading]),
+			...(retry ? textItems(`${getContact(retry.contact).name} is holding the job for you. Retry when ready.${damaged ? ' Check the repair quote in Engineering.' : ''}`) : last ? textItems(last.success) : []),
 			...(towPending && !active ? [html`<article class="signal-contact">
 				<div><h3>Blackstep A · B-17</h3>
 					<p class="workspace-copy">0% hull · No weapons. Recovery takes one rig berth. ${fullBay ? 'Free a berth to claim the wreck.' : 'Queue repairs in Engineering and fit weapons in the Rig Bay.'}</p>
@@ -384,14 +393,15 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 			...(offers[0]?.contract.id === MERIDIAN_FREIGHT ? textItems('Prepare a wing in Pilots → Squad. Check repairs in Engineering and fit guns in the Rig Bay. STROBE fires three-shot bursts. Hold ARC on target for a continuous beam.') : []),
 			...(choice ? textItems('Both offers stay open until you launch one from Calendar.') : []),
 			...offers.map(function ({ contract, contact, label, pitch }) {
+				const sender = getContact(contact);
 				const employer = getFaction(contract.employer);
 				const entry = plans.get(contract.id);
 				const proposal = !entry && !active && !campaign.transit && contract.planetId === campaign.planetId
 					? localPosting(campaign, actions.shipId, contract) : undefined;
-				return html`<article class="signal-contact">
-					${factionEmblem(employer)}
-					<div><span class="eyebrow">${contact}</span>${campaign.meridian ? html`<h3>${contract.title}</h3>` : choice ? html`<h3>${label}</h3>` : ''}
-						${opening?.contract.id === contract.id ? '' : html`<p class="workspace-copy">${pitch}</p>`}
+				return html`${opening?.contract.id === contract.id ? heading : nothing}<article class="signal-contact">
+					${senderBadge(sender, employer)}
+					<div><span class="eyebrow"><b>${sender.name}</b> · ${sender.role}</span>${campaign.meridian ? html`<h3>${contract.title}</h3>` : choice ? html`<h3>${label}</h3>` : ''}
+						<p class="workspace-copy">“${pitch}”</p>
 						<span class="contract-employer">For ${employer.name}</span><small>${getPlanet(contract.planetId).name} · ${contract.reward.toLocaleString()} CR</small>
 						${booking(entry, proposal, actions.shipId)}
 					</div>
@@ -558,13 +568,14 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...contracts.map(function (contract) {
 				const employer = getFaction(contract.employer);
 				const risk = contractRiskSummary(contract);
+				const { contact } = missionTransmission(contract, getAuthoredStep(campaign.story, contract));
 				return html`<button class="contract-card" data-available=${Boolean(offers.get(contract.id)?.stageable)} value=${contract.id} aria-pressed=${live(String(contract.id === selected?.id))}
 					@focus=${function () { previewPosting(contract); }}
 					@pointermove=${function (event: PointerEvent) {
 						if (event.pointerType === 'mouse' && event.currentTarget instanceof HTMLButtonElement && event.currentTarget !== document.activeElement) event.currentTarget.focus({ preventScroll: true });
 					}} @click=${function (event: Event) { actions.selectContract(contract.id, 'board', event.currentTarget); }} data-contract=${contract.kind}>
-					${isLocalDispatch(contract) ? nothing : factionEmblem(employer)}
-					<span class="contract-type">T${contract.tier} · ${contract.reconciliation ? 'Reconciliation' : isLifeline(contract) ? 'Emergency recovery' : isContainment(contract) ? 'Containment' : isCharter(contract) ? contract.id === 'charter:recovery' ? 'Recovery · Rig + pod' : 'Yard offer' : MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer">${isLocalDispatch(contract) ? 'Local dispatch' : 'For ' + employer.name}</span>
+					${senderBadge(contact, isLocalDispatch(contract) ? undefined : employer)}
+					<span class="contract-type">T${contract.tier} · ${contract.reconciliation ? 'Reconciliation' : isLifeline(contract) ? 'Emergency recovery' : isContainment(contract) ? 'Containment' : isCharter(contract) ? contract.id === 'charter:recovery' ? 'Recovery · Rig + pod' : 'Yard offer' : MISSION_NAMES[contract.kind]}</span><b>${contract.title}</b><span class="contract-employer"><strong>${contact.name}</strong> · ${isLocalDispatch(contract) ? 'Local dispatch' : 'For ' + employer.name}</span>
 					<span class="contract-bottom">
 						<span class="contract-terms"><strong>${contract.reward.toLocaleString()} CR${contract.warzone ? ' + bounties' : ''}</strong>${contract.strategy ? html`<small class="contract-impact">Strategic impact ${contract.strategy.impact}/50</small>` : ''}</span>
 						<small>${active ? 'ACCEPTED' : company.signed?.contract.id === contract.id ? 'SIGNED' : currentPlans.has(contract.id) ? 'STAGED' : isCivilRelief(contract) ? 'NO STANDING COST' : contract.nonState ? `+${contract.favor} FAVOR · ${contract.nonState}` : `+${contract.favor} FAVOR / −${contract.hostility} OPPOSITION`}</small>
@@ -602,13 +613,13 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 					${briefingRisk(selected)}
 				</div>
 			</div>
-			${brief.transmission ? keyed(selected.id, html`<div class="orders-radio">
+			${keyed(selected.id, html`<div class="orders-radio">
 				<button aria-expanded="false" @click=${function (event: Event) {
 					const button = event.currentTarget;
 					if (button instanceof HTMLButtonElement) button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
-				}}>Transmission · ${brief.transmission.contact}</button>
-				<div><small>▂▅▇▃▆▂ &nbsp; ${brief.transmission.contact}</small><blockquote>“${brief.transmission.pitch}”</blockquote></div>
-			</div>`) : nothing}
+				}}>Transmission · ${brief.transmission.contact.name}</button>
+				${contactMessage(brief.transmission.contact, brief.transmission.pitch)}
+			</div>`)}
 			<h3 class="orders-section">Field intel</h3>
 			<p class="workspace-copy">${missionOpposition(selected)}</p>
 			${brief.intel ? html`<p class="workspace-copy">${brief.intel}</p>` : nothing}`,

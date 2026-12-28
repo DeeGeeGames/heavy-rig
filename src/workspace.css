@@ -94,7 +94,7 @@ html, body { width: 100%; height: 100%; overflow: clip; overscroll-behavior: non
 .paged-content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; outline: none; }
 .page-item { flex: none; min-width: 0; }
 .page-item>p, .workspace-copy { margin: 0; font: 15px/1.5 Arial, sans-serif; color: var(--muted); }
-.signal-heading .workspace-copy { color: var(--paper); }
+.signal-contact .eyebrow b { color: var(--cyan); }
 .signal-contact { display: flex; align-items: flex-start; gap: 10px; border-inline-start: 2px solid var(--cyan); padding: 4px 12px; }
 .signal-contact .workspace-copy { color: var(--paper); margin: 3px 0; }
 .signal-contact .contract-employer { display: block; color: var(--paper); margin-block: 2px; }
@@ -465,6 +465,12 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 	.workspace-pane { padding-bottom: 0; }
 	.workspace .page-item h2 { margin: 2px 0 4px; font-size: 25px; }
 	.workspace .page-item h3 { font-size: 22px; }
+	.workspace .signal-heading { display: flex; align-items: baseline; gap: 8px; }
+	.workspace .signal-heading h2 { margin: 0; font-size: 17px; }
+	.workspace .signal-contact { padding: 1px 6px; }
+	.workspace .signal-contact .eyebrow + h3 { display: inline; margin-left: 8px; font-size: 16px; }
+	.workspace .signal-contact .workspace-copy { margin: 1px 0; line-height: 1.25; }
+	.workspace .signal-contact .contract-employer, .workspace .signal-contact small { display: inline; margin-right: 8px; }
 	.workspace .contract-card { padding: 4px 7px; gap: 2px; }
 	.workspace .contract-card>b { font-size: 20px; }
 	.workspace .company-mount { padding: 4px 8px; }
