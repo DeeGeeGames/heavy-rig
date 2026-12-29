@@ -2,7 +2,7 @@ import { html, render } from 'lit-html';
 import type { Campaign } from './campaign';
 import { createDialogue } from './dialogue';
 import { DEMO_INTRO_LINES, DEMO_SADDLE_LINES, INTRO_LINES, SADDLE_LINES } from './intro';
-import { bindPilotPortrait } from './pilot-portraits/portrait';
+import { contactPortrait } from './mission-contact-ui';
 import { getContact } from './mission-contacts';
 
 type BridgeScene = NonNullable<NonNullable<Campaign['meridian']>['scene']>;
@@ -112,6 +112,6 @@ export const storyDialogue = function (lines: readonly string[], pacing: 'timed'
 
 export const renderContact = function (root: HTMLElement, speaker: string, message?: string) {
 	const sender = contact(speaker);
-	render(html`${'id' in sender ? html`<img ${bindPilotPortrait(sender)} alt="">` : ''}
+	render(html`${'id' in sender ? contactPortrait(sender) : ''}
 		<div><b>${sender.name}</b>${message ? html`<span>${message}</span>` : html`<small>${sender.role}</small>`}</div>`, root);
 };
