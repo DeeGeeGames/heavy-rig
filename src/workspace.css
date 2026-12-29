@@ -543,7 +543,7 @@ button.menu-key { pointer-events: auto; padding: 0; border: 0; background: none;
 		linear-gradient(90deg, #9dcade14 1px, transparent 1px) center / 8px 8px,
 		var(--console-row);
 }
-/* Reuse the roster image at 90% head scale in small transmission frames. */
+/* Crop the roster portrait closer to the face in small transmission frames. */
 span.pilot-portrait { display: block; overflow: hidden; container: portrait / inline-size; }
 .pilot-portrait img { display: block; width: 100%; height: 100%; }
 @container portrait (max-width: 42px) {
