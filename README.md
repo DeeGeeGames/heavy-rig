@@ -158,8 +158,8 @@ Pilots. Each planet has its own pool of three to five applicants. Each new
 applicant has a 10% chance to be female. A pilot you hire travels with the
 company. Dismissed pilots can be hired again at home.
 Pilots have 96 × 112 painted portraits in Recruitment and Roster. Returning
-pilots keep the same face and clothes, from yard coveralls to padded flight
-suits. The Company Commander keeps the helmet portrait.
+pilots keep the same face, outfit and fit, from yard coveralls to padded
+flight suits. The Company Commander keeps the helmet portrait.
 
 The first contract you stage on a ship uses its preferred lineup. The briefing
 shows which pilots, rigs and transports it will reserve. The Contract board lists

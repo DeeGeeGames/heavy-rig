@@ -6,7 +6,7 @@ import { loadFemalePortraitLibrary } from './female-library';
 import { femalePortraitRecipe, portraitRecipe, type PortraitId } from './identity';
 import { loadPortraitLibrary } from './library';
 import { height, width } from './model';
-import { dressPortrait, loadOutfits, outfitFor } from './outfits';
+import { dressPortrait, loadOutfits, outfitFitFor, outfitFor } from './outfits';
 
 export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
 type PortraitPilot = { readonly id: PortraitId; readonly gender: Pilot['gender'] };
@@ -48,7 +48,7 @@ const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<s
 	const outfit = outfitFor(pilot.id);
 	if (!clothes || !outfit) return head.canvas.toDataURL('image/png');
 	const portrait = portraitSurface();
-	dressPortrait(portrait, head.canvas, clothes, outfit, pilot.gender);
+	dressPortrait(portrait, head.canvas, clothes, outfit, outfitFitFor(pilot.id, pilot.gender));
 	const url = portrait.canvas.toDataURL('image/png');
 	// Bound memory across campaigns and long voyages through different hiring boards.
 	if (portraits.size >= 128) {

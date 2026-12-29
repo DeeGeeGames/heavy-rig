@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { composePortrait } from '../src/pilot-portraits/compose';
 import { femalePortraitRecipe, portraitRecipe } from '../src/pilot-portraits/identity';
 import { at, height, width, type Layers, type RGB } from '../src/pilot-portraits/model';
-import { outfitFor } from '../src/pilot-portraits/outfits';
+import { outfitFitFor, outfitFor } from '../src/pilot-portraits/outfits';
 import { cachedPortrait, helmetPortrait } from '../src/pilot-portraits/portrait';
 import { getPilot } from '../src/pilots';
 
@@ -13,6 +13,17 @@ test('existing recruit registrations keep their civilian and mercenary outfits',
 	expect(outfitFor('recruit-v2:42:meridian:0')).toBe('bomber');
 	expect(outfitFor('recruit-v2:42:meridian:1')).toBe('henley');
 	expect(outfitFor('recruit-v2:42:meridian:2')).toBe('scarf');
+});
+
+test('returning pilots keep their individual fit even when they wear the same uniform', function () {
+	const farah = 'recruit-v2:0:meridian:1';
+	const clara = 'recruit-v2:12:meridian:2';
+	expect(outfitFor(farah)).toBe('coveralls');
+	expect(outfitFor(clara)).toBe('coveralls');
+	expect(outfitFitFor(farah, 'female')).toBe('female');
+	expect(outfitFitFor(clara, 'female')).toBe('female-small');
+	expect(outfitFitFor('flint', 'female')).toBe('female-small');
+	expect(outfitFitFor('brace', 'male')).toBe('male');
 });
 
 test('authored pilots and registered recruits keep their assigned facial features and hair color', function () {

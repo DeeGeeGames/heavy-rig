@@ -9,10 +9,13 @@ const independent = ['coveralls', 'radio', 'henley', 'flight', 'bomber', 'scarf'
 const columns = ['freeholds', 'combine', 'accord', 'directorate', 'exchange', 'covenant', ...independent, 'director'] as const;
 type Outfit = typeof columns[number];
 
-const recruitOutfit = function (id: LocalPilotId) {
-	let seed = 0x47454152;
+const wardrobeSeed = function (id: PortraitId, seed: number) {
 	for (const character of id) seed = mixSeed(seed, character.charCodeAt(0));
-	return at(independent, seed % independent.length);
+	return seed;
+};
+
+const recruitOutfit = function (id: LocalPilotId) {
+	return at(independent, wardrobeSeed(id, 0x47454152) % independent.length);
 };
 
 // The same person can speak for another employer or join the player's roster.
@@ -38,14 +41,36 @@ export const outfitFor = function (id: PortraitId): Outfit | undefined {
 	}
 };
 
-// Each fit has two 96 × 64 tiles aligned to the bottom of the portrait.
+// Atlas row pairs in order. The smaller fit changes only the front panel (−25%).
+const fits = ['female', 'female-small', 'male'] as const;
+type Fit = typeof fits[number];
+
+export const outfitFitFor = function (id: PortraitId, gender: 'female' | 'male'): Fit {
+	if (gender === 'male') return 'male';
+	switch (id) {
+		case 'roe':
+		case 'kade':
+		case 'iona':
+		case 'glass': return 'female';
+		case 'sol':
+		case 'sato':
+		case 'flint':
+		case 'switch': return 'female-small';
+		// Use a separate seed so recruits in the same outfit can have different fits.
+		default: return wardrobeSeed(id, 0x46495453) % 2 === 0 ? 'female' : 'female-small';
+	}
+};
+
+// Each fit has two 96 × 80 tiles aligned to the bottom of the portrait.
 // The back of the collar sits behind the hair and the front overlaps the neck.
-const tileHeight = 64;
+const tileHeight = 80;
+const fitHeight = tileHeight * 2;
+const headScale = .61;
 const readOutfits = async function () {
 	const image = new Image();
 	image.src = './assets/pilots/portrait-outfits.webp';
 	await image.decode();
-	if (image.naturalWidth !== width * columns.length || image.naturalHeight !== tileHeight * 4) {
+	if (image.naturalWidth !== width * columns.length || image.naturalHeight !== fitHeight * fits.length) {
 		throw new Error('Unexpected dimensions for the portrait outfit atlas');
 	}
 	return image;
@@ -62,15 +87,15 @@ export const loadOutfits = function () {
 };
 
 export const dressPortrait = function (
-	context: CanvasRenderingContext2D, head: HTMLCanvasElement, clothes: HTMLImageElement, outfit: Outfit, gender: 'female' | 'male',
+	context: CanvasRenderingContext2D, head: HTMLCanvasElement, clothes: HTMLImageElement, outfit: Outfit, fit: Fit,
 ) {
 	const x = columns.indexOf(outfit) * width;
-	const y = gender === 'female' ? 0 : 2 * tileHeight;
+	const y = fits.indexOf(fit) * fitHeight;
 	const layer = function (row: number) {
 		context.drawImage(clothes, x, row, width, tileHeight, 0, height - tileHeight, width, tileHeight);
 	};
 	layer(y);
 	context.imageSmoothingQuality = 'high';
-	context.drawImage(head, width * .1, 1, width * .8, height * .8);
+	context.drawImage(head, (width - width * headScale) / 2, 2, width * headScale, height * headScale);
 	layer(y + tileHeight);
 };
