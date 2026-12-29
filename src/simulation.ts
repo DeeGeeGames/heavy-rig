@@ -10,6 +10,8 @@ import { ARTILLERY_FLIGHT_SECONDS, ARTILLERY_TARGETING_SECONDS, EMPLACEMENT_BLAS
 import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
 import { SILO_HEAD_HEIGHT, siloWeaponRig } from './silo-turret-rig';
+import { planRoutePosts } from './route-post-layout';
+import { createRoutePost, FUEL_BLAST_RADIUS, getRoutePostProfile, operateRoutePost, routePostVolume, type RoutePost } from './route-posts';
 import { FIRST_RIG_TIER, FIRST_HEAVY_RIG_TIER, getContractTier, getMissionTier } from './reputation';
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -288,6 +290,9 @@ export const createMissionState = function (contract: Contract, options: Mission
 		}
 		state.spawned = garrison.length;
 		state.mission.intel = createBattlefieldIntel(state.enemies);
+		// Keep optional encounters outside the garrison, clearance quota and salvage roll.
+		const posts = planRoutePosts(contract, map, garrison);
+		if (posts.length) state.mission.routePosts = posts.map(function (placement) { return createRoutePost(state.nextId++, placement); });
 	}
 	updateBattlefieldIntel(state);
 	return state;
@@ -334,11 +339,23 @@ const createEnemy = function (state: CombatStateView, spawn: MissionSpawn, roste
 		...(spawn.kind === 'silo-turret' ? { kind: spawn.kind, silo: { deployment: 0, shotsFired: 0 } } : { kind: spawn.kind }),
 		...(isFixedEmplacement(spawn.kind) ? { stationary: true, hullAngle: angle } : {}), ...(commander ? { commander: true } : {}), ...(frameId ? { catalog: { frameId, speed: 0, throttle: 0, shotsFired: 0 } } : {}), ...(spawn.formation === undefined ? {} : { formation: spawn.formation }) };
 };
-export type CombatTarget = { id: number; kind: 'enemy'; body: Unit; radius: number } | { id: number; kind: 'structure'; body: NonNullable<MissionRuntime['structure']>; radius: number };
+export type CombatTarget =
+	| { id: number; kind: 'enemy'; body: Unit; radius: number }
+	| { id: number; kind: 'structure'; body: NonNullable<MissionRuntime['structure']>; radius: number }
+	| { id: number; kind: 'post'; body: RoutePost; radius: number };
 export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	const bounds = state.mission?.map ?? ARENA;
-	const enemies: CombatTarget[] = state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds); }).map(function (enemy) { return { id: enemy.id, kind: 'enemy', body: enemy, radius: enemyRadius(enemy) }; });
-	return [...enemies, ...missionStructures(state.mission).filter(function (target) { return target.body.hp > 0; }).map(function ({ id, body }): CombatTarget { return { id, kind: 'structure', body, radius: FACILITY_RADIUS }; })];
+	const targets: CombatTarget[] = [];
+	for (const body of state.enemies) {
+		if (body.hp > 0 && isFieldContact(body, bounds)) targets.push({ id: body.id, kind: 'enemy', body, radius: enemyRadius(body) });
+	}
+	for (const { id, body } of missionStructures(state.mission)) {
+		if (body.hp > 0) targets.push({ id, kind: 'structure', body, radius: FACILITY_RADIUS });
+	}
+	for (const body of state.mission?.routePosts ?? []) {
+		if (body.hp > 0) targets.push({ id: body.id, kind: 'post', body, radius: getRoutePostProfile(body.kind).radius });
+	}
+	return targets;
 };
 const spottedTarget = function (state: CombatStateView, target: CombatTarget) { return pointInSquadSight(state, target.body); };
 export const playerCombatTargets = function (state: CombatStateView): CombatTarget[] {
@@ -521,6 +538,7 @@ export const enemyWeight = function (enemy: Unit) {
 	return weightMetrics(stats.mass, stats.recommendedMass, enemyMounts(enemy));
 };
 const targetVolume = function (target: CombatTarget, terrain: FieldTerrain | undefined): HitVolume {
+	if (target.kind === 'post') return routePostVolume(target.body, terrain);
 	return target.kind === 'enemy' ? enemyVolume(target.body, terrain) : facilityVolume(target.body, target.radius, terrain);
 };
 // The same hit volumes govern mouse acquisition and impacts. Take the midpoint
@@ -589,21 +607,23 @@ const coneAligned = function (state: CombatStateView, aim: AimPoint, target: Com
 };
 export const coneTarget = function (state: CombatStateView, inRange: (point: Point, range: number) => boolean, bearing = state.player.turret): number | undefined {
 	const p = state.player;
-	let best: number | undefined;
+	let best: CombatTarget | undefined;
 	let angle = Infinity;
 	let range = Infinity;
 	for (const target of playerCombatTargets(state)) {
-		const { id, body } = target;
+		// Posts follow the primary contacts. Direct cursor hits still win in mouseAim.
+		if (target.kind === 'post' && best && best.kind !== 'post') break;
+		const { body } = target;
 		if (!inFiringArc(p, p.angle, body)) continue;
 		const delta = assistAngle(p, body, conePoint(state, target), bearing);
 		if (!Number.isFinite(delta) || delta > angle) continue;
 		const separation = distance(p, body);
 		if (!separation || delta === angle && separation >= range || !inRange(body, separation)) continue;
-		best = id;
+		best = target;
 		angle = delta;
 		range = separation;
 	}
-	return best;
+	return best?.id;
 };
 export const mouseAim = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }, inRange: (point: Point, range: number) => boolean, steeringToAim = false) {
 	const mouseGround = { x: ray.end.x, y: ray.end.y };
@@ -869,6 +889,26 @@ const hurtEnemy = function (state: CombatStateView, enemy: Unit, damage: number,
 	}
 	if (state.mission && !enemy.unmanned) enemy.engaged = true;
 };
+const destroyRoutePost = function (state: CombatStateView, post: RoutePost) {
+	post.hp = 0;
+	post.destroyedAt = state.time;
+	const terrain = state.mission?.map.terrain;
+	const origin = routePostVolume(post, terrain);
+	if (post.kind === 'infantry') {
+		burst(state, origin, 24, '#cbb294');
+		state.events.push('impact');
+		return;
+	}
+	burst(state, origin, post.kind === 'fuel' ? FUEL_BLAST_RADIUS : 42, '#ffab62');
+	state.events.push('explosion');
+	if (post.kind !== 'fuel') return;
+	// A single hit on the tanks can clear the lightly built positions around them.
+	for (const nearby of state.mission?.routePosts ?? []) {
+		if (nearby.hp <= 0 || distance(post, nearby) > FUEL_BLAST_RADIUS) continue;
+		if (terrain && terrainShotFraction(terrain, origin, routePostVolume(nearby, terrain)) !== undefined) continue;
+		destroyRoutePost(state, nearby);
+	}
+};
 const hurtTarget = function (state: CombatStateView, target: CombatTarget, damage: number, from: Point, playerFire = true, incoming?: SpatialPoint, called?: ArmTrack) {
 	damage *= targetMarked(state, target.id) ? SPECTER_MARK_DAMAGE : 1;
 	if (target.kind === 'enemy') {
@@ -881,7 +921,9 @@ const hurtTarget = function (state: CombatStateView, target: CombatTarget, damag
 	if (structure.hp <= 0) return;
 	if (playerFire) state.stats.damageDealt += Math.min(structure.hp, damage);
 	structure.hp = Math.max(0, structure.hp - damage);
-	if (structure.hp === 0) { burst(state, structure, 180, '#ffab62'); state.events.push('explosion'); state.stats.killScore += 1000; }
+	if (structure.hp > 0) return;
+	if (target.kind === 'post') { destroyRoutePost(state, target.body); return; }
+	burst(state, structure, 180, '#ffab62'); state.events.push('explosion'); state.stats.killScore += 1000;
 };
 const plateFeedback = function (state: CombatStateView, body: Point, turret: number) {
 	const at = { x: body.x + Math.cos(turret) * 24, y: body.y + Math.sin(turret) * 24, elevation: groundHeight(state.mission?.map.terrain, body) + 57 };
@@ -1807,7 +1849,7 @@ export const weaponsStep = function (state: CombatStateView, controls: Controls,
 };
 
 const groundArtilleryTarget = function (target: CombatTarget): boolean {
-	return target.kind === 'structure' || ENEMY_STATS[target.body.kind].elevation <= 42;
+	return target.kind !== 'enemy' || ENEMY_STATS[target.body.kind].elevation <= 42;
 };
 const rigWeaponRange = function (frame: FrameId, mounts: readonly WeaponMount[]): number {
 	return Math.max(0, ...mounts.map(function (mount, index) {
@@ -1830,11 +1872,15 @@ const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targe
 	// Free fire supports the commander's current sighted target. A pilot who
 	// can't reach it still fights, and a direct Attack order stays exclusive.
 	const priority = function (target: CombatTarget) {
+		if (target.kind === 'post') return 4;
 		if (target.id === state.player.targetId) return 0;
 		if (target.kind === 'structure' || target.id === state.mission?.targetId) return 1;
 		return target.id === mate.targetId ? 2 : 3;
 	};
 	const nearby = targets.filter(function (target) {
+		// Return fire locally without breaking formation or wasting standoff ordnance.
+		if (target.kind === 'post') return !keepRange && !mortarProfile(mate.frameId) && target.body.hp > 0 && target.body.cooldown > 0
+			&& distance(mate, target.body) <= Math.min(range, getRoutePostProfile(target.body.kind).range);
 		return target.body.hp > 0 && (target.kind === 'enemy' || !state.mission?.reserveFlight) && withinWeaponRange(distance(mate, target.body), range);
 	});
 	nearby.sort(function (a, b) { return priority(a) - priority(b) || distance(mate, a.body) - distance(mate, b.body) || a.id - b.id; });
@@ -1912,7 +1958,7 @@ const squadmateMoveDestination = function (state: CombatStateView, mate: Squadma
 	const terrain = state.mission?.map.terrain;
 	const navigation = groundNavigation(state);
 	const nearby = mate.fireDiscipline === 'hold' || range === 0 ? [] : targets.filter(function (contact) {
-		return contact.body.hp > 0 && (contact.kind === 'enemy' || !state.mission?.reserveFlight) && withinWeaponRange(distance(anchor, contact.body), range);
+		return contact.kind !== 'post' && contact.body.hp > 0 && (contact.kind === 'enemy' || !state.mission?.reserveFlight) && withinWeaponRange(distance(anchor, contact.body), range);
 	});
 	const hasShot = function (at: Point) {
 		return nearby.some(function (contact) { return squadmateShotClear(mate, at, contact, targets, terrain); });
@@ -2644,6 +2690,19 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 		const woundedAtDrop = mission.meridian?.operation === 'rescue' && enemy.id === mission.targetId;
 		if (withinWeaponRange(distance(enemy, nearestRig?.get(enemy.id) ?? p), awareness) || !woundedAtDrop && enemy !== commander && enemy.hp < enemy.maxHp) enemy.engaged = true;
 	}
+	if (mission?.routePosts) {
+		const rigVolumes: HitVolume[] = [];
+		for (const contact of contacts) {
+			if (contact.side === 'player' || contact.side === 'squadmate') rigVolumes.push(contact.volume);
+		}
+		const approach = { mission, rigs: rigVolumes, enemies, time: state.time, dt, damageScale: difficulty.enemyDamage };
+		for (const post of mission.routePosts) {
+			if (post.hp <= 0) continue;
+			const action = operateRoutePost(post, approach);
+			if (action === 'overrun') destroyRoutePost(state, post);
+			else if (action) state.shots.push(action);
+		}
+	}
 	if (nearestRig) for (const enemy of enemies) {
 		if (!enemy.catalog || enemy.hp <= 0 || mission && !relay && !enemy.engaged) continue;
 		const match = catalogFocus(enemy, contacts, terrain, dt);
@@ -3171,7 +3230,7 @@ const openFieldPickup = function (state: CombatStateView, mission: MissionRuntim
 	const driveField = groundNavigation(state) ?? { obstacles: [] };
 	const landingField = { obstacles: [
 		...driveField.obstacles,
-		...combatTargets(state).filter(function (target) { return target.kind === 'enemy' && target.body.kind !== 'helicopter' && target.body.kind !== 'vtol'; })
+		...combatTargets(state).filter(function (target) { return target.kind === 'post' || target.kind === 'enemy' && target.body.kind !== 'helicopter' && target.body.kind !== 'vtol'; })
 			.map(function (target) { return landingFootprint(target.body, target.radius); }),
 		...missionStructures(mission).map(function ({ body }) { return landingFootprint(body, FACILITY_RADIUS); }),
 		...(mission.captureSites ?? []).map(function (site) { return landingFootprint(site, 24); }),
