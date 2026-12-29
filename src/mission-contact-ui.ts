@@ -6,7 +6,7 @@ import { missionTransmission } from './mission-transmissions';
 import { bindPilotPortrait } from './pilot-portraits/portrait';
 
 export const contactPortrait = function (sender: MissionContact) {
-	return html`<img class="pilot-portrait" data-contact=${sender.id} ${bindPilotPortrait(sender)} alt="">`;
+	return html`<span class="pilot-portrait"><img data-contact=${sender.id} ${bindPilotPortrait(sender)} alt=""></span>`;
 };
 
 export const contactMessage = function (sender: MissionContact, message: string) {

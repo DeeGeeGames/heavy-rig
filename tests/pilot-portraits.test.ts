@@ -2,8 +2,18 @@ import { expect, test } from 'bun:test';
 import { composePortrait } from '../src/pilot-portraits/compose';
 import { femalePortraitRecipe, portraitRecipe } from '../src/pilot-portraits/identity';
 import { at, height, width, type Layers, type RGB } from '../src/pilot-portraits/model';
+import { outfitFor } from '../src/pilot-portraits/outfits';
 import { cachedPortrait, helmetPortrait } from '../src/pilot-portraits/portrait';
 import { getPilot } from '../src/pilots';
+
+test('existing recruit registrations keep their civilian and mercenary outfits', function () {
+	expect(outfitFor('recruit-v2:0:meridian:0')).toBe('flight');
+	expect(outfitFor('recruit-v2:0:meridian:1')).toBe('coveralls');
+	expect(outfitFor('recruit-v2:1:meridian:2')).toBe('radio');
+	expect(outfitFor('recruit-v2:42:meridian:0')).toBe('bomber');
+	expect(outfitFor('recruit-v2:42:meridian:1')).toBe('henley');
+	expect(outfitFor('recruit-v2:42:meridian:2')).toBe('scarf');
+});
 
 test('authored pilots and registered recruits keep their assigned facial features and hair color', function () {
 	expect(portraitRecipe('kite')).toEqual({ base: 5, eyes: 3, nose: 3, mouth: 3, hair: 2, facial: 1, hairColor: 'brown' });

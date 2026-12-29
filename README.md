@@ -157,9 +157,9 @@ Each pilot and rig can deploy once per day. Hire squadmates for 500 CR each in
 Pilots. Each planet has its own pool of three to five applicants. Each new
 applicant has a 10% chance to be female. A pilot you hire travels with the
 company. Dismissed pilots can be hired again at home.
-Pilots have 96 × 112 painted portraits in Recruitment and Roster. Their
-registration determines their features, so returning pilots keep the same face.
-The Company Commander keeps the helmet portrait.
+Pilots have 96 × 112 painted portraits in Recruitment and Roster. Returning
+pilots keep the same face and clothes, from yard coveralls to padded flight
+suits. The Company Commander keeps the helmet portrait.
 
 The first contract you stage on a ship uses its preferred lineup. The briefing
 shows which pilots, rigs and transports it will reserve. The Contract board lists
@@ -421,7 +421,8 @@ relief chart shows the generated terrain, roads, drop point, and objective sites
 Open a posting to read its briefing and stage the operation. Back returns to
 the same posting on the Board or the same story offer on Signal.
 
-Each posting shows who sent it and who pays. Open **Transmission** on a
+Each posting shows who sent it and who pays. A contact wears their own
+uniform even when relaying a job for another faction. Open **Transmission** on a
 small screen to read the contact’s side of the job. Primary orders, pay and
 standing changes are listed separately. Some contacts also send a personal
 message in the debrief.

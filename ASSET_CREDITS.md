@@ -1,5 +1,10 @@
 # Asset credits
 
+## Portrait clothing
+
+The faction uniforms, civilian clothing and mercenary gear in the portrait
+outfit atlas were created with ImageGen.
+
 ## Wayfarer bridge
 
 The painted bridge deck was created with ImageGen. The live view through its

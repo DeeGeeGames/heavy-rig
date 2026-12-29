@@ -6,6 +6,7 @@ import { loadFemalePortraitLibrary } from './female-library';
 import { femalePortraitRecipe, portraitRecipe, type PortraitId } from './identity';
 import { loadPortraitLibrary } from './library';
 import { height, width } from './model';
+import { dressPortrait, loadOutfits, outfitFor } from './outfits';
 
 export const helmetPortrait = './assets/pilots/profile-placeholder.svg';
 type PortraitPilot = { readonly id: PortraitId; readonly gender: Pilot['gender'] };
@@ -29,8 +30,7 @@ const portraitPixels = async function ({ id, gender }: GeneratedPortraitPilot) {
 	return composePortrait(library, portraitRecipe(id));
 };
 
-const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<string> {
-	const pixels = await portraitPixels(pilot);
+const portraitSurface = function () {
 	const canvas = document.createElement('canvas');
 	canvas.width = width;
 	canvas.height = height;
@@ -38,8 +38,18 @@ const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<s
 	// on a software canvas so it doesn't wait for the game's WebGL command queue.
 	const context = canvas.getContext('2d', { willReadFrequently: true });
 	if (!context) throw new Error('Pilot portrait canvas unavailable');
-	context.putImageData(new ImageData(pixels, width, height), 0, 0);
-	const url = canvas.toDataURL('image/png');
+	return context;
+};
+
+const renderPortrait = async function (pilot: GeneratedPortraitPilot): Promise<string> {
+	const [pixels, clothes] = await Promise.all([portraitPixels(pilot), loadOutfits()]);
+	const head = portraitSurface();
+	head.putImageData(new ImageData(pixels, width, height), 0, 0);
+	const outfit = outfitFor(pilot.id);
+	if (!clothes || !outfit) return head.canvas.toDataURL('image/png');
+	const portrait = portraitSurface();
+	dressPortrait(portrait, head.canvas, clothes, outfit, pilot.gender);
+	const url = portrait.canvas.toDataURL('image/png');
 	// Bound memory across campaigns and long voyages through different hiring boards.
 	if (portraits.size >= 128) {
 		const oldest = portraits.keys().next();
@@ -75,6 +85,8 @@ const showVisible = function (entries: IntersectionObserverEntry[], observer: In
 		const paint = function (url: string) {
 			if (waiting.get(target) !== pilot || !target.isConnected || url === helmetPortrait) return;
 			target.src = url;
+			// A face without its outfit is temporary. Retry when this row re-enters view.
+			if (!portraits.has(pilot.id)) return;
 			observer.unobserve(target);
 			waiting.delete(target);
 		};
