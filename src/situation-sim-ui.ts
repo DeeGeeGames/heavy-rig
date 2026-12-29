@@ -1,5 +1,6 @@
 import { html, nothing, render } from 'lit-html';
 import { getWeapon } from './arsenal';
+import { briefingContent } from './briefing';
 import { MISSION_KINDS, PLANETS } from './campaign';
 import { BIOME_NAMES, MISSION_NAMES, type MissionKind } from './campaign-types';
 import { stagedDefenseBriefing } from './defense-layout';
@@ -84,6 +85,9 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 	};
 	const refresh = function () {
 		const contract = situationContract(selection(), fieldSeed);
+		// The original contract text is also part of saved job verification.
+		const clearance = mission.value === 'clearance' ? briefingContent(contract).orders : undefined;
+		const briefing = clearance ? [...clearance.steps, clearance.optional].join(' ') : contract.briefing;
 		render(html`
 			<div class="situation-plan">
 				<div class="situation-conditions">
@@ -95,7 +99,7 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 					${picker.field('situation-tier', 'Threat tier', setup.tier, tiers, function (tier) { update({ tier }); })}
 					${picker.field('situation-time-of-day', 'Time of day', setup.timeOfDay, times, function (timeOfDay) { update({ timeOfDay }); })}
 				</div>
-				<p class="situation-briefing">${contract.kind === 'defend' ? `${stagedDefenseBriefing(contract.tier)} ` : ''}${contract.briefing}</p>
+				<p class="situation-briefing">${contract.kind === 'defend' ? `${stagedDefenseBriefing(contract.tier)} ` : ''}${briefing}</p>
 				${showSurvey() ? html`<mission-survey .contract=${contract}></mission-survey>` : ''}
 			</div>
 		`, root);

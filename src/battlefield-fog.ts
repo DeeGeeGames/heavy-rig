@@ -112,6 +112,7 @@ export const updateBattlefieldFog = function (state: CombatStateView) {
 		if (lastSeen[slot] !== time && headlights.contains(point)) lastSeen[slot] = time;
 	};
 	for (const enemy of state.enemies) if (enemy.hp > 0 && !enemy.silo) stampContact(enemy);
+	for (const post of state.mission?.routePosts ?? []) if (post.hp > 0) stampContact(post);
 	if (state.mission?.structure) stampContact(state.mission.structure);
 	for (const target of state.mission?.raidTargets ?? []) stampContact(target);
 };

@@ -66,6 +66,7 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 	const mission = initial.mission;
 	if (!mission) throw new Error('Missing Clearance field');
 	delete mission.map.terrain;
+	delete mission.routePosts;
 	const positions = [3120, 3320, 4100];
 	initial.enemies = positions.map(function (x, index): Unit {
 		return { id: index + 80, x, y: 1000, hp: 100, maxHp: 100, angle: 0, cooldown: 100, kind: 'scout', heavy: false, stationary: true, loadout: [] };
@@ -114,6 +115,28 @@ test('Clearance returns to its coarse search area when the squad loses contact w
 		if (!liveMission) throw new Error('Missing live Clearance field');
 		expect(missionNavigations(state)).toMatchObject([{ point: missionPickup(liveMission), label: 'EXTRACT' }]);
 		expect(pendingSearchWaypoints(combat.attach(initial))).toEqual([first, second]);
+	} finally { await world.dispose(); }
+});
+
+test('overrunning a roadside position earns no Clearance credit and surviving positions never delay pickup', async function () {
+	const initial = createSituationMission({ kind: 'clearance', planetId: 'meridian', tier: 1, frame: 'warden', wing: [] }, 15, 'standard');
+	const { world, combat, state } = await harness(initial);
+	try {
+		const mission = state.mission;
+		const post = mission?.routePosts?.[0];
+		if (!mission || !post) throw new Error('Missing roadside encounter');
+		expect(mission.required).toBe(state.enemies.length);
+		state.player.x = post.x; state.player.y = post.y;
+		world.update(1 / 60);
+		expect(post.hp).toBe(0);
+		expect(state.kills).toBe(0);
+		expect(state.stats.killScore).toBe(0);
+		expect(mission.progress).toBe(0);
+		for (const enemy of state.enemies) enemy.hp = 0;
+		world.update(1 / 60);
+		expect(mission.stage).toBe('extract');
+		expect(combatTargets(state).some(function (target) { return target.kind === 'post'; })).toBe(true);
+		expect(combat.attach(initial).mission?.routePosts?.[0]?.hp).toBe(post.maxHp);
 	} finally { await world.dispose(); }
 });
 

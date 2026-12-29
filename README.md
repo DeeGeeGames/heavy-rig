@@ -733,6 +733,19 @@ area of the original 4.2–4.8 by 3.45–4.14 km fields. Recovery, Priority Targ
 and Facility Demolition cover four times the original area. They put two optional
 defended outposts on the approaches to the marked target. You can head straight
 for the target and extract. Previously agreed jobs keep their original terms and layout.
+
+On those six standard mission types, watch the roads and crossings for small
+checkpoints. MG nests fire short bursts, infantry scatter when you close in,
+and armed trucks patrol a stretch of road. Keep moving to avoid sustained
+crossfire, run over a position, or shoot the red fuel drums to take out nearby
+guards. These encounters are optional even on Area Clearance. Only garrison
+kills count toward that contract.
+
+A striped radio mast can call one idle vehicle out of the garrison. Destroy it
+or get every rig out of its sight before the four-second countdown ends.
+The radio never calls in a new unit. Use **Info** to identify positions, or
+give a squadmate an **Attack Target** order to knock one out.
+
 Each system has a fixed biome. The contract seed places the drop, objectives,
 pickup and terrain. Walkers can climb hills, descend valley slopes and cross
 open gullies where the terrain permits. Free-aim weapons pitch toward the

@@ -94,7 +94,7 @@ import { getContact } from './mission-contacts';
 import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
-import { fieldContacts } from './tactical-radar';
+import { fieldContacts, spottedPosts } from './tactical-radar';
 import { isArmoredReserveRaid, TANK_DELAY_SECONDS } from './strategic-impact';
 import { isFrameId, PILOT_MONTHLY_UPKEEP, refitDays, applyRigCheat, assignPilot, assignRig, availableMountWeapons, availableWeapons, beginDeployment, buyEnhancement, buyFrame, buyTransport, buyWeapon, buyWeaponForMount, canDeploySquad, cancelWorkOrder, checkpointDeployment, getOwnedMech, queueRefit, queueRepair, queueWorkshop, quoteRepair, quoteRigSale, quoteWeaponSale, selectFrame, sellEnhancement, sellRig, sellWeapon, stageMountWeapon, workOrderFor, type DeployedPilot, type RefitDraft } from './company';
 import { dismissPilot, getPilot, getPilotStats, hirePilot } from './pilots';
@@ -376,7 +376,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		ui.radarButton.hidden = !available;
 		ui.radarButton.setAttribute('aria-expanded', String(open));
 		ui.radar.hidden = !open;
-		if (available && navigation.screen === 'playing') setHudText(radarLabel, `${String(fieldContacts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`);
+		if (available && navigation.screen === 'playing') setHudText(radarLabel, `${String(fieldContacts(state).length + spottedPosts(state).length).padStart(2, '0')} contacts ${open ? '▴' : '▾'}`);
 		if (open && navigation.screen === 'playing') {
 			const room = ui.weapons.getBoundingClientRect().top - ui.strip.getBoundingClientRect().bottom - 6;
 			ui.radar.style.maxHeight = `${Math.max(0, Math.floor(room))}px`;

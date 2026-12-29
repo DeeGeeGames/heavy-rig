@@ -1,4 +1,5 @@
 import { html, nothing, render } from 'lit-html';
+import { getRoutePostProfile } from './route-posts';
 import { pendingSearchWaypoints } from './battlefield-intel';
 import { fogLastSeenAt, pointInSquadSight } from './battlefield-fog';
 import { styleMap } from 'lit-html/directives/style-map.js';
@@ -53,6 +54,7 @@ const MOVE_VECTORS: Readonly<Record<MenuDirection, Point>> = {
 };
 
 const targetLabel = function (contact: Contact, mission: MissionRuntime | undefined): string {
+	if (contact.kind === 'post') return getRoutePostProfile(contact.body.kind).label;
 	if (contact.kind === 'structure') return missionFacilityName(mission, contact.id) ?? (contact.id === -1 ? 'Facility' : `Facility ${-contact.id - 1}`);
 	if (contact.body.brood) return contact.body.brood === 'matriarch' ? 'Matriarch' : 'Drone';
 	if (contact.body.commander) return 'Commander';

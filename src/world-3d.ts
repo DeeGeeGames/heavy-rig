@@ -6,6 +6,7 @@ import { mechScale } from './gait';
 import { createEnvironment } from './environment-3d';
 import { createEnemyDropshipViews } from './enemy-dropship-view';
 import { createMissionEnvironment } from './mission-environment';
+import { createRoutePostViews } from './route-posts-3d';
 import { standingBuildingCover, type BuildingCover } from './player-cover-contour';
 import type { MissionMap } from './campaign-types';
 import { createProjectileSmoke } from './projectile-smoke';
@@ -56,6 +57,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 	let terrainBakeFailed = false;
 	let missionMap: MissionMap | undefined;
 	let missionEnvironment: ReturnType<typeof createMissionEnvironment> | undefined;
+	let routePosts: ReturnType<typeof createRoutePostViews> | undefined;
 	let buildingCover: readonly BuildingCover[] | undefined;
 	const geometries = new Set<BufferGeometry>(); const materials = new Set<Material>();
 	const geometry = function <T extends BufferGeometry>(value: T): T { geometries.add(value); return value; };
@@ -302,9 +304,13 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			if (missionMap !== state.mission?.map || missionEnvironment?.owner !== state.mission) {
 				resetTerrainBake();
 				missionEnvironment?.dispose(); missionEnvironment = undefined; buildingCover = undefined;
+				routePosts?.dispose(); routePosts = undefined;
 				missionMap = state.mission?.map;
 				if (state.mission) {
 					missionEnvironment = createMissionEnvironment(state.mission); root.add(missionEnvironment.root);
+					if (state.mission.routePosts?.length) {
+						routePosts = createRoutePostViews(state.mission.routePosts, placeOnGround); root.add(routePosts.root);
+					}
 					buildingCover = state.mission.contract.kind === 'defend' ? [...missionEnvironment.buildingCover, relayCover] : missionEnvironment.buildingCover;
 				}
 			}
@@ -316,6 +322,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const relaySite = state.mission?.map.objective ?? { x: ARENA.relayX, y: ARENA.relayY };
 			relay.position.set(relaySite.x, groundHeight(terrain, relaySite), relaySite.y);
 			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible, state.player);
+			routePosts?.update(state.time, terrain, sight.visible);
 			const muzzles = frameEffects?.muzzles ?? [];
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
 			beacon.scale.setScalar(4 + Math.sin(state.time * 2.4) * 0.6);
@@ -503,6 +510,7 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			for (const view of siloWrecks) view.dispose();
 			for (const batch of relayBatches) batch.dispose();
 			missionEnvironment?.dispose();
+			routePosts?.dispose(); routePosts = undefined;
 			resetTerrainBake();
 			buildingCover = undefined; missionEnvironment = undefined; missionMap = undefined;
 			environment.dispose();
