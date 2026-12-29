@@ -4,6 +4,7 @@ import { GEAR } from './workshop';
 import { getFrame } from './frames';
 import { hasBastionPlate } from './frame-tactics';
 import { missionFacilityName } from './mission-site-labels';
+import { getRoutePostProfile } from './route-posts';
 import { armorColor, presentedSection, type RigArmor, type Section } from './rig-armor';
 import { armOpportunity, distance, isEnemyMech, type CombatStateView, type CombatTarget, type MountSolution, type Unit } from './simulation';
 
@@ -82,8 +83,11 @@ const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateR
 export const targetReadout = function (state: CombatStateView, target: CombatTarget, stop: TemplateResult | string, solutions: readonly MountSolution[]) {
 	const enemy = target.kind === 'enemy' ? target.body : undefined;
 	const frame = enemy?.catalog && getFrame(enemy.catalog.frameId);
-	const title = enemy && state.mission?.meridian?.b17Id === enemy.id ? 'Blackstep B-17' : frame ? `${frame.chassisName} ${frame.variant}` : enemy ? enemy.brood ?? enemy.kind.replace('-', ' ') : missionFacilityName(state.mission, target.id) ?? 'Facility';
+	const title = target.kind === 'post' ? getRoutePostProfile(target.body.kind).label
+		: enemy && state.mission?.meridian?.b17Id === enemy.id ? 'Blackstep B-17' : frame ? `${frame.chassisName} ${frame.variant}` : enemy ? enemy.brood ?? enemy.kind.replace('-', ' ') : missionFacilityName(state.mission, target.id) ?? 'Facility';
+	const hint = target.kind !== 'post' ? undefined : target.body.kind === 'fuel' ? 'Explosive · destroys nearby defenses'
+		: target.body.kind === 'radio' && state.mission?.stage === 'active' && !target.body.broadcast ? 'Destroy or break sight to stop the call' : undefined;
 	const integrity = Math.ceil(100 * target.body.hp / target.body.maxHp);
 	return html`<div class="scope-title"><strong>${title}</strong><span>${integrity}%</span><b>${Math.round(distance(target.body, state.player))} m</b></div>
-		${enemy ? rigDetail(state, enemy, stop, solutions) : nothing}`;
+		${enemy ? rigDetail(state, enemy, stop, solutions) : hint ? html`<div class="scope-cue">${hint}</div>` : nothing}`;
 };

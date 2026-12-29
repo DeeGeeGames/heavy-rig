@@ -19,6 +19,10 @@ export const fieldContacts = function (state: CombatStateView) {
 	return state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds) && enemySpotted(state, enemy); });
 };
 
+export const spottedPosts = function (state: CombatStateView) {
+	return state.mission?.routePosts?.filter(function (post) { return post.hp > 0 && pointInSquadSight(state, post); }) ?? [];
+};
+
 interface RadarScene {
 	enemies: readonly Unit[];
 	structures: ReturnType<typeof missionStructures>;
@@ -115,6 +119,8 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 		ctx.fillStyle = mate.hp > 0 ? '#8eeadd' : '#a8bcc0'; ctx.fillRect(left, top, 5, 5);
 		if (mate.hp <= 0) { ctx.fillStyle = symbolInk; ctx.fillRect(left + 1, top + 1, 3, 3); }
 	}
+	const posts = spottedPosts(state);
+	for (const post of posts) dot(post, post.kind === 'radio' ? '#ffcf6b' : '#e78a5f', 1.5);
 	for (const enemy of enemies) {
 		const priority = isPriorityTarget(state, enemy);
 		const airborne = ENEMY_STATS[enemy.kind].elevation > 42;
@@ -127,7 +133,7 @@ export const drawTacticalRadar = function (ctx: CanvasRenderingContext2D, state:
 	for (const warning of warnings) dot(warning, '#e5a46f', 4, true);
 	for (const strike of strikes) dot(strike, strike.friendly ? '#94ebe4' : '#ff8154', strike.radius / bounds.width * w, true);
 	ctx.restore();
-	ctx.font = `${couchMode ? 14 : 11}px monospace`; ctx.textAlign = 'left'; ctx.fillStyle = '#91a9a3'; ctx.fillText(`${enemies.length.toString().padStart(2, '0')} CONTACTS`, x + 9, y + h + 15);
+	ctx.font = `${couchMode ? 14 : 11}px monospace`; ctx.textAlign = 'left'; ctx.fillStyle = '#91a9a3'; ctx.fillText(`${String(enemies.length + posts.length).padStart(2, '0')} CONTACTS`, x + 9, y + h + 15);
 	if (mission?.map.terrain?.elevation) {
 		ctx.textAlign = 'right'; ctx.fillText(`ALT ${Math.round(groundHeight(mission.map.terrain, state.player))} M`, x + w - 9, y + h + 15);
 	}

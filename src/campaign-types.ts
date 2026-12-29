@@ -12,6 +12,7 @@ import type { CommanderRoute } from './commander-transfer';
 import type { StandingPayPercent } from './faction-standing';
 import type { WarzoneState } from './warzone';
 import type { TimeOfDay } from './time-of-day';
+import type { RoutePost } from './route-posts';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord' | 'directorate' | 'exchange' | 'covenant';
 export const NON_STATE_FORCES = ['Criminal crews', 'Smugglers', 'Pirate bands', 'Rogue mercenaries', 'Insurgents', 'Covert raiders'] as const;
@@ -97,6 +98,7 @@ export interface MissionRuntime {
 	fieldPickup?: Point;
 	structure: MissionStructure | undefined;
 	raidTargets?: MissionStructure[];
+	routePosts?: RoutePost[];
 	reserveFlight?: { status: 'standby' | 'grounded' | 'eliminated' } | { status: 'inbound'; dispatchedAt: number };
 	convoy?: ConvoyState;
 	captureSites?: CaptureSite[];
