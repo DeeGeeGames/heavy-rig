@@ -6,7 +6,7 @@
       "name": "games-playground",
       "dependencies": {
         "d3-contour": "4.0.3",
-        "ecspresso": "0.29.0",
+        "ecspresso": "0.29.1",
         "lit-html": "3.3.3",
         "three": "0.187.0",
       },
@@ -248,7 +248,7 @@
 
     "deep-is": ["deep-is@0.1.4", "", {}, "sha512-oIPzksmTg4/MriiaYGO+okXDT7ztn/w3Eptv/+gSIdMdKsJo0u4CfYNFJPy+4SKMuCqGw2wxnA+URMg3t8a/bQ=="],
 
-    "ecspresso": ["ecspresso@0.29.0", "", { "peerDependencies": { "howler": "^2.2.0", "pixi.js": "^8.0.0", "react": "^19.0.0", "three": "^0.184.0" }, "optionalPeers": ["howler", "pixi.js", "react", "three"] }, "sha512-RwkTNhLTbs/SJ/siOU0tZOrK0xUMEVPctuK4CazFY65CVavd5OLgYUHcjI2aDzmLQ1pkbz80iMQLhIpqO0zCaA=="],
+    "ecspresso": ["ecspresso@0.29.1", "", { "peerDependencies": { "howler": "^2.2.0", "pixi.js": "^8.0.0", "react": "^19.0.0", "three": "^0.184.0" }, "optionalPeers": ["howler", "pixi.js", "react", "three"] }, "sha512-NB8IWcbpH4NZyzzI6L+xqWBgSqGHYXMlUNd+gS5pO80CDpLeeYr9V610vtm6kImIRo8YQQ/F0gNUecisgdIuFw=="],
 
     "electron": ["electron@45.7.0", "", { "dependencies": { "@electron-internal/extract-zip": "^1.0.1", "@electron/get": "^5.0.0", "@types/node": "^24.9.0" }, "bin": { "electron": "cli.js", "install-electron": "install.js" } }, "sha512-NLIUxheb2Q0rw7f046PrNmL/ZcS16PVq3baFNS2qBkfnvB6W2KQc6vYxaUlbmWHHlQI7zagLGajCxzaXRwCxxw=="],
 
