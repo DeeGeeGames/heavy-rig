@@ -57,7 +57,13 @@ export interface Point { x: number; y: number }
 // A manual sight on an elevated surface retains the exact point under the cursor.
 export type AimPoint = Point | SpatialPoint | (Point & { controller: true }) | ((Point | SpatialPoint) & { mouseGround: Point; steeringToAim?: boolean });
 interface DriveVectors { readonly actual: Readonly<Point>; readonly target: Readonly<Point>; readonly speedLimit?: number }
-interface ArcadeWalk { readonly driveAngle: number; readonly heading?: number; readonly heldFor: number }
+interface ArcadeWalk {
+	readonly driveAngle: number;
+	readonly reverseLimited: boolean;
+	readonly heading: number | undefined;
+	readonly heldFor: number;
+	readonly releasedFor?: number;
+}
 interface BeamAim { readonly direction: Readonly<SpatialPoint>; readonly targetId: number | undefined; readonly sweeping: boolean }
 export interface Beam extends Point { slot: number; elevation?: number; origin?: SpatialPoint; contact?: boolean; squadmateId?: string; owner?: number; aim?: BeamAim }
 export interface LaserIgnition extends Beam { origin: SpatialPoint; elevation: number; direction: SpatialPoint; elapsed: number }
@@ -1217,14 +1223,19 @@ const arcadeFacing = function (p: CombatStateView['player'], input: Controls) {
 };
 
 const SIDESTEP_SECONDS = .25;
-const WALK_AIM_LIMIT = 85 * Math.PI / 180;
+const MOVING_WALK_SPEED = 5;
+const REVERSE_EXIT = TARGETING_LIMIT - Math.PI / 18;
+const WALK_START = { reverseEnter: TARGETING_LIMIT, aimLimit: 85 * Math.PI / 180 };
+// Perpendicular screen inputs can be 120° apart on the ground. At 121°
+// the 33° between legs and travel still lets the feet leave a flat sidestep.
+const WALK_MOVING = { reverseEnter: 121 * Math.PI / 180 + 1e-9, aimLimit: 88 * Math.PI / 180 };
 
-const walkFacing = function (legs: number, aim: number, walk: ArcadeWalk, backing: boolean, turn: number) {
+const walkFacing = function (legs: number, aim: number, walk: ArcadeWalk, backing: boolean, turn: number, aimLimit: number) {
 	// During a tap, keep the feet planted unless the torso needs room.
 	const current = angleDelta(aim, legs);
 	const preferred = walk.heading === undefined ? 0 : walk.heldFor <= SIDESTEP_SECONDS ? current
 		: angleDelta(aim, walk.heading + (backing ? Math.PI : 0));
-	const goal = clamp(preferred, -WALK_AIM_LIMIT, WALK_AIM_LIMIT);
+	const goal = clamp(preferred, -aimLimit, aimLimit);
 	// Stay in aim-relative space. The shortest world turn can take an
 	// otherwise reachable shot through the blind sector behind the rig.
 	return legs + clamp(goal - current, -turn, turn);
@@ -1232,8 +1243,10 @@ const walkFacing = function (legs: number, aim: number, walk: ArcadeWalk, backin
 
 const steerArcade = function (p: CombatStateView['player'], heading: number | undefined, aim: number | null | undefined, rate: number, dt: number) {
 	const turn = rate * dt;
+	let reverseLimited = p.arcadeWalk?.reverseLimited ?? Boolean(p.arcadeBacking);
 	if (heading === undefined && Math.abs(p.speed) < .5 && !p.throttle) {
 		p.arcadeBacking = false;
+		reverseLimited = false;
 		// After coasting to a stop without a lock, the next push is relative
 		// to the visible legs, even if they finished a turn away from aim.
 		if (aim === undefined && p.arcadeWalk) p.arcadeWalk = undefined;
@@ -1242,26 +1255,44 @@ const steerArcade = function (p: CombatStateView['player'], heading: number | un
 	// speeds, including when the right stick briefly crosses neutral.
 	const walk = p.arcadeWalk;
 	let driveAngle = walk?.driveAngle ?? p.angle;
-	if (aim === undefined) {
-		if (heading !== undefined) {
-			// Separate enter and exit angles keep diagonal retreats from flipping the legs.
-			p.arcadeBacking = Math.abs(angleDelta(driveAngle, heading)) > (p.arcadeBacking ? 1.91 : 2.25);
-			const facing = heading + (p.arcadeBacking ? Math.PI : 0);
-			driveAngle += clamp(angleDelta(driveAngle, facing), -turn, turn);
-			p.angle = walk ? p.angle + clamp(angleDelta(p.angle, facing), -turn, turn) : driveAngle;
-		}
-		if (walk) p.arcadeWalk = { driveAngle, heldFor: 0 };
-		return driveAngle;
-	}
-	if (aim !== null) driveAngle += clamp(angleDelta(driveAngle, aim), -turn, turn);
-	if (heading !== undefined) p.arcadeBacking = Math.abs(angleDelta(driveAngle, heading)) > (p.arcadeBacking ? TARGETING_LIMIT - Math.PI / 18 : TARGETING_LIMIT);
+	const forwardAtReverseSpeed = walk?.reverseLimited && !p.arcadeBacking;
 	// Adjacent keyboard directions are up to 60° apart on the ground.
 	// A sharper change starts a fresh sidestep.
 	const continuing = heading !== undefined && walk?.heading !== undefined && Math.abs(angleDelta(walk.heading, heading)) <= Math.PI / 3 + 1e-9;
-	const next = heading === undefined ? { driveAngle, heldFor: 0 }
-		: { driveAngle, heading, heldFor: (continuing ? walk.heldFor : 0) + dt };
+	if (aim === undefined) {
+		const releasedFor = (walk?.releasedFor ?? 0) + dt;
+		if (heading !== undefined) {
+			// Separate enter and exit angles keep diagonal retreats from flipping the legs.
+			reverseLimited = Math.abs(angleDelta(driveAngle, heading)) > (reverseLimited ? 1.91 : 2.25);
+			const facing = heading + (reverseLimited ? Math.PI : 0);
+			driveAngle += clamp(angleDelta(driveAngle, facing), -turn, turn);
+			// Give a forward stride the tap window to survive Point crossing
+			// neutral. The drive keeps steering at the original retreat speed.
+			const keepStride = forwardAtReverseSpeed && continuing && reverseLimited && releasedFor <= SIDESTEP_SECONDS;
+			if (!keepStride) {
+				p.arcadeBacking = reverseLimited;
+				p.angle = walk ? p.angle + clamp(angleDelta(p.angle, facing), -turn, turn) : driveAngle;
+			}
+		}
+		if (walk) p.arcadeWalk = { driveAngle, reverseLimited, heading, heldFor: 0, releasedFor };
+		return driveAngle;
+	}
+	if (aim !== null) driveAngle += clamp(angleDelta(driveAngle, aim), -turn, turn);
+	const limits = p.speed >= MOVING_WALK_SPEED ? WALK_MOVING : WALK_START;
+	if (heading !== undefined) {
+		const offset = Math.abs(angleDelta(driveAngle, heading));
+		// The drive can lag a moving sight, especially after Point crosses
+		// neutral. Keep an established forward stride while the sight permits it.
+		const walkOffset = forwardAtReverseSpeed && aim !== null
+			? Math.min(offset, Math.abs(angleDelta(aim, heading))) : offset;
+		// Keep the original speed penalty even when the legs can keep walking forward.
+		reverseLimited = offset > (reverseLimited ? REVERSE_EXIT : TARGETING_LIMIT);
+		p.arcadeBacking = walkOffset > (p.arcadeBacking ? REVERSE_EXIT : limits.reverseEnter);
+	}
+	const heldFor = heading === undefined ? 0 : (continuing ? walk.heldFor : 0) + dt;
+	const next = { driveAngle, reverseLimited, heading, heldFor };
 	p.arcadeWalk = next;
-	if (aim !== null) p.angle = walkFacing(p.angle, aim, next, Boolean(p.arcadeBacking), turn);
+	if (aim !== null) p.angle = walkFacing(p.angle, aim, next, Boolean(p.arcadeBacking), turn, limits.aimLimit);
 	return driveAngle;
 };
 
@@ -1392,7 +1423,8 @@ export const movementStep = function (state: CombatStateView, input: Controls, d
 		targetHeading = heading ?? p.travelAngle ?? p.angle;
 		const strafe = targetHeading - driveAngle;
 		const side = Math.sin(strafe) ** 2;
-		const limit = (p.arcadeBacking ? frame.reverseSpeed : frame.speed) * weight.modifier;
+		const reverseLimited = p.arcadeWalk?.reverseLimited ?? p.arcadeBacking;
+		const limit = (reverseLimited ? frame.reverseSpeed : frame.speed) * weight.modifier;
 		speedLimit = limit * (1 - (.38 + .22 * mass) * side) * speedMultiplier(demand, strafe);
 		targetSpeed = p.throttle * speedLimit;
 		const acceleration = (input.stop ? 4.8 : demand ? 1.95 : 3.3) * (1 - .46 * mass) * rigStats(p.build).mobility;

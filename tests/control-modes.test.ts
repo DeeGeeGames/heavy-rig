@@ -72,6 +72,45 @@ describe('control modes', function () {
 		expect(heavy).toBeGreaterThan(0);
 		expect(heavy).toBeLessThan(light);
 	});
+	test('a circling stride keeps the retreat speed penalty through a brief release of Point aim', function () {
+		const state = createState({ frame: 'warden' }), p = state.player;
+		p.y = 350; p.angle = p.turret = 0;
+		let bearing = 0;
+		const drive = function (degrees: number, ticks: number, faceAim = true) {
+			for (let tick = 0; tick < ticks; tick++) {
+				// Keep circling while the right stick crosses neutral and the drive catches up.
+				bearing += .1 * Math.PI / 180;
+				const heading = bearing + degrees * Math.PI / 180;
+				const aim = { x: p.x + 300 * Math.cos(bearing), y: p.y + 300 * Math.sin(bearing), controller: true } as const;
+				movementStep(state, { ...idle, aim, heading, throttleTarget: 1, faceAim }, 1 / 60);
+			}
+			const limit = p.driveVectors?.speedLimit;
+			if (limit === undefined) throw new Error('Missing Arcade speed limit');
+			return limit;
+		};
+		const retreat = drive(120, 180);
+		expect(p.arcadeBacking).toBe(true);
+		drive(60, 180);
+		expect(drive(120, 180)).toBeCloseTo(retreat);
+		expect(p.arcadeBacking).toBe(false);
+		for (const heading of [120, 110]) {
+			const limit = drive(heading, 60);
+			drive(heading, 15, false);
+			expect(p.arcadeBacking).toBe(false);
+			expect(drive(heading, 60)).toBeCloseTo(limit);
+			expect(p.arcadeBacking).toBe(false);
+		}
+		drive(130, 120);
+		expect(p.arcadeBacking).toBe(true);
+		drive(110, 1);
+		expect(p.arcadeBacking).toBe(true);
+		drive(100, 1);
+		expect(p.arcadeBacking).toBe(false);
+		drive(120, 120);
+		drive(120, 240, false);
+		expect(p.arcadeBacking).toBe(true);
+		expect(angleDelta(bearing, p.angle)).toBeCloseTo(-Math.PI / 3);
+	});
 	test('Arcade starts sideways on the first tick and coasts on that line when released mid-turn', function () {
 		const state = createState(); const p = state.player;
 		const start = { x: p.x, y: p.y };

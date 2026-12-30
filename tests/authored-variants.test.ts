@@ -392,6 +392,39 @@ test.each(['kestrel', 'specter'] as const)('%s keeps its balance through reversa
 	} finally { model.dispose(); remove(); factory.dispose(); }
 });
 
+test('Arcade keeps a circling stride through a diagonal key change and recovers after a sharp turn', async function () {
+	const factory = await loadChassis('warden');
+	const remove = factory.install();
+	try {
+		const state = createState({ frame: 'warden' }), p = state.player;
+		Object.assign(p, { x: 650, y: 350, angle: 0, turret: 0 });
+		const drive = function (degrees: number) {
+			const heading = degrees * Math.PI / 180;
+			let shuffled = false;
+			for (let tick = 0; tick < 180; tick++) {
+				const aim = { x: p.x + 300, y: p.y };
+				const input: Controls = { drive: 0, turn: 0, stop: false, aim, arcadeMouseAim: aim,
+					heading, throttleTarget: 1, fire: [false, false, false, false], coolant: false };
+				coolingStep(state, input, 1 / 60);
+				movementStep(state, input, 1 / 60);
+				const gait = state.authoredPose?.gait;
+				if (!gait) throw new Error('Missing walking pose');
+				if (gait.sideStepping) shuffled = true;
+			}
+			return shuffled;
+		};
+		// With northeast aim, D and D+S are 60° and 120° from the sight on the ground.
+		drive(60);
+		expect(drive(120)).toBe(false);
+		expect(p.turret).toBeCloseTo(0);
+		// Coming from the opposite side needs short steps, then a return to walking.
+		drive(-90);
+		expect(drive(120)).toBe(true);
+		expect(state.authoredPose?.gait?.sideStepping).toBe(false);
+		expect(p.arcadeBacking).toBe(false);
+	} finally { remove(); factory.dispose(); }
+});
+
 test('Maul plants its long treads across both the foot and the crest of a bank', async function () {
 	const factory = await loadChassis('maul');
 	const model = factory.create();
