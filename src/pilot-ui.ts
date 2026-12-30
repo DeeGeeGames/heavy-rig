@@ -1,3 +1,4 @@
+import { rarityLabel } from './rarity-ui';
 import { buildDetails } from './workshop-ui';
 import { squadAssignment, squadNames, squadStatus } from './contract-assignments';
 import { canSplit, quickLineups, squadShortage } from './quick-lineup';
@@ -37,7 +38,7 @@ const pilotIdentity = function (pilot: Pilot, label: string) {
 };
 
 const frameKit = function (mech: OwnedMech) {
-	return buildDetails(mech.build) + ' · ' + mech.loadout.map(function (weapon) { return weapon ? getWeapon(weapon).name : 'Empty mount'; }).join(' · ');
+	return html`${buildDetails(mech.build)} · ${mech.loadout.map(function (weapon) { return weapon ? getWeapon(weapon).name : 'Empty mount'; }).join(' · ')}`;
 };
 
 const slotName = function (slot: number, planned: boolean) { return planned ? `Seat ${slot + 1}` : slot === 0 ? 'Player' : `Wing ${slot}`; };
@@ -256,7 +257,7 @@ const squadPane = function (campaign: Campaign, actions: CompanyActions, pick: (
 				<span class="eyebrow">${isLead ? 'Field lead' : slotName(slot, planned)}</span>
 				${slot === 0 && !planned ? html`<strong class="squad-player">${pilot?.callsign ?? 'Player'}</strong>` : html`<button class="squad-seat-choice" data-choose-pilot=${slot} aria-label=${pilot ? `${pilot.callsign} · change pilot` : `${slotName(slot, planned)} · add pilot`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'pilot' }); }}><b>${pilot?.callsign ?? 'Add pilot'}</b><small>${pilot ? flightRole(campaign, pilot) : 'EMPTY SLOT'}</small></button>`}
 				${pilot ? html`
-						<button class="squad-seat-choice squad-rig-choice" data-choose-rig=${slot} aria-label=${mech ? `${rigName(mech.frameId)} · change rig` : `${slotName(slot, planned)} · assign rig`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'rig' }); }}><b>${mech ? rigName(mech.frameId) : 'Assign rig'}</b>${mech ? html`<small>${mech.build.rarity} · ${Math.ceil(mech.integrity)}% INTEGRITY</small>` : ''}</button>
+						<button class="squad-seat-choice squad-rig-choice" data-choose-rig=${slot} aria-label=${mech ? `${rigName(mech.frameId)} · change rig` : `${slotName(slot, planned)} · assign rig`} ?disabled=${Boolean(campaign.deployed)} @click=${function () { pick({ slot, kind: 'rig' }); }}><b>${mech ? rigName(mech.frameId) : 'Assign rig'}</b>${mech ? html`<small>${rarityLabel(mech.build.rarity)} · ${Math.ceil(mech.integrity)}% INTEGRITY</small>` : ''}</button>
 					${mech ? html`<p>${frameKit(mech)}${coordination ? html`<br><strong>${coordinationText(coordination)} ${live ? 'wing tracking' : 'crew effectiveness'} from coordination</strong>` : ''}</p>` : ''}
 					${issue || !mech ? html`<p class="squad-readiness">${issue ?? 'Rig required or bench this pilot.'}</p>` : ''}
 					${review && !review.live && mech ? html`<button class="squad-lead-choice" data-assign-lead=${pilot.id} aria-pressed=${isLead} @click=${function () { actions.assignLead(pilot.id); }}>${isLead ? 'Leading' : 'Make lead'} · ${pilot.leadership}/5</button>` : ''}

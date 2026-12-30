@@ -1,5 +1,6 @@
+import { RARITY_COLORS, rarityLabel } from './rarity-ui';
 import { rigFrame, rigStats } from './rig-stats';
-import { buildDetails, capacityLabel, gearPanes, workshopPane } from './workshop-ui';
+import { buildDetails, buildItems, capacityLabel, gearPanes, workshopPane } from './workshop-ui';
 import { quoteWorkshop, type WorkshopPlan } from './workshop';
 import { squadAssignment, type AssignmentChange } from './contract-assignments';
 import { carrierName, type CarrierId } from './carriers';
@@ -300,7 +301,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 				const job = workOrderFor(campaign, owned.frameId);
 				const { pilot, reservation } = rigAssignment(campaign, actions.shipId, owned.frameId);
 				const issue = job ? `READY DAY ${job.readyDay}` : owned.integrity <= 0 ? 'REPAIR REQUIRED' : deploymentIssue(campaign, owned.frameId) ? 'CHECK LOADOUT' : undefined;
-				return html`<button class="fleet-frame" data-owned-frame=${owned.frameId} aria-pressed=${owned.frameId === campaign.selectedFrame} ?disabled=${Boolean(campaign.transit)} @click=${function () { actions.selectFrame(owned.frameId); }} style="--frame-color:${definition.color}">
+				return html`<button class="fleet-frame" data-owned-frame=${owned.frameId} aria-pressed=${owned.frameId === campaign.selectedFrame} ?disabled=${Boolean(campaign.transit)} @click=${function () { actions.selectFrame(owned.frameId); }} style="--frame-color:${RARITY_COLORS[owned.build.rarity]}">
 					<span>${definition.mass}T / ${capacityLabel(owned.build)}</span><b>${rigName(owned.frameId)}</b><small>${definition.variantName}${pilot ? ` · ${pilot}` : ''}</small>
 					${renderHullIntegrity(owned.integrity)}
 					<small class=${reservation ? 'rig-reserved' : nothing}>${[reservation, issue].filter(Boolean).join(' · ') || 'AVAILABLE'}</small>
@@ -311,7 +312,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 		{ id: 'condition', label: 'Condition', items: [
 			html`<div style="--frame-color:${frame.color}"><span class="eyebrow">${frame.role.toUpperCase()} / FRAME ${frame.designation}</span><h2>${rigName(mech.frameId)}</h2><p class="workspace-copy">${frame.variantName} · ${selected.summary || 'Unassigned'}</p></div>`,
 			renderHullIntegrity(mech.integrity),
-			...textItems(buildDetails(mech.build)),
+			...buildItems(mech.build),
 			html`<dl class="frame-specifications"><dt>CRUISE</dt><dd>${Number(frame.speed.toFixed(1))} m/s</dd><dt>COOLING</dt><dd>${Number(frame.cooling.toFixed(2))} heat/s</dd><dt>BASE MASS</dt><dd>${massLabel(frame.mass)} incl. fixed equipment</dd><dt>RECOMMENDED</dt><dd>${massLabel(frame.recommendedMass)}</dd></dl>`,
 			...textItems(`INSTALLED: ${loadSummary(frame.id, mech.loadout, mech.reserves, mech.build)}`),
 			...textItems(hardpointSummary(frame.id)), ...textItems(frame.tradeoff),
@@ -346,8 +347,8 @@ const salePanes = function (campaign: Campaign, view: CompanyView, actions: Comp
 	});
 	const hulls = getRigSaleOffers(campaign).map(function ({ rig, quote }) {
 		const frame = getFrame(rigFrameId(rig.frameId));
-		return { kind: 'rig' as const, id: rig.frameId, name: rigName(rig.frameId), color: frame.color,
-			summary: `${rig.build.rarity} · ${integrityLabel(rig.integrity)} hull · ${quote.issue ?? frame.variantName}`, rig, frame, quote };
+		return { kind: 'rig' as const, id: rig.frameId, name: rigName(rig.frameId), color: RARITY_COLORS[rig.build.rarity],
+			summary: html`${rarityLabel(rig.build.rarity)} · ${integrityLabel(rig.integrity)} hull · ${quote.issue ?? frame.variantName}`, rig, frame, quote };
 	});
 	const selected = spares.find(function (item) { return item.id === view.sale; })
 		?? hulls.find(function (item) { return item.id === view.sale; }) ?? spares[0] ?? hulls[0];
@@ -378,7 +379,7 @@ const salePanes = function (campaign: Campaign, view: CompanyView, actions: Comp
 			<dt>REPAIR DEDUCTION</dt><dd>${selected.quote.repairCost > 0 ? '−' : ''}${creditsLabel(selected.quote.repairCost)}</dd>
 			<dt>HULL OFFER · ${selected.quote.rate}%</dt><dd>${creditsLabel(selected.quote.price - selected.quote.extras)}</dd>
 			<dt>FITTED GEAR · 50%</dt><dd>${creditsLabel(selected.quote.extras)}</dd></dl>`,
-		...textItems(buildDetails(selected.rig.build)), ...textItems('Fitted enhancements sell with the hull. Remove any you want to keep in the Workshop.'),
+		...buildItems(selected.rig.build), ...textItems('Fitted enhancements sell with the hull. Remove any you want to keep in the Workshop.'),
 		html`<div><span class="eyebrow">FITTED WEAPONS RETURN TO STORES</span>${selected.rig.loadout.some(function (id) { return id !== null; })
 			? html`<dl class="frame-specifications market-loadout">${numberedHardpoints(selected.frame.id).map(function ({ slot, number }) {
 				const id = selected.rig.loadout[slot];
@@ -485,7 +486,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 				return html`<button class="catalogue-item" data-market-weapon=${item.id} data-weapon-tier=${item.tier} style="--item-color:${getWeaponTier(item.tier).color}" aria-pressed=${item.id === weapon.id} @focus=${inspect} @click=${inspect}><span><b>${item.name}</b><small>${weaponClassLabel(item.family, item.size)} · ${campaign.inventory[item.id]} owned</small></span><span>${creditsLabel(weaponOfferPrice(item.id, pricePercent, campaign))}</span></button>`;
 			}) : rigs.map(function ({ frame: item, offer: listing }) {
 				const inspect = select(function () { view.frame = item.id; });
-				return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${item.color}" aria-pressed=${item.id === frame.id} @focus=${inspect} @click=${inspect}><span><b>${item.chassisName} ${item.variant}</b><small>${capacityLabel(listing.build)} · ${listing.factory ? 'Factory' : integrityLabel(listing.integrity) + ' hull'}</small></span><span>${creditsLabel(listing.price)}</span></button>`;
+				return html`<button class="catalogue-item" data-market-frame=${item.id} style="--item-color:${RARITY_COLORS[listing.build.rarity]}" aria-pressed=${item.id === frame.id} @focus=${inspect} @click=${inspect}><span><b>${item.chassisName} ${item.variant}</b><small>${capacityLabel(listing.build)} · ${listing.factory ? 'Factory' : integrityLabel(listing.integrity) + ' hull'}</small></span><span>${creditsLabel(listing.price)}</span></button>`;
 			})),
 			...textItems(weaponMarket ? 'Stock changes after a jump or contract settlement. Purchases arrive in stores for a Rig Bay refit.' : 'Compare tuning points and slots even on identical rigs. Industrial markets favor rarer hulls. Check secondhand gear for damage.'),
 		] },
@@ -503,7 +504,7 @@ const marketPanes = function (root: HTMLElement, campaign: Campaign, view: Compa
 		] : [
 			html`<div class="market-rig-heading"><div><span class="eyebrow">${frame.mass}T / ${frame.role.toUpperCase()}</span><h2>${frame.chassisName} ${frame.variant}</h2><p class="workspace-copy">${frame.variantName} · ${owned} owned</p></div><canvas data-market-model=${frame.id} aria-label=${`${frame.name} rig preview`}></canvas></div>`,
 			renderHullIntegrity(offer.integrity),
-			...textItems(`${offer.factory ? 'Factory' : 'Secondhand'} · ${buildDetails(offer.build)}`),
+			...buildItems(offer.build, offer.factory ? 'Factory · ' : 'Secondhand · '),
 			html`<dl class="frame-specifications"><dt>FULL REPAIR</dt><dd>${creditsLabel(offer.restorationCost)} · ${daysLabel(repairDays(offer.integrity))}</dd></dl>`,
 			...textItems(frame.description), ...textItems(frame.tradeoff),
 			html`<dl class="frame-specifications"><dt>BASE MASS</dt><dd>${massLabel(frame.mass)}</dd><dt>RECOMMENDED WEIGHT</dt><dd>${massLabel(frame.recommendedMass)}</dd></dl>`,
@@ -550,7 +551,12 @@ const engineeringPanes = function (campaign: Campaign, actions: CompanyActions):
 				const mech = getOwnedMech(campaign, order.frameId);
 				const quote = order.kind === 'workshop' && mech ? quoteWorkshop(mech, order.plan) : undefined;
 				const frame = getFrame(rigFrameId(order.frameId)); const total = order.readyDay - order.startedDay;
-				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : order.kind === 'workshop' ? 'TUNING & GEAR' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...textItems(order.kind === 'workshop' ? `${creditsLabel(order.cost)} paid · ${quote ? buildDetails(quote.target) : ''}` : order.kind === 'repair' ? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.` : `${frame.name} refit: ${numberedHardpoints(frame.id).map(function ({ hardpoint, slot, number }) { const weapon = order.loadout[slot]; return `${number}. ${hardpoint.name} (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}): ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`), ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves, mech?.build)} ${supplySummary(frame.id, order.loadout, order.reserves, mech?.build)}`) : [])];
+				const details = order.kind === 'workshop'
+					? quote ? buildItems(quote.target, `${creditsLabel(order.cost)} paid · `) : textItems(`${creditsLabel(order.cost)} paid`)
+					: textItems(order.kind === 'repair'
+						? `${frame.name}: restore integrity to ${order.targetIntegrity}%. Weapons stay installed.`
+						: `${frame.name} refit: ${numberedHardpoints(frame.id).map(function ({ hardpoint, slot, number }) { const weapon = order.loadout[slot]; return `${number}. ${hardpoint.name} (${weaponClassLabel(hardpoint.family, hardpoint.maxSize)}): ${weapon ? getWeapon(weapon).name : 'Empty'}`; }).join(' · ')}`);
+				return [html`<article class="work-order" data-work-order=${order.frameId}><div class="work-order-heading"><div><span class="eyebrow">${order.kind === 'repair' ? 'RESTORATION' : order.kind === 'workshop' ? 'TUNING & GEAR' : 'WEAPON REFIT'}</span><h3>${rigName(order.frameId)}</h3></div><strong>${daysLabel(order.readyDay - campaign.day)}</strong></div><div class="work-order-dates"><span>STARTED ${order.startedDay}</span><b>READY DAY ${order.readyDay}</b></div><div class="track"><i style="width:${total > 0 ? (campaign.day - order.startedDay) / total * 100 : 100}%"></i></div></article>`, html`<div class="work-order-actions"><button class="secondary" data-cancel-work=${order.frameId} ?disabled=${Boolean(campaign.transit) || Boolean(campaign.deployed)} @click=${function () { actions.cancelWork(order.frameId); }}>CANCEL ${rigName(order.frameId)} ORDER</button></div>`, ...details, ...(order.kind === 'refit' ? textItems(`PENDING: ${loadSummary(frame.id, order.loadout, order.reserves, mech?.build)} ${supplySummary(frame.id, order.loadout, order.reserves, mech?.build)}`) : [])];
 			})].concat(textItems('Cancellation refunds workshop payments and leaves the original condition and loadout unchanged. Elapsed days are not refunded.')), actions: html`<button class="secondary" @click=${function () { actions.navigate('mechbay'); }}>RETURN TO RIG BAY →</button>` },
 		{ id: 'condition', label: 'Condition', scrollable: true, items: [
 			...textItems(localCommerceText(terms)),
@@ -607,7 +613,7 @@ export const renderCompany = function (root: HTMLElement, campaign: Campaign, sc
 	const repairRefused = screen === 'mechbay' && mech && mech.integrity < 100 && localCommerce(campaign).pricePercent === null;
 	const installedWeight = mech && frame ? frameWeight(frame.id, loadedMounts(mech.loadout, mech.reserves, mech.build)) : undefined;
 	const hero = screen === 'mechbay' && mech && frame ? html`
-		<div class="hangar-heading"><div><span class="eyebrow">${mech.build.rarity} / ${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${mech.frameId === B17_RIG_ID ? html`<span class="eyebrow">PROVING GROUND</span>` : supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${rigAssignment(campaign, actions.shipId, mech.frameId).pilot ?? 'UNASSIGNED'}</span>`}</div>
+		<div class="hangar-heading"><div><span class="eyebrow">${rarityLabel(mech.build.rarity)} / ${frame.mass}T / ${frame.variantName}</span><h2>${rigName(mech.frameId)} <small>/ ${frame.designation}</small></h2></div>${mech.frameId === B17_RIG_ID ? html`<span class="eyebrow">PROVING GROUND</span>` : supportsMechSkin(frame.id) ? html`<button class="hangar-livery" ?disabled=${locked || Boolean(campaign.deployed)} @click=${function () { selectWorkspacePane(root, 'livery'); const target = root.querySelector<HTMLElement>('[data-mech-skin][aria-pressed="true"]'); if (target) { revealWorkspaceElement(target); target.focus({ preventScroll: true }); } }}>LIVERY</button>` : html`<span class="eyebrow">${rigAssignment(campaign, actions.shipId, mech.frameId).pilot ?? 'UNASSIGNED'}</span>`}</div>
 		<div class="hangar-model">${renderHangarStage(frame, true)}</div>
 		<div class="hangar-service">
 			${renderHullIntegrity(mech.integrity)}

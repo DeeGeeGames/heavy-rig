@@ -1588,7 +1588,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const offer = getFrameOffer(shown, id);
 				confirm(function () {
 					if (companyAtRender === campaign) updateLocal(purchase, `${rigName(id)} purchased at ${offer.integrity}% hull integrity. Select it in the Rig Bay or repair it in Engineering.`);
-				}, 'BUY RIG', `${buildDetails(offer.build)}. ${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.`, `BUY ${rigName(id)}?`);
+				}, 'BUY RIG', html`<p id="confirm-copy" data-dialog-text>${buildDetails(offer.build)}. ${offer.price.toLocaleString()} CR as-is at ${offer.integrity}% hull integrity. Full hull repair costs ${offer.restorationCost.toLocaleString()} CR in Engineering. Includes standard ammunition and ${offer.loadout.map(function (weapon) { return getWeapon(weapon).name; }).join(', ')}.</p>`, `BUY ${rigName(id)}?`);
 			},
 			buyTransport: function (kind) {
 				const shown = local;
