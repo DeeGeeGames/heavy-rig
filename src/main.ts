@@ -80,7 +80,7 @@ import { formSquad } from './quick-lineup';
 import { planAssignmentChange, type AssignmentChange } from './contract-assignments';
 import { distinctions } from './company-records';
 import { isLifeline, isLocalDispatch } from './lifeline';
-import { charterReport, isCharter } from './charter';
+import { charterReport, isCharter, secondSeat } from './charter';
 import { receiptText, setContractTerms } from './contract-terms';
 import { frontNews } from './front-intel';
 import { pilotServiceReport } from './pilot-service';
@@ -89,7 +89,8 @@ import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { getSystemIntel, tripDays } from './universe';
 import { deploymentSummary, financeLaunch, financeTravel, launchLoanQuote, loanSummary, repayLoan, travelLoanQuote } from './deployment-fees';
-import { contactReply } from './mission-contact-ui';
+import { missionTransmission } from './mission-transmissions';
+import { contactMessage, contactReply } from './mission-contact-ui';
 import { getContact } from './mission-contacts';
 import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
@@ -1278,6 +1279,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (navigation.auxiliary === 'squad-orders' && !navigation.transitioning && !squadOrders.cancelPick()) closeAuxiliary();
 	};
 	const openConfirmation = function (action: () => void, label: string, title: string) {
+		element('confirm-context').textContent = 'CURRENT OPERATION';
+		element('confirm-action').removeAttribute('data-menu-initial');
 		element('confirm-cancel').textContent = 'CANCEL';
 		confirmedAction = action; element('confirm-action').textContent = label; element('confirm-title').textContent = title; showAuxiliary('confirm');
 	};
@@ -1357,8 +1360,19 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		refreshCompany();
 		focusCompany(`[data-loadout-slot="${slot}"]`);
 	};
+	const reviewContract = function (id: string) {
+		destination = aboard().planetId;
+		selectedContract = id;
+		briefingOrigin = 'board';
+		navigateShip('bridge', undefined, false, undefined, function () {
+			const bridge = element('bridge');
+			selectWorkspacePane(bridge, 'board', true);
+			const row = Array.from(bridge.querySelectorAll<HTMLButtonElement>('.contract-card')).find(function (card) { return card.value === id; });
+			row?.click();
+		});
+	};
 	const showCommandDeck = function (ship = aboard(), id = shipId, focus = lastBridgeStation) {
-		commandDeck.show(ship, id, focus, { department: function (screen, view) {
+		commandDeck.show(ship, id, focus, { reviewContract, department: function (screen, view) {
 			if (view === 'board') { destination = ship.planetId; selectedContract = undefined; }
 			navigateShip(screen, view);
 		}, openGameMenu });
@@ -1816,6 +1830,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				destination = id; selectedContract = undefined;
 				refreshCampaign();
 			},
+			reviewContract,
 			previewContract: function (id) { selectedContract = id; },
 			selectContract: function (id, origin, opener) {
 				if (getTransmission(campaign)?.offers.some(function (step) { return step.contract.id === id; })) destination = campaign.planetId;
@@ -2123,6 +2138,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const other = save.slot === 'campaign' ? 'Career' : 'Campaign';
 		return `The ${steamSaves ? 'Steam' : 'local'} ${mode} save is incompatible or unreadable. ${other} and settings will be kept.${steamSaves ? ' Steam Cloud can sync this replacement to other devices.' : ''}`;
 	};
+	const hailDrywellYard = function () {
+		const { contact } = missionTransmission(secondSeat);
+		confirm(function () { reviewContract(secondSeat.id); }, 'REVIEW CONTRACT →', html`
+			${contactMessage(contact, 'Flying solo, Commander? My crew left a flight recorder in the dry wash. Bring it back and I’ll throw in a battered Specter and a drop pod. Hire a pilot and you’ll have someone watching your back.')}
+			<strong class="yard-reward">${secondSeat.reward.toLocaleString()} CR · Specter A at 65% · Drop pod</strong>
+		`, secondSeat.title);
+		element('confirm-context').textContent = 'INCOMING TRANSMISSION';
+		element('confirm-action').setAttribute('data-menu-initial', '');
+		element('confirm-cancel').textContent = 'MAYBE LATER';
+	};
 	const startCompany = function (slot: CompanySlot) {
 		const save = companies.get(slot);
 		if (!save.rejectedRevision && showSteamSaveIssue(save)) return;
@@ -2132,7 +2157,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined;
 				lastBridgeStation = 'starmap';
 				resetEditor();
-				if (slot === 'career') toShip(); else startIntro();
+				if (slot === 'career') toShip(hailDrywellYard); else startIntro();
 			}, action);
 		};
 		if (!save.company && !save.requiresReplacement) { start('new'); return; }

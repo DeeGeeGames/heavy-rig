@@ -31,6 +31,7 @@ const stationsWithLabels = SHIP_SECTIONS.map(function (section, index) {
 });
 
 interface BridgeActions {
+	reviewContract: (id: string) => void;
 	department: (screen: ShipScreen, view?: ShipView) => void;
 	openGameMenu: () => void;
 }
@@ -86,6 +87,10 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 		show: function (ship: Campaign, shipId: CarrierId, focus: ShipDepartment, actions: BridgeActions) {
 			if (root.hidden) { cues?.clear(); discardDeparture(); }
 			const goal = nextObjective(ship, shipId);
+			const reviewGoal = function () {
+				if (goal.contractId) actions.reviewContract(goal.contractId);
+				else actions.department(goal.screen, goal.view);
+			};
 			const planet = ship.transit ? undefined : getPlanet(ship.planetId);
 			const location = ship.transit ? getPlanet(ship.transit.destination).name + ' · ' + ship.transit.remainingDays + 'd' : planet?.name;
 			render(html`
@@ -136,8 +141,12 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 				<footer class="deck-priority">
 					<button class="deck-log" @click=${function () { actions.department('bridge', 'journal'); }}>COMPANY LOG</button>
 					<span class="deck-year">YR ${serviceYear(ship.day)}</span>
-					<b>${goal.title}</b>
-					<button class="deck-next" @click=${function () { actions.department(goal.screen, goal.view); }}>${goal.action.toUpperCase()} →</button>
+					${ship.mode === 'career' ? html`<div class="deck-objective">
+						<small>Company objective</small>
+						<strong>${goal.title}</strong>
+						<span>${goal.detail}</span>
+					</div>` : html`<b>${goal.title}</b>`}
+					<button class="deck-next" @click=${reviewGoal}>${goal.action.toUpperCase()} →</button>
 				</footer>
 			`, root);
 			const canvas = root.querySelector('canvas.command-deck-viewport');
