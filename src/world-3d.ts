@@ -321,7 +321,8 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			relay.visible = !state.mission || state.mission.contract.kind === 'defend';
 			const relaySite = state.mission?.map.objective ?? { x: ARENA.relayX, y: ARENA.relayY };
 			relay.position.set(relaySite.x, groundHeight(terrain, relaySite), relaySite.y);
-			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible, state.player);
+			const effectsTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
+			if (state.mission) missionEnvironment?.update(state.mission, sceneryTime, state.time, sight.visible, state.player, effectsTime);
 			routePosts?.update(state.time, terrain, sight.visible);
 			const muzzles = frameEffects?.muzzles ?? [];
 			beaconSurface.color.set(state.relay < 30 ? '#ff865e' : '#b9fff0');
@@ -339,7 +340,6 @@ export const createWorldObjects = function (scene: Scene, wideViewWidth = functi
 			const fallen = state.wrecks.filter(sight.visible);
 			const footprints = [...(frameEffects?.fallenShadows ?? [])];
 			const scrapWrecks = fallen.filter(function (wreck) { return !wreck.brood && !wreck.vehicle && !isFixedEmplacement(wreck.kind) && !frameEffects?.rigWrecks?.has(wreck); });
-			const effectsTime = state.time + (frameEffects?.pickupElapsed ?? frameEffects?.defeatElapsed ?? 0);
 			footfalls.update(state, sight.contains, effectsTime);
 			for (const kind of ['drone', 'matriarch'] as const) {
 				const swarm = fieldEnemies.filter(function (enemy) { return enemy.brood === kind; });

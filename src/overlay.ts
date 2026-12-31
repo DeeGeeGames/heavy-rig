@@ -14,6 +14,7 @@ import { groundHeight } from './terrain-elevation';
 import { ARENA, isEnemyMech, playerFiringSolution, artilleryAimStatus, missileTracking, insideMissileMinimumRange, distance, ENEMY_STATS, getEnemyDefense, isJammed, surveyed, targetMarked, type AimPoint, type Point, type CombatStateView, type Unit } from './simulation';
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
+import { RAID_WEAK_HEIGHT, RAID_WEAK_RADIUS } from './raid';
 import { huntingFlint } from './meridian-field';
 import { getRoutePostProfile, isRoutePostKind, RADIO_SECONDS } from './route-posts';
 import { drawTacticalRadar, fieldContacts, spottedPosts } from './tactical-radar';
@@ -28,6 +29,7 @@ export const targetElevation = function (target: Point & { catalog?: { frameId: 
 	if (target.brood) return BROOD_VOLUMES[target.brood].halfHeight;
 	if (target.silo) return siloTargetElevation(target.silo.deployment);
 	if (target.catalog) return playerVolume(target, target.catalog.frameId).elevation;
+	if ('component' in target) return RAID_WEAK_HEIGHT / 2;
 	if (!('kind' in target)) return 45;
 	const kind = target.kind;
 	if (isRoutePostKind(kind)) return getRoutePostProfile(kind).height / 2;
@@ -401,6 +403,28 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	const facilityPins = new Map<Point, Point>();
 	const selectedStructure = structures.find(function (target) { return target.id === state.player.targetId && target.body.hp > 0 && pointInSquadSight(state, target.body); });
 	const selectedFacility = selectedStructure?.body;
+	const parts = mission?.raidWeakPoints ?? [];
+	const selectedPart = parts.find(function (part) { return part.id === state.player.targetId && part.hp > 0 && pointInSquadSight(state, part); });
+	const tracking = selectedPart ?? selectedFacility;
+	if (showInfo && parts.length && tracking) {
+		const { x, y } = at(tracking, targetElevation(tracking));
+		objectiveMarkerBounds.push({ left: x - 34, right: x + 34, top: y - 50, bottom: y + 26 });
+	}
+	// Stack nearby Raid labels clear of one another and the tracking marker
+	// while keeping their bars on the same screen column as the target.
+	const raidLabelHeight = function (point: Point, elevation: number, label: string) {
+		if (!showInfo || !parts.length) return elevation;
+		const { x, y } = at(point, elevation);
+		ctx.font = `600 ${minimumText + 1}px monospace`;
+		const half = ctx.measureText(label).width / 2 + 6;
+		let baseline = y;
+		for (const rect of objectiveMarkerBounds.sort(function (a, b) { return b.top - a.top; })) {
+			if (x + half > rect.left && x - half < rect.right && baseline + 12 > rect.top && baseline - minimumText - 2 < rect.bottom) {
+				baseline = rect.top - 12;
+			}
+		}
+		return elevation + (y - baseline) / scale;
+	};
 	const selected = enemies.find(function (enemy) { return enemy.hp > 0 && enemy.id === state.player.targetId; });
 	const selectedSize = (selected?.commander ? 90 : 74) * scale;
 	const selectedReticle = selected ? drawTargetReticle(selected, selected.id, indicatorElevation(selected), selectedSize, selectedSize) : undefined;
@@ -409,14 +433,36 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		if (!pointInSquadSight(state, facility)) continue;
 		const siteName = missionFacilityName(mission, id)?.toUpperCase();
 		const silhouetteHeight = mission?.contract.reserveFlight || siteName && mission?.contract.kind === 'raid' && id === -4 ? 144 : 124;
-		const labelHeight = id === selectedStructure?.id && facilityReticle?.guided ? Math.max(silhouetteHeight, 45 + facilityReticle.labelOffset / scale) : silhouetteHeight;
+		const top = id === selectedStructure?.id && facilityReticle?.guided ? Math.max(silhouetteHeight, 45 + facilityReticle.labelOffset / scale) : silhouetteHeight;
 		const sent = mission?.reserveFlight?.status === 'inbound' || mission?.reserveFlight?.status === 'eliminated';
 		const standing = sent ? 'TRANSMITTER / SIGNAL SENT' : siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
 		const destroyed = siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED';
-		text(facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
+		const label = facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed;
+		const labelHeight = raidLabelHeight(facility, top, label);
+		text(label, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
 		const bar = at(facility, labelHeight - 10);
 		fieldBar(ctx, bar, 84, facility.hp / facility.maxHp, '#e5a778', 4);
 		if (!showInfo && facility !== selectedFacility) facilityPins.set(facility, { x: bar.x, y: bar.y - 18 });
+	}
+	let partStatusOffset: number | undefined;
+	for (const part of parts) {
+		if (!pointInSquadSight(state, part)) continue;
+		const center = targetElevation(part);
+		const radius = Math.max(13, RAID_WEAK_RADIUS * 1.65 * scale);
+		if (part.hp <= 0) {
+			if (part.breachedAt !== undefined && state.time - part.breachedAt < 1.5) {
+				const anchor = at(part, center);
+				const label = 'CHAIN BLAST';
+				ctx.font = `600 ${minimumText}px monospace`;
+				objectiveMarkerBounds.push(fieldTag(ctx, label, anchor.x, anchor.y + radius + minimumText, ctx.measureText(label).width / 2, minimumText, '#ffba94'));
+			}
+			continue;
+		}
+		const reticle = part === selectedPart ? drawTargetReticle(part, part.id, center, radius * 2, radius * 2) : undefined;
+		if (reticle) partStatusOffset = (reticle.labelOffset + minimumText + 7) / scale - center;
+		else fieldDiamond(ctx, at(part, center), radius, '#ff8067', 2, .65);
+		if (reticle || part.hp < part.maxHp) fieldBar(ctx, at(part, RAID_WEAK_HEIGHT + 10), 30, part.hp / part.maxHp, '#ff8067', 3);
+		text(part.component.toUpperCase(), part, center, '#ffb399', 10, (reticle?.labelOffset ?? radius + minimumText + 4) / scale);
 	}
 	const inbound = state.warnings.filter(function (warning) { return pointInSquadSight(state, warning); });
 	for (const warning of showInfo ? inbound : []) {
@@ -443,7 +489,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const { height, radius, label } = getRoutePostProfile(post.kind);
 		const reticle = post === selectedPost ? drawTargetReticle(post, post.id, height / 2,
 			Math.max(28, radius * 3 * scale), Math.max(24, (height + radius * 1.5) * scale)) : undefined;
-		const top = Math.max(height + 16, height / 2 + (reticle?.labelOffset ?? 0) / scale);
+		const top = raidLabelHeight(post, Math.max(height + 16, height / 2 + (reticle?.labelOffset ?? 0) / scale), label);
 		if (post.alarm > 0 && post.alarm < 1) {
 			const seconds = Math.ceil((1 - post.alarm) * RADIO_SECONDS);
 			drawStatusStrip(ctx, stripPosition(at(post, top)), minimumText, true, `RADIO CALL · ${seconds}s`, post.alarm);
@@ -610,7 +656,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 	}
 	// A precise sight remains useful when aiming ahead of a moving contact.
 	const mortar = mortarProfile(state.frame);
-	const aimGround = mortar && !('elevation' in aim) ? selected ?? selectedFacility ?? selectedPost ?? aim : aim;
+	const mark = selectedFacility ?? selectedPart ?? selectedPost;
+	const contact = selected ?? mark;
+	const aimGround = mortar && !('elevation' in aim) ? contact ?? aim : aim;
 	const cursor = 'elevation' in aim ? toScreen(aim, options.camera, width, height, aim.elevation) : at(aimGround, 0);
 	const groundArc = function (point: Point, radius: number, start: number, end: number, color: string) {
 		ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath();
@@ -633,23 +681,22 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 				y: Math.max(0, Math.min(bounds.height, aimGround.y + Math.cos(bearing) * offset)) };
 			groundArc(point, mortar.radius, 0, Math.PI * 2, `${color}a0`);
 		}
-		text(`${Math.round(range)} M / ${status}`, aimGround, 0, color, 10, 30);
+		text(`${Math.round(range)} M / ${status}`, selectedPart ?? aimGround, 0, color, 10, partStatusOffset ?? 30);
 	}
 	if (hasBastionPlate(state.frame)) {
 		const bearing = state.player.turret;
 		groundArc(state.player, 54, bearing - BASTION_PLATE_HALF_ARC, bearing + BASTION_PLATE_HALF_ARC, '#83ddffb0');
 	}
 	const designation = state.player.designation;
-	const watched = state.frame === 'specter-c' && designation && (selected ?? selectedFacility ?? selectedPost);
+	const watched = state.frame === 'specter-c' && designation && contact;
 	if (watched && designation.seconds < SPECTER_MARK_SECONDS - 1e-9) {
-		text(`DESIGNATING ${Math.floor(100 * designation.seconds / SPECTER_MARK_SECONDS)}%`, watched, 0, '#96e6db', 10, 24);
+		text(`DESIGNATING ${Math.floor(100 * designation.seconds / SPECTER_MARK_SECONDS)}%`, watched, 0, '#96e6db', 10, partStatusOffset ?? 24);
 	}
-	const mark = selectedFacility ?? selectedPost;
-	if (mark && state.player.targetId !== undefined && targetMarked(state, state.player.targetId)) text('MARKED +20%', mark, 0, '#96e6db', 10, 24);
+	if (mark && state.player.targetId !== undefined && targetMarked(state, state.player.targetId)) text('MARKED +20%', mark, 0, '#96e6db', 10, partStatusOffset ?? 24);
 	const impairments = [isJammed(state, state.player) ? 'JAMMED' : '', targetMarked(state, 0, true) ? 'MARKED' : ''].filter(Boolean);
 	if (impairments.length) text(impairments.join(' / '), state.player, 0, '#96e6db', 10, 21);
-	if (!mortar && !selected && !selectedFacility && !selectedPost && !inFiringArc(state.player, state.player.angle, aim)) text('OUT OF ARC', aim, 0, '#ffd199', 10, 24);
-	fieldBracket(ctx, cursor, 16, 16, selected || selectedFacility || selectedPost ? '#ffc36d' : '#e0fff4', 1);
+	if (!mortar && !contact && !inFiringArc(state.player, state.player.angle, aim)) text('OUT OF ARC', aim, 0, '#ffd199', 10, 24);
+	fieldBracket(ctx, cursor, 16, 16, contact ? '#ffc36d' : '#e0fff4', 1);
 	ctx.fillStyle = symbolInk; ctx.fillRect(Math.round(cursor.x) - 2, Math.round(cursor.y) - 2, 4, 4);
 	ctx.fillStyle = '#fffada'; ctx.fillRect(Math.round(cursor.x) - 1, Math.round(cursor.y) - 1, 2, 2);
 	const reserve = function ({ x, y }: Point, radius: number) {

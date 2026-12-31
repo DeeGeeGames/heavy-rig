@@ -16,6 +16,30 @@ const groups: readonly (readonly RoutePostKind[])[] = [
 ];
 const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 
+interface Lane { road: readonly Point[]; from: Point; to: Point; length: number; focus?: number }
+const RAID_SEARCH_RADIUS = 950;
+
+// Reserve the long roads between Raid sites before distributing extra groups.
+// Distances along a road survive the field's rotations and changing bends.
+const raidApproaches = function (roads: FieldTerrain['roads'], lanes: readonly Lane[], dispatch: readonly Lane[], count: number) {
+	const [, haul, delivery, north, detour] = roads;
+	const along = function (road: readonly Point[] | undefined, fraction: number) {
+		const route = lanes.filter(function (lane) { return lane.road === road; });
+		let offset = route.reduce(function (sum, lane) { return sum + lane.length; }, 0) * fraction;
+		return route.flatMap(function (lane) {
+			const focus = offset;
+			offset -= lane.length;
+			return focus >= -RAID_SEARCH_RADIUS && focus <= lane.length + RAID_SEARCH_RADIUS ? [{ ...lane, focus }] : [];
+		});
+	};
+	return [
+		// The radio looks over the near bank. Another group guards the depot approach.
+		along(haul, .29), along(haul, .67),
+		...(count === 5 ? [along(delivery, .48)] : [along(delivery, .31), along(delivery, .65)]),
+		dispatch, along(north, .54), ...(count === 7 ? [along(detour, .4)] : []),
+	];
+};
+
 // Small bases follow the slope, but shouldn't straddle a sharp crest.
 const footing = Array.from({ length: 8 }, function (_, i) {
 	const angle = i * Math.PI / 4;
@@ -68,35 +92,42 @@ export const planRoutePosts = function (contract: Contract, map: MissionMap, gar
 			return start && end && (distance(start, point) < 1 || distance(end, point) < 1);
 		});
 	};
-	const lanes = terrain.roads.flatMap(function (road) {
+	const lanes: Lane[] = terrain.roads.flatMap(function (road) {
 		return road.flatMap(function (to, i) {
 			const from = road[i - 1];
 			const length = from ? distance(from, to) : 0;
-			return from && length >= 600 ? [{ from, to, length }] : [];
+			return from && length >= 600 ? [{ road, from, to, length }] : [];
 		});
 	});
 	if (!lanes.length) return [];
 	const dispatch = lanes.slice(0, 1);
 	const crossings = lanes.filter(function ({ from, to }) { return junction(from) && junction(to); });
-	const count = 2 + Math.floor(random() * 3);
-	const preferred = random() < .84 ? [dispatch, crossings] : [crossings];
-	const radio = random() < .25 ? Math.floor(random() * count) : -1;
+	const raid = contract.kind === 'raid';
+	const count = (raid ? 5 : 2) + Math.floor(random() * 3);
+	const preferred = raid ? raidApproaches(terrain.roads, lanes, dispatch, count)
+		: random() < .84 ? [dispatch, crossings] : [crossings];
+	const radio = raid ? 0 : random() < .25 ? Math.floor(random() * count) : -1;
+	const localAttempts = raid ? 88 : 24;
 	const pool = [...groups];
 	for (let i = 0; i < count; i++) {
-		const kinds = i === radio ? ['radio', 'nest'] as const : pool.splice(Math.floor(random() * pool.length), 1)[0];
-		if (!kinds) continue;
-		// If a preferred bend is crowded or too steep, relocate the whole group.
+		const planned = i === radio ? ['radio', 'nest'] as const : pool.splice(Math.floor(random() * pool.length), 1)[0];
+		if (!planned) continue;
+		// Widen the Raid search along this road, then try a compact post on
+		// one shoulder. Fall back to other roads only after the local survey.
 		for (let attempt = 0; attempt < 128; attempt++) {
-			const choices = attempt < 24 ? preferred[i] ?? lanes : lanes;
+			const choices = attempt < localAttempts ? preferred[i] ?? lanes : lanes;
 			const lane = choices[Math.floor(random() * choices.length)];
 			if (!lane) continue;
-			const { from, to, length } = lane;
+			const { from, to, length, focus } = lane;
 			const dx = (to.x - from.x) / length, dy = (to.y - from.y) / length;
+			const compact = raid && attempt >= 48;
+			const kinds = compact && i !== radio ? ['nest'] as const : planned;
 			const patrol = kinds[0] === 'truck';
 			const margin = patrol ? 260 : 90;
-			const early = choices === dispatch;
-			const low = early ? 820 + margin : margin;
-			const high = Math.min(length - margin, early ? 1550 - margin : Infinity);
+			const early = choices === dispatch && !compact;
+			const spread = attempt < 24 ? 320 : RAID_SEARCH_RADIUS;
+			const low = early ? 820 + margin : Math.max(margin, (focus ?? 0) - spread);
+			const high = Math.min(length - margin, early ? 1550 - margin : (focus ?? length) + spread);
 			if (low > high) continue;
 			const at = low + random() * (high - low);
 			const point = function (along: number, side = 0) {
@@ -116,6 +147,7 @@ export const planRoutePosts = function (contract: Contract, map: MissionMap, gar
 				// Offset the drums so a rig approaching along the road can shoot
 				// past the guard. One blast reaches this shoulder, not both.
 				if (kind === 'fuel') return { kind, ...point(-42, shoulder * 1.9), facing };
+				if (compact && index === 1) return { kind, ...point(90, shoulder), facing };
 				const nearSide = index === 0 || index === 1 && kinds[0] === 'fuel';
 				return { kind, ...point(0, nearSide ? shoulder : -shoulder), facing };
 			});

@@ -20,7 +20,7 @@ export const visibleTouchContacts = function (state: CombatStateView, project: (
 		if (target.kind === 'structure') {
 			const label = missionFacilityName(state.mission, target.id)?.toUpperCase()
 				?? (state.mission?.contract.kind === 'raid' ? 'RAID SITE' : 'FACILITY');
-			return { id: target.id, point: target.body, screen: project(target.body, 45), label };
+			return { id: target.id, point: target.body, screen: project(target.body, targetElevation(target.body)), label };
 		}
 		const enemy = target.body;
 		const frame = enemy.catalog ? getFrame(enemy.catalog.frameId) : undefined;

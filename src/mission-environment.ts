@@ -1,6 +1,7 @@
 import { createFissureDetails } from './fissure-art';
 import { CONVOY_RELEASE_RADIUS } from './convoy';
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RingGeometry, Vector3 } from 'three';
+import { createRigBurstParticles } from './rig-burst-particles';
 import { missionPickup, type Biome, type MissionMap, type MissionRuntime } from './campaign-types';
 import type { BiomeLife } from './biome-life-layer';
 import { createForestLife } from './forest-life';
@@ -285,6 +286,77 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		}
 		value.position.set(site.x, groundHeight(map.terrain, site), site.y); root.add(value); return { value, standing, debris };
 	});
+	// Keep the red and white service equipment out of the static terrain bake.
+	// Local +Z follows the feed line back to the installation.
+	const weakPoints = (initial.raidWeakPoints ?? []).map(function (part) {
+		const site = map.sites[part.siteIndex];
+		const base = new Group(), equipment = new Group();
+		base.name = part.component;
+		base.position.set(part.x, groundHeight(map.terrain, part), part.y);
+		if (site) base.rotation.y = Math.atan2(site.x - part.x, site.y - part.y);
+		base.add(equipment); root.add(base);
+		const red = material(new MeshStandardMaterial({ color: '#ef3620', emissive: '#6c0c03', roughness: .65 }));
+		const stripe = material(new MeshBasicMaterial({ color: '#fff5df' }));
+		box(base, dark, 0, -5, 0, 42, 12, 35);
+		for (const x of [-10, 10]) {
+			box(base, dark, x, 7, 0, 11, 7, 24);
+			box(base, steel, x, 7, 40, 7, 7, 67);
+		}
+		if (part.component === 'Munition stack') {
+			for (const y of [14, 30]) {
+				box(equipment, red, 0, y, 0, 38, 15, 26);
+				for (const x of [-11, 11]) box(equipment, stripe, x, y, 0, 4, 16, 27);
+			}
+		} else if (part.component === 'Power transformer') {
+			box(equipment, red, 0, 14, 0, 36, 21, 24);
+			box(equipment, stripe, 0, 25, 0, 37, 5, 25);
+			for (const x of [-12, 0, 12]) {
+				box(equipment, dark, x, 35, 0, 6, 13, 6);
+				for (const y of [38, 44]) box(equipment, steel, x, y, 0, 10, 3, 10);
+			}
+		} else {
+			const drum = geometry(new CylinderGeometry(1, 1, 1, 12));
+			const pipe = function (surface: Material, x: number, y: number, radius: number, height: number) {
+				const tube = new Mesh(drum, surface);
+				tube.scale.set(radius, height, radius); tube.position.set(x, y, 0);
+				tube.castShadow = true; equipment.add(tube);
+			};
+			const junction = part.component === 'Pipe junction';
+			for (const x of junction ? [0] : [-11, 11]) {
+				const radius = junction ? 14 : 9;
+				pipe(red, x, 29, radius, 32);
+				pipe(stripe, x, 34, radius + .6, 7);
+				pipe(dark, x, 45, radius + 1, 3);
+			}
+			box(equipment, red, 0, 18, 0, 44, 10, 10);
+			box(equipment, orange, 0, 22, -12, 10, 4, 9);
+		}
+		// Follow the pipe to the roof. Only a visible blast needs particle batches.
+		const roof = part.component === 'Power transformer' ? 116 : 78;
+		const ignition = [[0, 0, 26, 80], [.14, 52, 16, 58], [.28, 100, roof, 132]] as const;
+		let particles: ReturnType<typeof createRigBurstParticles> | undefined;
+		let next = 0;
+		const blast = function (age: number) {
+			if (age < 0 || age > 1.5) {
+				particles?.root.removeFromParent();
+				particles = undefined; next = 0;
+				return;
+			}
+			if (!particles) {
+				particles = createRigBurstParticles();
+				particles.root.position.copy(base.position);
+				particles.root.rotation.copy(base.rotation);
+				root.add(particles.root);
+			}
+			for (let cue = ignition[next]; cue && age >= cue[0]; cue = ignition[++next]) {
+				const [born, z, height, diameter] = cue;
+				particles.emit({ born, origin: new Vector3(0, height, z), direction: new Vector3(.2, .9, .4).normalize(),
+					armorVelocity: new Vector3(), diameter, seed: part.siteIndex * 11 + next + 1 });
+			}
+			particles.update(age);
+		};
+		return { base, equipment, blast };
+	});
 	const convoy = initial.convoy;
 	const dispatchPoint = map.convoyRoute?.[0];
 	const dispatchPad = dispatchPoint && pad('convoy-dispatch', dispatchPoint, green, CONVOY_RELEASE_RADIUS).value;
@@ -337,7 +409,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover, owner: initial,
-		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }, observer: Point = map.drop) {
+		update: function (mission: MissionRuntime, time: number, combatTime: number, inSight: (point: Point) => boolean = function () { return true; }, observer: Point = map.drop, effectsTime = combatTime) {
 			if (disposed) return;
 			if (lift) lift.lights.visible = Boolean(mission.bayReturnToPad);
 			perimeterLights?.update(time);
@@ -364,6 +436,12 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			for (const [index, { value, standing, debris }] of raidFacilities.entries()) {
 				const target = mission.raidTargets?.[index]; value.visible = Boolean(target);
 				if (target && inSight(target)) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }
+			}
+			for (const [index, { base, equipment, blast }] of weakPoints.entries()) {
+				const part = mission.raidWeakPoints?.[index];
+				base.visible = Boolean(part && inSight(part));
+				equipment.visible = Boolean(part && part.hp > 0);
+				blast(base.visible && part?.breachedAt !== undefined ? effectsTime - part.breachedAt : -1);
 			}
 			if (dispatchPad) dispatchPad.visible = !mission.convoy?.released;
 			for (const [index, { body, cargo }] of trucks.entries()) {
