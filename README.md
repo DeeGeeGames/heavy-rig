@@ -11,14 +11,14 @@ The Rig Bay, launch sequence and battlefield render the same painted 3D rigs
 with anti-aliasing. The legs follow the live gait while the pelvis and torso
 turn independently. Wayfarer and its transports use articulated 3D models.
 
-**New Career** starts aboard the Wayfarer on **day 1 at Meridian with
-750 credits and one Kestrel**, with a Rattler machine gun on each mount.
+**New Career** starts aboard the Wayfarer on **day 1 at Drywell with
+750 credits and one Jackleg**, with a Rattler machine gun on each mount.
 
 On the command deck, **Company log** shows your next opportunity, solo launch
 quote for your first job, ship bills and company milestones. Open
-**Contracts → Contract board** on Meridian and choose a Tier 1 job. Review **Pilots → Squad**,
+**Contracts → Contract board** on Drywell and choose a Tier 1 job. Review **Pilots → Squad**,
 then confirm the day in **Calendar**. Deployment costs **5 CR per ton** across
-the squad, including fitted weapons and loaded ammunition. The stock Kestrel A
+the squad, including fitted weapons and loaded ammunition. The stock Jackleg A
 weighs 46.4 t and costs 232 CR to deploy. A stock Specter A costs 256 CR.
 Changes to the squad or reserves update the quote. Failure and abort forfeit
 the launch fee. Restarting the same deployment incurs no second fee.
@@ -31,7 +31,7 @@ or in **Engineering**, choose **Fit**, then **Review** and confirm the paid
 installation. Advance **Calendar** one day. Budget for both the purchase and
 the refit before spending your launch money.
 
-**Second Seat** is a standing recovery offer from the Meridian yard. Extract
+**Second Seat** is a standing recovery offer from the Drywell yard. Extract
 to earn 1,200 CR plus the 300 CR command fee. The yard delivers a 65% Specter A
 and a drop pod if there is space. Hire a pilot from **Pilots → Recruitment**.
 Two offers then compete for the yard. Protect its witnesses for Freeholds
@@ -39,10 +39,10 @@ standing or destroy the registry for a larger Accord payment. The first
 successful extraction closes the other bid. Neither consumes ordinary work.
 
 **New Campaign** opens Chapter One, **Stolen Freedom**. Six weeks before
-the breakout, test Blackstep B-17 on Meridian's proving ground. Try the
+the breakout, test Blackstep B-17 on Drywell's proving ground. Try the
 drive and turret controls, fire both Tempests, destroy the remote tanks,
 sprint and park on the service lift. **Pause → Skip test** lets you
-return the rig early. After the ambush, steal a Kestrel A or Specter A,
+return the rig early. After the ambush, steal a Jackleg A or Specter A,
 walk out of the Rig Bay and head southeast under searchlights. You can
 avoid all six guards. Hold the green evacuation zone for three seconds.
 
@@ -58,20 +58,20 @@ or **Contracts → Campaign contracts**. Ordinary contracts stay available.
   Bring a wing in Pilots → Squad and use Guard Convoy or Move to Position.
   Negotiate for cash, damage cover or a T1 Rattler before departure.
 - Choose **Hold the Deed** or **Clear the Title**. Launching one closes the
-  other. Defend the uplink for 30 seconds to secure a 20% Meridian repair
+  other. Defend the uplink for 30 seconds to secure a 20% Drywell repair
   discount, or destroy the registry for Accord access to energy weapons
-  one tier ahead on Meridian. Either route allows you to bypass B-17.
+  one tier ahead on Drywell. Either route allows you to bypass B-17.
   Destroy it and extract to claim the unarmed wreck. You can defer the
   decision and return to Campaign contracts when a berth is free.
 
-Chapter Two, **The Cinder Signal**, opens with a lead on a courier recorder.
-The chart highlights Cinder and leaves departure up to you. Extract with
+Chapter Two, **The Slagrun Signal**, opens with a lead on a courier recorder.
+The chart highlights Slagrun and leaves departure up to you. Extract with
 the recorder to receive competing defense and demolition offers. Failed
 story sorties stay open for retry. **Training Mission** repeats the standalone
 Rig Bay tutorial and escape without changing either company save.
 
-The title screen overlooks Meridian’s relay yard at dusk. Distant tracer fire
-and explosions play out in the Meridian Dusk loop. Choose **Career**
+The title screen overlooks Drywell’s relay yard at dusk. Distant tracer fire
+and explosions play out in the Drywell Dusk loop. Choose **Career**
 to start a new company aboard the Wayfarer or continue an existing one.
 **Campaign** opens its own menu in the full game. Each mode has its own save.
 **Instant Action** is a separate title-screen option
@@ -177,7 +177,7 @@ upkeep. Resuming a saved deployment keeps the original payment.
 On low-paying jobs, compare a solo launch with the cost of dropping a full
 lance. **Damage cover** can offset repairs if you expect a difficult fight.
 
-The Commander can lead one mission per day. Story contracts, Meridian yard
+The Commander can lead one mission per day. Story contracts, Drywell yard
 offers and emergency recovery require the Commander. Benching the Commander
 frees their rig, but the staged job still requires them. Use **Replace job**
 in the new briefing to swap jobs or **Move Commander** to leave an ordinary
@@ -231,7 +231,7 @@ explicitly abort it. Interrupted sorties restart with their committed crews stil
 Crew-only days resolve immediately at commitment. The
 debrief reports every result and links damaged rigs to Engineering.
 
-Playable contracts, Instant Action and the Cinder field trial open inside the
+Playable contracts, Instant Action and the Slagrun field trial open inside the
 commander’s transport on the HRV Wayfarer. The flight deck ends between the
 carrier’s twin bows. Reusable one-rig pods drop through this gap. Two-rig
 Hammerhead shuttles and four-rig Ox dropships fly the length of the slipway
@@ -301,7 +301,7 @@ or deploying a recovered rig.
 
 You can buy multiple copies of a variant and manage each rig separately. Every
 market frame arrives with a complete weapon loadout and standard ammunition.
-The starting Kestrel has both Rattlers fitted. Purchases arrive
+The starting Jackleg has both Rattlers fitted. Purchases arrive
 immediately; replacing or moving fitted weapons requires a refit. Weapons are
 physical inventory copies shared across your rigs: a fitted or reserved copy cannot also be installed on another
 frame. Model and tier identify each copy: a tier 0 Rattler cannot satisfy a
@@ -334,7 +334,7 @@ Damage also persists. In Engineering or the Rig Bay, choose **Repair Options**
 and set a target hull percentage. Each point restored is worth 0.3% of the listed
 chassis price. You pay the difference between the full-repair estimates at the
 current and target hull, so splitting a job costs the same in credits. Work takes **one day
-per 20 points restored, rounded up**. At standard prices, a Kestrel at 65% can reach
+per 20 points restored, rounded up**. At standard prices, a Jackleg at 65% can reach
 75% for 240 CR in one day, or 100% for 840 CR in two days.
 Recovering a wreck adds a one-time charge of 20% of its chassis price, bringing
 a full rebuild to 50%. Engineering charges when the repair is queued and refunds
@@ -429,10 +429,10 @@ message in the debrief.
 
 The Starmap charts **160 systems** across the Wayfarer Reach. Six powers
 compete for territory — the Frontier Freeholds, Ferric Combine, Signal Accord,
-Vanguard Directorate, Meridian Exchange and Ashen Covenant. Starting a new
+Vanguard Directorate, Drywell Exchange and Reactor Covenant. Starting a new
 Career or Campaign randomizes faction home ports and borders. A power that
 dominates a trade corridor in one run may be surrounded by rivals in the next.
-You always begin at Meridian, a secure port that can belong to any of the
+You always begin at Drywell, a secure port that can belong to any of the
 six powers. System names and jump distances stay the same. The
 default map shows ownership and conflict intensity. Use the wheel or zoom
 controls, drag to pan and open the legend to read the overlays.
@@ -457,7 +457,7 @@ threat sets the pace. Overlap adds up to eight points, capped at 100.
 Local danger sets mission tiers. Raising company rank changes what you can
 accept. You can still find quiet systems after reaching the highest rank.
 A novice can travel to an active war and find every job locked. Use **Find work**
-or check the nearby systems listed on a locked board. In Career, Meridian
+or check the nearby systems listed on a locked board. In Career, Drywell
 offers a Tier 1 independent patrol whenever regular Tier 1 work is unavailable
 until you first reach rank 2. The patrol pays 1,200 CR before fees and has no
 effect on faction standing or control.
@@ -513,7 +513,7 @@ collect 20% of the original fee before deductions without losing reputation.
 
 Carriers travel **3.2 light-years per day**, rounding up to a whole day.
 The fare is **250 CR per 25 light-years or part thereof**, payable at departure.
-Meridian to Cinder is 21 light-years and takes seven days for 250 CR.
+Drywell to Slagrun is 21 light-years and takes seven days for 250 CR.
 Compare current openings with projected availability on arrival. On the
 Wayfarer, open **Board intel + Reserve** to queue a trip for one eligible
 regular posting. Paying the fare holds it through arrival and three more
@@ -691,7 +691,7 @@ to a crossing. Losing two haulers fails the job.
 Take the inside road to close quickly, or circle behind the sheds for a
 flanking shot. Destroy the rival and reach pickup. Friendly tier-one Career
 duels start the rival at 65% integrity. Instant Action opens with a solo
-Kestrel A against a full-strength Kestrel A. Change tier to face a different
+Jackleg A against a full-strength Jackleg A. Change tier to face a different
 rival, or change your rig and squad to practice a particular matchup.
 
 **Area clearance · Warzone** quotes a kill quota for the whole squad. Reaching
@@ -709,7 +709,7 @@ nearby pickup. If the alarm goes out, you must reach the perimeter while the
 helicopters converge on pickup. Both routes pay the full posted reward.
 In **Instant Action**, choose **Recovery · reserve flight** to try
 both routes. Changing rigs in setup keeps the surveyed field. Opening
-`?reserve-flight=317` starts that Galeward field with a Kestrel and Kite.
+`?reserve-flight=317` starts that Galeward field with a Jackleg and Skid.
 
 Completing the objective opens extraction. Reach the marked landing zone and
 remain within 150 meters for three uninterrupted seconds. Combat and incoming
@@ -790,12 +790,12 @@ units inbound and the next dispatch moves up to within eight seconds. Hostile tr
 distance, unload their rigs by ramp, and lift away while those rigs advance.
 Tanks and aircraft approach from beyond squad sight regardless of camera zoom. Previously
 accepted or staged Defense contracts retain their original layout. On offensive
-contracts the garrisons already hold their positions when you land. On Meridian, Garrison Defense puts
-the relay in a city square with several streets leading into it. On Cinder,
+contracts the garrisons already hold their positions when you land. On Drywell, Garrison Defense puts
+the relay in a city square with several streets leading into it. On Slagrun,
 Facility Demolition puts the processor inside a walled garrison. The main gate
 opens onto the motor pool, and a service road runs behind the hangars.
-The other Defense and Demolition sites use local buildings, including Cinder’s
-evacuation dispatch, Borealis listening posts, Brackwater pump stations, and
+The other Defense and Demolition sites use local buildings, including Slagrun’s
+evacuation dispatch, Coldbar listening posts, Brackwater pump stations, and
 Elderholt timber yards. A Raid sends the squad to a tank farm and its separate
 pump yard, a freight depot and a transfer station. On early Raids the transfer
 station has the single long-range gun. At tier two the tank farm has helicopters
@@ -825,7 +825,7 @@ At ranks 3 and 6 the base-price ceiling rises to 12,600 and 13,800 CR, and at
 rank 9 the most expensive chassis enter the pool. Cheaper rigs remain eligible.
 Each family shares its faceted body and articulated legs. Its cartridges and specialist equipment distinguish the three variants. [Earlier roster comparison](design/mechs/assets/field-roster.png) · [Model records](design/mechs/assets/README.md)
 
-Longbow keeps its three original IDs. Rook Lancer and Escort, and Morrow Saturation and Pursuer, use distinct IDs to preserve the retired prototypes’ equipment contracts.
+Longbow keeps its three original IDs. Ratchet Lancer and Escort, and Morrow Saturation and Pursuer, use distinct IDs to preserve the retired prototypes’ equipment contracts.
 Each variant has its own crew, equipment, ammunition settings, and condition;
 shared weapon inventory prevents double allocation. Dealer purchases include a
 complete random loadout within unlocked weapon quality. Factory rigs arrive
@@ -836,37 +836,37 @@ The tables below describe baseline loadouts and base prices.
 
 | Chassis | A | B | C |
 | --- | --- | --- | --- |
-| Kestrel | Skirmisher: 2 Small B | Spark: Small B + Small E | Harrier: Small B + Small L |
-| Warden | Line: 2 Medium B + 2 Large L | Battery: 2 Medium B + 2 Medium E | Combined: 2 Medium B + Medium E + Large L |
-| Maul | Breacher · 2 Large L + 2 Small B | Breaker · twin AC/38, two ARCs and two shoulder Rattlers | Furnace · Medium B + Medium E + Small E + Small L |
-| Rook | Raider · AC/38, Rattler, Lance/2 | Lancer · Tempest, Rattler, Needle/2 | Escort · Rattler, ARC, Needle/2 |
+| Jackleg | Skirmisher: 2 Small B | Spark: Small B + Small E | Stinger: Small B + Small L |
+| Rivet | Line: 2 Medium B + 2 Large L | Battery: 2 Medium B + 2 Medium E | Combined: 2 Medium B + Medium E + Large L |
+| Maul | Breacher · 2 Large L + 2 Small B | Twin Hammer · twin AC/38, two ARCs and two shoulder Rattlers | Furnace · Medium B + Medium E + Small E + Small L |
+| Ratchet | Raider · AC/38, Rattler, Lance/2 | Lancer · Tempest, Rattler, Needle/2 | Escort · Rattler, ARC, Needle/2 |
 | Longbow | Marksman · Tempest | Rifleman · AC/38 and ARC | Overwatch · Tempest and Needle/2 |
 | Morrow | Salvo · twin Trident/4 | Saturation · twin Hailstorm/6 | Pursuer · twin fast-cycling Needle/2 and a chin Rattler |
 | Bastion | Bulwark · twin AC/38 and twin Rattlers | Gatekeeper · ARC, Hailstorm/4 and twin Rattlers | Sentinel · AC/38, Needle/2 and twin Strobes |
-| Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Siegebreaker · anti-facility mortar and a deck Breaker |
+| Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Demolisher · anti-facility mortar and a deck Buckshot |
 | Specter | Pathfinder · survey, ARC and Rattler | Disruptor · jammer and twin Rattlers | Designator · marking optics, ARC and Needle/2 |
-| Blackstep | Linebreaker · roof AC/38, twin Tempests and twin cheek Rattlers | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC, three Rattlers and twin Lance/2 pods |
+| Blackstep | Pile Driver · roof AC/38, twin Tempests and twin cheek Rattlers | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC, three Rattlers and twin Lance/2 pods |
 
-All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Some stock packages carry reduced reserves to save weight. Harrier carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Breaker cannon carries 150 rounds. These limits apply to starting loads only.
+All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Some stock packages carry reduced reserves to save weight. Stinger carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Twin Hammer cannon carries 150 rounds. These limits apply to starting loads only.
 
 The added cheek, shoulder, deck, inner and chin mounts take any tier of their designated model. Existing owned rigs and queued refits retain their equipment and ammunition, with these mounts initially empty.
 
 B means ballistic, E energy, and L launcher. Each hardpoint holds one weapon
 of the same family, up to its listed size. Some specialist mounts accept a
-single model. Rattler, ARC and Strobe are Small. AC/38, Breaker, Tempest and
-Nova are Medium. Launcher /2, /4, and /6 models are Small, Medium and Large
+single model. Rattler, ARC and Strobe are Small. AC/38, Buckshot, Tempest and
+Kiln are Medium. Launcher /2, /4, and /6 models are Small, Medium and Large
 respectively.
 
 Original A-variant specifications:
 
 | Frame | Ownership / base price | Role / complete tier 0 loadout | Cruise / reverse | Cooling | Tradeoff |
 | --- | --- | --- | --- | --- | --- |
-| Kestrel 21 · 40T | Starting frame | Skirmisher / 2 Rattlers | 125 / 65 m/s | 10 heat/s | Fast tracking and acceleration; takes 30% more damage |
-| Warden 08 · 80T | 10,000 CR | Line fighter / AC/38, Rattler, Needle /2, Lance /2 | 90 / 48 m/s | 12 heat/s | Balanced armor and handling |
+| Jackleg 21 · 40T | Starting frame | Skirmisher / 2 Rattlers | 125 / 65 m/s | 10 heat/s | Fast tracking and acceleration; takes 30% more damage |
+| Rivet 08 · 80T | 10,000 CR | Line fighter / AC/38, Rattler, Needle /2, Lance /2 | 90 / 48 m/s | 12 heat/s | Balanced armor and handling |
 | Maul 34 · 100T | 15,000 CR | Brawler / 2 Hailstorm /4, 2 Rattlers | 82 / 40 m/s | 11 heat/s | Takes 22% less damage and has slow hull and turret traverse |
 
 Frame tonnage above is **base chassis mass**, including fixed equipment.
-Recommended operating weights are Kestrel **50T**, Warden **122T**, and Maul
+Recommended operating weights are Jackleg **50T**, Rivet **122T**, and Maul
 **136T**. Installed weapons and remaining
 ammunition add to base mass. At the recommendation, cruise and reverse use the listed speed.
 Underweight speed receives a modest bonus capped at 15%; overload is steeper:
@@ -881,8 +881,8 @@ Original A-variant hardpoints:
 
 | Frame | Hardpoints | Accepted weapons |
 | --- | --- | --- |
-| Kestrel | Two Small ballistic side guns | Rattler machine guns |
-| Warden | Two Medium ballistic side guns, two Large shoulder launchers | Rattler, AC/38 or Breaker in guns, missiles or rockets in pods |
+| Jackleg | Two Small ballistic side guns | Rattler machine guns |
+| Rivet | Two Medium ballistic side guns, two Large shoulder launchers | Rattler, AC/38 or Buckshot in guns, missiles or rockets in pods |
 | Maul | Two Large forearm launchers, two Small inboard guns | Missiles or rockets in the gauntlets, Rattlers in the inboard sockets |
 
 The Rig Bay shows each mount's location, family, and size limit. The Market
@@ -891,11 +891,11 @@ nonexistent slots cannot fire. Four fire groups control the fitted weapons. One
 pod occupies one hardpoint, regardless of its launch-tube count.
 
 All frames share the same driving and aiming controls. Against mounted Rig
-weapons, each tonne of base chassis carries 25 armor points. The 40T Kestrel
-has 1,000 and the 80T Warden has 2,000. Chassis resistance and directional
+weapons, each tonne of base chassis carries 25 armor points. The 40T Jackleg
+has 1,000 and the 80T Rivet has 2,000. Chassis resistance and directional
 plates modify each hit. The cockpit and Engineering show remaining integrity
-as a percentage. Kestrel uses
-a lean cockpit on reverse-jointed legs, Warden a low wedge with tapered gun arms,
+as a percentage. Jackleg uses
+a lean cockpit on reverse-jointed legs, Rivet a low wedge with tapered gun arms,
 and Maul an upright stance with short armored forearms. Authored hip
 heights, knee directions, and planted-foot animation distinguish their motion.
 These presentation differences do not change collision shapes.
@@ -1091,8 +1091,8 @@ same fit and replenish supplies. Training remembers each frame's fit while the
 page is open. Company equipment, condition, and progression stay untouched.
 
 Guided Drills teach cruise, neutral, steering, cannon aim, guided missiles,
-combined fire, heat, coolant, and artillery evasion. The drills use a Warden
-for guns and launchers and switch to Warden B for heat and coolant. Dry drill
+combined fire, heat, coolant, and artillery evasion. The drills use a Rivet
+for guns and launchers and switch to Rivet B for heat and coolant. Dry drill
 weapons reload after launched ordnance resolves so you can retry. On completion,
 choose Change Loadout to enter the range, return to where you opened Training,
 or review an accepted contract's loadout.
@@ -1150,8 +1150,8 @@ same gun twice in a single step. Reset restores the rig’s defaults. Assignment
 follow the rig and fitted weapon models across ammunition and tier changes.
 Instant Action changes are temporary.
 
-Most rigs start with one weapon per group. Linebreaker links its cheek guns on
-4. Fireguard links the three Rattlers on 2 and both deck pods on 4. Maul Breaker
+Most rigs start with one weapon per group. Pile Driver links its cheek guns on
+4. Fireguard links the three Rattlers on 2 and both deck pods on 4. Maul Twin Hammer
 links the inboard banks on 3 and the shoulder guns on 4. Sentinel chains its
 Strobes on 3 and keeps the right Strobe on 4 for a manual shot.
 
@@ -1343,7 +1343,7 @@ their own models.
 `models-preview.html` shows all 30 playable models and seven hostiles with
 walk, reverse, turn, independent aim, firing, playback and orbit controls.
 **Circle walk** repeats the silhouette test with two torso sweeps per lap.
-`warden-preview.html` opens the Warden A study. The standalone equivalents
+`warden-preview.html` opens the Rivet A study. The standalone equivalents
 `dist/models-study.html` and `dist/warden-study.html` embed the production models
 and open directly from disk. Crowd profiling and shared model resources
 remain tracked in [performance issue #10](https://github.com/DeeGeeGames/heavy-rig/issues/10).
@@ -1409,16 +1409,16 @@ clock while preserving the model, camera, throttle, playback speed, and pause
 state. Changing the model or motion also starts its animation from zero.
 The viewer uses no campaign saves. Set `PORT` to override its default port.
 
-For a moving Warden load test, run `bun run dev:stress` (port 3002), or
+For a moving Rivet load test, run `bun run dev:stress` (port 3002), or
 build and serve production, then open `/warden-stress.html`. From a phone
 on the same network, use the computer's LAN IP instead of `localhost`.
 The deployed page is available at `/warden-stress.html` after publication.
-Set 0–1,000 Wardens using Apply or ±10, and adjust the pixel ratio cap.
+Set 0–1,000 Rivets using Apply or ±10, and adjust the pixel ratio cap.
 Each setting resets measurements with a two-second warmup. The readout shows
 rolling average FPS, p95 frame time, frames over 20ms, resolution, draw calls,
 and triangles. Wait ten seconds per setting and longer for heat throttling.
 The fixed arena keeps every model in view, with overlap at high counts.
-This loads the playable Warden A GLB with shared geometry and
+This loads the playable Rivet A GLB with shared geometry and
 independent fixed-step animation for each model, without combat,
 AI, collisions, or shadows; it is a model workload rather than a full-game
 capacity estimate. Browser refresh rate and device temperature affect results.
@@ -1505,11 +1505,11 @@ not transferred automatically.
 Heavy Rig was extracted from DeeGeeGames/playground at commit
 `7e255d2b0676c80a79206f0a55c492d4b83cc692`, where it was named Iron Wake.
 
-### Cinder field trial
+### Slagrun field trial
 
 To replay the opening campaign Recovery map as a standalone trial, open
 `/?field-trial=283191706` on the development or production preview server.
-The Cinder briefing shows the field and its two crossings. **Deploy** plays
+The Slagrun briefing shows the field and its two crossings. **Deploy** plays
 Recovery with that seed. **New Layout**
 generates another field and updates the URL so you can revisit or share it.
 **Pause → Field Briefing** returns to the same layout. This trial runs separately
@@ -1544,5 +1544,5 @@ at the distant one. Guided missiles won't launch inside 1,000 m. Unguided
 rockets don't use this limit.
 
 Open `/?rig-test=kestrel` to compare the painted models with the
-legacy **Blue Kestrel · legacy solid ink** view. Enable that view to compare
+legacy **Blue Jackleg · legacy solid ink** view. Enable that view to compare
 **Lighter gun housing** and the old **Baked yard** at the same speed and zoom.

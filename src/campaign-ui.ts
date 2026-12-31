@@ -198,7 +198,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const pressure = html`<p class=${intel.conflict ? 'system-conflict' : 'system-quiet'}>Pressure ${intel.trend}${intel.conflict ? ' · ' + intel.participants.map(function (id) { return getFaction(id).shortName; }).join(' / ') : ''}</p>`;
 	const { pricePercent, repairPercent } = localCommerce({ ...company, planetId: destination });
 	const commerceIntel = pricePercent === null ? 'Local trade and repairs refused.'
-		: pricePercent !== repairPercent ? `Meridian yard · Purchases ${pricePercent}% · Repairs ${repairPercent}% of standard prices.`
+		: pricePercent !== repairPercent ? `Drywell yard · Purchases ${pricePercent}% · Repairs ${repairPercent}% of standard prices.`
 		: `Local purchases and repairs · ${pricePercent}% of standard prices.`;
 	const { distanceLy, fare } = getJumpRoute(campaign.planetId, destination);
 	const duration = tripDays(campaign.planetId, destination);
@@ -476,7 +476,7 @@ const assistanceActions = function (company: Campaign, contract: Contract, actio
 		...(!company.signed && contract.postedUnder ? [html`<button class="secondary" data-sign @click=${function () { actions.sign(contract); }}>Sign for later →</button>`] : []),
 		...(full ? [html`<div class="booking-preview" data-assistance>
 			<b>Sponsored sortie · solo</b>
-			<p>Borrow a stocked Kestrel with boost. Return it after this mission. Standing and reputation awards stay the same.</p>
+			<p>Borrow a stocked Jackleg with boost. Return it after this mission. Standing and reputation awards stay the same.</p>
 			${loaner ? html`<button class="secondary" data-loaner @click=${function () { actions.sponsorLaunch(contract, 'loaner'); }}>Borrow rig · −${loaner.sharePercent}% pay · ${loaner.fee} CR launch</button>` : nothing}
 			<button class="secondary" data-full-sponsor @click=${function () { actions.sponsorLaunch(contract, 'full'); }}>Full support · −${full.sharePercent}% pay · no launch fee</button>
 		</div>`] : []),
@@ -595,7 +595,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				<div class="orders-pay">${selected.reward.toLocaleString()} CR<small>Posted · after extraction</small></div>
 			</div>
 			${storyOffer && transmission && transmission.offers.length > 1 ? html`<div class="orders-warning">Launching from Calendar closes the other campaign offer.</div>` : nothing}
-			${isCharter(selected) ? html`<div class="orders-warning">Meridian Yard · ${selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.'}</div>` : nothing}
+			${isCharter(selected) ? html`<div class="orders-warning">Drywell Yard · ${selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.'}</div>` : nothing}
 			<div class="orders-grid">
 				<div><h3>Primary orders</h3>
 					<ol>${brief.orders.steps.map(orderStep)}</ol>

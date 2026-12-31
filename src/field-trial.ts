@@ -37,17 +37,17 @@ const createDefenseTrial = function (): State {
 	const elevation = generateElevation(map, obstacles, [drop, missionDeploymentSlot(map, 0)], [], pads);
 	const loadout = createStarterLoadout('kestrel');
 	return createMissionState(contract, { map: { ...map, terrain: { ...terrain, elevation } }, frame: 'warden-c', difficulty: 'story',
-		squadmates: [{ pilotId: 'kite', callsign: 'Kite', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, loadout, reserves: defaultReserves(loadout) }] });
+		squadmates: [{ pilotId: 'kite', callsign: 'Skid', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, loadout, reserves: defaultReserves(loadout) }] });
 };
 
 export const createFieldTrial = function (seed: number, defensePacing = false): State {
 	if (defensePacing) return createDefenseTrial();
 	const contract: Contract = {
 		id: 'field-trial-cinder-recovery', seed: seed >>> 0, planetId: 'cinder', kind: 'recovery', employer: 'accord', opponent: 'combine',
-		title: 'Cinder field trial', briefing: 'Recover the courier recorder and return to pickup.', tier: 1, requiredReputation: 0,
+		title: 'Slagrun field trial', briefing: 'Recover the courier recorder and return to pickup.', tier: 1, requiredReputation: 0,
 		reward: 0, favor: 0, hostility: 0,
 	};
 	const loadout = createStarterLoadout('kestrel');
 	return createMissionState(contract, { frame: 'warden-c', difficulty: 'story',
-		squadmates: [{ pilotId: 'kite', callsign: 'Kite', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, loadout, reserves: defaultReserves(loadout) }] });
+		squadmates: [{ pilotId: 'kite', callsign: 'Skid', specialty: 'skirmisher', frameId: 'kestrel', integrity: 100, loadout, reserves: defaultReserves(loadout) }] });
 };

@@ -216,8 +216,8 @@ export const trainingCopy = function (stage: TrainingStage, controller: boolean,
 			? `${controls.aim}; use ${controls.mountThree}. Select a target at least ${MISSILE_MIN_RANGE} m away with NEXT / nearest. Track it for ${MISSILE_LOCK_SECONDS} seconds, then fire. Trident climbs and dives toward the acquired target.`
 			: controller ? `${controls.aim}. Keep the torso aimed at a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree}.`
 			: `Keep the mouse reticle on a target at least ${MISSILE_MIN_RANGE} m away for ${MISSILE_LOCK_SECONDS} seconds. Once locked, fire with ${controls.mountThree} while still aiming at it.`],
-		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two group chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped fire buttons or on-screen groups together for a moment. Warden has two ballistic guns and two launcher pods; all share reactor heat.'],
-		heat: ['FEEL THE REACTOR', `Switched to Warden B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
+		combined: ['COMBINE YOUR FIRE', mappings.touch ? 'Tap at least two group chips to arm them, then hold FIRE. All mounts share reactor heat.' : 'Hold any two mapped fire buttons or on-screen groups together for a moment. Rivet has two ballistic guns and two launcher pods; all share reactor heat.'],
+		heat: ['FEEL THE REACTOR', `Switched to Rivet B: ARC draws reactor power and builds heat. Hold ${controls.mountThree} to build heat to 45%.`],
 		coolant: ['VENT THE HEAT', `Press ${controls.coolant}. One charge purges 55 heat. Vent before 100% heat. A shutdown leaves you offline until heat falls to 35%.`],
 		evade: ['CLEAR THE IMPACT ZONE', `${controls.drive} when the orange circle appears. Travel at least ${RIG_RADIUS} m and finish outside the circle. To destroy the gun emplacement, aim at it and use ${controls.mountThree}.`],
 		complete: ['FRAME QUALIFICATION COMPLETE', 'You are ready for the operation. Flank armored siege frames and strike while they recover from a barrage.'],

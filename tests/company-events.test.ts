@@ -87,10 +87,10 @@ test('salvage saves bind the quoted patch to one rig and reject missing or inval
 	const candidates = Array.from({ length: 64 }, function (_, seed) { return eventCandidates(worn, seed); });
 	expect(candidates.every(function (deck) { return deck.filter(function (event) { return event.kind === 'salvage-plates'; }).length === 1; })).toBe(true);
 	const patch = candidates.flat().find(function (event) { return event.variant === 'loose-plates' && event.rig === 'warden'; });
-	if (!patch) throw new Error('Expected a patch offer for the Warden');
+	if (!patch) throw new Error('Expected a patch offer for the Rivet');
 	const offer = reload({ ...worn, events: { nextDay: 8, pending: patch } });
 	expect(offer.events?.pending).toEqual(patch);
-	expect(describeEvent(offer, patch).choices.find(function (choice) { return choice.id === 'patch'; })?.detail).toMatch(/^\+2 hull points on Warden/i);
+	expect(describeEvent(offer, patch).choices.find(function (choice) { return choice.id === 'patch'; })?.detail).toMatch(/^\+2 hull points on Rivet/i);
 	const repaired = reload(resolveCompanyEvent(offer, offer.day, 'patch'));
 	expect(getOwnedMech(repaired, 'warden')?.integrity).toBe(99.5);
 	expect(getOwnedMech(repaired, 'kestrel')?.integrity).toBe(73);

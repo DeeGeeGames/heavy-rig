@@ -35,16 +35,16 @@ test('idle and queued one-day orders advance only on commit, with the paid leg r
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(departed)));
 	if (!saved) throw new Error('Paid transit leg failed to reload');
 	expect(saved.transit?.remainingDays).toBe(6);
-	expect(shipClockLog(saved, 'wayfarer')).toEqual({ day: 1, text: expect.stringContaining('departed Meridian for Cinder. Paid 250 CR') });
+	expect(shipClockLog(saved, 'wayfarer')).toEqual({ day: 1, text: expect.stringContaining('departed Drywell for Slagrun. Paid 250 CR') });
 	const arrival = reviewShipClock(saved);
-	expect(arrival.selected).toMatchObject({ scheduled: true, day: 8, label: expect.stringContaining('Cinder') });
-	expect(arrival.command).toBe('Advance to Cinder');
+	expect(arrival.selected).toMatchObject({ scheduled: true, day: 8, label: expect.stringContaining('Slagrun') });
+	expect(arrival.command).toBe('Advance to Slagrun');
 	const arrived = executeShipClock(saved, arrival.selected.id);
 	expect(arrived).toMatchObject({ day: 8, planetId: 'cinder', credits: 500 });
 	expect(arrived.transit).toBeUndefined();
-	expect(shipClockOutcome(saved, arrived)).toContain('Arrived at Cinder');
+	expect(shipClockOutcome(saved, arrived)).toContain('Arrived at Slagrun');
 	expect(shipClockStopReason(saved, arrived, arrival.selected)).toBeUndefined();
-	expect(shipClockLog(arrived, 'wayfarer')?.text).toContain('Arrived at Cinder');
+	expect(shipClockLog(arrived, 'wayfarer')?.text).toContain('Arrived at Slagrun');
 	expect(executeShipClock(arrived, arrival.selected.id)).toBe(arrived);
 });
 
@@ -52,7 +52,7 @@ test('an earlier carrier arrival pauses a longer target and resuming preserves b
 	const start = fleet();
 	const ordered = setFleetOrder(setFleetOrder(start, 'wayfarer', { kind: 'travel', destination: 'cinder' }),
 		'carrier-1', { kind: 'travel', destination: 'system-33' });
-	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Cinder'); });
+	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Slagrun'); });
 	if (!target) throw new Error('Missing Wayfarer arrival');
 	const preview = reviewShipClock(ordered, target.id);
 	expect(preview.command).toContain('3 days · 500 CR');
@@ -70,7 +70,7 @@ test('an earlier carrier arrival pauses a longer target and resuming preserves b
 	const holding = setFleetOrder(paused, 'carrier-1', { kind: 'hold' });
 	const resumed = reviewShipClock(holding, target.id, 'wayfarer', target.id);
 	expect(resumed.selected.id).toBe(target.id);
-	expect(resumed.command).toBe('Resume to Cinder');
+	expect(resumed.command).toBe('Resume to Slagrun');
 	const arrived = executeShipClock(holding, target.id);
 	expect(arrived.planetId).toBe('cinder');
 	expect(arrived.credits).toBe(paused.credits);
@@ -92,7 +92,7 @@ test.each(['route', 'contract'] as const)('a carrier becoming ready midway pause
 	const start = nextOrder === 'contract' ? refitting
 		: setFactionRule(refitting, 'carrier-1', 'employer', firstContract(refitting).employer, false);
 	const ordered = setFleetOrder(start, 'wayfarer', { kind: 'travel', destination: 'cinder' });
-	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Cinder'); });
+	const target = reviewShipClock(ordered).targets.find(function (entry) { return entry.label.includes('Slagrun'); });
 	if (!target) throw new Error('Missing home arrival');
 	const preview = reviewShipClock(ordered, target.id);
 	expect(preview.summary).toContain('new orders');
@@ -184,7 +184,7 @@ test('a passive wait stays passive when an earlier repair restores a staged squa
 	const wait = reviewShipClock(staged, repair.id);
 	expect(wait).toMatchObject({ waiting: true, live: false });
 	expect(wait.issue).toBeUndefined();
-	expect(wait.targets.some(function (entry) { return entry.label.includes('Cinder'); })).toBe(false);
+	expect(wait.targets.some(function (entry) { return entry.label.includes('Slagrun'); })).toBe(false);
 	expect(wait.events).toContainEqual(expect.objectContaining({ day: 2, detail: 'HRV Wayfarer' }));
 	expect(repair.day).toBe(4);
 	const repaired = executeShipClock(staged, repair.id);

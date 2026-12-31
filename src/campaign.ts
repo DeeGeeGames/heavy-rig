@@ -55,8 +55,8 @@ const factionDefinitions: Readonly<Record<FactionId, FactionDefinition>> = {
 	combine: { id: 'combine', insignia: DOCTRINES.combine.insignia, name: 'Ferric Combine', shortName: 'COMBINE', description: 'An industrial consortium that treats every mine, transit lane, and garrison as an investment.', color: '#e4ae74' },
 	accord: { id: 'accord', insignia: DOCTRINES.accord.insignia, name: 'Signal Accord', shortName: 'ACCORD', description: 'A network of orbital stations protecting communication routes and its own expanding influence.', color: '#a8bce8' },
 	directorate: { id: 'directorate', insignia: DOCTRINES.directorate.insignia, name: 'Vanguard Directorate', shortName: 'DIRECTORATE', description: 'Expansionist command state. Its weapons foundries provision combined-arms offensives.', color: '#ed7884' },
-	exchange: { id: 'exchange', insignia: DOCTRINES.exchange.insignia, name: 'Meridian Exchange', shortName: 'EXCHANGE', description: 'A league of traders financing convoy protection and proxy forces along its shipping lanes.', color: '#56d5de' },
-	covenant: { id: 'covenant', insignia: DOCTRINES.covenant.insignia, name: 'Ashen Covenant', shortName: 'COVENANT', description: 'Fortress communities defending reactor sanctuaries with energy weapons and swift reprisals.', color: '#c691eb' },
+	exchange: { id: 'exchange', insignia: DOCTRINES.exchange.insignia, name: 'Drywell Exchange', shortName: 'EXCHANGE', description: 'A league of traders financing convoy protection and proxy forces along its shipping lanes.', color: '#56d5de' },
+	covenant: { id: 'covenant', insignia: DOCTRINES.covenant.insignia, name: 'Reactor Covenant', shortName: 'COVENANT', description: 'Fortress communities defending reactor sanctuaries with energy weapons and swift reprisals.', color: '#c691eb' },
 };
 
 export const FACTIONS: readonly FactionDefinition[] = Object.values(factionDefinitions);
@@ -1274,6 +1274,23 @@ const parseUniverse = function (value: unknown, day: number): UniverseState | un
 	return { ...universe, disruptedReserves };
 };
 
+// Contracts persist their display copy alongside the signed terms. Update every
+// copy before comparing an active job with the board or a regenerated patrol.
+const restoreContractNames = function (contract: Contract): Contract {
+	const title = contract.title === 'Meridian patrol' ? 'Drywell patrol' : contract.title;
+	const briefing = contract.briefing
+		.replaceAll('Meridian Exchange', 'Drywell Exchange').replaceAll('Ashen Covenant', 'Reactor Covenant')
+		.replaceAll('Ashfall ', 'Scoria ').replaceAll('Vesper ', 'Tufa ').replaceAll('Ember ', 'Grit ')
+		.replaceAll('at Kestrel ', 'at Bauxite ').replaceAll(' Deep.', ' Basin.').replaceAll(' Sound.', ' Ridge.')
+		.replaceAll('Meridian', 'Drywell').replaceAll('Borealis', 'Coldbar').replaceAll('Cinder', 'Slagrun')
+		.replaceAll('KESTREL', 'JACKLEG').replaceAll('WARDEN', 'RIVET').replaceAll('ROOK', 'RATCHET')
+		.replaceAll('Kestrel', 'Jackleg').replaceAll('Warden’s Blackstep', 'Lockjaw’s Blackstep');
+	return { ...contract, title, briefing };
+};
+const restorePostingNames = function <T extends { contract: Contract }>(entry: T) {
+	return { ...entry, contract: restoreContractNames(entry.contract) };
+};
+
 const parseContractBoards = function (value: unknown, seed: number, day: number): readonly SystemContractBoard[] | undefined {
 	if (!Array.isArray(value) || value.length > PLANETS.length) return undefined;
 	const boards: SystemContractBoard[] = [];
@@ -1293,7 +1310,7 @@ const parseContractBoards = function (value: unknown, seed: number, day: number)
 			const postedDay = Number(slot.id.split(':')[4]);
 			const term = slot.expiresDay - postedDay;
 			if (!isInteger(postedDay, 1, day) || (slot.nonState ? term < 15 || term > 30 : term < 5 || term > 10) || slot.id !== stockedId(seed, planetId, postedDay, slots.length)) return undefined;
-			slots.push(slot);
+			slots.push(restoreContractNames(slot));
 		}
 		boards.push({ planetId, slots });
 	}
@@ -1375,9 +1392,12 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			...(value['upkeepOwed'] === undefined ? {} : { upkeepOwed: value['upkeepOwed'] }),
 			...(value['repairDebt'] === undefined ? {} : { repairDebt: value['repairDebt'] }),
 			...(value['launchCredit'] === undefined ? {} : { launchCredit: value['launchCredit'] }),
-			boardReputation: { ...value['boardReputation'] }, active: value['active'], lastResult: value['lastResult'],
+			boardReputation: { ...value['boardReputation'] }, active: value['active'] && restoreContractNames(value['active']),
+			lastResult: value['lastResult'] && restorePostingNames(value['lastResult']),
 			contractBoards, ...(transit ? { transit } : {}), ...(liveTransportIds ? { liveTransportIds } : {}),
-			...(operations ? { operations } : {}), ...(committedCrew ? { committedCrew } : {}), ...(lastOperationDay ? { lastOperationDay } : {}),
+			...(operations ? { operations: operations.map(restorePostingNames) } : {}),
+			...(committedCrew ? { committedCrew: committedCrew.map(restorePostingNames) } : {}),
+			...(lastOperationDay ? { lastOperationDay: lastOperationDay.map(restorePostingNames) } : {}),
 			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}),
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
 			...(mode ? { mode } : {}), ...(story ? { story } : {}),
@@ -1387,7 +1407,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		if (signed !== undefined) {
 			if (!object(signed) || !isContract(signed['contract']) || !signed['contract'].postedUnder
 				|| signed['withdrawn'] !== undefined && signed['withdrawn'] !== true) return undefined;
-			const contract = signed['contract'];
+			const contract = restoreContractNames(signed['contract']);
 			const posted = Number(contract.id.split(':')[4]);
 			if (!isInteger(posted, 1, campaign.day) || ![0, 1, 2].some(function (slot) { return stockedId(campaign.seed, contract.planetId, posted, slot) === contract.id; })) return undefined;
 			const original = contractBoards.find(function (board) { return board.planetId === contract.planetId; })?.slots.find(function (slot) { return 'id' in slot && slot.id === contract.id; });

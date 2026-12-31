@@ -19,18 +19,18 @@ const descriptions: Readonly<Record<StudyPhase, string>> = {
 };
 const requireElement = function (id: string) {
 	const value = document.getElementById(id);
-	if (!value) throw new Error(`Missing Warden study element: ${id}`);
+	if (!value) throw new Error(`Missing Rivet study element: ${id}`);
 	return value;
 };
 const canvas = document.getElementById('warden-canvas');
-if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing Warden study canvas');
+if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing Rivet study canvas');
 const stage = requireElement('stage'); const label = requireElement('motion-name'); const description = requireElement('motion-description');
 const pauseButton = requireElement('pause'); const orbitButton = requireElement('orbit'); const throttleOutput = requireElement('throttle-value');
 const throttleInput = requireElement('throttle'); const playbackInput = requireElement('playback'); const viewInput = requireElement('view');
-if (!(throttleInput instanceof HTMLInputElement) || !(playbackInput instanceof HTMLSelectElement) || !(viewInput instanceof HTMLSelectElement)) throw new Error('Invalid Warden study controls');
+if (!(throttleInput instanceof HTMLInputElement) || !(playbackInput instanceof HTMLSelectElement) || !(viewInput instanceof HTMLSelectElement)) throw new Error('Invalid Rivet study controls');
 
 const startStudy = function () {
-	if (!getMechAssetBinding('warden')) throw new Error('The Warden A model could not be loaded. Reload to retry.');
+	if (!getMechAssetBinding('warden')) throw new Error('The Rivet A model could not be loaded. Reload to retry.');
 	const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false });
 	configureMiniatureRenderer(renderer);
 	renderer.info.autoReset = false;
@@ -147,5 +147,5 @@ const startStudy = function () {
 
 runModelStudy(['warden'], false, startStudy).catch(function (error: unknown) {
 	const message = requireElement('error'); message.hidden = false;
-	message.textContent = error instanceof Error ? error.message : 'Could not initialize the Warden motion study.';
+	message.textContent = error instanceof Error ? error.message : 'Could not initialize the Rivet motion study.';
 });

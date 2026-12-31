@@ -221,7 +221,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			const terrain = objects.bakedTerrainForFrame(Boolean(legacy?.available && comparison?.bakedYard), renderer, camera, sun.color, lighting);
 			const player = overlay.state.player;
 			if (legacy) {
-				// Match the Warden study's standing reference height. Keep the
+				// Match the Rivet study's standing reference height. Keep the
 				// anchor independent of chassis pose, look-ahead and camera shake.
 				inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
 				const frame = {

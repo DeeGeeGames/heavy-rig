@@ -2327,7 +2327,7 @@ const fireHostileWeapons = function (state: CombatStateView, enemy: Unit, body: 
 		// In the last fifth of their hull, hostile pilots risk a heat lock
 		// for one more full burst. Breaking sight can leave them exposed.
 		if (state.time + 1e-9 < (operator.resumeFireAt ?? 0)) fire = [];
-		// Warden fires both Tempests as soon as they recharge, even when
+		// Lockjaw fires both Tempests as soon as they recharge, even when
 		// doing so will shut down B-17. The normal reactor still gates fire.
 		else if (warden || enemy.hp <= enemy.maxHp * .2) operator.cooling = false;
 		else fire = pilotFire(operator, loadout, body, selected ? distance(body, selected.body) : Infinity, MISSILE_MIN_RANGE, ready, dt);

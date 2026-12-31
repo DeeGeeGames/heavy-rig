@@ -52,7 +52,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 		const input = document.createElement('input'); input.type = 'checkbox'; input.id = id; input.checked = checked;
 		label.append(input, text); finishes.append(label); return input;
 	};
-	const ink = checkbox('test-kestrel-ink', 'Blue Kestrel · legacy solid ink', false);
+	const ink = checkbox('test-kestrel-ink', 'Blue Jackleg · legacy solid ink', false);
 	const light = checkbox('test-kestrel-housing', 'Lighter gun housing', true);
 	const yard = checkbox('test-baked-yard', 'Baked yard', true);
 	let scenario: CombatStateView | undefined;
@@ -60,7 +60,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const applyFinish = function () {
 		if (!ink.disabled && !presentation.canCompareKestrel()) {
 			ink.checked = false; ink.disabled = true;
-			finishes.append('Solid ink is unavailable for this Kestrel preview.');
+			finishes.append('Solid ink is unavailable for this Jackleg preview.');
 		}
 		const available = rig.value === 'kestrel' && !ink.disabled;
 		finishes.hidden = rig.value !== 'kestrel'; light.disabled = !available || !ink.checked;
@@ -82,7 +82,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	}, { signal: abort.signal });
 	const telemetry = document.createElement('output'); telemetry.id = 'rig-test-telemetry';
 	const guide = document.createElement('p'); guide.textContent = 'On touch, point the Arcade stick to travel. In Tank, push up or down to adjust throttle and steer left or right. Release to cruise. STOP sets neutral. Tap the ground to aim. Reset restores ammo and heat. Nothing is saved.';
-	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Warden, Kestrel or Blackstep. Nothing is saved.';
+	if (params.has('dash')) guide.textContent = 'Choose Tank or Arcade. Point the movement stick or use WASD and press DASH or Space. Release the stick during the dash to resume cruise. With no direction held, dash along your current travel. Try Rivet, Jackleg or Blackstep. Nothing is saved.';
 	if (backup) guide.textContent = 'Close this panel to see the scout. Aim with the right stick on a controller, or tap the scout on touch. Drive down and fire while backing away. Aim away or tap the scout again to disengage. RESET RUN restores the target and ammo. Nothing is saved.';
 	if (mouseCentering) guide.textContent = 'Tap the scout or a spot on the ground to track it. You can also aim with the mouse or hold the right stick in Point mode. Move sideways briefly to sidestep, then hold to walk. Select Face movement to compare. Changes reset the run. Nothing is saved.';
 	if (guidedMissiles) guide.textContent = 'Aim at the near scout and try Group 1. Zoom all the way out. Keep the mouse reticle on the distant scout or aim the torso at it with the right stick, or tap it on touch. Fire after lock. Reset restores both targets and ammo. Nothing is saved.';

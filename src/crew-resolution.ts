@@ -75,7 +75,7 @@ const weaponPressure = function (mech: OwnedMech) {
 	};
 };
 
-// One full reserve of the starter Kestrel's two machine guns has a rating of 1.
+// One full reserve of the starter Jackleg's two machine guns has a rating of 1.
 // The curve lets stronger loadouts help without a single high-DPS rig replacing a team.
 const fireRating = function (damage: number): number { return 2 * damage / (50 + damage); };
 

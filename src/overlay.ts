@@ -203,7 +203,7 @@ export const missionNavigations = function (state: CombatStateView, enemies = fi
 		if (!hunter) return [zone(mission.map.objective, 'FLINT', '#82e6c9', mission.captureSites?.[0]?.holdTime ?? 0, RECOVERY_SECONDS, CAPTURE_RADIUS)];
 		const waypoint = search.find(function (entry) { return entry.enemyIds.includes(hunter.id); });
 		const point = enemies.find(function (enemy) { return enemy.id === hunter.id; }) ?? waypoint?.point ?? mission.map.objective;
-		return [{ point, label: 'KESTREL', color: '#ffd199' }];
+		return [{ point, label: 'JACKLEG', color: '#ffd199' }];
 	}
 	if (mission.meridian?.operation === 'deed') return [{ point: mission.map.objective, label: 'DEED UPLINK', color: '#a3ddd0', showInView: mission.defenseArrivalRadius !== undefined }];
 	if (mission.meridian?.operation === 'title') return [{ point: mission.map.objective, label: 'REGISTRY', color: '#ffd199' }];
@@ -534,7 +534,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 				ctx.ellipse(point.x, point.y, 35 * scale, 19 * scale, 0, 0, Math.PI * 2);
 				ctx.stroke();
 			}
-		} else if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'IRON CROWN / OVERDRIVE' : 'IRON CROWN', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
+		} else if (isPriorityTarget(state, enemy)) text(mission ? defense.enraged ? 'PRIORITY / OVERDRIVE' : 'PRIORITY TARGET' : defense.enraged ? 'SIEGE PRESS / OVERDRIVE' : 'SIEGE PRESS', enemy, labelHeight, '#ffd5a5', 11, -(minimumText + 6) / scale);
 		if (enemy.catalog && !enemy.reactor?.overheated && enemy.reactor && enemy.reactor.heat > 0) {
 			fieldBar(ctx, { x: anchor.x, y: anchor.y + 4 }, barWidth, enemy.reactor.heat / 100, enemy.reactor.heat >= 80 ? '#ff614d' : '#ecdf91', 2);
 		}
@@ -598,7 +598,7 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const defense = getEnemyDefense(state, selected);
 		const frame = selected.catalog ? getFrame(selected.catalog.frameId) : undefined;
 		const mount = selected.silo && selected.loadout?.[0];
-		const role = state.mission?.meridian?.b17Id === selected.id ? 'BLACKSTEP B-17 / WARDEN' : selected.brood ? selected.brood === 'drone' ? 'DRONE / MELEE' : 'MATRIARCH / ACID'
+		const role = state.mission?.meridian?.b17Id === selected.id ? 'BLACKSTEP B-17 / LOCKJAW' : selected.brood ? selected.brood === 'drone' ? 'DRONE / MELEE' : 'MATRIARCH / ACID'
 			: selected.unmanned ? 'UNMANNED TANK' : mount ? `SILO TURRET / ${getWeapon(mount.weapon).name}`
 			: frame ? `${frame.chassisName} ${frame.variant}` : isPriorityTarget(state, selected) ? 'PRIORITY TARGET' : selected.kind === 'artillery' ? 'ARTILLERY EMPLACEMENT' : selected.kind === 'tank' ? 'TANK / FLANK ARMOR' : selected.kind === 'siege' ? defense.exposed ? 'SIEGE / EXPOSED' : 'SIEGE / FLANK ARMOR' : selected.kind.toUpperCase();
 		text(role, selected, elevation, '#ffe1aa', 10, reticle.labelOffset / scale);

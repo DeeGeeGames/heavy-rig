@@ -28,10 +28,10 @@ const surnames = ['Abadi', 'Ahn', 'Alvarez', 'Bauer', 'Bell', 'Bishop', 'Carden'
 // 32 × 32 callsigns cover all five places at every port. The odd stride below
 // visits each combination once before repeating.
 const radioPrefixes = [
-	'Ash', 'Black', 'Blue', 'Brass', 'Cold', 'Copper', 'Dust', 'Frost', 'Gold', 'Grey', 'Iron', 'Jade', 'Night', 'Red', 'Slate', 'Wild',
-	'Amber', 'Azure', 'Bright', 'Cinder', 'Dusk', 'Ember', 'Flint', 'Green', 'Ice', 'Ivory', 'Pale', 'Rust', 'Snow', 'Steel', 'Stone', 'White',
+	'Lead', 'Black', 'Blue', 'Brass', 'Cold', 'Copper', 'Dust', 'Frost', 'Gold', 'Grey', 'Tin', 'Jade', 'Night', 'Red', 'Slate', 'Wild',
+	'Amber', 'Azure', 'Bright', 'Coal', 'Dusk', 'Chrome', 'Flint', 'Green', 'Ice', 'Ivory', 'Pale', 'Rust', 'Snow', 'Steel', 'Stone', 'White',
 ];
-const radioNouns = ['Arrow', 'Bell', 'Blade', 'Bolt', 'Comet', 'Crest', 'Crow', 'Drum', 'Finch', 'Flare', 'Fox', 'Gale', 'Ghost', 'Gull', 'Hare', 'Hawk', 'Heron', 'Jackal', 'Jay', 'Kite', 'Lark', 'Lynx', 'Moth', 'Pike', 'Quill', 'Rail', 'Ray', 'Rook', 'Tern', 'Thorn', 'Torch', 'Wren'];
+const radioNouns = ['Arrow', 'Bell', 'Blade', 'Bolt', 'Drill', 'Crest', 'Crow', 'Drum', 'Finch', 'Fuse', 'Fox', 'Gale', 'Ghost', 'Gear', 'Hare', 'Ram', 'Heron', 'Jackal', 'Jay', 'Cog', 'Lark', 'Lynx', 'Moth', 'Pike', 'Quill', 'Rail', 'Ray', 'Jack', 'Spike', 'Thorn', 'Torch', 'Wren'];
 const word = function (pool: readonly string[], index: number): string {
 	const item = pool[index % pool.length];
 	if (!item) throw new Error('Missing pilot name');

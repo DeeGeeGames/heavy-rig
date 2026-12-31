@@ -95,7 +95,7 @@ test('commander readiness distinguishes a funded repair from an unaffordable rep
 	const damaged = { ...start, carriers: start.carriers?.map(function (ship) { return { ...ship, fleet: ship.fleet.map(function (rig) { return { ...rig, integrity: 35 }; }) }; }) ?? [] };
 	const projected = planAutonomousDay(damaged);
 	expect(projected.decisions[0]?.needsFunds).toBe(true);
-	expect(projected.decisions[0]?.message).toContain('Repairing WARDEN');
+	expect(projected.decisions[0]?.message).toContain('Repairing RIVET');
 	expect(projected.decisions[1]?.message).not.toContain('Repairing');
 	const funded = transferShipFunds(damaged, 'carrier-1', 'grant', 12_000);
 	const planned = planAutonomousDay(funded).campaign;

@@ -21,6 +21,15 @@ const frontPosting = function (kind: MissionKind, hostile = false) {
 const roundTrip = function (campaign: Campaign) { return parseCampaign(JSON.stringify(campaign)); };
 
 describe('Heavy Rig campaign transactions and recovery', function () {
+	test('a career can resume a pre-rename patrol without accepting changed terms', function () {
+		const career: Campaign = { ...createCampaign(42, 'career'), contractBoards: [{ planetId: 'meridian', slots: [{ readyDay: 2 }] }] };
+		const signed = acceptContract(career, 'mission:security:1');
+		if (!signed.active) throw new Error('Expected a patrol');
+		const active = { ...signed.active, title: 'Meridian patrol' };
+		expect(parseSavedCompany({ ...signed, active })?.active).toEqual(signed.active);
+		expect(parseSavedCompany({ ...signed, active: { ...active, reward: active.reward + 1 } })).toBeUndefined();
+	});
+
 	test('monthly upkeep bills owned rigs, hired pilots and transport hulls only at crossed month boundaries', function () {
 		const bought = withRigs({ ...createCampaign(7), credits: 60_000 }, 'longbow-b');
 		const staffed = withPilots(bought, 'flint', 'kite');

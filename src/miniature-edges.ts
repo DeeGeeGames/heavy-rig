@@ -71,7 +71,7 @@ const edgeWeights = function (source: BufferGeometry, geometry: BufferGeometry) 
 	return new BufferAttribute(weights, 3, true);
 };
 
-// A pair of worn recognition stripes wraps over the top of the Warden's
+// A pair of worn recognition stripes wraps over the top of the Rivet's
 // left shoulder casting. The coordinates travel with the fitted part.
 const stripeCoordinates = function (geometry: BufferGeometry, shoulder: boolean) {
 	const position = geometry.getAttribute('position');

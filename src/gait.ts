@@ -264,7 +264,7 @@ export const posedLegRig = function (gait: WalkerGait, size: number, rig: LegRig
 };
 
 // Solve fixed-length limbs above the planted or swinging foot. Existing
-// callers keep the original Warden anatomy unless they supply a frame rig.
+// callers keep the original Rivet anatomy unless they supply a frame rig.
 export const ankleJoint = function (foot: Foot & { pitch?: number }, size: number, pitch = foot.pitch ?? 0): Joint {
 	const ahead = (-5 * Math.cos(pitch) - 10 * Math.sin(pitch)) * size;
 	return { x: foot.x + Math.cos(foot.angle) * ahead, y: foot.y + Math.sin(foot.angle) * ahead, z: (10 * Math.cos(pitch) - 5 * Math.sin(pitch)) * size + foot.lift };

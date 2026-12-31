@@ -27,9 +27,9 @@ export interface Pilot {
 const pilots = {
 	player: { name: 'Company Commander', callsign: 'Commander', gender: 'unspecified', specialty: 'commander', leadership: 3, price: 0, description: 'You play the mission assigned to the Commander.' },
 	flint: { name: 'Mara Venn', callsign: 'Flint', home: 'meridian', gender: 'female', specialty: 'marksman', leadership: 4, price: 500, description: 'Tracks targets carefully and takes steadier shots.' },
-	kite: { name: 'Ivo Serrat', callsign: 'Kite', home: 'cinder', gender: 'male', specialty: 'skirmisher', leadership: 2, price: 500, description: 'Moves more readily while engaging targets.' },
+	kite: { name: 'Ivo Serrat', callsign: 'Skid', home: 'cinder', gender: 'male', specialty: 'skirmisher', leadership: 2, price: 500, description: 'Moves more readily while engaging targets.' },
 	glass: { name: 'Nia Fen', callsign: 'Glass', home: 'borealis', gender: 'female', specialty: 'marksman', leadership: 1, price: 500, description: 'Tracks targets carefully and takes steadier shots.' },
-	talon: { name: 'Ro Ash', callsign: 'Talon', home: 'brackwater', gender: 'male', specialty: 'skirmisher', leadership: 3, price: 500, description: 'Moves more readily while engaging targets.' },
+	talon: { name: 'Ro Serrano', callsign: 'Clutch', home: 'brackwater', gender: 'male', specialty: 'skirmisher', leadership: 3, price: 500, description: 'Moves more readily while engaging targets.' },
 	brace: { name: 'Emil Arden', callsign: 'Brace', home: 'elderholt', gender: 'male', specialty: 'marksman', leadership: 3, price: 500, description: 'Tracks targets carefully and takes steadier shots.' },
 	switch: { name: 'Ada Noll', callsign: 'Switch', home: 'galeward', gender: 'female', specialty: 'skirmisher', leadership: 5, price: 500, description: 'Moves more readily while engaging targets.' },
 } as const;

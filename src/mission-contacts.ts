@@ -12,14 +12,14 @@ const contacts = {
 	voss: { name: 'Halden Voss', role: 'Combine Director', faction: 'combine', gender: 'male' },
 	iona: { name: 'Iona Vale', role: 'Wayfarer Signals', faction: null, gender: 'female' },
 	flint: { name: 'Mara “Flint” Venn', role: 'Test Pilot', faction: null, gender: 'female' },
-	sato: { name: 'Nell Sato', role: 'Meridian Yard', faction: null, gender: 'female' },
+	sato: { name: 'Nell Sato', role: 'Drywell Yard', faction: null, gender: 'female' },
 } as const satisfies Record<string, { name: string; role: string; faction: FactionId | null; gender: 'female' | 'male' }>;
 
 export type ContactId = keyof typeof contacts;
 export const getContact = function (id: ContactId) { return { id, ...contacts[id] }; };
 export type MissionContact = ReturnType<typeof getContact>;
 
-// Voss directs the manhunt on Meridian. The Combine's routine contracts
+// Voss directs the manhunt on Drywell. The Combine's routine contracts
 // come through procurement, even while that story is in progress.
 export const primaryContacts = {
 	freeholds: 'roe', combine: 'pike', accord: 'sen',
