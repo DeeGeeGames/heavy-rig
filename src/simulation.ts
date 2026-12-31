@@ -102,7 +102,7 @@ type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
 type SiloUnit = EnemyBody & { kind: 'silo-turret'; silo: SiloTurret };
 export type Unit = PresetUnit | SiloUnit;
 type EnemyTarget = 'player' | 'relay' | { squadmateId: string } | { haulerId: number };
-export interface Shot extends Point { tracking?: number; called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'pulse-laser' | 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
+export interface Shot extends Point { tracking?: number; called?: ArmTrack; acid?: true; elevation?: number; vElevation?: number; origin?: SpatialPoint; age?: number; missileLoftSeconds?: number; vx: number; vy: number; life: number; kind: 'pulse-laser' | 'cannon' | 'missile' | 'enemy' | 'bullet' | 'ppc' | 'rocket'; target: number | undefined; damage: number; splash?: number; hitIds?: number[]; weapon?: WeaponId; slot?: number; owner?: number; ownerKind?: PresetEnemyKind; enemyTarget?: EnemyTarget; squadmateId?: string; dashTracer?: true }
 export interface Effect extends Point { modelId?: WeaponModelId; life: number; size: number; color: string; elevation?: number; source?: 'muzzle'; slot?: number; squadmateId?: string; feedback?: WeaponCue }
 export type Warning = MissionSpawn & { life: number; rosterIndex?: number } & (
 	{ drop: DropPassenger; perimeter?: never } | { drop?: never; perimeter?: PerimeterEntry }
@@ -808,7 +808,7 @@ const launchEnemy = function (state: CombatStateView, enemy: PresetUnit, mount: 
 	const hauler = state.mission?.convoy?.haulers.find(function (truck) { return truck === target; });
 	const enemyTarget: EnemyTarget = hauler ? { haulerId: hauler.id } : mate ? { squadmateId: mate.pilotId } : target === state.player ? 'player' : 'relay';
 	state.shots.push({ ...origin, origin, age: 0, vx: direction.x * speed, vy: direction.y * speed, vElevation: direction.elevation * speed, life, kind: 'enemy', target: undefined, damage: damage * quality.damage / weapon.projectiles,
-		weapon: mount.weapon, slot, owner: enemy.id, ...(weapon.kind === 'missile' ? { enemyTarget } : {}),
+		weapon: mount.weapon, slot, owner: enemy.id, ownerKind: enemy.kind, ...(weapon.kind === 'missile' ? { enemyTarget } : {}),
 		...(dashTracerRound(weapon.kind, mount.rounds, slot) ? { dashTracer: true } : {}) });
 	muzzleFlash(state, origin, direction, weapon, slot, { owner: enemy.id });
 	mount.firing = true;
@@ -3112,6 +3112,11 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		? projectileContacts(combatTargets(state), terrain) : [];
 	const friendlyVolumes = volumeTargets(friendlies);
 	const hostileVolumes = volumeTargets(hostiles);
+	// A tank shell can outlive its shooter. Treat live installations as cover,
+	// never damageable targets for the garrison's own fire.
+	const sites = state.mission?.raidTargets;
+	const raidCover = sites && shots.some(function (shot) { return shot.ownerKind === 'tank'; })
+		? volumeTargets(sites.map(function (body) { return { body, volume: facilityVolume(body, FACILITY_RADIUS, terrain) }; })) : undefined;
 	let expired = false;
 	for (const shot of shots) {
 		const catalog = shot.owner !== undefined && shot.kind !== 'enemy';
@@ -3142,10 +3147,14 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const ground = groundContact(terrain, origin, end);
 		const groundHit = ground?.fraction ?? Infinity;
 		const cover = terrain ? terrainShotContact(terrain, origin, end) : undefined;
-		const coverHit = cover?.fraction ?? Infinity;
+		const path = hitSegment(origin, end);
+		const site = raidCover && shot.ownerKind === 'tank' ? firstHit3D(path, raidCover, {
+			filter: function (target) { return target.body.hp > 0; },
+		}) : undefined;
+		const coverHit = Math.min(cover?.fraction ?? Infinity, site?.fraction ?? Infinity);
 		const surfaceHit = Math.min(groundHit, coverHit);
 		const targets = shot.kind === 'enemy' || catalog ? friendlyVolumes : hostileVolumes;
-		for (const { id: target, fraction, point } of projectileHits(hitSegment(origin, end), targets, shot, surfaceHit)) {
+		for (const { id: target, fraction, point } of projectileHits(path, targets, shot, surfaceHit)) {
 			// Cover wins ties. A hull can still take a direct hit at ground level.
 			if (fraction > groundHit + hitFractionTolerance || fraction >= coverHit - hitFractionTolerance) continue;
 			const impact = hitPoint(point);
@@ -3179,10 +3188,11 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 			const impact = pointAlong(origin, end, surfaceHit); stopFraction = surfaceHit;
 			const affected = shot.splash && shot.kind !== 'enemy' ? (catalog ? splashFriendly(state, friendlies, impact, shot) : splashDamage(state, hostiles, impact, shot)) : undefined;
 			const obstacle = cover?.fraction === surfaceHit ? cover : undefined;
+			const installation = site?.fraction === surfaceHit ? site.id.volume : undefined;
 			const kind = obstacle?.obstacle.kind;
-			const surface = kind && fieldStructureKinds.has(kind) ? 'concrete' : kind === 'tree' ? 'wood' : 'ground';
+			const surface = installation || kind && fieldStructureKinds.has(kind) ? 'concrete' : kind === 'tree' ? 'wood' : 'ground';
 			projectileImpact(state, shot, family, impact, shot.splash ?? 18, shot.acid ? ACID_COLOR : '#ffb477', { surface,
-				normal: obstacle?.normal ?? ground?.normal ?? { x: 0, y: 0, elevation: 1 }, affected, scuff: surface !== 'wood' });
+				normal: installation ? volumeNormal(installation, impact) : obstacle?.normal ?? ground?.normal ?? { x: 0, y: 0, elevation: 1 }, affected, scuff: surface !== 'wood' });
 		}
 		shot.age = (shot.age ?? 0) + travel * (stopFraction ?? 1);
 		if (stopFraction !== undefined) { shot.life = 0; Object.assign(shot, pointAlong(origin, end, stopFraction)); }
