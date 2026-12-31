@@ -58,6 +58,21 @@ test('3D swept collision hits fast acquired rounds and intercepts a closer unit 
 	}
 });
 
+test('simultaneous grazing hits resolve by target ID for ordinary and piercing rounds', function () {
+	const state = setup();
+	// Both hulls touch the shot at x=1000, with the larger target listed first.
+	const scout = { ...enemy(1, 1000, 'scout'), y: 805 };
+	const gun = { ...enemy(2, 1000, 'artillery'), y: 733 };
+	state.enemies = [gun, scout];
+	const shot = { x: 960, y: 780, elevation: 36, vx: 4800, vy: 0, life: 1, target: undefined, damage: 10 };
+	const hitIds: number[] = [];
+	state.shots = [{ ...shot, kind: 'bullet' }, { ...shot, kind: 'ppc', hitIds }];
+	projectilesStep(state, 1 / 60);
+	expect(scout.hp).toBe(980);
+	expect(gun.hp).toBe(990);
+	expect(hitIds).toEqual([1, 2]);
+});
+
 test('a later round passes through a scout killed earlier in the same tick and excludes it from splash', function () {
 	const state = setup();
 	const front = enemy(1, 1000, 'scout'), rear = enemy(2, 1060, 'scout');

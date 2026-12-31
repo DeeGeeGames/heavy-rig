@@ -82,6 +82,19 @@ test('a shed intercepts both sides, ends a piercing shot after the exposed targe
 	expect(state.effects.at(-1)?.feedback).toMatchObject({ type: 'impact', family: 'rocket', heavy: true, surface: 'concrete', scuff: true, affected: [31], normal: { x: -1, y: 0, elevation: 0 } });
 });
 
+test('cover wins a simultaneous hull contact but leaves an exposed hull hittable', function () {
+	// The shed starts at x=690. A scout's front face is 25 m from its centre.
+	for (const x of [715, 714.99]) {
+		const state = scenario();
+		const target = scout(31, x);
+		state.enemies = [target];
+		state.shots = [{ kind: 'bullet', x: 641, y: 900, elevation: 36, vx: 4800, vy: 0, life: 1, target: undefined, damage: 10 }];
+		projectilesStep(state, 1 / 60);
+		expect(target.hp).toBe(x === 715 ? 1000 : 990);
+		expect(state.effects.at(-1)?.feedback).toMatchObject({ surface: x === 715 ? 'concrete' : 'armor' });
+	}
+});
+
 test('a fixed step publishes every swept contact once, with the struck surface and firing actor', async function () {
 	const initial = scenario(); initial.enemies = [{ ...scout(31, 610), stationary: true, cooldown: Infinity }];
 	const map = initial.mission?.map;

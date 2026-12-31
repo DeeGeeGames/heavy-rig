@@ -1,3 +1,4 @@
+import { createSpatialIndex, type StandaloneSpatialIndex } from 'ecspresso/plugins/spatial/spatial-index';
 import type { Point } from './simulation';
 import type { SpatialPoint } from './weapon-rig';
 import { groundContact, groundHeight, type TerrainElevation } from './terrain-elevation';
@@ -216,15 +217,28 @@ export const terrainWaypoint = function (terrain: ObstacleField, from: Point, to
 	return bankAccess(from, boxes);
 };
 
+// Cover footprints are static for a sortie. The index returns overlapping
+// footprints in map order, including shots grazing the edge of a building.
+const coverCache = new WeakMap<readonly TerrainObstacle[], { index: StandaloneSpatialIndex<number>; candidates: number[] }>();
+const shotCandidates = function (obstacles: readonly TerrainObstacle[], from: Point, to: Point) {
+	let cover = coverCache.get(obstacles);
+	if (!cover) {
+		const index = createSpatialIndex<number>(1024);
+		index.rebuild(obstacles.map(function (obstacle, id) {
+			return { id, x: obstacle.x, y: obstacle.y, halfWidth: obstacle.width / 2, halfHeight: obstacle.depth / 2 };
+		}));
+		cover = { index, candidates: [] };
+		coverCache.set(obstacles, cover);
+	}
+	cover.index.queryRectInto(Math.min(from.x, to.x), Math.min(from.y, to.y), Math.max(from.x, to.x), Math.max(from.y, to.y), cover.candidates);
+	return cover.candidates;
+};
 export const terrainShotContact = function (terrain: FieldTerrain, from: SpatialPoint, to: SpatialPoint) {
 	let first: { fraction: number; obstacle: TerrainObstacle; normal: SpatialPoint } | undefined;
-	const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
-	const top = Math.min(from.y, to.y), bottom = Math.max(from.y, to.y);
-	for (const obstacle of terrain.obstacles) {
-		if (obstacle.kind === 'fissure' || obstacle.kind === 'channel') continue;
+	for (const id of shotCandidates(terrain.obstacles, from, to)) {
+		const obstacle = terrain.obstacles[id];
+		if (!obstacle || obstacle.kind === 'fissure' || obstacle.kind === 'channel') continue;
 		const box = bounds(obstacle, 0);
-		// Keep grazing shots, but skip interval calculations for disjoint footprints.
-		if (right < box.left || left > box.right || bottom < box.top || top > box.bottom) continue;
 		const x = axisInterval(from.x, to.x - from.x, box.left, box.right);
 		const y = axisInterval(from.y, to.y - from.y, box.top, box.bottom);
 		if (!x || !y || Math.max(0, x[0], y[0]) > Math.min(1, x[1], y[1])) continue;

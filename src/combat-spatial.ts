@@ -1,3 +1,5 @@
+import { vec3, type Vector3D } from 'ecspresso';
+import { castShape3D, type CastTarget3D, type Segment3D } from 'ecspresso/plugins/physics/collision3D';
 import { getFrame, type FrameId } from './frames';
 import type { FieldTerrain } from './field-terrain';
 import { groundHeight } from './terrain-elevation';
@@ -58,19 +60,38 @@ export const facilityVolume = function (point: Point, radius: number, terrain?: 
 	return { x: point.x, y: point.y, elevation: groundHeight(terrain, point) + 75, halfHeight: 75, radius };
 };
 export const spatialDistance = function (a: SpatialPoint, b: SpatialPoint): number { return Math.hypot(a.x - b.x, a.y - b.y, a.elevation - b.elevation); };
-// Swept ellipsoid intersection prevents fast rounds skipping thin targets.
+// Combat uses the map's x/y plane and keeps elevation on the third axis.
+const position = function (point: SpatialPoint) { return vec3(point.x, point.y, point.elevation); };
+export const hitSegment = function (from: SpatialPoint, to: SpatialPoint): Segment3D {
+	return { from: position(from), to: position(to) };
+};
+export const hitPoint = function (point: Readonly<Vector3D>): SpatialPoint {
+	return { x: point.x, y: point.y, elevation: point.z };
+};
+const ellipsoid = function (volume: HitVolume) {
+	return { position: position(volume), shape: { radii: vec3(volume.radius, volume.radius, volume.halfHeight) } };
+};
+// ECSpresso breaks ties only on equal fractions. Different radii can round
+// simultaneous hits in opposite directions, so quantize before it orders them.
+const fractionScale = 1e12;
+export const hitFractionTolerance = 1 / fractionScale;
+// Keep the contact as the typed ID so a batch can reuse the same geometry
+// while checking live health before each cast. Retracted silos have no volume.
+export const volumeTargets = function <T extends { volume: HitVolume }>(contacts: readonly T[]): CastTarget3D<T>[] {
+	const targets: CastTarget3D<T>[] = [];
+	for (const contact of contacts) {
+		if (contact.volume.halfHeight <= 0) continue;
+		const hull = ellipsoid(contact.volume);
+		targets.push({ id: contact, intersect: function (path) {
+			const hit = castShape3D(path, hull);
+			return hit && Math.round(hit.fraction * fractionScale) / fractionScale;
+		} });
+	}
+	return targets;
+};
 export const hitVolumeFraction = function (from: SpatialPoint, to: SpatialPoint, target: HitVolume): number | undefined {
 	if (target.halfHeight <= 0) return undefined;
-	const dx = (to.x - from.x) / target.radius; const dy = (to.y - from.y) / target.radius; const dz = (to.elevation - from.elevation) / target.halfHeight;
-	const ox = (from.x - target.x) / target.radius; const oy = (from.y - target.y) / target.radius; const oz = (from.elevation - target.elevation) / target.halfHeight;
-	const c = ox * ox + oy * oy + oz * oz - 1;
-	if (c <= 0) return 0;
-	const a = dx * dx + dy * dy + dz * dz;
-	if (a === 0) return undefined;
-	const b = ox * dx + oy * dy + oz * dz; const discriminant = b * b - a * c;
-	if (discriminant < 0) return undefined;
-	const entry = (-b - Math.sqrt(discriminant)) / a;
-	return entry >= 0 && entry <= 1 ? entry : undefined;
+	return castShape3D(hitSegment(from, to), ellipsoid(target))?.fraction;
 };
 export const pointAlong = function (from: SpatialPoint, to: SpatialPoint, fraction: number): SpatialPoint {
 	return { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction, elevation: from.elevation + (to.elevation - from.elevation) * fraction };

@@ -94,8 +94,8 @@ that opened it.
 
 ## Install the web game
 
-Use Chrome or Edge 145+, Firefox 144+, or Safari 26.2+. The game requires
-native support for `Map.prototype.getOrInsert` and `Map.prototype.getOrInsertComputed`.
+Use Chrome or Edge 145+, Firefox 144+, or Safari 26.2+. The game also starts
+on Chrome 143 without the newer `Map` insertion methods.
 
 Open **Heavy Rig** online and wait for **Ready for offline play** on the title
 screen. Select **Install game** when offered, or use your browser’s install
@@ -1316,6 +1316,13 @@ The original plain-data `State` keeps ordinary mutable arrays. Component and
 resource replacement stays visible through live capability accessors; runtime
 entity IDs remain separate from mission target IDs and persistent company data.
 
+ECSpresso's standalone 3D casts use the same ellipsoids for reticle selection,
+beams and projectile impacts. A projectile step samples geometry once and checks
+live health for each shot. Only piercing rounds collect all ordered hits.
+A spatial index narrows static cover checks to overlapping footprints, then
+terrain code resolves elevation, impact normals and ground contact. Rig movement
+uses strict circle casts so a rig can slide past another rig on a tangent.
+
 `runtime-navigation.ts` derives navigation from ECSpresso screens and their
 overlay stack. Pause and auxiliary dialogs retain the underlying combat entities;
 simulation systems stop while browser input and permitted presentation continue.
@@ -1326,12 +1333,11 @@ their view components release models. The application cleanup owner stops
 listeners and adapters, disposes the shared world, then releases its supplied
 renderer, including after partial initialization failure.
 
-Physical-key bindings and independent touch pointers remain DOM adapters, and
-`gamepad.ts` retains controller claiming, reconnect and neutral policy. ECSpresso
-0.24.1's published input plugin uses logical `KeyboardEvent.key` values and does
-not provide those policies; replacing it would change existing remappings and
-device behavior. `runtime-input.ts` bridges sampled actions into fixed steps:
-short presses survive until consumed, held controls remain available across
+Physical-key bindings and independent touch pointers remain DOM adapters.
+ECSpresso supports physical keys and per-control neutral checks. Heavy Rig
+keeps controller claiming, Steam Input readiness and separate menu and combat
+neutral rules in `gamepad.ts`. `runtime-input.ts` carries sampled actions into
+fixed steps. Short presses survive until consumed, held controls remain available across
 steps, and transitions discard stale presses. Gait, camera projection, terrain
 and effect pools, synthesized audio, haptics, and DOM rendering remain explicit
 presentation adapters consuming the authoritative runtime view and feedback.

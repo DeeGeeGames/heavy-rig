@@ -1,3 +1,4 @@
+import { allHits3D, firstHit3D, type CastTarget3D, type Segment3D } from 'ecspresso/plugins/physics/collision3D';
 import { damageEquipment, rigFrame, rigStats } from './rig-stats';
 import type { Enhancement, RigBuild } from './rigs';
 import { mixSeed, randomSource } from './universe';
@@ -34,7 +35,7 @@ import { boosting, boostProfile, boostStep, dashProgress, duelBoost, preparation
 import { duelIntegrity } from './duel';
 import { groundRigs, isEnemyMech, rigReleasePoint, slideAlongRigs } from './rig-contact';
 import { getPlayerMuzzle, getPlayerFiringDirection, getEnemyMuzzle, getFiringDirection, getPlayerWeaponRig, getEnemyWeaponRig, convergeWeapon, limitWeaponTraverse, mountOffset, rigMuzzle, weaponDirection, weaponExitAlong, weaponPivot, type SpatialPoint, type WeaponBody, type WeaponRig } from './weapon-rig';
-import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, pointAlong, projectAim, type BroodKind, type HitVolume } from './combat-spatial';
+import { EMPLACEMENT_RADIUS, ENEMY_RADIUS, RIG_RADIUS, aircraftGroundClearance, enemyRadius, enemyVolume, isFixedEmplacement, playerVolume, facilityVolume, spatialDistance, hitVolumeFraction, hitFractionTolerance, hitSegment, hitPoint, volumeTargets, pointAlong, projectAim, type BroodKind, type HitVolume } from './combat-spatial';
 import { fieldStructureKinds, hasTerrainRoute, moveOnTerrain, terrainPathClear, terrainPointClear, terrainShotContact, terrainShotFraction, terrainWaypoint, type FieldTerrain, type ObstacleField } from './field-terrain';
 import { groundAimSlope, groundContact, groundHeight, groundNormal } from './terrain-elevation';
 import type { FeedbackActor, FeedbackFamily, ImpactSurface, WeaponCue } from './weapon-feedback';
@@ -547,21 +548,20 @@ const targetVolume = function (target: CombatTarget, terrain: FieldTerrain | und
 	if (target.kind === 'post') return routePostVolume(target.body, terrain);
 	return target.kind === 'enemy' ? enemyVolume(target.body, terrain) : facilityVolume(target.body, target.radius, terrain);
 };
+type ProjectileContact = CombatTarget & { volume: HitVolume };
+const projectileContacts = function (targets: readonly CombatTarget[], terrain: FieldTerrain | undefined): ProjectileContact[] {
+	return targets.map(function (target) { return { ...target, volume: targetVolume(target, terrain) }; });
+};
 // The same hit volumes govern mouse acquisition and impacts. Take the midpoint
 // inside the foremost volume so the sights stay on the cursor at any elevation.
 export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }) {
-	let nearest = Infinity;
-	let picked: { id: number; aim: SpatialPoint } | undefined;
-	for (const target of playerCombatTargets(state)) {
-		const volume = targetVolume(target, state.mission?.map.terrain);
-		const entry = hitVolumeFraction(ray.start, ray.end, volume);
-		if (entry === undefined || entry >= nearest) continue;
-		const reverse = hitVolumeFraction(ray.end, ray.start, volume);
-		if (reverse === undefined) continue;
-		nearest = entry;
-		picked = { id: target.id, aim: pointAlong(ray.start, ray.end, (entry + 1 - reverse) / 2) };
-	}
-	return picked;
+	const contacts = projectileContacts(playerCombatTargets(state), state.mission?.map.terrain);
+	const hit = firstHit3D(hitSegment(ray.start, ray.end), volumeTargets(contacts));
+	if (!hit) return undefined;
+	const { id: target, fraction } = hit;
+	const reverse = hitVolumeFraction(ray.end, ray.start, target.volume);
+	if (reverse === undefined) return undefined;
+	return { id: target.id, aim: pointAlong(ray.start, ray.end, (fraction + 1 - reverse) / 2) };
 };
 export const CONE_NEAR_RANGE = 850;
 export const coneRange = function (state: CombatStateView) {
@@ -1720,6 +1720,7 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 	const duelist = gunner.duelist;
 	const charges: Charge[] = [];
 	const firingSlots = new Set<number>();
+	let beamTargets: CastTarget3D<FireContact>[] | undefined;
 	loadout.forEach(function (mount, index) {
 		// Only an uninterrupted, eligible trigger carries its charge into the next tick.
 		const previousElapsed = mount.laserElapsed ?? 0;
@@ -1770,17 +1771,18 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			if (!consumeFire(mount, p, beamDt)) return;
 			mount.laserElapsed = elapsed;
 			const end = { x: origin.x + direction.x * weapon.range, y: origin.y + direction.y * weapon.range, elevation: origin.elevation + direction.elevation * weapon.range };
-			const hits = targets.filter(contactAlive).map(function (target) { return { target, entry: hitVolumeFraction(origin, end, target.volume) }; }).filter(function (hit): hit is { target: FireContact; entry: number } { return hit.entry !== undefined; }).sort(function (a, b) { return a.entry - b.entry; });
+			beamTargets ??= volumeTargets(targets);
+			const first = firstHit3D(hitSegment(origin, end), beamTargets, { filter: contactAlive });
 			const cover = terrain ? terrainShotFraction(terrain, origin, end) : groundContact(undefined, origin, end)?.fraction;
-			const first = hits[0];
-			const hit = first && first.entry < (cover ?? Infinity) ? first : undefined;
-			const endpoint = pointAlong(origin, end, hit?.entry ?? cover ?? 1);
-			const contact = hit !== undefined || cover !== undefined;
+			const hit = first && first.fraction < (cover ?? Infinity) - hitFractionTolerance ? first : undefined;
+			const endpoint = hit ? hitPoint(hit.point) : pointAlong(origin, end, cover ?? 1);
+			const struck = hit?.id;
+			const contact = struck !== undefined || cover !== undefined;
 			const ray = { ...endpoint, slot, origin, ...(aim ? { aim } : {}), ...gunner.source };
 			if (elapsed < LASER_IGNITION_SECONDS) state.laserIgnitions.push({ ...ray, direction, elapsed });
 			if (elapsed < LASER_CHARGE_SECONDS) return;
 			state.beams.push({ ...ray, contact });
-			if (hit && beamDt > 0) hitBeam(hit.target.id, weapon.damage * gunner.damage * beamDt, origin, { x: -direction.x, y: -direction.y, elevation: -direction.elevation });
+			if (struck && beamDt > 0) hitBeam(struck.id, weapon.damage * gunner.damage * beamDt, origin, { x: -direction.x, y: -direction.y, elevation: -direction.elevation });
 			mount.firing = true;
 			return;
 		}
@@ -3043,7 +3045,27 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 	const weapon = shot.weapon && getWeapon(shot.weapon);
 	burst(state, point, size, weapon?.modelId === 'plasma-cannon' || weapon?.kind === 'pulse-laser' ? weapon.color : color, { ...(weapon ? { modelId: weapon.modelId } : {}), ...(feedback ? { feedback } : {}) }); state.events.push('impact');
 };
-interface ProjectileContact { target: CombatTarget; volume: HitVolume }
+type ShotTarget = FriendlyContact | ProjectileContact;
+const projectileHits = function (path: Segment3D, targets: readonly CastTarget3D<ShotTarget>[], shot: Shot) {
+	// A tick usually covers only a few metres. Reject distant contacts before
+	// doing the exact 3D intersection, without excluding grazing shots.
+	const { from, to } = path;
+	const left = Math.min(from.x, to.x), right = Math.max(from.x, to.x);
+	const top = Math.min(from.y, to.y), bottom = Math.max(from.y, to.y);
+	const filter = function (target: ShotTarget) {
+		const { x, y, radius } = target.volume;
+		return x + radius >= left && x - radius <= right && y + radius >= top && y - radius <= bottom
+			&& contactAlive(target) && (shot.kind === 'enemy' || !shot.hitIds?.includes(target.id));
+	};
+	// Basic enemy rounds keep formation order on ties. Mounted weapons use
+	// target IDs, and only piercing rounds need the complete ordered list.
+	const options = shot.kind === 'enemy' ? { filter } : {
+		filter, compare: function (a: ShotTarget, b: ShotTarget) { return a.id - b.id; },
+	};
+	if (shot.hitIds && shot.kind !== 'enemy') return allHits3D(path, targets, options);
+	const first = firstHit3D(path, targets, options);
+	return first ? [first] : [];
+};
 export const projectilesStep = function (state: CombatStateView, dt: number) {
 	const shots = state.shots;
 	if (!shots.length) return;
@@ -3051,7 +3073,9 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 	const friendlies = shots.some(function (shot) { return shot.kind === 'enemy' || shot.owner !== undefined; }) ? friendlyContacts(state) : [];
 	// Targets stay in place during this step, but an earlier shot may have killed one.
 	const hostiles = shots.some(function (shot) { return shot.kind !== 'enemy' && shot.owner === undefined; })
-		? combatTargets(state).map(function (target) { return { target, volume: targetVolume(target, terrain) }; }) : [];
+		? projectileContacts(combatTargets(state), terrain) : [];
+	const friendlyVolumes = volumeTargets(friendlies);
+	const hostileVolumes = volumeTargets(hostiles);
 	let expired = false;
 	for (const shot of shots) {
 		const catalog = shot.owner !== undefined && shot.kind !== 'enemy';
@@ -3071,7 +3095,7 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 				const target = friendlies.find(function (contact) { return contact.id === shot.target && contactAlive(contact); });
 				if (target) steerShot(shot, origin, target.volume, travel);
 			} else {
-				const contact = hostiles.find(function ({ target }) { return target.id === shot.target && target.body.hp > 0; });
+				const contact = hostiles.find(function (target) { return target.id === shot.target && contactAlive(target); });
 				if (contact) steerShot(shot, origin, contact.volume, travel);
 			}
 		}
@@ -3083,57 +3107,36 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const groundHit = ground?.fraction ?? Infinity;
 		const cover = terrain ? terrainShotContact(terrain, origin, end) : undefined;
 		const coverHit = cover?.fraction ?? Infinity;
-		if (shot.kind === 'enemy') {
-			let entry = Infinity;
-			let hit: FriendlyContact | undefined;
-			for (const contact of friendlies) {
-				if (!contactAlive(contact)) continue;
-				const fraction = hitVolumeFraction(origin, end, contact.volume);
-				if (fraction !== undefined && fraction < entry) { entry = fraction; hit = contact; }
-			}
-			if (hit && entry <= groundHit && entry < coverHit) {
-				const point = pointAlong(origin, end, entry);
-				hurtFriendlyIntegrity(state, hit, shot.damage * (hit.side === 'relay' ? .65 : 1), family !== undefined, incoming);
-				stopFraction = entry;
-				projectileImpact(state, shot, family, point, 30, shot.acid ? ACID_COLOR : '#ff985d', { surface: hit.side === 'relay' ? 'concrete' : 'armor', target: friendlyActor(hit), normal: volumeNormal(hit.volume, point) });
-			}
-		} else if (catalog) {
-			const hits = friendlies.filter(function (target) { return !shot.hitIds?.includes(target.id) && contactAlive(target); })
-				.map(function (target) { return { target, entry: hitVolumeFraction(origin, end, target.volume) }; })
-				.filter(function (hit): hit is { target: FriendlyContact; entry: number } { return hit.entry !== undefined && hit.entry <= groundHit && hit.entry < coverHit; })
-				.sort(function (a, b) { return a.entry - b.entry || a.target.id - b.target.id; });
-			for (const hit of hits) {
-				hurtFriendlyWithWeapon(state, hit.target, shot.damage, family !== undefined, incoming, shot.called);
-				const impact = pointAlong(origin, end, hit.entry);
-				if (shot.hitIds) shot.hitIds.push(hit.target.id); else stopFraction = hit.entry;
-				const affected = shot.splash ? splashFriendly(state, friendlies, impact, shot, hit.target.id) : undefined;
-				const actor = friendlyActor(hit.target);
-				projectileImpact(state, shot, family, impact, shot.splash ?? 30, '#ff985d', { surface: actor === undefined ? 'concrete' : 'armor', normal: volumeNormal(hit.target.volume, impact), target: actor, affected });
-				if (!shot.hitIds) break;
-			}
-		} else {
-			const playerFire = shot.squadmateId === undefined;
-			const hits: (ProjectileContact & { entry: number })[] = [];
-			for (const { target, volume } of hostiles) {
-				if (target.body.hp <= 0 || shot.hitIds?.includes(target.id)) continue;
-				const entry = hitVolumeFraction(origin, end, volume);
-				if (entry !== undefined && entry <= groundHit && entry < coverHit) hits.push({ target, volume, entry });
-			}
-			hits.sort(function (a, b) { return a.entry - b.entry || a.target.id - b.target.id; });
-			for (const hit of hits) {
-				const impact = pointAlong(origin, end, hit.entry);
-				// A faster ballistic round crosses a longer segment. Its armor facing
-				// comes from the actual contact on the hull, independent of tick length.
-				hurtTarget(state, hit.target, shot.damage, shot.kind === 'bullet' || shot.kind === 'cannon' ? impact : origin, playerFire, incoming, shot.called);
-				if (playerFire && (!shot.hitIds || shot.hitIds.length === 0)) state.stats.shotsHit++;
-				if (shot.hitIds) shot.hitIds.push(hit.target.id); else stopFraction = hit.entry;
-				const affected = shot.splash ? splashDamage(state, hostiles, impact, shot, hit.target.id) : undefined;
-				const armor = hit.target.kind === 'enemy';
+		const targets = shot.kind === 'enemy' || catalog ? friendlyVolumes : hostileVolumes;
+		for (const { id: target, fraction, point } of projectileHits(hitSegment(origin, end), targets, shot)) {
+			// Cover wins ties. A hull can still take a direct hit at ground level.
+			if (fraction > groundHit + hitFractionTolerance || fraction >= coverHit - hitFractionTolerance) break;
+			const impact = hitPoint(point);
+			const normal = volumeNormal(target.volume, impact);
+			if ('side' in target) {
+				const actor = friendlyActor(target);
+				if (shot.kind === 'enemy') {
+					hurtFriendlyIntegrity(state, target, shot.damage * (target.side === 'relay' ? .65 : 1), family !== undefined, incoming);
+					stopFraction = fraction;
+					projectileImpact(state, shot, family, impact, 30, shot.acid ? ACID_COLOR : '#ff985d', { surface: target.side === 'relay' ? 'concrete' : 'armor', target: actor, normal });
+					break;
+				}
+				hurtFriendlyWithWeapon(state, target, shot.damage, family !== undefined, incoming, shot.called);
+				const affected = shot.splash ? splashFriendly(state, friendlies, impact, shot, target.id) : undefined;
+				projectileImpact(state, shot, family, impact, shot.splash ?? 30, '#ff985d', { surface: actor === undefined ? 'concrete' : 'armor', normal, target: actor, affected });
+			} else {
+				const playerFire = shot.squadmateId === undefined;
+				// Ballistic armor facing comes from actual hull contact, independent of tick length.
+				hurtTarget(state, target, shot.damage, shot.kind === 'bullet' || shot.kind === 'cannon' ? impact : origin, playerFire, incoming, shot.called);
+				if (playerFire && !shot.hitIds?.length) state.stats.shotsHit++;
+				const affected = shot.splash ? splashDamage(state, hostiles, impact, shot, target.id) : undefined;
+				const armor = target.kind === 'enemy';
 				projectileImpact(state, shot, family, impact, shot.splash ?? (shot.kind === 'ppc' ? 55 : shot.kind === 'cannon' ? 45 : 20), shot.kind === 'ppc' ? '#b1a0ff' : '#ffd28b',
-					{ surface: armor ? 'armor' : 'concrete', normal: volumeNormal(hit.volume, impact), target: armor ? hit.target.id : undefined, affected });
+					{ surface: armor ? 'armor' : 'concrete', normal, target: armor ? target.id : undefined, affected });
 				if (playerFire && shot.kind === 'ppc' && (!shot.weapon || getWeapon(shot.weapon).size === 'medium')) state.shake = Math.max(state.shake, 2);
-				if (!shot.hitIds) break;
 			}
+			if (!shot.hitIds) { stopFraction = fraction; break; }
+			shot.hitIds.push(target.id);
 		}
 		const surfaceHit = Math.min(groundHit, coverHit);
 		if (Number.isFinite(surfaceHit) && stopFraction === undefined) {
@@ -3167,7 +3170,8 @@ const splashFriendly = function (state: CombatStateView, contacts: readonly Frie
 const splashDamage = function (state: CombatStateView, contacts: readonly ProjectileContact[], impact: SpatialPoint, shot: Shot, directId?: number) {
 	const terrain = state.mission?.map.terrain;
 	const affected: FeedbackActor[] = [];
-	for (const { target: nearby, volume } of contacts) {
+	for (const nearby of contacts) {
+		const { volume } = nearby;
 		if (nearby.id === directId || nearby.body.hp <= 0 || spatialDistance(volume, impact) >= (shot.splash ?? 0) + (nearby.kind === 'structure' ? nearby.radius : 0)) continue;
 		// Trace toward the blast so its own wall face is the permitted endpoint.
 		if (terrain && (terrainShotFraction(terrain, volume, impact) ?? 1) < 1 - 1e-8) continue;

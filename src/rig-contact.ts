@@ -1,3 +1,4 @@
+import { castShape } from 'ecspresso/plugins/physics/collision';
 import { RIG_RADIUS } from './combat-spatial';
 import type { Point, Squadmate, Unit } from './simulation';
 
@@ -18,6 +19,7 @@ export const groundRigs = function (player: Point & { hp: number }, squadmates: 
 };
 
 const spacing = 2 * RIG_RADIUS;
+const rigShape = { radius: RIG_RADIUS };
 
 // A pilot can occupy the release point during the dropship's approach.
 // Prefer the surveyed spot, then the nearest clear ring around it.
@@ -41,21 +43,21 @@ export const rigReleasePoint = function (origin: Point, heading: number, rigs: r
 export const slideAlongRigs = function (from: Point, to: Point, blockers: readonly Point[], mover = from): Point {
 	let dx = to.x - from.x;
 	let dy = to.y - from.y;
+	let previous: Point | undefined;
 	for (let pass = 0; pass < 4; pass++) {
-		const squared = dx * dx + dy * dy;
-		if (squared < 1e-16) return pass === 0 ? to : from;
+		if (dx * dx + dy * dy < 1e-16) return pass === 0 ? to : from;
+		const cast = { from: { x: 0, y: 0 }, to: { x: dx, y: dy }, shape: rigShape, strict: true };
 		let first = 1;
 		let hit: Point | undefined;
 		for (const other of blockers) {
-			if (other === mover) continue;
-			const x = other.x - from.x;
-			const y = other.y - from.y;
-			const approach = x * dx + y * dy;
-			if (approach <= 1e-9) continue;
-			const clearance = x * x + y * y - spacing * spacing;
-			const discriminant = approach * approach - squared * clearance;
-			if (discriminant <= 0) continue;
-			const entry = Math.max(0, (approach - Math.sqrt(discriminant)) / squared);
+			// The projected slide ends on the last contact plane. Recasting it
+			// against that same rig can turn roundoff into a second collision.
+			if (other === mover || other === previous) continue;
+			const x = other.x - from.x, y = other.y - from.y;
+			// Allow separating motion even when the rigs start overlapped.
+			if (x * dx + y * dy <= 1e-9) continue;
+			const entry = castShape(cast, { position: { x, y }, shape: rigShape })?.fraction;
+			if (entry === undefined) continue;
 			// Resolve simultaneous contacts consistently across collection orders.
 			if (entry < first || entry === first && hit && (other.x < hit.x || other.x === hit.x && other.y < hit.y)) {
 				first = entry;
@@ -63,6 +65,7 @@ export const slideAlongRigs = function (from: Point, to: Point, blockers: readon
 			}
 		}
 		if (!hit) return pass === 0 ? to : { x: from.x + dx, y: from.y + dy };
+		previous = hit;
 		const nx = hit.x - from.x - first * dx;
 		const ny = hit.y - from.y - first * dy;
 		const inward = (1 - first) * (dx * nx + dy * ny) / (nx * nx + ny * ny);
