@@ -556,7 +556,7 @@ const projectileContacts = function (targets: readonly CombatTarget[], terrain: 
 // inside the foremost volume so the sights stay on the cursor at any elevation.
 export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }) {
 	const contacts = projectileContacts(playerCombatTargets(state), state.mission?.map.terrain);
-	const hit = firstHit3D(hitSegment(ray.start, ray.end), volumeTargets(contacts));
+	const hit = firstHit3D(hitSegment(ray.start, ray.end), volumeTargets(contacts), { tieTolerance: hitFractionTolerance });
 	if (!hit) return undefined;
 	const { id: target, fraction } = hit;
 	const reverse = hitVolumeFraction(ray.end, ray.start, target.volume);
@@ -1772,9 +1772,11 @@ const fireMountedRig = function (state: CombatStateView, gunner: RigGunner, inpu
 			mount.laserElapsed = elapsed;
 			const end = { x: origin.x + direction.x * weapon.range, y: origin.y + direction.y * weapon.range, elevation: origin.elevation + direction.elevation * weapon.range };
 			beamTargets ??= volumeTargets(targets);
-			const first = firstHit3D(hitSegment(origin, end), beamTargets, { filter: contactAlive });
+			const path = hitSegment(origin, end);
+			const options = { filter: contactAlive, tieTolerance: hitFractionTolerance };
 			const cover = terrain ? terrainShotFraction(terrain, origin, end) : groundContact(undefined, origin, end)?.fraction;
-			const hit = first && first.fraction < (cover ?? Infinity) - hitFractionTolerance ? first : undefined;
+			const hit = cover === undefined ? firstHit3D(path, beamTargets, options)
+				: allHits3D(path, beamTargets, options).find(function (hit) { return hit.fraction < cover - hitFractionTolerance; });
 			const endpoint = hit ? hitPoint(hit.point) : pointAlong(origin, end, cover ?? 1);
 			const struck = hit?.id;
 			const contact = struck !== undefined || cover !== undefined;
@@ -3046,7 +3048,7 @@ const projectileImpact = function (state: CombatStateView, shot: Shot, family: F
 	burst(state, point, size, weapon?.modelId === 'plasma-cannon' || weapon?.kind === 'pulse-laser' ? weapon.color : color, { ...(weapon ? { modelId: weapon.modelId } : {}), ...(feedback ? { feedback } : {}) }); state.events.push('impact');
 };
 type ShotTarget = FriendlyContact | ProjectileContact;
-const projectileHits = function (path: Segment3D, targets: readonly CastTarget3D<ShotTarget>[], shot: Shot) {
+const projectileHits = function (path: Segment3D, targets: readonly CastTarget3D<ShotTarget>[], shot: Shot, surfaceHit: number) {
 	// A tick usually covers only a few metres. Reject distant contacts before
 	// doing the exact 3D intersection, without excluding grazing shots.
 	const { from, to } = path;
@@ -3057,12 +3059,13 @@ const projectileHits = function (path: Segment3D, targets: readonly CastTarget3D
 		return x + radius >= left && x - radius <= right && y + radius >= top && y - radius <= bottom
 			&& contactAlive(target) && (shot.kind === 'enemy' || !shot.hitIds?.includes(target.id));
 	};
-	// Basic enemy rounds keep formation order on ties. Mounted weapons use
-	// target IDs, and only piercing rounds need the complete ordered list.
-	const options = shot.kind === 'enemy' ? { filter } : {
-		filter, compare: function (a: ShotTarget, b: ShotTarget) { return a.id - b.id; },
+	// Basic enemy rounds keep formation order on ties. Mounted weapons use target IDs.
+	const options = {
+		filter, tieTolerance: hitFractionTolerance,
+		compare: function (a: ShotTarget, b: ShotTarget) { return shot.kind === 'enemy' ? 0 : a.id - b.id; },
 	};
-	if (shot.hitIds && shot.kind !== 'enemy') return allHits3D(path, targets, options);
+	// Ties can put a covered hull ahead of an exposed one in the same group.
+	if (Number.isFinite(surfaceHit) || shot.hitIds && shot.kind !== 'enemy') return allHits3D(path, targets, options);
 	const first = firstHit3D(path, targets, options);
 	return first ? [first] : [];
 };
@@ -3107,10 +3110,11 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 		const groundHit = ground?.fraction ?? Infinity;
 		const cover = terrain ? terrainShotContact(terrain, origin, end) : undefined;
 		const coverHit = cover?.fraction ?? Infinity;
+		const surfaceHit = Math.min(groundHit, coverHit);
 		const targets = shot.kind === 'enemy' || catalog ? friendlyVolumes : hostileVolumes;
-		for (const { id: target, fraction, point } of projectileHits(hitSegment(origin, end), targets, shot)) {
+		for (const { id: target, fraction, point } of projectileHits(hitSegment(origin, end), targets, shot, surfaceHit)) {
 			// Cover wins ties. A hull can still take a direct hit at ground level.
-			if (fraction > groundHit + hitFractionTolerance || fraction >= coverHit - hitFractionTolerance) break;
+			if (fraction > groundHit + hitFractionTolerance || fraction >= coverHit - hitFractionTolerance) continue;
 			const impact = hitPoint(point);
 			const normal = volumeNormal(target.volume, impact);
 			if ('side' in target) {
@@ -3138,7 +3142,6 @@ export const projectilesStep = function (state: CombatStateView, dt: number) {
 			if (!shot.hitIds) { stopFraction = fraction; break; }
 			shot.hitIds.push(target.id);
 		}
-		const surfaceHit = Math.min(groundHit, coverHit);
 		if (Number.isFinite(surfaceHit) && stopFraction === undefined) {
 			const impact = pointAlong(origin, end, surfaceHit); stopFraction = surfaceHit;
 			const affected = shot.splash && shot.kind !== 'enemy' ? (catalog ? splashFriendly(state, friendlies, impact, shot) : splashDamage(state, hostiles, impact, shot)) : undefined;
