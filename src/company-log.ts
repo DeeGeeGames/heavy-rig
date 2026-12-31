@@ -1,3 +1,4 @@
+import { rarityLabel } from './rarity-ui';
 import { html } from 'lit-html';
 import { boardAvailability, getTransmission, localRecovery, type Campaign } from './campaign';
 import type { BridgeActions, ShipView } from './campaign-ui';
@@ -85,7 +86,7 @@ const departureAdvice = function (ship: Campaign) {
 	return [
 		html`<h3>First deployment</h3>`,
 		...textItems(`Start with a Tier 1 job. ${rigName(frameId)} solo · ${deploymentSummary(ship, solo(frameId))}. Includes weapons and ammo.`),
-		...textItems(`${build.rarity} · ${unspent} unspent point${unspent === 1 ? '' : 's'} · ${build.equipment.length}/${build.slots} slots filled. Tuning costs credits and time in Rig Bay → Workshop.`),
+		...textItems({ prefix: html`${rarityLabel(build.rarity)} · `, text: `${unspent} unspent point${unspent === 1 ? '' : 's'} · ${build.equipment.length}/${build.slots} slots filled. Tuning costs credits and time in Rig Bay → Workshop.` }),
 		...(!build.equipment.length ? textItems(boostInStores
 			? 'Your Boost module is in stores. Fit it in Rig Bay → Workshop and advance Calendar to unlock Dash.'
 			: 'Sprint works with an empty slot. For Dash, buy a Boost module in Market → Gear and fit it in Rig Bay → Workshop.') : []),

@@ -36,7 +36,8 @@ export const workspaceNavigationLocked = function (root: HTMLElement) {
 export const workspaceControls = function (root: HTMLElement) {
 	return menuControls(openPopover(root) ?? root);
 };
-export const textItems = function (text: string): TemplateResult[] {
+export const textItems = function (copy: string | { prefix: TemplateResult; text: string }): TemplateResult[] {
+	const text = typeof copy === 'string' ? copy : copy.text;
 	const words = text.split(/\s+/).filter(Boolean);
 	const chunks: string[] = [];
 	for (const word of words) {
@@ -44,7 +45,7 @@ export const textItems = function (text: string): TemplateResult[] {
 		if (last && last.length + word.length < 145) chunks[chunks.length - 1] = `${last} ${word}`;
 		else chunks.push(word);
 	}
-	return chunks.map(function (chunk) { return html`<p class="workspace-copy">${chunk}</p>`; });
+	return chunks.map(function (chunk, index) { return html`<p class="workspace-copy">${index === 0 && typeof copy !== 'string' ? copy.prefix : ''}${chunk}</p>`; });
 };
 const stateFor = function (root: HTMLElement): WorkspaceState {
 	const existing = states.get(root);

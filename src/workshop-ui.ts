@@ -1,3 +1,4 @@
+import { rarityLabel } from './rarity-ui';
 import { html, nothing } from 'lit-html';
 import type { Campaign } from './campaign';
 import { quoteEnhancementSale, workOrderFor, type OwnedMech } from './company';
@@ -12,8 +13,8 @@ import { revealWorkspaceElement, textItems, type WorkspacePane } from './workspa
 
 const credits = function (amount: number) { return `${amount.toLocaleString()} CR`; };
 const percent = function (fraction: number) { return `${Math.round(fraction * 1_000) / 10}%`; };
-export const capacityLabel = function (build: RigBuild) {
-	return `${build.rarity} · ${spentPoints(build.tuning)}/${build.points} tuned · ${build.equipment.length}/${build.slots} slots`;
+const capacityText = function (build: RigBuild) {
+	return `${spentPoints(build.tuning)}/${build.points} tuned · ${build.equipment.length}/${build.slots} slots`;
 };
 export const gearEffect = function (item: Enhancement): string {
 	if (item.condition === 'destroyed') return 'Destroyed · scrap to free this slot';
@@ -31,11 +32,20 @@ export const gearEffect = function (item: Enhancement): string {
 		case 'ecm': return `Hostile locks take ${percent(stats.ecm)} longer against you and allies within ${stats.ecmRadius} m`;
 	}
 };
-export const buildDetails = function (build: RigBuild) {
+const buildText = function (build: RigBuild) {
 	const tuning = TUNING_ATTRIBUTES.flatMap(function (stat) {
 		return build.tuning[stat] ? [`${STAT_NAMES[stat]} ${build.tuning[stat]}`] : [];
 	});
-	return [capacityLabel(build), tuning.join(' · ') || 'Untuned', build.equipment.map(gearName).join(' · ') || 'Empty slots', rigStats(build).boost ? '' : 'No boost'].filter(Boolean).join(' / ');
+	return [capacityText(build), tuning.join(' · ') || 'Untuned', build.equipment.map(gearName).join(' · ') || 'Empty slots', rigStats(build).boost ? '' : 'No boost'].filter(Boolean).join(' / ');
+};
+export const capacityLabel = function (build: RigBuild) {
+	return html`${rarityLabel(build.rarity)} · ${capacityText(build)}`;
+};
+export const buildDetails = function (build: RigBuild) {
+	return html`${rarityLabel(build.rarity)} · ${buildText(build)}`;
+};
+export const buildItems = function (build: RigBuild, lead = '') {
+	return textItems({ prefix: html`${lead}${rarityLabel(build.rarity)} · `, text: buildText(build) });
 };
 const change = function (current: number, target: number) {
 	const label = function (value: number) { return '+' + percent(value - 1); };
@@ -96,7 +106,7 @@ export const workshopPane = function (campaign: Campaign, actions: CompanyAction
 	});
 	const draft = Boolean(quote?.days && !order);
 	return { ...pane, items: [
-		html`<div class="workshop-title"><span class="eyebrow">${current.rarity} / ${rigName(mech.frameId)}</span>
+		html`<div class="workshop-title"><span class="eyebrow">${rarityLabel(current.rarity)} / ${rigName(mech.frameId)}</span>
 			<b>${remaining} of ${current.points} points free · ${room} of ${current.slots} slots free</b></div>`,
 		...TUNING_ATTRIBUTES.map(function (stat) {
 			const level = next.tuning[stat];

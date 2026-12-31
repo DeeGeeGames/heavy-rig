@@ -1,3 +1,4 @@
+import { rarityLabel } from './rarity-ui';
 import { html, nothing, svg, type TemplateResult } from 'lit-html';
 import { getWeapon, type WeaponMount } from './arsenal';
 import { GEAR } from './workshop';
@@ -61,7 +62,7 @@ export const solutionWarning = function (solution: MountSolution | undefined, co
 
 const rigDetail = function (state: CombatStateView, enemy: Unit, stop: TemplateResult | string, solutions: readonly MountSolution[]) {
 	const pilot = enemy.catalog;
-	const rank = enemy.crew ? html`<span class="scope-data">${enemy.build ? enemy.build.rarity + ' · ' : ''}${isEnemyMech(enemy) ? 'Pilot' : 'Crew'} <strong>${enemy.crew.rank}</strong></span>` : nothing;
+	const rank = enemy.crew ? html`<span class="scope-data">${enemy.build ? html`${rarityLabel(enemy.build.rarity)} · ` : ''}${isEnemyMech(enemy) ? 'Pilot' : 'Crew'} <strong>${enemy.crew.rank}</strong></span>` : nothing;
 	if (!pilot) return rank;
 	const p = state.player;
 	const side = presentedSection(enemy.angle, Math.atan2(p.y - enemy.y, p.x - enemy.x));
