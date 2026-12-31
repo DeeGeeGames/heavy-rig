@@ -1,4 +1,5 @@
-import { forecastArrival, getContracts, getTransmission, meetsContractTerms, reconciliationOffer, reviewOperations, type Campaign } from './campaign';
+import { storyOffers } from './contract-chains';
+import { forecastArrival, getContracts, meetsContractTerms, reconciliationOffer, reviewOperations, type Campaign } from './campaign';
 import type { PlanetId } from './campaign-types';
 import { charterOffers } from './charter';
 import { frameWeight, loadedMounts } from './combat-resources';
@@ -100,7 +101,7 @@ export const travelLoanQuote = function (campaign: Campaign, destination: Planet
 	if (arrival.planetId !== destination) return;
 	const reconciliation = reconciliationOffer(arrival, destination);
 	const postings = [...getContracts(arrival), ...charterOffers(arrival, destination), ...(reconciliation ? [reconciliation] : []),
-		...(getTransmission(arrival)?.offers ?? []).map(function ({ contract }) { return contract; })];
+		...storyOffers(arrival).map(function ({ contract }) { return contract; })];
 	if (!postings.some(function (contract) {
 		return contract.planetId === destination && meetsContractTerms(arrival, contract) && !contractPolicyIssue(arrival, 'wayfarer', contract);
 	})) return;

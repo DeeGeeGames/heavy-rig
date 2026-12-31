@@ -1,10 +1,16 @@
 import { rarityLabel } from './rarity-ui';
-import { html } from 'lit-html';
-import { boardAvailability, getTransmission, localRecovery, type Campaign } from './campaign';
+import { html, nothing } from 'lit-html';
+import { boardAvailability, cancellationQuote, getTransmission, localRecovery, type Campaign } from './campaign';
 import type { BridgeActions, ShipView } from './campaign-ui';
 import type { ShipScreen } from './company-ui';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierName, type CarrierId } from './carriers';
 import { deploymentIssue, getOwnedMech, monthlyUpkeep, nextUpkeepDay, UPKEEP_MONTH_DAYS } from './company';
+import { leadDestination, leadInstruction, leadStep, missionLeads, trackedLead, yardCall, type MissionLead } from './mission-leads';
+import { contactMessage, contactPortrait } from './mission-contact-ui';
+import { getChainStatus, storyProgress } from './contract-chains';
+import type { PlanetId } from './campaign-types';
+import { createOrbitDisc } from './orbit-plate';
+import { ref } from 'lit-html/directives/ref.js';
 import { secondSeat } from './charter';
 import { distinctions } from './company-records';
 import { deploymentFee, deploymentSummary } from './deployment-fees';
@@ -14,10 +20,11 @@ import { getContact } from './mission-contacts';
 import { getRecruitOffers } from './pilots';
 import { companyRank, reputationProgress } from './reputation';
 import { rigName, spentPoints, type RigId } from './rigs';
-import { getPlanet } from './universe';
-import { textItems, type WorkspacePane } from './workspace';
+import { getPlanet, tripDays } from './universe';
+import { inspectWorkspacePane, selectWorkspacePane, textItems, type WorkspacePane } from './workspace';
 
-interface Objective {
+export interface Objective {
+	planet?: PlanetId;
 	contractId?: string;
 	title: string;
 	action: string;
@@ -26,28 +33,43 @@ interface Objective {
 	view: ShipView;
 }
 export const serviceYear = function (day: number) { return Math.floor((day - 1) / (12 * UPKEEP_MONTH_DAYS)) + 1; };
-export const nextObjective = function (ship: Campaign, id: CarrierId): Objective {
-	const board = { screen: 'bridge', view: 'board', action: 'Contract board' } as const;
-	const fleet = { screen: 'bridge', view: 'fleet', action: 'Fleet' } as const;
-	const report = { screen: 'starmap', view: 'fronts', action: 'War reports' } as const;
-	const yard = !ship.active && id === 'wayfarer' && ship.mode === 'career' && ship.planetId === 'meridian';
+const board = { screen: 'bridge', view: 'board', action: 'Contract board' } as const;
+const fleet = { screen: 'bridge', view: 'fleet', action: 'Fleet' } as const;
+const signedObjective = function (ship: Campaign, id: CarrierId): Objective | undefined {
+	if (id !== 'wayfarer' || !ship.signed || ship.active) return undefined;
+	const title = ship.signed.withdrawn ? 'Employer withdrawal' : 'Signed job';
+	const job = ship.signed.contract.title;
+	if (ship.transit && !cancellationQuote(ship)) return {
+		screen: 'calendar', view: 'calendar', action: 'Calendar',
+		title: title + ' · ' + getPlanet(ship.transit.destination).name + ' in ' + ship.transit.remainingDays + 'd',
+		detail: job + ' · Review in Contracts after arrival.',
+	};
+	return { ...board, title, detail: ship.signed.withdrawn
+		? `“${job}” closed when the front changed. Check Contracts for a replacement or claim compensation.` : job };
+};
+const operationalObjective = function (ship: Campaign, id: CarrierId, signed: Objective | undefined): Objective | undefined {
 	const orders = ship.operations?.length;
 	if (ship.active) return { ...board, title: ship.active.title, detail: 'Review the signed contract before deployment.' };
 	if (orders) return { title: orders === 1 ? 'One sortie staged' : orders + ' sorties staged', detail: 'Review teams and orders before advancing the fleet clock.', screen: 'bridge', view: 'operations', action: 'Operations' };
-	if (ship.transit) return { title: 'Inbound to ' + getPlanet(ship.transit.destination).name, detail: 'Other ships continue to travel, work and fight while you cross the system.', screen: 'calendar', view: 'calendar', action: 'Calendar' };
+	if (ship.transit) return signed?.view === 'calendar' ? signed : { title: 'Inbound to ' + getPlanet(ship.transit.destination).name, detail: 'Other ships continue to travel, work and fight while you cross the system.', screen: 'calendar', view: 'calendar', action: 'Calendar' };
 	const order = ship.workOrders[0];
 	if (id === 'wayfarer' && ship.fleet.length === 1 && order) return {
 		screen: 'calendar', view: 'calendar', action: 'Calendar', title: `${rigName(order.frameId)} · Ready day ${order.readyDay}`,
 		detail: 'Your only rig is in Engineering. Advance Calendar to the completion date or open Contracts for a sponsored sortie.',
 	};
-	if (id === 'wayfarer' && ship.signed?.withdrawn) return { ...board, title: 'Employer withdrawal',
-		detail: `“${ship.signed.contract.title}” closed when the front changed. Check Contracts for a replacement or claim compensation.` };
+	if (signed && ship.signed?.withdrawn) return signed;
 	const recovery = id === 'wayfarer' ? localRecovery(ship) : undefined;
 	if (recovery?.kind === 'withdraw') return { ...fleet, title: 'Fund the next jump',
 		detail: `Work is available at ${getPlanet(recovery.destination).name}. Select a carrier in Fleet and open its finances. Withdraw ${recovery.amount.toLocaleString()} CR to cover the fare.` };
 	if (recovery?.kind === 'job') return { ...board, title: 'Lifeline · Local recovery', action: 'Review local job',
 		detail: `Lead the convoy recovery for ${recovery.contract.reward.toLocaleString()} CR plus your lead fee before deductions. No faction standing required.` };
 	if (infestationSites(ship).length) return { screen: 'starmap', view: 'brood', title: infestationSites(ship).length === 1 ? 'Brood alert · One system' : 'Brood alert · ' + infestationSites(ship).length + ' systems', detail: invasionBulletin(ship), action: 'Containment' };
+	return undefined;
+};
+
+const automaticObjective = function (ship: Campaign, id: CarrierId): Objective {
+	const report = { screen: 'starmap', view: 'fronts', action: 'War reports' } as const;
+	const yard = !ship.active && id === 'wayfarer' && ship.mode === 'career' && ship.planetId === 'meridian';
 	if (id !== 'wayfarer') return { ...fleet, title: 'Direct ' + carrierName(id), detail: 'Review orders, assign a standing priority or transfer equipment at a rendezvous.' };
 	const signal = ship.meridian && getTransmission(ship);
 	if (signal && (signal.offers.length || ship.meridian?.b17 === 'pending')) {
@@ -79,7 +101,7 @@ export const nextObjective = function (ship: Campaign, id: CarrierId): Objective
 };
 
 const departureAdvice = function (ship: Campaign) {
-	if (ship.transit || ship.active || ship.operations?.length) return [];
+	if (ship.transit || ship.active || ship.operations?.length || ship.fleet.length === 1 && ship.workOrders.length) return [];
 	const solo = function (frameId: RigId) { return [{ pilotId: 'player', frameId }] as const; };
 	if (!ship.transports.length || !ship.fleet.some(function (mech) { return !deploymentIssue(ship, mech.frameId) && deploymentFee(ship, solo(mech.frameId)) <= ship.credits; })) {
 		return textItems('Short on funds or out of rigs? Open an eligible briefing in Contracts. Full support covers the rig and launch for 65% of pay, or 50% on Lifeline.');
@@ -99,22 +121,18 @@ const departureAdvice = function (ship: Campaign) {
 	];
 };
 
-export const companyLog = function (company: Campaign, ship: Campaign, actions: BridgeActions): WorkspacePane {
-	const goal = nextObjective(ship, actions.shipId);
-	const jump = function () {
-		if (goal.contractId) actions.reviewContract(goal.contractId);
-		else if (goal.view === 'board') actions.openBoard();
-		else actions.navigate(goal.screen, goal.view);
-	};
+const companyRecord = function (root: HTMLElement, company: Campaign, ship: Campaign, actions: BridgeActions): WorkspacePane {
 	const history = company.history ?? [];
 	const lead = Math.max(0, ...company.pilots.map(function (pilot) { return company.leadWins?.[pilot] ?? 0; }));
 	const yard = company.charter === 'accord' ? 'The Accord holds the lease.' : company.charter === 'freeholds' ? 'The yard belongs to its crews.'
 		: company.charter === 'recovered' ? 'The recorder is safe. Choose a side on Drywell.' : 'Optional recovery on Drywell. Bring the Wayfarer.';
-	return { id: 'journal', label: 'Company log', items: [
-		html`<div class="log-heading"><span class="eyebrow">Year ${serviceYear(company.day)} · Day ${company.day} · Rank ${companyRank(company)}</span><h3>${goal.title}</h3></div>`,
-		...textItems(goal.detail),
-		html`<button class="primary" data-log-action @click=${jump}>${goal.action.toUpperCase()} →</button>`,
-		...(actions.shipId === 'wayfarer' && goal.screen !== 'calendar' ? departureAdvice(ship) : []),
+	return { id: 'record', label: 'Company record', actions: html`<button @click=${function () { selectWorkspacePane(root, 'journal'); }}>← OBJECTIVES</button>`, items: [
+		html`<span class="eyebrow">Year ${serviceYear(company.day)} · Day ${company.day} · Rank ${companyRank(company)}</span>`,
+		...storyProgress(company).flatMap(function (progress) {
+			const status = getChainStatus(progress);
+			return status?.last && !status.offers.length ? textItems(status.title + ' · ' + status.last.success) : [];
+		}),
+		...(actions.shipId === 'wayfarer' ? departureAdvice(ship) : []),
 		html`<h3>${company.companyName ?? 'Company record'}</h3>`,
 		...(company.meridian?.verdict ? textItems(company.meridian.verdict === 'freeholds'
 			? 'Drywell yard · Worker-owned. Repairs here cost 20% less.'
@@ -130,4 +148,133 @@ export const companyLog = function (company: Campaign, ship: Campaign, actions: 
 			return html`<div class="company-distinction" data-earned=${Boolean(earned)}><span>${earned ? '◆' : '◇'}</span><b>${title}</b><small>${earned ? 'Day ' + earned.day + ' · ' + getPlanet(earned.planetId).name : 'Open'}</small></div>`;
 		}),
 	] };
+};
+
+const leadObjective = function (ship: Campaign, id: CarrierId, lead: MissionLead): Objective {
+	const planet = leadDestination(lead);
+	const first = lead.offers[0];
+	const location = planet ? getPlanet(planet).name + ' · ' : '';
+	const info = { title: leadStep(lead), detail: location + leadInstruction(lead) };
+	if (id !== 'wayfarer') return { ...fleet, ...info, action: 'Select Wayfarer' };
+	if (ship.active) return { ...board, ...info, action: 'Active contract' };
+	if (planet && (ship.transit || planet !== ship.planetId)) return { ...info, screen: 'starmap', view: 'route', action: 'View on map', planet };
+	if (!first || lead.offers.length > 1) return { ...info, screen: 'bridge', view: 'journal', action: 'Review offers' };
+	if (lead.id === 'charter') return { ...info, ...board, contractId: first.contract.id, action: 'Review contract' };
+	return { ...info, screen: 'bridge', view: 'transmission', action: 'Campaign' };
+};
+
+export const companyGuidance = function (ship: Campaign, id: CarrierId) {
+	const tracked = trackedLead(ship);
+	const signed = signedObjective(ship, id);
+	const urgent = operationalObjective(ship, id, signed);
+	const goal = tracked ? leadObjective(ship, id, tracked) : urgent ?? automaticObjective(ship, id);
+	const alerts: Objective[] = [];
+	if (tracked && urgent) alerts.push(urgent);
+	if (signed && signed !== urgent) alerts.push(signed);
+	return { tracked, goal, alerts };
+};
+
+export const guidanceAlerts = function (alerts: readonly Objective[], open: (goal: Objective) => void) {
+	return alerts.length ? html`<div class="company-alerts">${alerts.map(function (item) {
+		return html`<button @click=${function () { open(item); }}><b>${item.title}</b><span>${item.detail}</span><strong>${item.action} →</strong></button>`;
+	})}</div>` : nothing;
+};
+
+export const trackingFlag = html`<svg class="tracking-flag" viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
+	<path d="M3 2h2v1c5-3 8 3 13 0v10c-5 3-8-3-13 0v5H3z"/>
+</svg>`;
+
+const planets = new Map<PlanetId, string>();
+const logPlanet = function (planet: PlanetId) {
+	return ref(function (element) {
+		if (!(element instanceof HTMLImageElement)) return;
+		let image = planets.get(planet);
+		if (!image) {
+			const canvas = document.createElement('canvas');
+			const { size, pixels } = createOrbitDisc(getPlanet(planet), 3);
+			canvas.width = canvas.height = size;
+			canvas.getContext('2d')?.putImageData(new ImageData(pixels, size, size), 0, 0);
+			image = canvas.toDataURL('image/webp');
+			planets.set(planet, image);
+		}
+		element.src = image;
+	});
+};
+
+const leadDetail = function (ship: Campaign, lead: MissionLead, actions: BridgeActions) {
+	const planet = leadDestination(lead);
+	const first = lead.offers[0];
+	if (!first) return nothing;
+	const tracked = ship.trackedLead === lead.id;
+	const choice = lead.offers.length > 1;
+	const local = !ship.transit && ship.planetId === planet;
+	const review = function (id: string, opener: EventTarget | null) {
+		actions.selectContract(id, 'journal', opener);
+	};
+	const available = actions.shipId === 'wayfarer' && !ship.active && local;
+	const travel = planet && !local && !ship.active && actions.shipId === 'wayfarer';
+	const distance = planet && !local && !ship.transit ? tripDays(ship.planetId, planet) : undefined;
+	return html`<article class="lead-detail">
+		<header>
+			${planet ? html`<img alt="" ${logPlanet(planet)}><span class="eyebrow">${getPlanet(planet).name} · ${local ? 'In orbit' : distance ? distance + 'd away' : 'In transit'}</span>` : nothing}
+			<h2>${leadStep(lead)}</h2>
+		</header>
+		<div class="lead-body">
+			${lead.previous ? html`<p class="workspace-copy">${lead.previous}</p>` : nothing}
+			${choice ? lead.offers.map(function ({ contract, contact, pitch }) {
+				return html`<button class="lead-offer" ?disabled=${!available} @click=${function (event: Event) { review(contract.id, event.currentTarget); }}>
+					${contactPortrait(contact)}<span><b>${contract.title}${available ? ' →' : ''}</b><small>${contact.name} · ${contact.role}</small>${pitch}</span>
+				</button>`;
+			}) : contactMessage(first.contact, first.contract.id === secondSeat.id ? yardCall : first.pitch)}
+			<div class="lead-step"><small>${lead.progress} · ${choice ? 'Decision' : 'Next step'}</small>
+				<p>${leadInstruction(lead)}</p></div>
+			<div class="lead-actions">
+				<button data-track-lead=${lead.id} aria-pressed=${tracked} @click=${function () { actions.trackLead(tracked ? undefined : lead.id); }}>
+					${trackingFlag} ${tracked ? 'Clear tracking' : 'Track lead'}
+				</button>
+				${actions.shipId !== 'wayfarer' ? html`<button @click=${function () { actions.navigate('bridge', 'fleet'); }}>SELECT WAYFARER →</button>`
+					: ship.active ? html`<button @click=${actions.openBoard}>ACTIVE CONTRACT →</button>`
+					: travel ? html`<button @click=${function () { actions.plotStoryCourse(planet); }}>VIEW ON MAP →</button>`
+					: available && !choice ? html`<button data-review-lead @click=${function (event: Event) { review(first.contract.id, event.currentTarget); }}>REVIEW CONTRACT →</button>` : nothing}
+			</div>
+		</div>
+	</article>`;
+};
+
+export const companyLog = function (root: HTMLElement, company: Campaign, ship: Campaign, actions: BridgeActions): WorkspacePane[] {
+	const { goal, tracked, alerts } = companyGuidance(ship, actions.shipId);
+	const leads = missionLeads(company);
+	const reading = leads.find(function (lead) { return lead.id === actions.readingLead; }) ?? tracked ?? leads[0];
+	const open = function (item: Objective) {
+		if (item.contractId) actions.reviewContract(item.contractId);
+		else if (item.view === 'board') actions.openBoard();
+		else actions.navigate(item.screen, item.view);
+	};
+	const journal: WorkspacePane = { id: 'journal', label: 'Objectives', scrollable: true, items: [
+		html`<div class="log-toolbar"><h3>Objectives · ${leads.length}</h3>
+			<button @click=${function (event: Event) { inspectWorkspacePane(root, 'record', event.currentTarget); }}>COMPANY RECORD →</button></div>
+		${guidanceAlerts(alerts, open)}
+		<div class="lead-layout">
+			<div class="lead-list">
+				${leads.map(function (lead) {
+					const first = lead.offers[0];
+					if (!first) return nothing;
+					return html`<button data-lead=${lead.id} ?data-menu-initial=${reading?.id === lead.id} aria-pressed=${reading?.id === lead.id}
+						@click=${function () { actions.readLead(lead.id); }}>
+						${contactPortrait(first.contact)}
+						<span><b>${lead.title}</b>
+							${lead.offers.map(function (offer) { return offer.contact.name; }).join(' / ')} · ${getPlanet(first.contract.planetId).name}
+							<small>${lead.progress}</small></span>
+						<span class="lead-summary">${leadStep(lead)}${tracked?.id === lead.id ? html`<strong>${trackingFlag} TRACKED</strong>` : nothing}</span>
+					</button>`;
+				})}
+				${!tracked ? html`<div class="log-auto">
+					<small>Automatic guidance</small><h3>${goal.title}</h3><p class="workspace-copy">${goal.detail}</p>
+					<button data-log-action @click=${function () { open(goal); }}>${goal.action.toUpperCase()} →</button>
+				</div>` : html`<p class="workspace-copy">Tracking changes guidance only. It never signs a job or launches a squad.</p>`}
+			</div>
+			${reading ? leadDetail(ship, reading, actions) : html`<div class="log-empty"><h3>No ongoing leads</h3><p class="workspace-copy">New transmissions will appear here.</p></div>`}
+		</div>`,
+	] };
+	return [journal, companyRecord(root, company, ship, actions)];
 };

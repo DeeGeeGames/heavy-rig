@@ -1,6 +1,7 @@
 import { html, render } from 'lit-html';
 import type { ShipView } from './campaign-ui';
-import { nextObjective, serviceYear } from './company-log';
+import type { PlanetId } from './campaign-types';
+import { companyGuidance, guidanceAlerts, trackingFlag, serviceYear, type Objective } from './company-log';
 import type { BridgeJumpFrame } from './bridge-jump';
 import { drawBridgeTouchCue, hasBridgeStationCue, mountBridgeStationCues } from './bridge-station-cues';
 import { BRIDGE_HEIGHT, BRIDGE_SCALE, BRIDGE_WIDTH, mountBridgeViewport } from './bridge-viewport';
@@ -31,6 +32,7 @@ const stationsWithLabels = SHIP_SECTIONS.map(function (section, index) {
 });
 
 interface BridgeActions {
+	locate: (planet: PlanetId) => void;
 	reviewContract: (id: string) => void;
 	department: (screen: ShipScreen, view?: ShipView) => void;
 	openGameMenu: () => void;
@@ -86,10 +88,11 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 	return {
 		show: function (ship: Campaign, shipId: CarrierId, focus: ShipDepartment, actions: BridgeActions) {
 			if (root.hidden) { cues?.clear(); discardDeparture(); }
-			const goal = nextObjective(ship, shipId);
-			const reviewGoal = function () {
-				if (goal.contractId) actions.reviewContract(goal.contractId);
-				else actions.department(goal.screen, goal.view);
+			const { goal, tracked, alerts } = companyGuidance(ship, shipId);
+			const open = function (item: Objective) {
+				if (item.planet) actions.locate(item.planet);
+				else if (item.contractId) actions.reviewContract(item.contractId);
+				else actions.department(item.screen, item.view);
 			};
 			const planet = ship.transit ? undefined : getPlanet(ship.planetId);
 			const location = ship.transit ? getPlanet(ship.transit.destination).name + ' · ' + ship.transit.remainingDays + 'd' : planet?.name;
@@ -104,6 +107,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 						<div><dt>${shipId === 'wayfarer' ? 'Company funds' : 'Ship funds'}</dt><dd>${ship.credits.toLocaleString()} <small>CR</small></dd></div>
 					</dl>
 				</header>
+				${guidanceAlerts(alerts, open)}
 				<div class="command-deck-room">
 					<div class="command-deck-map">
 						<canvas class="command-deck-viewport" width=${BRIDGE_WIDTH * BRIDGE_SCALE} height=${BRIDGE_HEIGHT * BRIDGE_SCALE} aria-hidden="true"></canvas>
@@ -141,12 +145,12 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 				<footer class="deck-priority">
 					<button class="deck-log" @click=${function () { actions.department('bridge', 'journal'); }}>COMPANY LOG</button>
 					<span class="deck-year">YR ${serviceYear(ship.day)}</span>
-					${ship.mode === 'career' ? html`<div class="deck-objective">
-						<small>Company objective</small>
+					${ship.mode === 'career' || tracked ? html`<div class="deck-objective" ?data-tracked=${Boolean(tracked)}>
+						<small>${tracked ? html`${trackingFlag} Tracking · ${tracked.title}` : 'Company objective'}</small>
 						<strong>${goal.title}</strong>
 						<span>${goal.detail}</span>
 					</div>` : html`<b>${goal.title}</b>`}
-					<button class="deck-next" @click=${reviewGoal}>${goal.action.toUpperCase()} →</button>
+					<button class="deck-next" @click=${function () { open(goal); }}>${goal.action.toUpperCase()} →</button>
 				</footer>
 			`, root);
 			const canvas = root.querySelector('canvas.command-deck-viewport');

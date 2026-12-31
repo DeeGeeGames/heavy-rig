@@ -92,7 +92,8 @@ import { deploymentSummary, financeLaunch, financeTravel, launchLoanQuote, loanS
 import { missionTransmission } from './mission-transmissions';
 import { contactMessage, contactReply } from './mission-contact-ui';
 import { getContact } from './mission-contacts';
-import { getAuthoredStep, MERIDIAN_RESCUE } from './contract-chains';
+import { choiceWarning, commitsChoice, trackLead, yardCall } from './mission-leads';
+import { storyFor, storyOffers, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
 import { fieldContacts, spottedPosts } from './tactical-radar';
@@ -221,6 +222,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	let campaignConflict = false;
 	let destination: PlanetId = campaign.planetId;
 	let selectedContract: string | undefined;
+	let readingLead: string | undefined;
 	let briefingOrigin: BriefingOrigin = 'board';
 	let editedOperation: string | undefined;
 	let shipId: CarrierId = 'wayfarer';
@@ -1371,8 +1373,14 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			row?.click();
 		});
 	};
+	const plotStoryCourse = function (planet: PlanetId) {
+		if (campaign.active) return;
+		destination = planet; selectedContract = undefined;
+		navigateShip('starmap', 'route', true);
+	};
 	const showCommandDeck = function (ship = aboard(), id = shipId, focus = lastBridgeStation) {
-		commandDeck.show(ship, id, focus, { reviewContract, department: function (screen, view) {
+		commandDeck.show(ship, id, focus, { reviewContract, locate: plotStoryCourse, department: function (screen, view) {
+			if (view === 'journal') readingLead = undefined;
 			if (view === 'board') { destination = ship.planetId; selectedContract = undefined; }
 			navigateShip(screen, view);
 		}, openGameMenu });
@@ -1830,10 +1838,21 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				destination = id; selectedContract = undefined;
 				refreshCampaign();
 			},
+			readingLead,
+			readLead: function (id) {
+				readingLead = id;
+				refreshCampaign();
+				const detail = element('bridge').querySelector<HTMLElement>('[data-track-lead]');
+				detail?.focus({ preventScroll: true });
+			},
+			trackLead: function (id) {
+				const next = trackLead(campaign, id);
+				if (next !== campaign && replaceCampaign(next, id ? 'Tracking updated.' : 'Automatic guidance restored.')) refreshCampaign();
+			},
 			reviewContract,
 			previewContract: function (id) { selectedContract = id; },
 			selectContract: function (id, origin, opener) {
-				if (getTransmission(campaign)?.offers.some(function (step) { return step.contract.id === id; })) destination = campaign.planetId;
+				if (origin === 'journal' || storyOffers(campaign).some(function (step) { return step.contract.id === id; })) destination = campaign.planetId;
 				selectedContract = id;
 				briefingOrigin = origin;
 				refreshCampaign();
@@ -1841,11 +1860,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				inspectWorkspacePane(bridge, 'briefing', opener);
 				bridge.querySelector('[data-pane="briefing"] .paged-content')?.scrollTo(0, 0);
 			},
-			plotStoryCourse: function (planet) {
-				if (campaign.active) return;
-				destination = planet; selectedContract = undefined;
-				navigateShip('starmap', 'route', true);
-			},
+			plotStoryCourse,
 			financeTravel: function (planet) {
 				const before = campaign;
 				const quote = travelLoanQuote(before, planet);
@@ -1904,9 +1919,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const before = campaign;
 				const quote = sponsoredLaunch(before, contract, kind);
 				if (!quote) return;
+				const warning = commitsChoice(before, contract) ? choiceWarning + ' ' : '';
 				confirm(function () {
 					if (before === campaign) launchLive(quote.launched);
-				}, 'ACCEPT & LAUNCH', `Solo Jackleg with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
+				}, 'ACCEPT & LAUNCH', `${warning}Solo Jackleg with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
 			},
 			stage: function (contract, confirmEmpty) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId || !canAcceptContract(campaign, contract, shipId)) return;
@@ -1952,11 +1968,15 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const root = element(target);
 			if (view) selectWorkspacePane(root, view, view === 'transmission' || view === 'loadout' || view === 'operations');
 			if (view === 'transmission') root.querySelector<HTMLElement>('[data-pane="transmission"] .pane-actions button')?.focus({ preventScroll: true });
+			if (view === 'board' && !reveal) {
+				const signed = root.querySelector<HTMLElement>('[data-signed]');
+				if (signed) revealWorkspaceElement(signed);
+			}
 			const action = reveal ? root.querySelector<HTMLElement>(reveal) : undefined;
 			if (action) { revealWorkspaceElement(action); action.focus({ preventScroll: true }); }
-			if (aboard().transit && target === 'starmap') frameCurrentTransit();
+			if (aboard().transit && target === 'starmap' && !focusRoute) frameCurrentTransit();
 			if (focusRoute) {
-				if (!aboard().transit) focusTerritoryMap(root, destination);
+				focusTerritoryMap(root, destination);
 				if (!aboard().transit && destination !== aboard().planetId) {
 					root.querySelector<HTMLButtonElement>(`[data-system="${destination}"]`)?.click();
 					root.querySelector<HTMLElement>('.planet-popover:popover-open .planet-actions .primary')?.focus({ preventScroll: true });
@@ -1966,7 +1986,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 	};
 	const toShip = function (settle?: () => void) { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('command-deck', undefined, false, undefined, settle); };
-	const toStarmap = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', true); };
+	const toStarmap = function () { destination = aboard().transit?.destination ?? aboard().planetId; selectedContract = undefined; navigateShip('starmap', 'route', !aboard().transit); };
 	const toTransmission = function () { destination = campaign.planetId; selectedContract = undefined; navigateShip('bridge', 'transmission'); };
 	const finishJump = function (automatic = false) {
 		if (!jumpArrival || navigation.screen !== 'jump' || navigation.transitioning || navigation.auxiliary || campaignConflict || contextLost || !focused || document.hidden) return;
@@ -2078,7 +2098,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		if (company === campaign) return;
 		campaign = company; shipId = 'wayfarer'; resetClock();
 		lastBridgeStation = 'starmap';
-		destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined; resetEditor();
+		destination = campaign.planetId; selectedContract = undefined; readingLead = undefined; editedOperation = undefined; resetEditor();
 	};
 	const refreshSlot = function (slot: CompanySlot) {
 		companies.refresh(slot);
@@ -2129,7 +2149,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			else if (campaign.active) navigateShip('pilots', 'squad');
 			else if (campaign.transit) { destination = campaign.transit.destination; navigateShip('calendar'); }
 			else if (campaign.operations?.length) openOperations();
-			else if (getTransmission(campaign)?.offers.length) toTransmission();
+			else if (!campaign.trackedLead && campaign.mode === 'campaign' && getTransmission(campaign)?.offers.length) toTransmission();
 			else toShip();
 		}, action);
 	};
@@ -2141,7 +2161,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const hailDrywellYard = function () {
 		const { contact } = missionTransmission(secondSeat);
 		confirm(function () { reviewContract(secondSeat.id); }, 'REVIEW CONTRACT →', html`
-			${contactMessage(contact, 'Flying solo, Commander? My crew left a flight recorder in the dry wash. Bring it back and I’ll throw in a battered Specter and a drop pod. Hire a pilot and you’ll have someone watching your back.')}
+			${contactMessage(contact, yardCall)}
+			<span class="yard-saved">Saved to Company log → Objectives</span>
 			<strong class="yard-reward">${secondSeat.reward.toLocaleString()} CR · Specter A at 65% · Drop pod</strong>
 		`, secondSeat.title);
 		element('confirm-context').textContent = 'INCOMING TRANSMISSION';
@@ -2154,7 +2175,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const start = function (action: 'new' | 'replace') {
 			void selectCompany(save, function () {
 				if (!replaceCampaign(slot === 'campaign' ? createMeridianCampaign() : createCampaign(undefined, slot), slot === 'career' ? '' : undefined)) return;
-				destination = campaign.planetId; selectedContract = undefined; editedOperation = undefined;
+				destination = campaign.planetId; selectedContract = undefined; readingLead = undefined; editedOperation = undefined;
 				lastBridgeStation = 'starmap';
 				resetEditor();
 				if (slot === 'career') toShip(hailDrywellYard); else startIntro();
@@ -2255,7 +2276,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	listen('restart', function () {
 		if (campaign.meridian?.scene) { playStory(campaign.meridian.scene); return; }
 		const contract = campaign.lastResult?.contract;
-		if (contract && getAuthoredStep(campaign.story, contract)) toTransmission();
+		if (contract && storyFor(campaign, contract)?.step) toTransmission();
 		else if (contract && isCharter(contract)) { destination = aboard().planetId; navigateShip('bridge', 'journal'); }
 		else if (contract && isLifeline(contract)) toShip();
 		else if (campaign.lastOperationDay) openOperations();
@@ -2569,7 +2590,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const first = results[0];
 		if (!first) return;
 		const relief = isLifeline(first.contract);
-		const step = getAuthoredStep(campaign.story, first.contract);
+		const step = storyFor(campaign, first.contract)?.step;
 		const won = results.filter(function (mission) { return mission.won; }).length;
 		const payment = results.reduce(function (total, mission) { return total + netPayment(mission); }, 0);
 		const reputation = results.reduce(function (total, mission) { return total + mission.companyReputation; }, 0);
@@ -2595,7 +2616,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>
 				<small>${netPayment(mission).toLocaleString()} CR · ${standing} · ${mission.companyReputation > 0 ? '+' : ''}${mission.companyReputation} company reputation</small>
 			</article>
-			${contactReply(campaign.story, mission)}
+			${contactReply(storyFor(campaign, mission.contract)?.progress, mission)}
 			${isContainment(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'One nest eliminated.' : 'The brood held the site.'} ${campaign.day === mission.day ? infestationIntel(campaign, contract.planetId) || 'System cleared.' : ''}</p>` : ''}
 			${isCharter(contract) ? html`<p class="day-report-checks" data-dialog-text>${charterReport(campaign, mission)}</p>` : ''}
 			${isLifeline(contract) ? html`<p class="day-report-checks" data-dialog-text>${mission.won ? 'Outstanding bills are paid from company funds at day’s end.' : 'Check the local board for another job. Lifeline stays available while stranded.'}</p>` : ''}
@@ -2632,7 +2653,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	};
 	const showDebrief = function (result: CampaignResult, now: number, mode: DebriefMode, report?: ReturnType<typeof getOperationReport>, before?: Campaign) {
 		const { contract, won, aborted, favor, companyReputation } = result;
-		const step = getAuthoredStep(campaign.story, contract);
+		const step = storyFor(campaign, contract)?.step;
 		const squad = result.squad ?? [];
 		const damage = returnedDamaged(result);
 		terminalUntil = now + 1600;
@@ -2651,7 +2672,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		element('result-stats').hidden = false;
 		element('result-stats').replaceChildren(...stats.map(function ([value, label]) { const node = document.createElement('div'); const strong = document.createElement('b'); const small = document.createElement('small'); strong.textContent = value ?? ''; small.textContent = label ?? ''; node.append(strong, small); return node; }));
 		const upgrades = element('result-upgrades');
-		reportContent(html`${contactReply(campaign.story, result)}${dangerReport(before, contract.planetId)}${frontReport(result)}${territoryReport(result)}${diplomacyReport(result)}${fieldLeadReport(result)}${transportReport(result)}${deductionsReport(result)}${loanBalanceReport()}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
+		reportContent(html`${contactReply(storyFor(campaign, result.contract)?.progress, result)}${dangerReport(before, contract.planetId)}${frontReport(result)}${territoryReport(result)}${diplomacyReport(result)}${fieldLeadReport(result)}${transportReport(result)}${deductionsReport(result)}${loanBalanceReport()}${warzoneReport(result)}${squad.map(function (member) { return rigReport(member, won); })}`);
 		const funds = step || isLifeline(contract) ? `COMPANY FUNDS ${campaign.credits.toLocaleString()} CR · ` : '';
 		const consequence = contract.nonState ? contract.nonState + ' · no opposing faction penalty.' : isLifeline(contract) ? 'Local relief · No standing cost.' : `${getFaction(contract.opponent).name}: −${contract.hostility} reputation applied on acceptance.`;
 		upgrades.textContent = isContainment(contract) ? invasionBulletin(campaign) : `${funds}DAY ${result.day} · ${companyReputation > 0 ? '+' : ''}${companyReputation} COMPANY REPUTATION · RANK ${companyRank(campaign)} / 15. ${consequence}`;

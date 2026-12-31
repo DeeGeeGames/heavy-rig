@@ -1,3 +1,4 @@
+import type { Campaign } from './campaign';
 import type { ContactId } from './mission-contacts';
 import type { Contract } from './campaign-types';
 
@@ -195,4 +196,53 @@ export const parseChainProgress = function (value: unknown): ChainProgress | und
 	if (committed === undefined) return { id: chain.id, completed };
 	if (typeof committed !== 'string' || !next.includes(committed) || !findStep(chain, committed)) return undefined;
 	return { id: chain.id, completed, committed };
+};
+
+// The original Campaign chain keeps its save slot and its associated story scenes.
+// Additional signals own disjoint contracts. In particular, a Slagrun continuation
+// inside Stolen Freedom must never unlock a second copy of the same decision.
+export const parseSignals = function (value: unknown, primary: ChainProgress | undefined) {
+	if (!Array.isArray(value) || value.length > chains.length) return undefined;
+	const taken = new Set(primary && findChain(primary.id)?.steps.map(function (step) { return step.contract.id; }));
+	const signals: ChainProgress[] = [];
+	for (const item of value) {
+		const progress = parseChainProgress(item);
+		const chain = progress && findChain(progress.id);
+		if (!progress || !chain || chain === meridianChain) return undefined;
+		for (const { contract } of chain.steps) {
+			if (taken.has(contract.id)) return undefined;
+			taken.add(contract.id);
+		}
+		signals.push(progress);
+	}
+	return signals;
+};
+
+type Stories = Pick<Campaign, 'story' | 'signals' | 'introComplete'>;
+
+export const storyProgress = function (company: Stories) {
+	if (!company.introComplete) return [];
+	return [...(company.story ? [company.story] : []), ...(company.signals ?? [])];
+};
+
+export const storyFor = function (company: Stories, contract: Contract) {
+	if (!isAuthoredContract(contract)) return undefined;
+	for (const progress of storyProgress(company)) {
+		const step = getAuthoredStep(progress, contract);
+		if (step) return { progress, step };
+	}
+	return undefined;
+};
+
+export const storyOffers = function (company: Stories) {
+	return storyProgress(company).flatMap(function (progress) { return getChainStatus(progress)?.offers ?? []; });
+};
+
+export const storyUpdate = function (company: Stories, contract: Contract, event: 'launch' | 'win'): Pick<Campaign, 'story' | 'signals'> {
+	const progress = storyFor(company, contract)?.progress;
+	if (!progress || event === 'win' && progress.committed !== contract.id) return {};
+	const next = event === 'launch' ? { ...progress, committed: contract.id }
+		: { id: progress.id, completed: [...progress.completed, contract.id] };
+	if (progress === company.story) return { story: next };
+	return { signals: company.signals?.map(function (signal) { return signal === progress ? next : signal; }) ?? [] };
 };

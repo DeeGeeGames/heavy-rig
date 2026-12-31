@@ -14,7 +14,8 @@ import { contractPayment, sponsoredLaunch } from './sponsorship';
 import { companyRank, reputationChange, reputationProgress } from './reputation';
 import { infestationIntel, infestationSites, invasionBulletin, isContainment } from './infestation';
 import { isCivilRelief, isLifeline, isLocalDispatch, isMeridianPatrol } from './lifeline';
-import { companyLog } from './company-log';
+import { choiceWarning, commitsChoice, leadDestination, leadStep, trackedLead } from './mission-leads';
+import { companyLog, trackingFlag } from './company-log';
 import { isCharter } from './charter';
 import { contractOutlook, frontIntel, frontPane } from './front-intel';
 import { missionOpposition } from './missions';
@@ -32,7 +33,7 @@ import { inspectWorkspacePane, renderWorkspace, selectWorkspacePane, textItems, 
 import { boardPostings, systemPostings, forecastArrival, getContracts, boundedReputation, cancellationQuote, fieldLeadFee, postingBlocker, standingConsequences, canAcceptContract, canStageOperation, commanderConflict, stageOperation, remoteIntel, FACTIONS, getFaction, getPlanet, getPlannedOperation, getTransmission, nextContractPostingDay, requiresCommander, type Campaign, type FactionDefinition, type PlannedOperation } from './campaign';
 import { factionStanding, localCommerce } from './faction-standing';
 import { BIOME_NAMES, MISSION_NAMES, type Contract, type FactionId, type PlanetId } from './campaign-types';
-import { getAuthoredStep, isAuthoredContract, MERIDIAN_FREIGHT, MERIDIAN_RESCUE } from './contract-chains';
+import { storyFor, storyOffers, isAuthoredContract, MERIDIAN_FREIGHT, MERIDIAN_RESCUE } from './contract-chains';
 import { getOwnedMech, workOrderFor } from './company';
 import { renderShipHeader, type ShipScreen } from './company-ui';
 import { MissionSurvey } from './mission-survey';
@@ -42,7 +43,7 @@ import { contractRiskSummary, operationPanes, type OperationsActions } from './o
 import { strategicBriefing, TANK_DELAY_SECONDS } from './strategic-impact';
 
 export type ShipView = 'gear' | 'workshop' | 'orders' | 'brood' | 'fronts' | 'journal' | 'fleet' | 'rigs' | 'weapons' | 'transports' | 'board' | 'transmission' | 'operations' | 'route' | 'system' | 'loadout' | 'condition' | 'calendar' | 'squad' | 'recruitment';
-export type BriefingOrigin = 'board' | 'transmission';
+export type BriefingOrigin = 'board' | 'transmission' | 'journal';
 const signed = function (value: number) { return `${value > 0 ? '+' : ''}${value}`; };
 
 const factionEmblem = function (faction: FactionDefinition) {
@@ -90,6 +91,9 @@ export interface BridgeActions extends OperationsActions, FleetActions {
 	sponsorLaunch: (contract: Contract, kind: 'loaner' | 'full') => void;
 	salvageBlackstep: (recover: boolean) => void;
 	picker: ChoicePicker;
+	readingLead: string | undefined;
+	readLead: (id: string) => void;
+	trackLead: (id: string | undefined) => void;
 	reviewContract: (id: string) => void;
 	previewContract: (id: string) => void;
 	selectPlanet: (planetId: PlanetId) => void;
@@ -221,8 +225,11 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const commandRig = campaign.lineup.find(function (seat) { return seat.pilotId === commander; })?.frameId;
 	const mech = commandRig ? getOwnedMech(campaign, commandRig) : undefined;
 	const order = mech ? workOrderFor(campaign, mech.frameId) : undefined;
-	const storyPlanets = actions.shipId === 'wayfarer' ? getTransmission(company)?.offers.map(function (step) { return step.contract.planetId; }) ?? [] : [];
+	const storyPlanets = actions.shipId === 'wayfarer' ? storyOffers(company).map(function (step) { return step.contract.planetId; }) : [];
 	const storyHere = storyPlanets.includes(destination);
+	const tracked = trackedLead(company);
+	const trackedHere = tracked && leadDestination(tracked) === destination
+		? html`<p class="system-tracked">${trackingFlag} TRACKED · ${leadStep(tracked)}</p>` : nothing;
 	const openTransmission = function () { actions.navigate('bridge', 'transmission'); };
 	const redraw = function () { renderStarmap(root, company, destination, actions); };
 	const loan = shortfall && hasTravelLoan(company, destination);
@@ -239,6 +246,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 	const details = html`
 		<span class="eyebrow">${position}</span>
 		<h3>${planet.name}</h3>
+		${trackedHere}
 		${storyHere ? html`<p class="system-transmission">◆ CAMPAIGN SIGNAL</p>` : ''}
 		${control}
 		<p class="planet-summary planet-board">${postingIntel}</p>
@@ -265,6 +273,7 @@ export const renderStarmap = function (root: HTMLElement, company: Campaign, des
 		{ id: 'route', label: 'Starmap', items: [renderTerritoryMap(root, company, destination, actions.selectPlanet, details, storyPlanets, actions.shipId, redraw)] },
 		{ id: 'system', label: 'System intel', items: [
 			html`<span class="eyebrow">${position}</span><h3>${planet.name}</h3>${control}`,
+			...(trackedHere === nothing ? [] : [trackedHere]),
 			...(storyHere ? [html`<p class="system-transmission">◆ CAMPAIGN SIGNAL</p>`] : []),
 			...textItems(postingIntel), ...textItems(projected), pressure, ...textItems(warning),
 			...textItems(commerceIntel),
@@ -392,7 +401,7 @@ const transmissionPane = function (root: HTMLElement, campaign: Campaign, transm
 					<button class="text-button" @click=${function () { actions.salvageBlackstep(false); }}>RELEASE CLAIM</button>
 				</div></article>`] : []),
 			...(offers[0]?.contract.id === MERIDIAN_FREIGHT ? textItems('Prepare a wing in Pilots → Squad. Check repairs in Engineering and fit guns in the Rig Bay. STROBE fires three-shot bursts. Hold ARC on target for a continuous beam.') : []),
-			...(choice ? textItems('Both offers stay open until you launch one from Calendar.') : []),
+			...(choice ? textItems(choiceWarning) : []),
 			...offers.map(function ({ contract, contact, label, pitch }) {
 				const sender = getContact(contact);
 				const employer = getFaction(contract.employer);
@@ -513,13 +522,13 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		else contracts[index] = operation.contract;
 	}
 	const transmission = actions.shipId === 'wayfarer' ? getTransmission(company) : undefined;
-	const briefingParent = transmission ? briefingOrigin : 'board';
+	const briefingParent = briefingOrigin === 'transmission' && !transmission ? 'board' : briefingOrigin;
 	const backFromBriefing = function () {
 		const back = workspaceBackTarget(root);
 		if (back) back();
 		else selectWorkspacePane(root, briefingParent);
 	};
-	const storyOffer = local ? transmission?.offers.find(function ({ contract }) { return contract.id === selection && contract.planetId === destination; }) : undefined;
+	const storyOffer = local && actions.shipId === 'wayfarer' ? storyOffers(company).find(function ({ contract }) { return contract.id === selection && contract.planetId === destination; }) : undefined;
 	const selected = active ?? storyOffer?.contract ?? contracts.find(function (contract) { return contract.id === selection; }) ?? contracts[0];
 	const relief = selected && isLifeline(selected);
 	let inspected = selected;
@@ -546,7 +555,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		? crewOnlyDefense ? `This crew-only sortie preserves your depot raid’s ${TANK_DELAY_SECONDS}-second delay for the next defense you lead against ${getFaction(selected.opponent).name} tanks here.`
 			: `Your depot raid delays ${getFaction(selected.opponent).name} tanks by ${TANK_DELAY_SECONDS} seconds${active ? '.' : ' if you lead this defense. Crew sorties preserve the delay.'}`
 		: '';
-	const storyStep = selected ? getAuthoredStep(campaign.story, selected) : undefined;
+	const storyStep = selected && storyFor(company, selected)?.step;
 	const brief = selected && briefingContent(selected, storyStep);
 	const localSignal = !campaign.transit && transmission?.offers.some(function ({ contract }) { return contract.planetId === campaign.planetId; });
 	const signalCopy = `Campaign signal received at ${getPlanet(campaign.planetId).name}. Open Campaign contracts to review the offer.`;
@@ -569,7 +578,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			...contracts.map(function (contract) {
 				const employer = getFaction(contract.employer);
 				const risk = contractRiskSummary(contract);
-				const { contact } = missionTransmission(contract, getAuthoredStep(campaign.story, contract));
+				const { contact } = missionTransmission(contract, storyFor(company, contract)?.step);
 				return html`<button class="contract-card" data-available=${Boolean(offers.get(contract.id)?.stageable)} value=${contract.id} aria-pressed=${live(String(contract.id === selected?.id))}
 					@focus=${function () { previewPosting(contract); }}
 					@pointermove=${function (event: PointerEvent) {
@@ -595,7 +604,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				</div>
 				<div class="orders-pay">${selected.reward.toLocaleString()} CR<small>Posted · after extraction</small></div>
 			</div>
-			${storyOffer && transmission && transmission.offers.length > 1 ? html`<div class="orders-warning">Launching from Calendar closes the other campaign offer.</div>` : nothing}
+			${storyOffer && commitsChoice(company, selected) ? html`<div class="orders-warning">${choiceWarning}</div>` : nothing}
 			${isCharter(selected) ? html`<div class="orders-warning">Drywell Yard · ${selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.'}</div>` : nothing}
 			<div class="orders-grid">
 				<div><h3>Primary orders</h3>
@@ -642,10 +651,10 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 			: selectedEntry ? html`<p class=${selectedEntry.issues.length ? 'booking-alert' : 'booking-preview'}>${squadStatus(selectedEntry)} · ${squadSummary(company, selectedEntry.operation)}${selectedEntry.issues[0] ? ' · ' + selectedEntry.issues[0] : ''}</p><button class="primary" @click=${function () { actions.editOperation(selected.id); }}>Edit lineup ↗</button>`
 				: offer ? stagingActions(company, selected, offer, actions)
 				: nothing }
-			<button class="text-button" @click=${backFromBriefing}>← ${offer?.reason ? 'Back' : briefingParent === 'transmission' ? 'Campaign contracts' : 'Contract board'}</button>` : html`` },
+			<button class="text-button" @click=${backFromBriefing}>← ${offer?.reason ? 'Back' : briefingParent === 'transmission' ? 'Campaign contracts' : briefingParent === 'journal' ? 'Company log' : 'Contract board'}</button>` : html`` },
 		...(selected ? [{ id: 'survey', label: 'Field survey', scrollable: true, items: [html`<mission-survey .contract=${live(selected)}></mission-survey>`] }] : []),
 		...operationPanes(company, actions, review, actions.shipId),
-		companyLog(company, campaign, actions),
+		...companyLog(root, company, campaign, actions),
 		fleetPane(root, company, actions, refresh),
 		commanderLogPane(root, company), policyPane(root, company, actions, true), policyPane(root, company, actions, false), ...(finances ? [finances] : []),
 		{ id: 'factions', label: 'Faction standing', secondary: true, items: [
@@ -672,5 +681,6 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		...['fleet-log', 'company-rules', 'ship-rules', ...(finances ? ['ship-finance'] : [])].map(function (id) { return { id, label: id, parentTab: 'fleet', panes: [id] }; }),
 		{ id: 'factions', label: 'Standings', panes: ['factions'] },
 		{ id: 'journal', label: 'Company log', panes: ['journal'] },
+		{ id: 'record', label: 'Company record', parentTab: 'journal', panes: ['record'] },
 	]);
 };
