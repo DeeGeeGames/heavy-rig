@@ -90,6 +90,7 @@ export interface BridgeActions extends OperationsActions, FleetActions {
 	sponsorLaunch: (contract: Contract, kind: 'loaner' | 'full') => void;
 	salvageBlackstep: (recover: boolean) => void;
 	picker: ChoicePicker;
+	reviewContract: (id: string) => void;
 	previewContract: (id: string) => void;
 	selectPlanet: (planetId: PlanetId) => void;
 	selectContract: (id: string, origin: BriefingOrigin, opener: EventTarget | null) => void;

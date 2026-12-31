@@ -14,6 +14,11 @@ turn independently. Wayfarer and its transports use articulated 3D models.
 **New Career** starts aboard the Wayfarer on **day 1 at Drywell with
 750 credits and one Jackleg**, with a Rattler machine gun on each mount.
 
+Nell Sato opens a new Career with an optional offer from Drywell Yard.
+**Review contract** opens the **Second Seat** briefing without committing you.
+Choose **Maybe later** to explore the ship. The command deck shows your
+current company objective and a shortcut to the next action.
+
 On the command deck, **Company log** shows your next opportunity, solo launch
 quote for your first job, ship bills and company milestones. Open
 **Contracts → Contract board** on Drywell and choose a Tier 1 job. Review **Pilots → Squad**,

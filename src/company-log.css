@@ -28,3 +28,32 @@
 .squad-options { display: flex; gap: 5px; flex-wrap: wrap; margin: 6px 0; }
 .squad-options button { padding: 7px 10px; font: 12px/1.25 var(--mono); color: var(--cyan); }
 .squad-options [data-second-team] { color: var(--amber); margin-left: auto; }
+
+.deck-priority:has(.deck-objective) { anchor-name: --career-priority; }
+#game:has(> #command-deck:not([hidden]) .deck-objective) > #ship-toast {
+	bottom: calc(max(var(--dialog-bottom-gap, 40px), env(safe-area-inset-bottom)) + 95px);
+	bottom: calc(anchor(--career-priority top) + 8px);
+}
+.deck-objective {
+	display: grid;
+	flex: 1;
+	min-width: 0;
+	gap: 4px;
+	padding: 3px 0 3px 14px;
+	border-inline-start: 3px solid var(--amber);
+}
+.deck-objective small { color: var(--amber); font: 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.deck-objective strong { color: var(--paper); font: 22px/1 var(--display); text-transform: uppercase; }
+.deck-objective span { line-height: 1.35; }
+.deck-priority:has(.deck-objective) .deck-next { background: #98d6ce24; padding-block: 12px; }
+#confirm .yard-reward { color: var(--amber); font: 14px/1.4 var(--mono); padding: 8px 12px; background: #dbac6814; }
+@media (max-height: 530px), (max-width: 850px) {
+	.deck-objective { padding: 1px 0 1px 7px; gap: 2px; }
+	.deck-objective strong { font-size: 16px; }
+	.deck-objective small { display: none; }
+	.deck-objective span { font: 12px/1.15 Arial, sans-serif; }
+	.deck-priority:has(.deck-objective) .deck-next { padding-block: 6px; }
+	#confirm:has(.yard-reward) .contact-message { padding: 0; }
+	#confirm:has(.yard-reward) blockquote { font: italic 14px/1.2 Georgia, serif; }
+	#confirm .yard-reward { padding: 4px; font-size: 12px; }
+}

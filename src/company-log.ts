@@ -5,6 +5,7 @@ import type { BridgeActions, ShipView } from './campaign-ui';
 import type { ShipScreen } from './company-ui';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierName, type CarrierId } from './carriers';
 import { deploymentIssue, getOwnedMech, monthlyUpkeep, nextUpkeepDay, UPKEEP_MONTH_DAYS } from './company';
+import { secondSeat } from './charter';
 import { distinctions } from './company-records';
 import { deploymentFee, deploymentSummary } from './deployment-fees';
 import { offensives } from './fronts';
@@ -17,6 +18,7 @@ import { getPlanet } from './universe';
 import { textItems, type WorkspacePane } from './workspace';
 
 interface Objective {
+	contractId?: string;
 	title: string;
 	action: string;
 	detail: string;
@@ -53,7 +55,11 @@ export const nextObjective = function (ship: Campaign, id: CarrierId): Objective
 		const title = signal.offers.length > 1 ? signal.title : next?.contract.title ?? 'Blackstep B-17 salvage';
 		return { title, detail: next ? `${getPlanet(next.contract.planetId).name} · ${getContact(next.contact).name} · “${next.pitch}”` : 'Decide what to do with the wreck.', screen: 'bridge', view: 'transmission', action: 'Campaign' };
 	}
-	if (yard && !ship.charter) return { ...board, title: 'Second Seat', detail: 'Recover the recorder on Drywell for a damaged Specter A, a drop pod and 1,200 CR.' };
+	if (yard && !ship.charter) return {
+		...board, contractId: secondSeat.id, action: 'Review contract',
+		title: ship.fleet.length === 1 ? 'Build your first squad' : 'Recover the Drywell recorder',
+		detail: `${secondSeat.title} · Recover the recorder for ${secondSeat.reward.toLocaleString()} CR, a damaged Specter A and a drop pod.`,
+	};
 	if (ship.fleet.length > 1 && ship.pilots.length === 1 && getRecruitOffers(ship).some(function (offer) { return offer.price <= ship.credits; })) {
 		return { title: 'A pilot for the second rig', action: 'Recruitment', detail: 'Hire a pilot, then fill a second seat in your squad or give them their own contract.', screen: 'pilots', view: 'recruitment' };
 	}
@@ -96,7 +102,8 @@ const departureAdvice = function (ship: Campaign) {
 export const companyLog = function (company: Campaign, ship: Campaign, actions: BridgeActions): WorkspacePane {
 	const goal = nextObjective(ship, actions.shipId);
 	const jump = function () {
-		if (goal.view === 'board') actions.openBoard();
+		if (goal.contractId) actions.reviewContract(goal.contractId);
+		else if (goal.view === 'board') actions.openBoard();
 		else actions.navigate(goal.screen, goal.view);
 	};
 	const history = company.history ?? [];

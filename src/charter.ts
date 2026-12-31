@@ -10,7 +10,7 @@ export const isCharter = function (contract: Contract) { return contract.id.star
 // The yard's two bids remain open until a crew actually extracts. Neither
 // bid consumes one of Drywell's ordinary, replenishing contract slots.
 const common = { planetId: 'meridian', tier: 1, requiredReputation: -100 } as const;
-const opening: Contract = {
+export const secondSeat: Contract = {
 	...common, id: 'charter:recovery', seed: 47324, kind: 'recovery', title: 'Second Seat',
 	employer: 'freeholds', opponent: 'combine', reward: 1200, favor: 6, hostility: 3,
 	briefing: 'A salvage crew left a flight recorder in the dry wash. Bring it home and the yard signs over a Specter A at 65% integrity and its drop pod. Keep a berth and a pod bay free. The yard pays cash for the job either way on extraction.',
@@ -29,17 +29,17 @@ const bids: readonly Contract[] = [
 ];
 
 export const yardContract = function (id: string) {
-	return id === opening.id ? opening : bids.find(function (bid) { return bid.id === id; });
+	return id === secondSeat.id ? secondSeat : bids.find(function (bid) { return bid.id === id; });
 };
 
 export const charterOffers = function (campaign: Campaign, planetId: PlanetId): readonly Contract[] {
 	if (planetId !== 'meridian' || campaign.mode !== 'career') return [];
-	return !campaign.charter ? [opening] : campaign.charter === 'recovered' ? bids : [];
+	return !campaign.charter ? [secondSeat] : campaign.charter === 'recovered' ? bids : [];
 };
 
 export const settleCharter = function (campaign: Campaign, contract: Contract): Campaign {
 	if (!isCharter(contract)) return campaign;
-	if (contract.id !== opening.id) return { ...campaign, charter: contract.employer === 'freeholds' ? 'freeholds' : 'accord' };
+	if (contract.id !== secondSeat.id) return { ...campaign, charter: contract.employer === 'freeholds' ? 'freeholds' : 'accord' };
 	const withRig = addRecoveredRig(campaign, 'wayfarer', 'specter', 65);
 	const hasBay = transportSeats(campaign.transports) < CARRIER_TRANSPORT_SEATS;
 	return { ...(hasBay ? addTransport(withRig, 'pod') : withRig), charter: 'recovered',
@@ -49,7 +49,7 @@ export const settleCharter = function (campaign: Campaign, contract: Contract): 
 export const charterReport = function (campaign: Campaign, result: CampaignResult): string {
 	if (!isCharter(result.contract)) return '';
 	if (!result.won) return 'The yard is still taking bids. Return to Drywell to try again.';
-	if (result.contract.id !== opening.id) return result.contract.employer === 'accord'
+	if (result.contract.id !== secondSeat.id) return result.contract.employer === 'accord'
 		? 'The Accord has taken the yard lease. The Freeholds have withdrawn their offer.'
 		: 'The yard crews filed the deed. The Accord has withdrawn its offer.';
 	const rig = campaign.yardDelivery?.rig ? 'Specter A recovered at 65% integrity.' : 'No room for the Specter or its equipment.';
