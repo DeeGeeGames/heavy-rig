@@ -1,5 +1,5 @@
 import { rigStats } from './rig-stats';
-import { MERIDIAN_RESCUE } from './contract-chains';
+import { MERIDIAN_RESCUE, storyOffers } from './contract-chains';
 import { closeFleetAccounts, newShipAccount, recordShipExpense, localShipFunds, postLocalExpense, postLocalRevenue, refundLegacyRepair } from './ship-finances';
 import { advanceFleetDays } from './fleet-day';
 import { canBorrow, deploymentFee, deploymentPayment, equippedQuote, loanTerms, repairLoanTerms } from './deployment-fees';
@@ -13,7 +13,7 @@ import { localCommerce, priceAtPercent } from './faction-standing';
 import { WEAPONS, createWeaponRecord, getWeapon, reserveCapacity, type WeaponId } from './arsenal';
 import { advanceInfestation } from './infestation';
 import { advanceFronts } from './fronts';
-import { ensureContractBoard, getContracts, getFaction, getTransmission, MAX_CREDITS, meetsContractTerms, refreshContractBoards, reserveReplacement, type Campaign } from './campaign';
+import { ensureContractBoard, getContracts, getFaction, MAX_CREDITS, meetsContractTerms, refreshContractBoards, reserveReplacement, type Campaign } from './campaign';
 import { bareChassisMass, getFrame, PLAYABLE_FRAMES, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, isFrameLoadout } from './hardpoints';
 import { defaultReserves, isReserveLoadout, loadedMounts, usableMount } from './combat-resources';
@@ -81,7 +81,7 @@ export const spendableMaintenanceFunds = function (campaign: Campaign, day: numb
 	if (!credits) return 0;
 	const planetId = campaign.transit?.destination ?? campaign.planetId;
 	const portDay = Math.max(day, campaign.day + (campaign.transit?.remainingDays ?? 0));
-	const offers = getTransmission(campaign)?.offers ?? [];
+	const offers = storyOffers(campaign);
 	const hasWork = function (system: Campaign, id: Campaign['planetId']) {
 		return getContracts(system, id).some(function (contract) { return meetsContractTerms(system, contract); });
 	};

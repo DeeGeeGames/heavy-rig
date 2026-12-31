@@ -184,3 +184,11 @@
 	.workspace .front-dispatch { flex-wrap: wrap; }
 	.front-dispatch span { flex: 1 1 70%; }
 }
+
+.system-marker .map-flag {
+	bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); display: grid; place-items: center;
+	background: var(--amber); color: #101925; width: 24px; height: 22px; box-shadow: 0 1px 5px #08131f;
+}
+.system-marker .map-flag::after { content: ''; position: absolute; top: 100%; border: 4px solid transparent; border-top-color: var(--amber); }
+.system-marker[data-tracked] { z-index: 2; }
+.system-marker[data-tracked] > span { background: #101722e8; padding: 2px 4px; }

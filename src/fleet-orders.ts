@@ -1,6 +1,7 @@
+import { storyOffers } from './contract-chains';
 import { containmentOffer } from './infestation';
 import { charterOffers } from './charter';
-import { ensureContractBoard, getContracts, getPlannedOperation, getTransmission, postingBlocker, reservedForWayfarer, reviewOperations, stageOperation, type Campaign } from './campaign';
+import { ensureContractBoard, getContracts, getPlannedOperation, postingBlocker, reservedForWayfarer, reviewOperations, stageOperation, type Campaign } from './campaign';
 import { carrierCompany, carrierIds, carrierName, isCarrierId, type CarrierId, type CarrierTransit } from './carriers';
 import { recordShipExpense, shipAccount, withShipAccount } from './ship-finances';
 import { contractPolicyIssue } from './fleet-policy';
@@ -24,7 +25,7 @@ export const getFleetOrder = function (campaign: Campaign, shipId: CarrierId): F
 const namedPosting = function (campaign: Campaign, id: CarrierId, destination: PlanetId, postingId: string) {
 	return getContracts(campaign, destination).find(function (posting) { return posting.id === postingId; })
 		?? (id === 'wayfarer' ? charterOffers(campaign, destination).find(function (posting) { return posting.id === postingId; }) : undefined)
-		?? (id === 'wayfarer' ? getTransmission(campaign)?.offers.find(function (offer) { return offer.contract.id === postingId && offer.contract.planetId === destination; })?.contract : undefined);
+		?? (id === 'wayfarer' ? storyOffers(campaign).find(function (offer) { return offer.contract.id === postingId && offer.contract.planetId === destination; })?.contract : undefined);
 };
 export const fleetOrderIssue = function (campaign: Campaign, id: CarrierId, order: FleetOrder | undefined): string | undefined {
 	const ship = carrierCompany(campaign, id);

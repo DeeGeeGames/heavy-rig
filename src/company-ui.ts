@@ -18,7 +18,7 @@ import { reserveCapacity, getWeapon, getWeaponTier, WEAPONS, WEAPON_FAMILY_LABEL
 import { canEquipWeapon, getHardpoints, numberedHardpoints, weaponNumber, type Hardpoint } from './hardpoints';
 import { FACTIONS, getFaction, getPlanet, type Campaign, type PlannedOperation } from './campaign';
 import type { FactionId } from './campaign-types';
-import { getAuthoredStep } from './contract-chains';
+import { storyFor } from './contract-chains';
 import { availableMountWeapons, availableWeapons, canRefit, deploymentIssue, getOwnedMech, getRigSaleOffers, fleetUpkeepBreakdown, monthlyUpkeepBreakdown, quoteTransportPurchase, nextUpkeepDay, quoteRepair, quoteWeaponSale, refitDays, repairDays, UPKEEP_MONTH_DAYS, WEAPON_PRICES, workOrderFor, type OwnedMech, type RefitDraft } from './company';
 import { PLAYABLE_FRAMES, getFrame, type FrameId } from './frames';
 import { hardpointSummary, loadSummary, massLabel, sustainedHeat, supplySummary, weaponClassLabel } from './loadout-ui';
@@ -275,7 +275,7 @@ const mechBayPanes = function (campaign: Campaign, editor: CompanyEditor, action
 		else actions.navigate('pilots', 'squad');
 	}}>SQUAD LINEUP →</button>`;
 	const active = actions.shipId === 'wayfarer' ? campaign.active : undefined;
-	const story = active && getAuthoredStep(campaign.story, active);
+	const story = active && storyFor(campaign, active)?.step;
 	const status = draft ? 'Apply or discard your loadout changes before deployment.' : order ? `This frame will be ready on day ${order.readyDay}. It cannot deploy while work is in progress.` : mech.integrity <= 0 ? 'Schedule a rebuild in Engineering, then use Calendar to finish it.' : !loadedMounts(mech.loadout, mech.reserves, mech.build).some(usableMount) ? 'This frame has no usable weapons. Load ammunition or fit an energy weapon before deployment.' : selected.reservation ? '' : 'Assign this rig to a pilot in Pilots → Squad.';
 	const mounts = numberedHardpoints(frame.id).map(function ({ hardpoint, slot: index, number }) {
 		const weaponId = editor.loadout[index]; const weapon = weaponId ? getWeapon(weaponId) : undefined;

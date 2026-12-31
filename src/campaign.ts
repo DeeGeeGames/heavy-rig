@@ -8,7 +8,8 @@ import { defenseFieldsTanks } from './missions';
 import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLayout } from './mission-layout-policy';
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
-import { createMeridianProgress, createOpeningProgress, getAuthoredStep, getChainStatus, isAuthoredContract, MERIDIAN_FREIGHT, parseChainProgress, type ChainProgress } from './contract-chains';
+import { trackedLead } from './mission-leads';
+import { parseSignals, storyFor, storyOffers, storyUpdate, storyProgress, createMeridianProgress, createOpeningProgress, getChainStatus, isAuthoredContract, MERIDIAN_FREIGHT, parseChainProgress, type ChainProgress } from './contract-chains';
 import { parseMeridianRecord, settleMeridian, type MeridianRecord } from './meridian-company';
 export { recordMeridianEscape, resolveBlackstepSalvage } from './meridian-company';
 import { createUniverse, dayFrontChange, FACTION_IDS, factionValues, isFactionId, getJumpRoute, JUMP_FARE_PER_LEG, tripDays, getPlanet, getSystemIntel, getSystemScores, isPlanetId, missionInfluenceDelta, mixSeed, PLANETS, settleMissionTerritory, type DisruptedReserve, type FrontChange, type TerritoryResult, type UniverseState } from './universe';
@@ -155,6 +156,8 @@ export interface Campaign extends CompanyState {
 	introComplete: boolean;
 	mode?: 'campaign' | 'career';
 	story?: ChainProgress;
+	signals?: readonly ChainProgress[];
+	trackedLead?: string | undefined;
 	meridian?: MeridianRecord;
 	companyName?: string;
 	universe: UniverseState;
@@ -474,7 +477,7 @@ export const postingBlocker = function (campaign: Campaign, shipId: CarrierId, c
 export const systemPostings = function (campaign: Campaign, planetId: PlanetId, shipId: CarrierId) {
 	const jobs = boardPostings(campaign, planetId, shipId);
 	if (shipId === 'wayfarer') {
-		for (const { contract } of getTransmission(campaign)?.offers ?? []) {
+		for (const { contract } of storyOffers(campaign)) {
 			if (contract.planetId === planetId) jobs.push(contract);
 		}
 	}
@@ -631,7 +634,8 @@ export const reconciliationOffer = function (campaign: Campaign, planetId: Plane
 
 
 export const getTransmission = function (campaign: Campaign) {
-	return getChainStatus(campaign.mode === 'campaign' && campaign.introComplete ? campaign.story : undefined);
+	const stories = storyProgress(campaign);
+	return getChainStatus(stories.find(function (story) { return story.id === campaign.trackedLead; }) ?? stories[0]);
 };
 
 export const requiresCommander = function (contract: Contract) {
@@ -643,7 +647,7 @@ export const requiresCommander = function (contract: Contract) {
 export const localRecovery = function (campaign: Campaign) {
 	if (campaign.transit || campaign.active || getFleetOrder(campaign, 'wayfarer')?.kind === 'travel') return;
 	const { credits, planetId } = campaign;
-	const story = getTransmission(campaign)?.offers ?? [];
+	const story = storyOffers(campaign);
 	const eligible = function (contract: Contract) {
 		return meetsContractTerms(campaign, contract) && !contractPolicyIssue(campaign, 'wayfarer', contract);
 	};
@@ -690,7 +694,7 @@ const findPosting = function (campaign: Campaign, id: string, planetId = campaig
 		return offer?.id === id ? offer : undefined;
 	}
 	if (id.startsWith('charter:')) return charterOffers(campaign, planetId).find(function (offer) { return offer.id === id; });
-	const story = getTransmission(campaign)?.offers.find(function (step) {
+	const story = storyOffers(campaign).find(function (step) {
 		return step.contract.id === id && step.contract.planetId === planetId;
 	});
 	return story ? { ...story.contract } : getContracts(campaign, planetId)
@@ -721,7 +725,7 @@ export const acceptContract = function (campaign: Campaign, contractId: string):
 		...ensureContractBoard(isLifeline(contract) ? setFleetOrder(campaign, 'wayfarer', undefined) : campaign, campaign.planetId),
 		universe: commitBoard(campaign, contract), active: contract,
 		reputation: { ...campaign.reputation, [contract.opponent]: boundedReputation(campaign.reputation[contract.opponent] - contract.hostility) },
-		...(campaign.story && isAuthoredContract(contract) ? { story: { ...campaign.story, committed: contract.id } } : {}),
+		...storyUpdate(campaign, contract, 'launch'),
 	};
 };
 
@@ -867,7 +871,7 @@ export const reviewOperations = function (campaign: Campaign): { entries: readon
 		if (reconciliation) board.push(reconciliation);
 		for (const contract of board) postings.set(contract.id, contract);
 	}
-	const storyOffers = getTransmission(campaign)?.offers ?? [];
+	const signals = storyOffers(campaign);
 	const balances = new Map<CarrierId, number>();
 	const entries = operations.map(function (operation): OperationReview {
 		const { contract, lineup } = operation;
@@ -876,7 +880,7 @@ export const reviewOperations = function (campaign: Campaign): { entries: readon
 		const issues: string[] = [];
 		const seats = lineup.filter(function (seat) { return seat.pilotId !== null; });
 		const leaderId = live ? 'player' : operation.leaderId ?? seats.find(function (seat) { return seat.frameId !== null; })?.pilotId ?? undefined;
-		const current = isAuthoredContract(contract) ? storyOffers.find(function (offer) { return offer.contract.id === contract.id; })?.contract : postings.get(contract.id);
+		const current = isAuthoredContract(contract) ? signals.find(function (offer) { return offer.contract.id === contract.id; })?.contract : postings.get(contract.id);
 		const postingAvailable = Boolean(current && local && contract.planetId === local.planetId && !carrierInTransit(campaign, operation.shipId) && sameContract(contract, current)
 			&& !reservedForWayfarer(campaign, operation.shipId, contract.id) && meetsContractTerms(campaign, contract));
 		const policy = contractPolicyIssue(campaign, operation.shipId, contract);
@@ -965,7 +969,6 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 	const companyReputation = reputationChange(campaign, contract.tier, won, aborted);
 	const peakReputation = Math.max(campaign.peakReputation ?? 0, campaign.companyReputation, campaign.companyReputation + companyReputation);
 	const day = campaign.day + 1;
-	const story = campaign.story;
 	const { universe, territory } = contract.nonState || isCivilRelief(contract) ? { universe: campaign.universe, territory: undefined } : settleMissionTerritory(campaign.universe, contract, won);
 	const reserves = universe.disruptedReserves ?? [];
 	const disrupt = won && isArmoredReserveRaid(contract) && !reserves.some(function (reserve) { return reserveMatches(reserve, contract); });
@@ -976,7 +979,7 @@ const recordContract = function (campaign: Campaign, contract: Contract, won: bo
 		lastResult: { ...(sponsorDeduction ? { sponsorDeduction } : {}), ...(Object.keys(diplomaticChanges).length ? { diplomaticChanges } : {}), ...(terms.receipt ? { termsReceipt: terms.receipt } : {}), shipId, contract, won, aborted, payout, favor, companyReputation, day, ...(territory ? { territory } : {}), ...(bonus ? { warzoneBonus: bonus } : {}), ...(transportIds ? { transportIds } : {}), ...(repairRepayment ? { repairRepayment } : {}), ...(fieldLead ? { fieldLead } : {}), ...(squad ? { squad } : {}), ...(crew ? { crew } : {}) },
 		...(won && squad?.some(function (member) { return member.pilotId !== 'player'; }) ? { pilotWins: recordPilotWins(campaign, squad.map(function (member) { return member.pilotId; })) } : {}),
 		...(won && resolution?.leaderId && resolution.leaderId !== 'player' ? { leadWins: { ...campaign.leadWins, [resolution.leaderId]: Math.min(MAX_PILOT_WINS, (campaign.leadWins?.[resolution.leaderId] ?? 0) + 1) } } : {}),
-		...(won && story?.committed === contract.id ? { story: { id: story.id, completed: [...story.completed, contract.id] } } : {}),
+		...(won && storyUpdate(campaign, contract, 'win')),
 	};
 };
 
@@ -1002,7 +1005,8 @@ const endDay = function (departure: Campaign, campaign: Campaign, reports?: read
 		const front = dayFrontChange(departure, returned, planet);
 		return front ? { ...report, front } : report;
 	});
-	return { ...awardDistinctions(returned, settled), lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
+	const updated = returned.trackedLead && !trackedLead(returned) ? { ...returned, trackedLead: undefined } : returned;
+	return { ...awardDistinctions(updated, settled), lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
 };
 
 const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim, b17Destroyed = false, salvagedBuild?: RigBuild): Campaign {
@@ -1065,7 +1069,7 @@ export const commitOperations = function (campaign: Campaign): Campaign {
 	crew.sort(function (left, right) { return left.contract.id.localeCompare(right.contract.id); });
 	next = { ...next, committedCrew: crew, reputation: chargeHostility(campaign.reputation, review.entries.map(function (entry) { return entry.operation.contract; })),
 		universe: commitBoard(campaign, live?.contract),
-		...(campaign.story && live && isAuthoredContract(live.contract) ? { story: { ...campaign.story, committed: live.contract.id } } : {}),
+		...(live && storyUpdate(campaign, live.contract, 'launch')),
 	};
 	return live ? next : finishOperations(next, false, false);
 };
@@ -1381,6 +1385,8 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		if (mode === 'campaign') {
 			if (!story || story.completed.length > value['completed'] || !value['introComplete'] && (story.completed.length > 0 || story.committed)) return undefined;
 		} else if (value['story'] !== undefined) return undefined;
+		const signals = parseSignals(value['signals'] === undefined ? [] : value['signals'], story);
+		if (!signals || signals.length && (!mode || !value['introComplete'])) return undefined;
 		const companyName = value['companyName'];
 		if (companyName !== undefined && (typeof companyName !== 'string' || !companyName.length || companyName.length > 32
 			|| companyName !== companyName.trim() || /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(companyName))) return undefined;
@@ -1400,7 +1406,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			...(lastOperationDay ? { lastOperationDay: lastOperationDay.map(restorePostingNames) } : {}),
 			...(preferredLineup ? { preferredLineup } : {}), ...(pilotWins ? { pilotWins } : {}), ...(leadWins ? { leadWins } : {}),
 			...(events ? { events } : {}), ...(relationships ? { relationships } : {}),
-			...(mode ? { mode } : {}), ...(story ? { story } : {}),
+			...(mode ? { mode } : {}), ...(story ? { story } : {}), ...(signals.length ? { signals } : {}),
 			...(meridian ? { meridian } : {}), ...(companyName ? { companyName } : {}),
 		};
 		const signed = value['signed'];
@@ -1461,6 +1467,10 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			campaign.charter = charter;
 			campaign.yardDelivery = { rig: delivery['rig'], pod: delivery['pod'] };
 		}
+		const yardWins = charter === undefined ? 0 : charter === 'recovered' ? 1 : 2;
+		if (signals.length && storyProgress(campaign).reduce(function (wins, chain) { return wins + chain.completed.length; }, yardWins) > campaign.completed) return undefined;
+		const tracked = value['trackedLead'];
+		if (typeof tracked === 'string' && trackedLead({ ...campaign, trackedLead: tracked })) campaign.trackedLead = tracked;
 		const carriers = parseCarriers(value['carriers'], campaign, value['commandDecisions'] !== undefined || value['factionPolicy'] !== undefined);
 		if (!carriers) return undefined;
 		if (meridian?.b17 !== 'recovered' && [campaign, ...carriers].some(function (ship) {
@@ -1498,7 +1508,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		}
 		if ((campaign.operations ?? []).some(function (op) {
 			const local = carrierCompany(campaign, op.shipId);
-			if (isAuthoredContract(op.contract) && (op.shipId !== 'wayfarer' || !getTransmission(campaign)?.offers.some(function (step) { return sameContract(op.contract, step.contract); }))) return true;
+			if (isAuthoredContract(op.contract) && (op.shipId !== 'wayfarer' || !storyOffers(campaign).some(function (step) { return sameContract(op.contract, step.contract); }))) return true;
 			if (isMeridianPatrol(op.contract)) {
 				const patrol = heldPatrol(campaign);
 				if (op.shipId !== 'wayfarer' || !patrolAvailable(campaign) || !patrol || !sameContract(op.contract, patrol)) return true;
@@ -1536,9 +1546,11 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 			if (campaign.charter !== expected) return undefined;
 		}
 		if (result && isAuthoredContract(result.contract)) {
-			const step = getAuthoredStep(story, result.contract);
-			const reported = result.won ? story?.completed.at(-1) : story?.committed;
-			if (!step || reported !== result.contract.id || !sameContract(result.contract, step.contract)) return undefined;
+			const story = storyFor(campaign, result.contract);
+			if (!story) return undefined;
+			const { progress, step } = story;
+			const reported = result.won ? progress.completed.at(-1) : progress.committed;
+			if (reported !== result.contract.id || !sameContract(result.contract, step.contract)) return undefined;
 		}
 		const active = campaign.active;
 		const contracts = active ? [active, ...(committedCrew?.map(function (sortie) { return sortie.contract; }) ?? [])] : [];
@@ -1546,7 +1558,7 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		if (!FACTION_IDS.every(function (id) { return campaign.reputation[id] === expectedReputation[id]; })) return undefined;
 		if (active) {
 			if (campaign.day >= MAX_DAY || campaign.boardRevision >= MAX_COUNT || getFleetOrder(campaign, 'wayfarer')) return undefined;
-			if (isAuthoredContract(active) && story?.committed !== active.id) return undefined;
+			if (isAuthoredContract(active) && storyFor(campaign, active)?.progress.committed !== active.id) return undefined;
 			if (!requiresCommander(active) && !isContainment(active) && !contractBoards.some(function (board) { return board.planetId === campaign.planetId; })) return undefined;
 			// A signed relief job stays valid if repairs, funds or the front change before launch.
 			const generated = isLifeline(active) ? lifelineContract(campaign.seed, campaign.planetId)

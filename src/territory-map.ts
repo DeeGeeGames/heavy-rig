@@ -1,3 +1,5 @@
+import { trackedLead, leadDestination, leadStep } from './mission-leads';
+import { trackingFlag } from './company-log';
 import { CONFLICT_COLOR, mapFaction, mapFactions } from './starmap-palette';
 import { html, nothing, render, svg, type TemplateResult } from 'lit-html';
 import { guard } from 'lit-html/directives/guard.js';
@@ -358,12 +360,15 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 	const { planetId, transit } = carrierCompany(campaign, shipId) ?? campaign;
 	const current = chartPlanet(planetId);
 	const course = chartPlanet(transit?.destination ?? destination);
-	const captions = [current, course, ...storyPlanets.map(chartPlanet)];
+	const lead = trackedLead(campaign);
+	const target = lead && leadDestination(lead);
+	const captions = [current, course, ...storyPlanets.map(chartPlanet), ...(target ? [chartPlanet(target)] : [])];
 	const names = labels.map(function ({ faction, candidates }) {
 		const anchor = candidates.find(function ({ x, y, point }) {
 			return !captions.some(function (port) {
 				const captionY = port.y + (port.y > 90 ? -5 : 5);
-				return Math.abs(x - port.x) < 14 && Math.abs(y - captionY) < 5;
+				const nearFlag = port.id === target && Math.abs(y - (port.y - 4)) < 5;
+				return Math.abs(x - port.x) < 14 && (nearFlag || Math.abs(y - captionY) < 5);
 			}) && leadingFaction(territoryScores(campaign, point.x, point.y)) === faction.id;
 		});
 		return anchor ? html`<span class="territory-name" style="left:${anchor.x}%;top:${anchor.y}%;color:${faction.color}">${faction.insignia} ${faction.shortName}</span>` : nothing;
@@ -514,7 +519,8 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					const docked = !transit && world.id === current.id;
 					const routeNote = docked ? shipName : transit && world.id === current.id ? `Departed day ${campaign.day - elapsed}`
 						: transit && world.id === transit.destination ? `ETA day ${campaign.day + transit.remainingDays}` : '';
-					const label = story || routeNote || world.id === destination;
+					const tracked = lead && target === world.id;
+					const label = tracked || story || routeNote || world.id === destination;
 					const jobs = access?.get(world.id);
 					const resistance = view.military && intel.resistance ? mapFaction(intel.resistance) : undefined;
 					const title = [
@@ -523,17 +529,18 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 						view.military && `Pressure ${intel.trend}`, resistance && `${resistance.shortName} resistance`,
 						...attacks.map(function (order) { return `${mapFaction(order.attacker).shortName} from ${getPlanet(order.source).name} · Day ${order.deadline}`; }),
 						...supplies.map(function (order) { return `Supplies assault on ${getPlanet(order.planetId).name}`; }),
-						story && 'Campaign signal', site && `Infestation ${site.strength}/3`,
+						tracked && 'Tracked · ' + leadStep(lead), story && 'Campaign signal', site && `Infestation ${site.strength}/3`,
 					].filter(Boolean).join(' · ');
 					const heat = intel.intensity >= 85 ? 'major' : intel.intensity >= 70 ? 'high' : intel.intensity >= 50 ? 'moderate' : intel.conflict ? 'low' : 'quiet';
 					return html`<button class="system-marker ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}"
 						style="left:${world.x}%;top:${world.y}%;--system-color:${faction.color}"
-						data-system=${world.id} data-heat=${heat} data-eligibility=${jobs?.status ?? nothing}
+						data-system=${world.id} ?data-tracked=${tracked} data-heat=${heat} data-eligibility=${jobs?.status ?? nothing}
 						?data-offensive=${attacks.length > 0} ?data-supply-base=${supplies.length > 0}
 						?data-west=${world.x < 9} ?data-east=${world.x > 91} ?data-south=${world.y > 90}
 						aria-label=${title} title=${title} aria-pressed=${world.id === destination} ?disabled=${Boolean(campaign.active)}
 						@click=${function (event: MouseEvent) { inspect(world.id, event); }}>
 						${site ? infestationSymbol(site.strength) : nothing}
+						${tracked ? html`<b class="map-flag">${trackingFlag}</b>` : nothing}
 						<i></i>
 						${jobs ? html`<b class="tier-band">${tierBand(intel)}</b>` : nothing}
 						${view.military && intel.trend !== 'stable' ? html`<b class="front-trend" data-trend=${intel.trend}>${intel.trend === 'rising' ? '↑' : '↓'}</b>` : nothing}
