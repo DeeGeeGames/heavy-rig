@@ -82,6 +82,37 @@ test('a shed intercepts both sides, ends a piercing shot after the exposed targe
 	expect(state.effects.at(-1)?.feedback).toMatchObject({ type: 'impact', family: 'rocket', heavy: true, surface: 'concrete', scuff: true, affected: [31], normal: { x: -1, y: 0, elevation: 0 } });
 });
 
+test('a Raid installation stops tank fire without taking damage and opens the line as soon as it falls', function () {
+	const raid = { ...contract, kind: 'raid' } as const;
+	const map = generateMissionMap(raid);
+	map.drop = { x: 400, y: 900 };
+	map.sites = [{ x: 580, y: 900 }];
+	map.terrain = { obstacles: [], roads: [] };
+	const state = createMissionState(raid, { map });
+	const site = state.mission?.raidTargets?.[0];
+	if (!site) throw new Error('Missing Raid installation');
+	state.enemies = [{ id: 31, x: 760, y: 900, kind: 'tank', hp: 480, maxHp: 480, angle: Math.PI, cooldown: 0, heavy: true, engaged: true, stationary: true }];
+	enemiesStep(state, 1 / 60);
+	const shell = state.shots[0];
+	if (!shell) throw new Error('Tank did not fire');
+	const nextShell = { ...shell };
+	// The shell remains in flight even if its shooter is removed.
+	state.enemies = [];
+	projectilesStep(state, .4);
+	expect(state.player.hp).toBe(100);
+	expect(site.hp).toBe(site.maxHp);
+	expect(state.shots).toHaveLength(0);
+	expect(state.effects.at(-1)?.feedback).toMatchObject({ type: 'impact', shooter: 31, surface: 'concrete' });
+
+	state.shots = [
+		{ kind: 'cannon', x: 450, y: 900, elevation: 42, vx: 1800, vy: 0, life: 1, target: undefined, damage: site.hp },
+		nextShell,
+	];
+	projectilesStep(state, .4);
+	expect(site.hp).toBe(0);
+	expect(state.player.hp).toBeLessThan(100);
+});
+
 test('cover wins a simultaneous hull contact but leaves an exposed hull hittable', function () {
 	// The shed starts at x=690. A scout's front face is 25 m from its centre.
 	for (const x of [715, 714.99]) {
