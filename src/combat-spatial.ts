@@ -71,21 +71,15 @@ export const hitPoint = function (point: Readonly<Vector3D>): SpatialPoint {
 const ellipsoid = function (volume: HitVolume) {
 	return { position: position(volume), shape: { radii: vec3(volume.radius, volume.radius, volume.halfHeight) } };
 };
-// ECSpresso breaks ties only on equal fractions. Different radii can round
-// simultaneous hits in opposite directions, so quantize before it orders them.
-const fractionScale = 1e12;
-export const hitFractionTolerance = 1 / fractionScale;
+// Use the same fraction tolerance for hull ordering and terrain comparisons.
+export const hitFractionTolerance = 1e-12;
 // Keep the contact as the typed ID so a batch can reuse the same geometry
 // while checking live health before each cast. Retracted silos have no volume.
 export const volumeTargets = function <T extends { volume: HitVolume }>(contacts: readonly T[]): CastTarget3D<T>[] {
 	const targets: CastTarget3D<T>[] = [];
 	for (const contact of contacts) {
 		if (contact.volume.halfHeight <= 0) continue;
-		const hull = ellipsoid(contact.volume);
-		targets.push({ id: contact, intersect: function (path) {
-			const hit = castShape3D(path, hull);
-			return hit && Math.round(hit.fraction * fractionScale) / fractionScale;
-		} });
+		targets.push({ id: contact, ...ellipsoid(contact.volume) });
 	}
 	return targets;
 };

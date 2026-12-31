@@ -1318,7 +1318,8 @@ entity IDs remain separate from mission target IDs and persistent company data.
 
 ECSpresso's standalone 3D casts use the same ellipsoids for reticle selection,
 beams and projectile impacts. A projectile step samples geometry once and checks
-live health for each shot. Only piercing rounds collect all ordered hits.
+live health for each shot. Piercing rounds and shots that reach terrain use
+ordered hits so a covered target cannot hide an exposed one in a tie.
 A spatial index narrows static cover checks to overlapping footprints, then
 terrain code resolves elevation, impact normals and ground contact. Rig movement
 uses strict circle casts so a rig can slide past another rig on a tangent.
