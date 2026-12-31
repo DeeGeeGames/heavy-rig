@@ -21,7 +21,7 @@ export const narrativeLines = function (part: NarrativePart, campaign: Campaign,
 		case 'cold': return [
 			'Flint · Commander, it’s Flint. Did that open your cell?',
 			'Flint · Good. Run for the Rig Bay. I’ll meet you there.',
-			'MERIDIAN  /  SIX WEEKS EARLIER',
+			'DRYWELL  /  SIX WEEKS EARLIER',
 		];
 		case 'incident': return [
 			'CONTRACT COMPLETE  /  AWAITING PAYMENT',
@@ -31,7 +31,7 @@ export const narrativeLines = function (part: NarrativePart, campaign: Campaign,
 			'Flint · You’re still on the service deck? Then who’s in the Blackstep?',
 			'Voss · Security, detain the mercenary.',
 			'Iona · Commander? We’re losing your signal. Commander!',
-			'MERIDIAN  /  PRESENT DAY',
+			'DRYWELL  /  PRESENT DAY',
 			'Flint · There you are. Take your pick. I’ll grab the other rig and draw off the patrol.',
 			'Flint · Yes, I sent your signal. Let’s hope somebody’s still up there.',
 		];
@@ -43,14 +43,14 @@ export const narrativeLines = function (part: NarrativePart, campaign: Campaign,
 			'Iona · The others left. I sold our last two rigs to keep the lights on. We’ve got 750 credits left.',
 			'Iona · Fine. And one stolen rig. Engineering’s already patched it up.',
 			'Iona · Voss put your name on the kill order. The Combine says you murdered those drivers.',
-			'Iona · That convoy was carrying the deed to the yard. Every worker on Meridian was about to become a part owner.',
+			'Iona · That convoy was carrying the deed to the yard. Every worker on Drywell was about to become a part owner.',
 			'Iona · Flint let you out? That explains how your signal got through.',
 			'Iona · They’ve got her cornered at the freight terminal. I’ve marked the job on the bridge.',
 			register,
 		];
 		case 'rescue': {
 			const delivery = campaign.meridian?.delivery;
-			const rig = campaign.meridian?.starter === 'kestrel' ? 'Specter' : 'Kestrel';
+			const rig = campaign.meridian?.starter === 'kestrel' ? 'Specter' : 'Jackleg';
 			return [
 				'Flint · You know, I was planning to retire from the test-pilot business anyway. Got any openings?',
 				'Flint · You’re asking about the rig? I’m fine too, thanks.',
@@ -62,7 +62,7 @@ export const narrativeLines = function (part: NarrativePart, campaign: Campaign,
 			];
 		}
 		case 'freight': return [
-			'Flint · The courier took the tape to Cinder. I’d feel better about that if anyone could raise her.',
+			'Flint · The courier took the tape to Slagrun. I’d feel better about that if anyone could raise her.',
 			'Iona · Two bids just came in for the same yard. The workers found a copy of the deed. They need cover while they file it.',
 			'Flint · My father welded the roof on that place. He still has to pay rent for his bench.',
 			'Iona · The Accord wants the site for a relay. They’ll clear the workers out before you hit the registry. They’ll also make our warrant disappear.',
@@ -70,15 +70,15 @@ export const narrativeLines = function (part: NarrativePart, campaign: Campaign,
 		];
 		case 'epilogue': return [
 			campaign.meridian?.verdict === 'freeholds'
-				? 'Flint · The first thing they did was take the locks off the tool cages. They’ll knock a fifth off our repair bills here on Meridian.'
-				: 'Iona · The workers got out. The Accord fenced off the yard. Our warrant’s gone, and their specialist energy stock is open to us on Meridian.',
+				? 'Flint · The first thing they did was take the locks off the tool cages. They’ll knock a fifth off our repair bills here on Drywell.'
+				: 'Iona · The workers got out. The Accord fenced off the yard. Our warrant’s gone, and their specialist energy stock is open to us on Drywell.',
 			...(campaign.meridian?.b17 === 'pending' ? [salvage] : []),
-			'Iona · Commander, I just picked up a distress call from Cinder.',
+			'Iona · Commander, I just picked up a distress call from Slagrun.',
 			'Iona · Yes, it’s Flint’s courier. She went down. The Accord’s offering a recovery contract for the flight recorder.',
 			'Flint · That recorder could clear your name.',
 			'Iona · Which makes me wonder why the Accord wants it so badly.',
 			'CHAPTER ONE COMPLETE  /  STOLEN FREEDOM',
-			'CHAPTER TWO  /  THE CINDER SIGNAL',
+			'CHAPTER TWO  /  THE SLAGRUN SIGNAL',
 		];
 	}
 };
@@ -93,7 +93,7 @@ const contact = function (speaker: string) {
 		case 'Voss': return getContact('voss');
 		case 'Cockpit': return { name: speaker, role: 'Onboard systems' };
 		case 'Unknown': return { name: speaker, role: 'Broken signal' };
-		default: return { name: speaker, role: 'Meridian' };
+		default: return { name: speaker, role: 'Drywell' };
 	}
 };
 

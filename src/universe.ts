@@ -60,16 +60,16 @@ export const randomSource = function (seed: number) {
 const generateSystems = function (): readonly PlanetDefinition[] {
 	const random = randomSource(0x48455659);
 	const anchors = new Map<number, PlanetDefinition>([
-		[34, { id: 'meridian', name: 'Meridian', description: 'Dust plains and relay yards along the old water routes.', economy: 'settlement', biome: 'badlands', color: COLORS.badlands, x: 15, y: 25 }],
-		[36, { id: 'cinder', name: 'Cinder', description: 'Volcanic flats and ore processors at the industrial frontier.', economy: 'industry', biome: 'volcanic', color: COLORS.volcanic, x: 29, y: 25 }],
-		[51, { id: 'borealis', name: 'Borealis', description: 'Frozen basins and listening posts above the southern marches.', economy: 'relay', biome: 'tundra', color: COLORS.tundra, x: 22, y: 37 }],
+		[34, { id: 'meridian', name: 'Drywell', description: 'Dust plains and relay yards along the old water routes.', economy: 'settlement', biome: 'badlands', color: COLORS.badlands, x: 15, y: 25 }],
+		[36, { id: 'cinder', name: 'Slagrun', description: 'Volcanic flats and ore processors at the industrial frontier.', economy: 'industry', biome: 'volcanic', color: COLORS.volcanic, x: 29, y: 25 }],
+		[51, { id: 'borealis', name: 'Coldbar', description: 'Frozen basins and listening posts above the southern marches.', economy: 'relay', biome: 'tundra', color: COLORS.tundra, x: 22, y: 37 }],
 		[69, { id: 'brackwater', name: 'Brackwater', description: 'Levees connect reed islands and pump stations in a tidal delta.', economy: 'settlement', biome: 'wetlands', color: COLORS.wetlands, x: 34, y: 45 }],
 		[81, { id: 'elderholt', name: 'Elderholt', description: 'Logging roads run between old-growth stands and isolated timber yards.', economy: 'resource', biome: 'forest', color: COLORS.forest, x: 9, y: 55 }],
 		[40, { id: 'galeward', name: 'Galeward', description: 'Turbine rows cross golden grassland broken by dark stone outcrops.', economy: 'trade', biome: 'steppe', color: COLORS.steppe, x: 53, y: 25 }],
 		[109, { id: 'iolith', name: 'Iolith', description: 'Survey tracks wind between clusters of violet and milky quartz.', economy: 'resource', biome: 'crystal', color: COLORS.crystal, x: 84, y: 65 }],
 	]);
-	const names = ['Ashfall', 'Vesper', 'Harrow', 'Solace', 'Redoubt', 'Kestrel', 'Nacre', 'Orison', 'Ember', 'Drift', 'Talus', 'Haven', 'Iskra', 'Viridian', 'Aeon', 'Linden'];
-	const suffixes = ['Reach', 'Gate', 'Crossing', 'Deep', 'Station', 'Fall', 'Vale', 'Spire', 'Sound', 'Pass'];
+	const names = ['Scoria', 'Tufa', 'Harrow', 'Solace', 'Redoubt', 'Bauxite', 'Nacre', 'Orison', 'Grit', 'Drift', 'Talus', 'Haven', 'Iskra', 'Viridian', 'Aeon', 'Linden'];
+	const suffixes = ['Reach', 'Gate', 'Crossing', 'Basin', 'Station', 'Fall', 'Vale', 'Spire', 'Ridge', 'Pass'];
 	const economies = ['resource', 'settlement', 'relay', 'industry', 'remote', 'settlement', 'resource', 'industry'] as const;
 	const descriptions: Record<Economy, string> = {
 		trade: 'Freight exchanges and bonded warehouses on the interstellar trade corridor.',
@@ -141,7 +141,7 @@ export interface FactionHome {
 	readonly planetId: PlanetId;
 }
 
-// Keep assaults and spillover away from starter jobs, whoever controls Meridian.
+// Keep assaults and spillover away from starter jobs, whoever controls Drywell.
 // Other homes need six neighboring supply ports. An interior site works too.
 // With this spacing even the last faction has at least three sites on this chart.
 const starter = getPlanet('meridian');

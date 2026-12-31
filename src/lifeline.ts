@@ -24,7 +24,7 @@ export const lifelineContract = function (seed: number, planetId: PlanetId): Con
 export const meridianPatrol = function (seed: number, day: number): Contract {
 	return {
 		id: 'mission:security:' + day, planetId: 'meridian', seed: mixSeed(seed, 0x504154 + day),
-		kind: 'recovery', fieldLayout: 'spread-sites', tier: 1, title: 'Meridian patrol', reward: 1200,
+		kind: 'recovery', fieldLayout: 'spread-sites', tier: 1, title: 'Drywell patrol', reward: 1200,
 		employer: 'freeholds', opponent: 'freeholds', nonState: 'Smugglers', favor: 0, hostility: 0, requiredReputation: -100,
 		briefing: 'Independent security work for new companies until rank 2. Recover a stolen manifest from the smugglers. Hold the marked cache for five uninterrupted seconds, then extract. Fighting is optional.',
 	};

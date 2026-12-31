@@ -130,9 +130,9 @@ export const meridianGarrison = function (operation: Operation): MissionSpawn[] 
 
 export const meridianOpposition = function (operation: Operation): string {
 	switch (operation) {
-		case 'rescue': return 'A damaged Kestrel hunts Flint. One tank and two helicopters patrol the approaches.';
+		case 'rescue': return 'A damaged Jackleg hunts Flint. One tank and two helicopters patrol the approaches.';
 		case 'freight': return 'Two light rigs, two tanks and two helicopters cover the freight road.';
-		case 'deed': case 'title': return 'One Kestrel, two tanks and two helicopters. Warden can deploy Blackstep B-17 from the east bay.';
+		case 'deed': case 'title': return 'One Jackleg, two tanks and two helicopters. Lockjaw can deploy Blackstep B-17 from the east bay.';
 	}
 };
 
@@ -151,7 +151,7 @@ export const huntingFlint = function (state: CombatStateView) {
 
 const intro: Record<Operation, readonly string[]> = {
 	rescue: [
-		'Flint · I’m pinned down in the freight terminal. That Kestrel has my beacon.',
+		'Flint · I’m pinned down in the freight terminal. That Jackleg has my beacon.',
 		'Iona · The big hangar splits the patrol. Go round either side and take out the scout.',
 	],
 	freight: [
@@ -194,7 +194,7 @@ export const meridianKill = function (mission: MissionRuntime, id: number, time:
 export const meridianPickup = function (sortie: MeridianSortie, time: number) {
 	switch (sortie.operation) {
 		case 'rescue': return broadcast(sortie, time, 'Flint · Line’s tight. Let’s get out of here.');
-		case 'freight': return broadcast(sortie, time, 'Flint · Drivers confirm it. My recording left on a courier bound for Cinder.');
+		case 'freight': return broadcast(sortie, time, 'Flint · Drivers confirm it. My recording left on a courier bound for Slagrun.');
 		case 'deed': return broadcast(sortie, time, 'Iona · Filing accepted. The crews own the yard. Pickup is open.');
 		case 'title': return broadcast(sortie, time, 'Iona · Registry destroyed. The crews just lost their claim. Pickup is open.');
 	}
@@ -239,6 +239,6 @@ export const meridianDispatch = function (state: CombatStateView, mission: Missi
 		return occupied.every(function (unit) { return range(unit, at) >= 100; });
 	});
 	if (!entry) return;
-	broadcast(sortie, time, 'Warden · B-17 online. You signed off on my guns, pilot.');
+	broadcast(sortie, time, 'Lockjaw · B-17 online. You signed off on my guns, pilot.');
 	return entry;
 };

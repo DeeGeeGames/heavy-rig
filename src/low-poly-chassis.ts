@@ -160,7 +160,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 	};
 
 	if (kind || chassis === 'warden') {
-		// The approved Warden study is the common line-frame language. Hostile
+		// The approved Rivet study is the common line-frame language. Hostile
 		// variants change hardware as well as palette and presentation scale.
 		housing(turret, 'torso-shell', [
 			{ x: -29, y: 63, height: 10, width: 17 }, { x: -12, y: 65, height: 14, width: 23 },
@@ -235,7 +235,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 		}
 	} else if (chassis === 'maul') {
 		// Separate head, broad chest, and hanging gauntlets retain the brawler's
-		// humanoid mass without reproducing the Warden's shoulder missile towers.
+		// humanoid mass without reproducing the Rivet's shoulder missile towers.
 		casting(turret, 'abdomen', -3, 66, 0, 24, 18, 27, dark);
 		housing(turret, 'breacher-chest', [{ x: -22, y: 82, height: 8, width: 17 }, { x: -4, y: 84, height: 13, width: 24 }, { x: 18, y: 81, height: 8, width: 19 }], hullPlate);
 		for (const side of [-1, 1]) {
@@ -404,9 +404,9 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			muzzles.push(muzzle);
 		}
 	} else {
-		// Rook: a compact forward cockpit over two low arms, with a single
+		// Ratchet: a compact forward cockpit over two low arms, with a single
 		// central dorsal pod. Its narrow waist and forward knees separate its
-		// silhouette from the broad four-mount Warden and twin-silo Morrow.
+		// silhouette from the broad four-mount Rivet and twin-silo Morrow.
 		casting(turret, 'rook-waist', -2, 59, 0, 26, 16, 27, dark);
 		housing(turret, 'rook-torso', [{ x: -27.5, y: 74, height: 10, width: 15 }, { x: -8, y: 78, height: 14, width: 19 }, { x: 20, y: 72, height: 8, width: 13 }], steel);
 		cockpit(12, 79, 23, 33, 14);
@@ -424,7 +424,7 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 		compactLauncher(0, 104, -12);
 		aerial(-22, 91, -19, 19);
 	}
-	// Warden-style assemblies interleave their two pods ahead of the dorsal gun.
+	// Rivet-style assemblies interleave their two pods ahead of the dorsal gun.
 	if (pods.length > 0) muzzles.splice(2, 0, ...pods);
 	if (!kind) for (const hardpoint of auxiliaryHardpoints(frame)) {
 		const { family, id } = hardpoint;

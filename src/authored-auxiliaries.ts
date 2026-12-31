@@ -57,7 +57,7 @@ const gun = function (parts: LowPolyParts, group: Group, model: WeaponModelId) {
 		{ x: 7, y: 0, height: 3.3, width: 3.5 },
 	], parts.accent);
 	if (model === 'scattergun') {
-		// Breaker's broad, short choke fires its whole fan from one slot.
+		// Buckshot's broad, short choke fires its whole fan from one slot.
 		parts.housing(group, 'choke', [
 			{ x: 6.9, y: 0, height: 2.8, width: 3.1 },
 			{ x: 11, y: 0, height: 2.8, width: 3.8 },

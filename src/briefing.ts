@@ -19,18 +19,18 @@ interface Orders {
 const primaryOrders = function (contract: Contract): Orders {
 	const extract = 'Extract.';
 	const spread = contract.fieldLayout === 'spread-sites';
-	const wreck = 'Destroy Warden’s Blackstep B-17 to claim the wreck.';
+	const wreck = 'Destroy Lockjaw’s Blackstep B-17 to claim the wreck.';
 	switch (contract.id) {
 		case MERIDIAN_DEED: return {
 			steps: ['Reach the uplink to start filing.', `Protect it for ${MERIDIAN_UPLOAD_SECONDS} seconds.`, extract],
-			optional: wreck, benefit: '20% off Meridian repairs on success.',
+			optional: wreck, benefit: '20% off Drywell repairs on success.',
 		};
 		case MERIDIAN_TITLE: return {
 			steps: ['Destroy the registry.', extract], optional: wreck,
-			benefit: 'Unlock Accord specialist energy stock on Meridian.',
+			benefit: 'Unlock Accord specialist energy stock on Drywell.',
 		};
 		case MERIDIAN_RESCUE: return {
-			steps: ['Destroy the damaged Kestrel hunting Flint.', 'Hold at Flint’s beacon for 5 seconds.', 'Extract with Flint.'],
+			steps: ['Destroy the damaged Jackleg hunting Flint.', 'Hold at Flint’s beacon for 5 seconds.', 'Extract with Flint.'],
 			requirement: 'Keep 1 rig berth and 1 pod bay free for salvage.',
 		};
 		case MERIDIAN_FREIGHT: return {

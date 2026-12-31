@@ -24,7 +24,7 @@ const rampConstants = Object.entries(ramps).map(function ([name, stops]) {
 const housingAccent = `
 	vec3 face = normalize(cross(dFdx(panelLocal), dFdy(panelLocal)));
 	#ifdef MECH_PIXEL_PLATES
-	// The Kestrel's ivory and sage panels belong to the receiver. The barrel
+	// The Jackleg's ivory and sage panels belong to the receiver. The barrel
 	// collar is a shaded forest plate, and the tubes are bare metal.
 	bool housing = vMechPlate.y > .99;
 	#else

@@ -23,7 +23,7 @@ const isMotion = function (value: string | undefined): value is Motion { return 
 const requestedFrame = document.documentElement.dataset['authoredFrame'];
 const frameId = requestedFrame === 'maul' ? 'maul' : requestedFrame === 'kestrel' ? 'kestrel' : 'warden';
 const studySpeeds = { warden: { walk: 38, run: 180, backward: -28, aim: 35 }, kestrel: { walk: 24, run: 125, backward: -65, aim: 24 }, maul: { walk: 30, run: 82, backward: -40, aim: 24 } };
-const frameNames = { warden: 'Warden', kestrel: 'Kestrel', maul: 'Maul' };
+const frameNames = { warden: 'Rivet', kestrel: 'Jackleg', maul: 'Maul' };
 const start = async function () {
 	const url = frameId === 'maul' ? authoredMaulUrl() : frameId === 'kestrel' ? authoredKestrelUrl() : authoredWardenUrl(); const assetLabel = url.startsWith('data:') ? `Embedded ${frameId} GLB` : url;
 	const factory = await (frameId === 'maul' ? loadAuthoredMaul : frameId === 'kestrel' ? loadAuthoredKestrel : loadAuthoredWarden)(url, { diagnostics: true }); const uninstall = factory.install();

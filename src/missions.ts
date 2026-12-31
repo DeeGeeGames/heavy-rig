@@ -697,7 +697,7 @@ export const generateMissionField = function (contract: Contract, suppliedMap?: 
 		for (const feature of cover) addCover(feature);
 		return finishMissionField(contract, map, obstacles, random, compounds);
 	}
-	// Shared Cinder Recovery seeds retain the survey orientation from the trial.
+	// Shared Slagrun Recovery seeds retain the survey orientation from the trial.
 	const eastWestCut = (contract.planetId !== 'cinder' || contract.kind !== 'recovery') && dimensions() < .5;
 	const acrossSpan = eastWestCut ? height : width;
 	const alongSpan = eastWestCut ? width : height;
@@ -827,7 +827,7 @@ export const missionObjective = function (state: CombatStateView): string {
 		const action = holding ? ` · ${separation(state.player, holding) <= CAPTURE_RADIUS ? 'hold' : 'squad holding'} ${(duration - holding.holdTime).toFixed(1)}s`
 			: mission.contract.kind === 'recovery' ? ` · hold the cache for ${duration}s` : ` · hold each beacon for ${duration}s`;
 		if (mission.meridian?.operation === 'rescue') {
-			if (huntingFlint(state)) return 'Protect Flint · Destroy the marked Kestrel';
+			if (huntingFlint(state)) return 'Protect Flint · Destroy the marked Jackleg';
 			return holding ? `Recover Flint${action}` : `Reach Flint’s beacon · ${Math.round(separation(state.player, mission.map.objective))} m`;
 		}
 		return mission.contract.kind === 'recovery' ? `Recover the data${action}${flight}`

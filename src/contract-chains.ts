@@ -31,7 +31,7 @@ const FUEL_WORKS = 'story:cinder-signal:fuel-works';
 // Older Campaigns start here. Keep their published contract IDs and terms stable.
 const openingChain: ContractChain = {
 	id: 'cinder-signal',
-	title: 'The Cinder Signal',
+	title: 'The Slagrun Signal',
 	opening: RECORDER,
 	steps: [
 		{
@@ -42,7 +42,7 @@ const openingChain: ContractChain = {
 			},
 			contact: 'iona',
 			label: 'Recovery',
-			pitch: 'A courier went down on Cinder. The Accord is paying for its recorder. I pinned the drop site on your chart.',
+			pitch: 'A courier went down on Slagrun. The Accord is paying for its recorder. I pinned the drop site on your chart.',
 			success: 'Vale decoded the recorder. It holds an evacuation route and the coordinates of a Combine fuel works.',
 			next: [RELAY, FUEL_WORKS],
 		},
@@ -55,8 +55,8 @@ const openingChain: ContractChain = {
 			contact: 'roe',
 			label: 'Defense',
 			reply: 'The last pilot asked me to pass along a message. All she could get out was “thank you.”',
-			pitch: 'Keep the relay live and our evac ships can use the direct route off Cinder.',
-			success: 'Roe confirms the last evac ship cleared Cinder. The relay is still open for the next convoy.',
+			pitch: 'Keep the relay live and our evac ships can use the direct route off Slagrun.',
+			success: 'Roe confirms the last evac ship cleared Slagrun. The relay is still open for the next convoy.',
 			next: [],
 		},
 		{
@@ -89,7 +89,7 @@ const meridianChain: ContractChain = {
 			contract: {
 				...meridian, id: MERIDIAN_RESCUE, seed: 816742, kind: 'recovery', employer: 'freeholds',
 				title: 'A Debt Owed', reward: 1200, favor: 6, hostility: 3,
-				briefing: 'Destroy the damaged Kestrel hunting Flint. Hold at her beacon for five seconds, then extract. The yard covers all new damage, even on a failed run. Keep a rig berth and a pod bay free for her salvage.',
+				briefing: 'Destroy the damaged Jackleg hunting Flint. Hold at her beacon for five seconds, then extract. The yard covers all new damage, even on a failed run. Keep a rig berth and a pod bay free for her salvage.',
 			},
 			contact: 'iona',
 			label: 'Rescue',
@@ -106,33 +106,33 @@ const meridianChain: ContractChain = {
 			contact: 'flint',
 			label: 'Escort',
 			pitch: 'Voss has the yard locked down. These drivers know a way through. Get them to the landing yard and they’ll tell us what happened to my recording.',
-			success: 'The drivers got Flint’s recording onto a courier bound for Cinder. Back on Meridian, the yard crews have one chance to file their deed before Voss seizes the registry.',
+			success: 'The drivers got Flint’s recording onto a courier bound for Slagrun. Back on Drywell, the yard crews have one chance to file their deed before Voss seizes the registry.',
 			next: [MERIDIAN_DEED, MERIDIAN_TITLE],
 		},
 		{
 			contract: {
 				...meridian, id: MERIDIAN_DEED, seed: 419619, kind: 'defend', employer: 'freeholds',
 				title: 'Hold the Deed', reward: 1650, favor: 14, hostility: 8,
-				briefing: 'Reach the uplink to start the filing. Keep it intact for 30 seconds, then extract. The yard grants 20% off repairs on Meridian. Warden’s Blackstep B-17 is optional. Destroy it to claim the wreck.',
+				briefing: 'Reach the uplink to start the filing. Keep it intact for 30 seconds, then extract. The yard grants 20% off repairs on Drywell. Lockjaw’s Blackstep B-17 is optional. Destroy it to claim the wreck.',
 			},
 			contact: 'roe',
 			label: 'Hold the Deed',
 			reply: 'You should hear the shift whistle. Nobody wants to let go of the cord.',
 			pitch: 'That deed has every shift worker’s name on it. Give us thirty seconds on the air and this yard belongs to the people who built it.',
-			success: 'The registry accepted the deed. The crews own their yard and will repair your rigs at a discount on Meridian. Vale just picked up a distress call from Cinder.',
+			success: 'The registry accepted the deed. The crews own their yard and will repair your rigs at a discount on Drywell. Vale just picked up a distress call from Slagrun.',
 			next: [RECORDER],
 		},
 		{
 			contract: {
 				...meridian, id: MERIDIAN_TITLE, seed: 739513, kind: 'demolition', employer: 'accord',
 				title: 'Clear the Title', reward: 2700, favor: 8, hostility: 12,
-				briefing: 'Destroy the registry and extract. Warden’s Blackstep B-17 is an optional target. Bring it down to recover the wreck. The Accord opens its specialist energy stock on Meridian.',
+				briefing: 'Destroy the registry and extract. Lockjaw’s Blackstep B-17 is an optional target. Bring it down to recover the wreck. The Accord opens its specialist energy stock on Drywell.',
 			},
 			contact: 'sen',
 			label: 'Clear the Title',
 			reply: 'Try looking up your warrant, Commander. You’ll find a very ordinary blank page.',
 			pitch: 'The Accord needs that yard for a relay. Erase the workers’ claim and we’ll bury your warrant. Our weapons desk can supply energy arms a tier ahead of the local market.',
-			success: 'The crews lost the yard. Sen suppressed the warrant and opened the Accord weapons desk on Meridian. Vale just picked up a distress call from Cinder.',
+			success: 'The crews lost the yard. Sen suppressed the warrant and opened the Accord weapons desk on Drywell. Vale just picked up a distress call from Slagrun.',
 			next: [RECORDER],
 		},
 		...openingChain.steps,

@@ -567,8 +567,8 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		}
 	}
 	if (!demo) {
-		element('handbook-first-crew').textContent = 'Check Company log on the command deck. In Career, Second Seat on Meridian offers a damaged Specter A and a drop pod. In Stolen Freedom, open Campaign contracts and rescue Flint in A Debt Owed for the other starter rig and a pod. Leave room for both. Hire a pilot in Recruitment, then choose Bring wing when preparing a squad.';
-		element('handbook-weapon-tiers').textContent += ' In Stolen Freedom, Meridian also stocks ARC and STROBE after Flint’s rescue. The Accord’s yard deal offers all energy models one tier ahead, up to tier 5.';
+		element('handbook-first-crew').textContent = 'Check Company log on the command deck. In Career, Second Seat on Drywell offers a damaged Specter A and a drop pod. In Stolen Freedom, open Campaign contracts and rescue Flint in A Debt Owed for the other starter rig and a pod. Leave room for both. Hire a pilot in Recruitment, then choose Bring wing when preparing a squad.';
+		element('handbook-weapon-tiers').textContent += ' In Stolen Freedom, Drywell also stocks ARC and STROBE after Flint’s rescue. The Accord’s yard deal offers all energy models one tier ahead, up to tier 5.';
 	}
 	const startupCover = element('startup-cover');
 	const startupLoader = element('startup-loader');
@@ -980,7 +980,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const titles = defensePacing ? { playing: 'Long approach', won: 'Relay secured', lost: 'Sortie failed' }
 				: { playing: 'Courier recovery', won: 'Recorder extracted', lost: 'Frame disabled' };
 			element('field-trial-title').textContent = titles[outcome];
-			element('field-trial-kicker').textContent = defensePacing ? 'GALEWARD / DEFENSE TRIAL' : 'CINDER / FIELD TRIAL';
+			element('field-trial-kicker').textContent = defensePacing ? 'GALEWARD / DEFENSE TRIAL' : 'SLAGRUN / FIELD TRIAL';
 			element('field-trial-objective').textContent = defensePacing ? 'R · Relay' : 'R · Recorder';
 			element('field-trial-contacts').hidden = !defensePacing;
 			element('field-defense-orders').hidden = !defensePacing;
@@ -1891,7 +1891,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				if (!quote) return;
 				confirm(function () {
 					if (before === campaign) launchLive(quote.launched);
-				}, 'ACCEPT & LAUNCH', `Solo Kestrel with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
+				}, 'ACCEPT & LAUNCH', `Solo Jackleg with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
 			},
 			stage: function (contract, confirmEmpty) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId || !canAcceptContract(campaign, contract, shipId)) return;

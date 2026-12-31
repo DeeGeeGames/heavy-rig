@@ -76,7 +76,7 @@ const start = function (factory: Awaited<ReturnType<typeof loadAuthoredWarden>>)
 			const p95 = ordered[Math.min(ordered.length - 1, Math.floor(ordered.length * 0.95))] ?? 0;
 			const fps = samples.length * 1000 / sampleTime;
 			const slow = samples.filter(function (ms) { return ms > 20; }).length / samples.length * 100;
-			element('stats').textContent = `${walkers.length} Wardens · ${fps.toFixed(1)} FPS · p95 ${p95.toFixed(1)} ms · ${slow.toFixed(1)}% frames >20ms · ${(sampleTime / 1000).toFixed(0)}s measured`;
+			element('stats').textContent = `${walkers.length} Rivets · ${fps.toFixed(1)} FPS · p95 ${p95.toFixed(1)} ms · ${slow.toFixed(1)}% frames >20ms · ${(sampleTime / 1000).toFixed(0)}s measured`;
 			// Bound memory and sorting cost while retaining the latest roughly 10 seconds.
 			while (sampleTime > 10000 && samples.length > 1) sampleTime -= samples.shift() ?? 0;
 		}
@@ -86,7 +86,7 @@ const start = function (factory: Awaited<ReturnType<typeof loadAuthoredWarden>>)
 	listen('apply', function () { apply(); }); listen('less', function () { apply(-10); }); listen('more', function () { apply(10); }); listen('reset', reset);
 	resolution.addEventListener('change', resize, { signal: abort.signal });
 	document.addEventListener('visibilitychange', function () { previous = 0; accumulator = 0; reset(); }, { signal: abort.signal });
-	canvas.addEventListener('webglcontextlost', function (event) { event.preventDefault(); lost = true; cancelAnimationFrame(frame); element('stats').textContent = 'Graphics context lost. Reload and try fewer Wardens.'; }, { signal: abort.signal });
+	canvas.addEventListener('webglcontextlost', function (event) { event.preventDefault(); lost = true; cancelAnimationFrame(frame); element('stats').textContent = 'Graphics context lost. Reload and try fewer Rivets.'; }, { signal: abort.signal });
 	const observer = new ResizeObserver(resize); observer.observe(canvas);
 	window.addEventListener('pagehide', function (event) {
 		if (event.persisted) { previous = 0; accumulator = 0; reset(); return; }
@@ -97,7 +97,7 @@ const start = function (factory: Awaited<ReturnType<typeof loadAuthoredWarden>>)
 	apply(); resize(); frame = requestAnimationFrame(tick);
 };
 try {
-	element('stats').textContent = 'Loading authored Warden model…';
+	element('stats').textContent = 'Loading authored Rivet model…';
 	const factory = await loadAuthoredWarden(authoredWardenUrl());
 	try { start(factory); } catch (error) { factory.dispose(); throw error; }
 } catch (error) { const output = element('error'); output.hidden = false; output.textContent = `Unable to start: ${error instanceof Error ? error.message : String(error)}`; }

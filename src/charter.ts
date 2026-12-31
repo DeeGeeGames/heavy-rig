@@ -8,7 +8,7 @@ export type Charter = 'recovered' | 'freeholds' | 'accord';
 export const isCharter = function (contract: Contract) { return contract.id.startsWith('charter:'); };
 
 // The yard's two bids remain open until a crew actually extracts. Neither
-// bid consumes one of Meridian's ordinary, replenishing contract slots.
+// bid consumes one of Drywell's ordinary, replenishing contract slots.
 const common = { planetId: 'meridian', tier: 1, requiredReputation: -100 } as const;
 const opening: Contract = {
 	...common, id: 'charter:recovery', seed: 47324, kind: 'recovery', title: 'Second Seat',
@@ -48,11 +48,11 @@ export const settleCharter = function (campaign: Campaign, contract: Contract): 
 
 export const charterReport = function (campaign: Campaign, result: CampaignResult): string {
 	if (!isCharter(result.contract)) return '';
-	if (!result.won) return 'The yard is still taking bids. Return to Meridian to try again.';
+	if (!result.won) return 'The yard is still taking bids. Return to Drywell to try again.';
 	if (result.contract.id !== opening.id) return result.contract.employer === 'accord'
 		? 'The Accord has taken the yard lease. The Freeholds have withdrawn their offer.'
 		: 'The yard crews filed the deed. The Accord has withdrawn its offer.';
 	const rig = campaign.yardDelivery?.rig ? 'Specter A recovered at 65% integrity.' : 'No room for the Specter or its equipment.';
 	const pod = campaign.yardDelivery?.pod ? 'Drop pod delivered.' : 'No spare pod bay.';
-	return rig + ' ' + pod + ' Hire a pilot to fly together or dispatch a separate team. Two rival bids await on Meridian.';
+	return rig + ' ' + pod + ' Hire a pilot to fly together or dispatch a separate team. Two rival bids await on Drywell.';
 };

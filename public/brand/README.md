@@ -22,9 +22,9 @@ by the owner on 2026-11-09. Original export: 1254 × 1254 RGBA PNG.
 browser loading and title screens. Sharing it avoids a separate logo download.
 The original PNG remains the desktop app icon.
 
-## Meridian Dusk
+## Drywell Dusk
 
-`meridian-dusk.webp` is the original 1672 × 941 Meridian relay-yard painting,
+`meridian-dusk.webp` is the original 1672 × 941 Drywell relay-yard painting,
 created with built-in ImageGen and restored for Painted Miniature. A transparent
 canvas shares the painting's crop and draws the three distant exchanges of
 tracers, flashes, and smoke on the original 16-second loop.

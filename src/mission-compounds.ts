@@ -76,7 +76,7 @@ const defense: Readonly<Record<Biome, CompoundDefinition>> = {
 		['tank-bank', 284, -88, 82, 135, 72], ['shed', 192, 189, 141, 83, 65],
 		['wall', -241, 174, 127, 21, 31],
 	]),
-	volcanic: compound('Ashfall service post', [
+	volcanic: compound('Scoria service post', [
 		['hangar', -165, -218, 193, 102, 84], ['shed', 166, -209, 121, 81, 72],
 		['tank-bank', -266, -8, 89, 106, 71], ['tank-bank', -251, 176, 86, 116, 77],
 		['housing', 161, 199, 107, 85, 89],
