@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { createRoutePost } from '../src/route-posts';
+import { createRoutePost, operateRoutePost } from '../src/route-posts';
 import { coneTarget, mouseAim, playerCombatTargets, step, type Controls, type Point } from '../src/simulation';
 import { createSituationMission } from '../src/situation-sim';
 
@@ -36,6 +36,27 @@ test('a radio needs uninterrupted sight and can divert just one idle vehicle wit
 	expect(engaged).toHaveLength(1);
 	expect(engaged[0]?.id).not.toBe(mission.targetId);
 	expect(state.enemies).toHaveLength(roster);
+});
+
+test('a Raid lookout needs sight to alert its own guard and cannot shoot at spotting range or call replacements', function () {
+	const state = createSituationMission({ kind: 'raid', planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [], timeOfDay: 'day' }, 317, 'standard');
+	const mission = state.mission;
+	const post = mission?.routePosts?.find(function (p) { return p.supportId !== undefined; });
+	const guard = state.enemies.find(function (unit) { return unit.id === post?.supportId; });
+	if (!mission || !post || !guard) throw new Error('Missing Raid lookout or garrison vehicle');
+	const rig = { x: post.x + 1000, y: post.y, elevation: 45, halfHeight: 45, radius: 30 };
+	const watch = function () {
+		return operateRoutePost(post, { mission, rigs: [rig], enemies: state.enemies, time: 1, dt: 1 / 60, damageScale: 1 });
+	};
+	mission.map.terrain = { roads: [], obstacles: [{ x: post.x + 500, y: post.y, width: 40, depth: 180, height: 90, kind: 'shed' }] };
+	expect(watch()).toBeUndefined();
+	expect(guard.engaged).toBeFalsy();
+	delete mission.map.terrain;
+	expect(watch()).toBeUndefined();
+	expect(guard.engaged).toBe(true);
+	guard.hp = 0;
+	watch();
+	expect(state.enemies.filter(function (unit) { return unit.engaged && unit.hp > 0; })).toHaveLength(0);
 });
 
 test('automatic aim favors the garrison while direct fire can detonate a guarded fuel dump', function () {

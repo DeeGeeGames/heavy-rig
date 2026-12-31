@@ -8,6 +8,7 @@ import { selectedVariant } from './mission-variants';
 import { isContainment } from './infestation';
 import { isLifeline, isMeridianPatrol } from './lifeline';
 import { commandTargetName } from './missions';
+import { isSupplyRaid, RAID_BREACH_FRACTION } from './raid';
 
 interface Orders {
 	steps: string[];
@@ -47,7 +48,10 @@ const primaryOrders = function (contract: Contract): Orders {
 			steps: ['Eliminate all five garrisons, including their fixed guns.', extract],
 			optional: 'You can bypass roadside defenses and patrol trucks.',
 		} : { steps: ['Sweep all 3 sites. Eliminate every patrol and fixed gun.', extract] };
-		case 'raid': return { steps: [`Destroy all ${spread ? 4 : 3} marked installations in any order.`, extract], optional: 'You can bypass defenders.' };
+		case 'raid': return {
+			steps: [`Destroy all ${spread ? 4 : 3} marked installations in any order.`, extract],
+			optional: isSupplyRaid(contract) ? `Bypass defenders or fight through. Shoot red-striped equipment to blast away ${Math.round(RAID_BREACH_FRACTION * 100)}% of a site's integrity.` : 'You can bypass defenders.',
+		};
 		case 'recovery': return { steps: ['Hold the cache zone for 5 uninterrupted seconds.', 'Extract with the data.'], optional: 'You can bypass guards.' };
 		case 'acquisition': return { steps: [`Activate ${spread ? 5 : 3} beacons within ${acquisitionSeconds(contract) / 60} minutes.`, 'Hold each zone for 3 uninterrupted seconds. Activated beacons stay active.', 'Extract once the deadline stops.'], optional: 'You can bypass defenders.' };
 	}

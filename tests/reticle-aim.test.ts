@@ -4,7 +4,10 @@ import { loadedMounts } from '../src/combat-resources';
 import { enemyVolume } from '../src/combat-spatial';
 import { createFireGroups, type GroupControls } from '../src/fire-groups';
 import { stockPackage } from '../src/hardpoints';
+import { targetElevation } from '../src/overlay';
 import { alignCamera, reticleRay, toScreen } from '../src/projection-3d';
+import { createSituationMission } from '../src/situation-sim';
+import { groundHeight } from '../src/terrain-elevation';
 import { artilleryAimStatus, coneTarget, createState, movementStep, mouseAim, playerFiringSolution, projectilesStep, reticleContact, weaponsStep, type Controls, type Point, type Unit } from '../src/simulation';
 
 const dt = 1 / 60;
@@ -17,6 +20,22 @@ const rayAt = function (screen: Point, camera: OrthographicCamera) {
 	if (!ray) throw new Error('Missing reticle ray');
 	return ray;
 };
+
+test('a Raid weak point under the reticle stays selectable past its taller installation', function () {
+	const state = createSituationMission({ kind: 'raid', planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [], timeOfDay: 'day' }, 302, 'standard');
+	const camera = new OrthographicCamera();
+	const terrain = state.mission?.map.terrain;
+	const parts = state.mission?.raidWeakPoints ?? [];
+	expect(parts).toHaveLength(4);
+	for (const part of parts) {
+		Object.assign(state.player, { x: part.x - 300, y: part.y - 300 });
+		alignCamera(camera, width, height, state);
+		const center = toScreen(part, camera, width, height, groundHeight(terrain, part) + targetElevation(part));
+		const ray = reticleRay(center, camera, width, height, terrain);
+		if (!ray) throw new Error('Missing reticle ray');
+		expect(reticleContact(state, ray)?.id).toBe(part.id);
+	}
+});
 
 test('an off-center reticle keeps its exact bearing and elevation on an aircraft at different zooms', function () {
 	for (const zoom of [.32, 1, 2.5]) {

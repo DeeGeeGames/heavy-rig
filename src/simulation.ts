@@ -12,7 +12,8 @@ import { emplacementLaunch } from './artillery-emplacement-rig';
 import { SILO_DEPLOY_SECONDS, SILO_TRIGGER_RADIUS, type SiloTurret } from './silo-turret';
 import { SILO_HEAD_HEIGHT, siloWeaponRig } from './silo-turret-rig';
 import { planRoutePosts } from './route-post-layout';
-import { createRoutePost, FUEL_BLAST_RADIUS, getRoutePostProfile, operateRoutePost, routePostVolume, type RoutePost } from './route-posts';
+import { assignRaidPatrols, createRoutePost, FUEL_BLAST_RADIUS, getRoutePostProfile, operateRoutePost, routePostVolume, type RoutePost } from './route-posts';
+import { isSupplyRaid, RAID_BREACH_FRACTION, RAID_WEAK_HEIGHT, RAID_WEAK_RADIUS, raidWeakPoints, type RaidWeakPoint } from './raid';
 import { FIRST_RIG_TIER, FIRST_HEAVY_RIG_TIER, getContractTier, getMissionTier } from './reputation';
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -22,7 +23,7 @@ import { BELT_RELOAD, BELT_SIZE, reserveCapacity, createMount, getWeapon, getWea
 import { FRAMES, getFrame, pivotRate, rigIntegrityDamage, type FrameId } from './frames';
 import { canEquipWeapon, stockPackage, getEnemyHardpoints, getHardpoints, isFrameLoadout } from './hardpoints';
 import { getDifficultyDefinition, getWaveDefinition, WAVES, type Difficulty } from './operation';
-import { missionPickup, type Contract, type MissionMap, type MissionRuntime } from './campaign-types';
+import { missionPickup, type Contract, type MissionMap, type MissionRuntime, type MissionStructure } from './campaign-types';
 import type { TimeOfDay } from './time-of-day';
 import { EXTRACTION_RADIUS, EXTRACTION_SECONDS, FACILITY_RADIUS, missionStructures, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS, generateMissionField, missionBuild, salvageIndex, missionHostileCount, missionSpawn, missionDeploymentSlot, squadDestination, warzoneSection, type MissionSpawn } from './missions';
 import { advanceConvoy, CONVOY_REQUIRED, convoyGuardPoint, createConvoy, liveHaulers, type Hauler } from './convoy';
@@ -300,6 +301,10 @@ export const createMissionState = function (contract: Contract, options: Mission
 		// Keep optional encounters outside the garrison, clearance quota and salvage roll.
 		const posts = planRoutePosts(contract, map, garrison);
 		if (posts.length) state.mission.routePosts = posts.map(function (placement) { return createRoutePost(state.nextId++, placement); });
+		if (isSupplyRaid(contract)) {
+			state.mission.raidWeakPoints = raidWeakPoints(map, garrison);
+			assignRaidPatrols(state.mission, state.enemies);
+		}
 	}
 	updateBattlefieldIntel(state);
 	return state;
@@ -348,7 +353,7 @@ const createEnemy = function (state: CombatStateView, spawn: MissionSpawn, roste
 };
 export type CombatTarget =
 	| { id: number; kind: 'enemy'; body: Unit; radius: number }
-	| { id: number; kind: 'structure'; body: NonNullable<MissionRuntime['structure']>; radius: number }
+	| { id: number; kind: 'structure'; body: MissionStructure | RaidWeakPoint; radius: number }
 	| { id: number; kind: 'post'; body: RoutePost; radius: number };
 export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	const bounds = state.mission?.map ?? ARENA;
@@ -358,6 +363,9 @@ export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	}
 	for (const { id, body } of missionStructures(state.mission)) {
 		if (body.hp > 0) targets.push({ id, kind: 'structure', body, radius: FACILITY_RADIUS });
+	}
+	for (const body of state.mission?.raidWeakPoints ?? []) {
+		if (body.hp > 0) targets.push({ id: body.id, kind: 'structure', body, radius: RAID_WEAK_RADIUS });
 	}
 	for (const body of state.mission?.routePosts ?? []) {
 		if (body.hp > 0) targets.push({ id: body.id, kind: 'post', body, radius: getRoutePostProfile(body.kind).radius });
@@ -546,6 +554,10 @@ export const enemyWeight = function (enemy: Unit) {
 };
 const targetVolume = function (target: CombatTarget, terrain: FieldTerrain | undefined): HitVolume {
 	if (target.kind === 'post') return routePostVolume(target.body, terrain);
+	if (target.kind === 'structure' && 'component' in target.body) {
+		const { x, y } = target.body;
+		return { x, y, radius: RAID_WEAK_RADIUS, halfHeight: RAID_WEAK_HEIGHT / 2, elevation: groundHeight(terrain, target.body) + RAID_WEAK_HEIGHT / 2 };
+	}
 	return target.kind === 'enemy' ? enemyVolume(target.body, terrain) : facilityVolume(target.body, target.radius, terrain);
 };
 type ProjectileContact = CombatTarget & { volume: HitVolume };
@@ -923,12 +935,33 @@ const hurtTarget = function (state: CombatStateView, target: CombatTarget, damag
 		if (wasAlive && target.body.hp <= 0 && state.mission?.warzone) creditWarzoneKill(state.mission, target.body.kind);
 		return;
 	}
-	const structure = target.body;
-	if (structure.hp <= 0) return;
-	if (playerFire) state.stats.damageDealt += Math.min(structure.hp, damage);
-	structure.hp = Math.max(0, structure.hp - damage);
-	if (structure.hp > 0) return;
+	const body = target.body;
+	if (body.hp <= 0) return;
+	if (playerFire) state.stats.damageDealt += Math.min(body.hp, damage);
+	body.hp = Math.max(0, body.hp - damage);
+	if (body.hp > 0) return;
 	if (target.kind === 'post') { destroyRoutePost(state, target.body); return; }
+	let structure = target.body;
+	if ('component' in structure) {
+		const site = state.mission?.raidTargets?.[structure.siteIndex];
+		if (!site || site.hp <= 0) return;
+		structure.breachedAt = state.time;
+		burst(state, structure, 112, '#ff6336');
+		const loss = Math.min(site.hp, site.maxHp * RAID_BREACH_FRACTION);
+		site.hp -= loss;
+		if (playerFire) state.stats.damageDealt += loss;
+		if (site.hp > 0) {
+			burst(state, site, 136, '#ffbc58');
+			state.events.push('explosion');
+			return;
+		}
+		structure = site;
+	} else if (state.mission?.raidWeakPoints) {
+		// Retire the component immediately, even for other shots in this tick.
+		const index = state.mission.raidTargets?.indexOf(structure);
+		const part = state.mission.raidWeakPoints.find(function (point) { return point.siteIndex === index; });
+		if (part) part.hp = 0;
+	}
 	burst(state, structure, 180, '#ffab62'); state.events.push('explosion'); state.stats.killScore += 1000;
 };
 const plateFeedback = function (state: CombatStateView, body: Point, turret: number) {

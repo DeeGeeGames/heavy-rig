@@ -1,3 +1,4 @@
+import { VISUAL_CONTACT_RANGE } from './battlefield-fog';
 import { RIG_RADIUS, type HitVolume } from './combat-spatial';
 import { terrainShotFraction, type FieldTerrain } from './field-terrain';
 import type { MissionRuntime } from './campaign-types';
@@ -36,6 +37,7 @@ export interface RoutePost extends Point {
 	scatter: number;
 	alarm: number;
 	broadcast?: { time: number; answered: boolean };
+	supportId?: number;
 	destroyedAt?: number;
 	readonly patrol?: { start: Point; end: Point };
 	returning?: boolean;
@@ -56,6 +58,34 @@ export const routePostVolume = function (post: RoutePost, terrain?: FieldTerrain
 };
 
 const separation = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
+
+// One local vehicle can meet the squad on each long approach. Assign it
+// before combat so a successful radio call can't pull a second replacement.
+export const assignRaidPatrols = function (mission: MissionRuntime, enemies: readonly Unit[]) {
+	const posts = mission.routePosts;
+	if (!posts) return;
+	const radio = posts.find(function (post) { return post.kind === 'radio'; });
+	for (const [index, site] of mission.map.sites.slice(1, 3).entries()) {
+		const origin = mission.map.sites[index];
+		if (!origin) continue;
+		// Prefer an early lookout so the guard can arrive during the next fight.
+		// Keep clear of the radio team and its interruptible four-second call.
+		const approach = { x: origin.x * .65 + site.x * .35, y: origin.y * .65 + site.y * .35 };
+		const guards = enemies.filter(function (unit) {
+			return isVehicleKind(unit.kind) && !unit.commander && !unit.stationary && !unit.unmanned && separation(site, unit) < 650;
+		});
+		const guard = guards.find(function (unit) { return unit.kind !== 'tank'; }) ?? guards[0];
+		if (!guard) continue;
+		const checkpoint = posts.filter(function (post) {
+			const range = separation(site, post);
+			return post.supportId === undefined && profiles[post.kind].gun && range >= 1100 && range < 4800
+				&& separation(approach, post) < 2800 && (!radio || separation(radio, post) > 500);
+		}).sort(function (a, b) {
+			return separation(a, approach) - separation(b, approach);
+		})[0];
+		if (checkpoint) checkpoint.supportId = guard.id;
+	}
+};
 const turn = function (heading: number, goal: number, limit: number) {
 	const delta = Math.atan2(Math.sin(goal - heading), Math.cos(goal - heading));
 	return Math.abs(delta) <= limit ? goal : heading + Math.sign(delta) * limit;
@@ -110,7 +140,17 @@ export const operateRoutePost = function (post: RoutePost, { mission, rigs, enem
 	for (const rig of rigs) {
 		const distance = separation(post, rig);
 		if (distance < RIG_RADIUS + profile.radius * .55) return 'overrun';
-		if (distance > range || terrain && terrainShotFraction(terrain, eye, rig) !== undefined) continue;
+		const alert = post.supportId !== undefined && mission.stage === 'active' && distance <= (timeOfDay === 'night' ? 280 : VISUAL_CONTACT_RANGE);
+		if (distance > range && !alert || terrain && terrainShotFraction(terrain, eye, rig) !== undefined) continue;
+		if (alert) {
+			const guard = enemies.find(function (enemy) { return enemy.id === post.supportId; });
+			delete post.supportId;
+			if (guard && guard.hp > 0 && !guard.engaged) {
+				guard.engaged = true;
+				post.broadcast = { time, answered: true };
+			}
+		}
+		if (distance > range) continue;
 		range = distance;
 		target = rig;
 	}

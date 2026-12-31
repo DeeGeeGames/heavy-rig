@@ -12,6 +12,7 @@ import { missionNavigations } from '../src/overlay';
 import { RIG_DEFEAT_SECONDS } from '../src/rig-defeat-timing';
 import { ARENA, combatTargets, createMissionState, createState, distance, playerCombatTargets, step, type CombatStateView, type Controls, type SquadmateOptions, type Unit } from '../src/simulation';
 import { fieldContacts } from '../src/tactical-radar';
+import { groundHeight } from '../src/terrain-elevation';
 import { createTraining, stepTraining } from '../src/training';
 import { createSituationMission } from '../src/situation-sim';
 
@@ -623,6 +624,44 @@ test('Sprint cancels a volley and stops immediately on shutdown', async function
 		expect(state.player.overheated).toBe(false);
 		expect(state.stats.overheats).toBe(1);
 		expect(state.player.speed).toBeCloseTo(normalSpeed, 0);
+	} finally { await world.dispose(); }
+});
+
+test('Raid chain blasts damage only their own site, award one destruction and reset on replay', async function () {
+	const initial = createSituationMission({ kind: 'raid', planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [] }, 317, 'standard');
+	const { world, combat, state } = await harness(initial);
+	try {
+		const mission = state.mission;
+		const [farm, depot, station, pumps] = mission?.raidTargets ?? [];
+		const [manifold, stack, transformer, junction] = mission?.raidWeakPoints ?? [];
+		if (!mission || !farm || !depot || !station || !pumps || !manifold || !stack || !transformer || !junction) throw new Error('Missing Raid targets');
+		const hit = function (target: { x: number; y: number; hp: number }, damage = target.hp) {
+			const elevation = groundHeight(mission.map.terrain, target) + 30;
+			state.shots.push({ x: target.x - 70, y: target.y, elevation, vx: 4200, vy: 0, life: 1 / 60, kind: 'cannon', target: undefined, damage });
+		};
+		hit(manifold); hit(manifold);
+		world.update(1 / 60);
+		expect(farm.hp).toBeCloseTo(farm.maxHp * .45);
+		expect(depot.hp).toBe(depot.maxHp);
+		expect(mission.progress).toBe(0);
+		expect(state.stats.killScore).toBe(0);
+
+		// Direct fire and a lethal chain blast must both retire the companion
+		// target before the next projectile in the same tick.
+		hit(farm); hit(depot); hit(stack); hit(station, station.hp / 2); hit(transformer);
+		world.update(1 / 60);
+		expect(stack.breachedAt).toBeUndefined();
+		expect(transformer.breachedAt).toBeDefined();
+		expect(mission.progress).toBe(3);
+		expect(mission.stage).toBe('active');
+		expect(combatTargets(state).filter(function (t) { return t.kind === 'structure'; }).map(function (t) { return t.body; })).toEqual([pumps, junction]);
+		hit(pumps);
+		world.update(1 / 60);
+		expect(mission.stage).toBe('extract');
+		expect(state.stats.killScore).toBe(4000);
+		expect(state.kills).toBe(0);
+		const replay = combat.attach(initial);
+		expect(combatTargets(replay).filter(function (t) { return t.kind === 'structure'; })).toHaveLength(8);
 	} finally { await world.dispose(); }
 });
 

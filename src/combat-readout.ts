@@ -6,6 +6,7 @@ import { getFrame } from './frames';
 import { hasBastionPlate } from './frame-tactics';
 import { missionFacilityName } from './mission-site-labels';
 import { getRoutePostProfile } from './route-posts';
+import { RAID_BREACH_FRACTION } from './raid';
 import { armorColor, presentedSection, type RigArmor, type Section } from './rig-armor';
 import { armOpportunity, distance, isEnemyMech, type CombatStateView, type CombatTarget, type MountSolution, type Unit } from './simulation';
 
@@ -86,7 +87,8 @@ export const targetReadout = function (state: CombatStateView, target: CombatTar
 	const frame = enemy?.catalog && getFrame(enemy.catalog.frameId);
 	const title = target.kind === 'post' ? getRoutePostProfile(target.body.kind).label
 		: enemy && state.mission?.meridian?.b17Id === enemy.id ? 'Blackstep B-17' : frame ? `${frame.chassisName} ${frame.variant}` : enemy ? enemy.brood ?? enemy.kind.replace('-', ' ') : missionFacilityName(state.mission, target.id) ?? 'Facility';
-	const hint = target.kind !== 'post' ? undefined : target.body.kind === 'fuel' ? 'Explosive · destroys nearby defenses'
+	const hint = target.kind === 'structure' && 'component' in target.body ? `Detonate for ${Math.round(RAID_BREACH_FRACTION * 100)}% site damage`
+		: target.kind !== 'post' ? undefined : target.body.kind === 'fuel' ? 'Explosive · destroys nearby defenses'
 		: target.body.kind === 'radio' && state.mission?.stage === 'active' && !target.body.broadcast ? 'Destroy or break sight to stop the call' : undefined;
 	const integrity = Math.ceil(100 * target.body.hp / target.body.maxHp);
 	return html`<div class="scope-title"><strong>${title}</strong><span>${integrity}%</span><b>${Math.round(distance(target.body, state.player))} m</b></div>

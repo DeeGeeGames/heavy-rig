@@ -86,8 +86,8 @@ export const mountSituationSetup = function (root: HTMLElement, team: HTMLElemen
 	const refresh = function () {
 		const contract = situationContract(selection(), fieldSeed);
 		// The original contract text is also part of saved job verification.
-		const clearance = mission.value === 'clearance' ? briefingContent(contract).orders : undefined;
-		const briefing = clearance ? [...clearance.steps, clearance.optional].join(' ') : contract.briefing;
+		const orders = mission.value === 'clearance' || mission.value === 'raid' ? briefingContent(contract).orders : undefined;
+		const briefing = orders ? [...orders.steps, orders.optional].join(' ') : contract.briefing;
 		render(html`
 			<div class="situation-plan">
 				<div class="situation-conditions">

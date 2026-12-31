@@ -802,9 +802,12 @@ opens onto the motor pool, and a service road runs behind the hangars.
 The other Defense and Demolition sites use local buildings, including Slagrun’s
 evacuation dispatch, Coldbar listening posts, Brackwater pump stations, and
 Elderholt timber yards. A Raid sends the squad to a tank farm and its separate
-pump yard, a freight depot and a transfer station. On early Raids the transfer
-station has the single long-range gun. At tier two the tank farm has helicopters
-and the freight depot has tanks. Clearance and Acquisition extend to two more
+pump yard, a freight depot and a transfer station. Shoot the red-striped
+equipment beside each installation to blow off 55% of its full integrity,
+or destroy the building directly. Five to seven groups patrol or guard the roads.
+Some checkpoints alert a vehicle from the next garrison. Destroy the radio
+or break its line of sight within four seconds to interrupt its call.
+All roadside fights are optional. Clearance and Acquisition extend to two more
 outposts on the outer roads, each with its own defenders.
 
 A sortie uses each assigned frame's saved integrity and installed weapons. There

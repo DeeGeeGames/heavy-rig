@@ -18,6 +18,8 @@ export const missionSiteName = function (map: MissionMap | undefined, index: num
 
 export const missionFacilityName = function (mission: MissionRuntime | undefined, targetId: number) {
 	if (!mission) return undefined;
+	const part = mission.raidWeakPoints?.find(function (point) { return point.id === targetId; });
+	if (part) return part.component;
 	const { map, contract } = mission;
 	if (contract.reserveFlight && targetId === FACILITY_TARGET_ID) return 'Transmitter';
 	const index = targetId === FACILITY_TARGET_ID

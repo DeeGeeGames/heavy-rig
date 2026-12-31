@@ -115,4 +115,5 @@ export const updateBattlefieldFog = function (state: CombatStateView) {
 	for (const post of state.mission?.routePosts ?? []) if (post.hp > 0) stampContact(post);
 	if (state.mission?.structure) stampContact(state.mission.structure);
 	for (const target of state.mission?.raidTargets ?? []) stampContact(target);
+	for (const part of state.mission?.raidWeakPoints ?? []) if (part.hp > 0) stampContact(part);
 };
