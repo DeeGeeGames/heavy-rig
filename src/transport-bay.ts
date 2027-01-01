@@ -1,23 +1,15 @@
 import { Group, MathUtils } from 'three';
-import { DROPSHIP_WIDTH, podBerthZ, shuttleBeamScale } from './launch-berths';
+import { TRANSPORT_HULLS as dimensions } from './launch-berths';
 import { createShipParts } from './launch-ship-parts';
 import { createCompanyTransport } from './launch-ships';
 import { LAUNCH_TIMING } from './launch-timing';
-import { TRANSPORTS, transportSeats, type OwnedTransport, type TransportKind } from './transports';
+import { TRANSPORTS, transportSeats, type OwnedTransport } from './transports';
 
 const ORBITAL_TRANSPORT_SCALE = .4;
 export const departureInterval = .43;
 export const podDropDelay = 1.63;
 const apronEdge = 360, parkingHeight = 4.2;
 const sides = [-1, 1] as const;
-
-// Closed hull dimensions. The pod is centered on its rig berth. The ferries'
-// noses extend slightly farther from the model origin than their sealed ramps.
-const dimensions = {
-	pod: { width: 311, length: 226, centerZ: podBerthZ },
-	shuttle: { width: DROPSHIP_WIDTH * shuttleBeamScale, length: 450, centerZ: -10 },
-	dropship: { width: DROPSHIP_WIDTH, length: 450, centerZ: -10 },
-} satisfies Record<TransportKind, { width: number; length: number; centerZ: number }>;
 
 interface TransportBerth {
 	readonly hull: OwnedTransport;

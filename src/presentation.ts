@@ -164,6 +164,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 		let overlay: OverlayFrame | undefined;
 		let width = 1; let height = 1; let disposed = false; let previousState: CombatStateView | undefined; let previousStateTime = 0;
 		let zoom = DEFAULT_COMBAT_ZOOM;
+		let viewZoom = zoom;
 		let targetZoom = zoom;
 		let manualZoom = false;
 		const setZoom = function (value: number) {
@@ -226,7 +227,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				inkAnchor.set(player.x, groundHeight(overlay.state.mission?.map.terrain, player) + 50.875, player.y);
 				const frame = {
 					anchor: inkAnchor,
-					...battlefieldInkCells(camera, width, zoom * camera.zoom),
+					...battlefieldInkCells(camera, width, viewZoom * camera.zoom),
 					lighterHousing: comparison?.lighter ?? true,
 				};
 				if (!legacy.render(scene, camera, width, height, terrain ? { ...frame, terrain } : frame) && terrain) {
@@ -358,11 +359,12 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 			views = undefined; combat = undefined; overlay = undefined;
 			disposeAllocated();
 		};
-		const alignView = function (state: CombatStateView, viewHeight: number, focus: Point, fogZoom = zoom) {
-			const depthOffset = alignCamera(camera, width, viewHeight, state, zoom, focus);
+		const alignView = function (state: CombatStateView, viewHeight: number, focus: Point, scale = zoom) {
+			viewZoom = scale;
+			const depthOffset = alignCamera(camera, width, viewHeight, state, viewZoom, focus);
 			fog.near = fogStart + depthOffset;
 			// Spread the haze over the longer visible ground span at wide zoom.
-			fog.far = fog.near + fogSpan * Math.max(1, DEFAULT_COMBAT_ZOOM / fogZoom);
+			fog.far = fog.near + fogSpan * Math.max(1, DEFAULT_COMBAT_ZOOM / viewZoom);
 		};
 		const resize = function (state: CombatStateView, nextWidth: number, nextHeight: number) {
 			width = nextWidth; height = nextHeight;
@@ -507,10 +509,11 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 				fill.position.set(state.player.x + 700, playerGround + 450, state.player.y + 600); fill.target.position.set(state.player.x, playerGround + 50, state.player.y);
 				if (landing) {
 					const viewHeight = Math.max(1, height - launchDockHeight * landing.dockBlend);
-					alignView(state, viewHeight, landing.focus, DEFAULT_COMBAT_ZOOM);
-					camera.zoom = landing.zoom;
+					// The flight frames the entire fleet. Fit both clip planes and haze
+					// to that view independently of the player's last combat zoom.
+					camera.clearViewOffset();
+					alignView(state, viewHeight, landing.focus, landing.zoom);
 					if (viewHeight < height) camera.setViewOffset(width, viewHeight, 0, 0, width, height);
-					else camera.updateProjectionMatrix();
 				} else if (hangar) {
 					camera.zoom = 1.65;
 					camera.setViewOffset(width, height, width > 700 ? -width * 0.29 : -width * 0.16, width > 700 ? -height * 0.11 : height * 0.27, width, height);

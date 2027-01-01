@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import { Box3, Matrix4, Mesh, Scene, Vector3 } from 'three';
 import { createBiomeScenery } from '../src/biome-scenery';
 import { terrainPathClear } from '../src/field-terrain';
-import { shuttleBeamScale } from '../src/launch-berths';
+import { groundHeight } from '../src/terrain-elevation';
+import { RIG_RADIUS } from '../src/combat-spatial';
+import { POD_HULL, shuttleBeamScale } from '../src/launch-berths';
 import { launchFootprint } from '../src/launch-footprint';
 import { createFleetLanding, planInsertion, createSurfaceLanding, createSurfacePickup, PICKUP_BOARD_AT, PICKUP_DURATION, PICKUP_LIFT_AT, planLaunchLanding } from '../src/launch-surface';
 import { descentStart, descentEnd, LAUNCH_DURATION, LAUNCH_TIMING, launchCues, launchFade, launchSceneTime } from '../src/launch-timing';
@@ -349,7 +351,18 @@ test('the pickup lands clear of the Meridian city, boards only the ready rigs, a
 	expect(scene.children).toHaveLength(0);
 });
 
-test('two pods use distinct pads for insertion and return for their original passengers', function () {
+const expectPodsInsideField = function (scene: Scene, map: { width: number; height: number }, count: number) {
+	const ships = scene.getObjectsByProperty('name', 'company-pod-vehicle');
+	expect(ships).toHaveLength(count);
+	for (const ship of ships) {
+		// Measure the rendered capsule and open ramp, including their offset
+		// from the common transport origin.
+		const { min, max } = new Box3().setFromObject(ship, true);
+		expect(Math.min(min.x, min.z, map.width - max.x, map.height - max.z)).toBeGreaterThanOrEqual(0);
+	}
+};
+
+test('two pods use distinct in-bounds pads near their passengers and return for the same rigs', function () {
 	const state = createSituationMission({
 		planetId: 'meridian', kind: 'defend', tier: 1, frame: 'warden', wing: [{ pilotId: 'flint', frame: 'maul' }],
 	}, 17, 'story');
@@ -361,8 +374,15 @@ test('two pods use distinct pads for insertion and return for their original pas
 	const scene = new Scene();
 	const landing = createFleetLanding(scene, state, map, manifest);
 	try {
-		const shot = landing.update(10, 1280, 720);
+		const shot = landing.update(touchdown + 1.125, 1280, 720);
 		expect(shot.poses.filter(Boolean)).toHaveLength(2);
+		expectPodsInsideField(scene, map, 2);
+		// The second ramp on this field used to be 279 m beyond the boundary,
+		// sending the wingmate over a kilometre in three seconds.
+		for (const { plan, roster } of manifest) {
+			const toe = plan.site.at(0, DROPSHIP_DECK.toe);
+			for (const { actor } of roster) expect(Math.hypot(actor.body.x - toe.x, actor.body.y - toe.y)).toBeLessThan(400);
+		}
 		const [first, second] = scene.getObjectsByProperty('name', 'company-pod-vehicle');
 		if (!first || !second) throw new Error('Missing insertion pod');
 		expect(first.position.distanceTo(second.position)).toBeGreaterThan(DROPSHIP_WIDTH * .7);
@@ -371,6 +391,8 @@ test('two pods use distinct pads for insertion and return for their original pas
 	Object.assign(mate, { x: map.extraction.x + 28, y: map.extraction.y + 35 });
 	const pickup = createSurfacePickup(scene, state, map, pods);
 	try {
+		pickup.update(PICKUP_BOARD_AT, 1280, 720);
+		expectPodsInsideField(scene, map, 2);
 		const boarded = pickup.update(PICKUP_LIFT_AT, 1280, 720);
 		const ships = scene.getObjectsByProperty('name', 'company-pod-vehicle');
 		expect(ships).toHaveLength(2);
@@ -383,6 +405,79 @@ test('two pods use distinct pads for insertion and return for their original pas
 		}
 	} finally { pickup.dispose(); }
 	expect(scene.children).toHaveLength(0);
+});
+
+const crowdedPickup = function (corner: boolean, seed = 17) {
+	const state = createSituationMission({ planetId: 'meridian', kind: 'defend', tier: 1, frame: 'warden',
+		wing: [{ pilotId: 'flint', frame: 'maul' }, { pilotId: 'kite', frame: 'kestrel' }, { pilotId: 'glass', frame: 'bastion' }] }, seed, 'story');
+	if (!state.mission) throw new Error('Missing mission');
+	const { map } = state.mission;
+	if (corner) state.mission.fieldPickup = { x: 180, y: 180 };
+	const { x, y } = state.mission.fieldPickup ?? map.extraction;
+	const positions = [{ x: x - 100, y: y - 100 }, { x: x - 5, y: y - 75 }, { x: x - 80, y: y - 3 }, { x: x - 2, y: y + 1 }];
+	[state.player, ...state.squadmates].forEach(function (actor, i) { Object.assign(actor, positions[i]); });
+	return { state, map };
+};
+
+test('a crowded corner pickup keeps all four pods in bounds with separate, continuous boarding routes', function () {
+	const { state, map } = crowdedPickup(true);
+	const pods = ['transport-1', 'transport-2', 'transport-3', 'transport-4'] as const;
+	const scene = new Scene(), pickup = createSurfacePickup(scene, state, map, pods.map(function (id) { return { id, kind: 'pod' }; }));
+	try {
+		let previous = pickup.update(PICKUP_BOARD_AT, 1280, 720).poses;
+		expectPodsInsideField(scene, map, 4);
+		const lengths = [0, 0, 0, 0];
+		let separation = Infinity, maxStep = 0, margin = Infinity;
+		for (let time = PICKUP_BOARD_AT + 1 / 60; time < PICKUP_LIFT_AT; time += 1 / 60) {
+			const { poses } = pickup.update(time, 1280, 720);
+			for (const [i, pose] of poses.entries()) {
+				const last = previous[i];
+				if (!last || !pose) throw new Error('Missing passenger');
+				const { x, y } = pose.position;
+				margin = Math.min(margin, x, y, map.width - x, map.height - y);
+				lengths[i] = (lengths[i] ?? 0) + Math.hypot(x - last.position.x, y - last.position.y);
+				const height = groundHeight(map.terrain, pose.position) + pose.elevation;
+				maxStep = Math.max(maxStep, Math.abs(height - groundHeight(map.terrain, last.position) - last.elevation));
+				for (const other of poses.slice(0, i)) if (other) separation = Math.min(separation, Math.hypot(x - other.position.x, y - other.position.y));
+			}
+			previous = poses;
+		}
+		expect(margin).toBeGreaterThanOrEqual(RIG_RADIUS);
+		expect(separation).toBeGreaterThanOrEqual(2 * RIG_RADIUS);
+		expect(maxStep).toBeLessThan(5);
+		// Include the walk from the lip to the berth inside each pod.
+		expect(Math.max(...lengths)).toBeLessThan(650 + DROPSHIP_DECK.toe - POD_HULL.centerZ);
+	} finally { pickup.dispose(); }
+});
+
+test('a shuttle and two pods keep boarding lanes clear in either manifest order', function () {
+	const pods = [{ id: 'transport-1', kind: 'pod' }, { id: 'transport-2', kind: 'pod' }] as const;
+	const shuttle = { id: 'transport-3', kind: 'shuttle' } as const;
+	for (const [seed, lead] of [[17, false], [13, false], [23, true]] as const) {
+		const { state, map } = crowdedPickup(false, seed);
+		const scene = new Scene(), fleet = lead ? [shuttle, ...pods] : [...pods, shuttle];
+		const pickup = createSurfacePickup(scene, state, map, fleet);
+		try {
+			pickup.update(PICKUP_BOARD_AT, 1280, 720);
+			expectPodsInsideField(scene, map, 2);
+			const ships = scene.getObjectsByProperty('name', 'company-pod-vehicle');
+			let separation = Infinity;
+			for (let time = PICKUP_BOARD_AT; time < PICKUP_LIFT_AT; time += 1 / 30) {
+				const { poses } = pickup.update(time, 1280, 720);
+				for (const [i, pose] of poses.entries()) {
+					if (!pose) throw new Error('Missing passenger');
+					const { x, y } = pose.position;
+					for (const other of poses.slice(0, i)) if (other) separation = Math.min(separation, Math.hypot(x - other.position.x, y - other.position.y));
+					if ((i < 2) !== lead) continue;
+					for (const pod of ships) {
+						const local = pod.worldToLocal(new Vector3(x, 0, y));
+						expect(Math.abs(local.x) > POD_HULL.width / 2 || Math.abs(local.z - POD_HULL.centerZ) > POD_HULL.length / 2).toBe(true);
+					}
+				}
+			}
+			expect(separation).toBeGreaterThanOrEqual(2 * RIG_RADIUS);
+		} finally { pickup.dispose(); }
+	}
 });
 
 test('the pod stays upright over its pad on insertion and pickup in a mixed flight', function () {

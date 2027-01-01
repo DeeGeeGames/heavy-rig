@@ -135,7 +135,6 @@ export const createDropPod = function () {
 
 	const ramp = parts.group(root, 'aft-ramp'); ramp.position.set(0, height, hinge);
 	const run = toe - hinge, fall = height - 1, length = Math.hypot(run, fall);
-	const down = Math.atan2(fall, run);
 	hull(ramp, 'hatch-liner', dark, 'z', 0, [[0, -2, 2, 92], [length - 25, -2, 2, 84], [length, -.35, .35, 81]]);
 	hull(ramp, 'ceramic-door', steel, 'z', 0, [[31, -4, 2, 91], [length - 28, -3, 2, 81], [length - 4, -1, .7, 77]]);
 	hull(ramp, 'inset-panel', trim, 'z', 0, [[41, -6, 1, 61], [112, -5, 1, 47]]);
@@ -160,11 +159,15 @@ export const createDropPod = function () {
 	for (const x of [-25, 0, 25]) box(brow, 'hatch-lamp', glass, x, -16, 13, 18, 6, 2);
 	parts.batch(root);
 	const jets = createLiftExhaust(capsule, ports, 40, 14);
-	const setRamp = function (open: number) {
+	const setRamp = function (open: number, extraDrop = 0) {
 		const travel = Math.max(0, Math.min(1, open));
 		// Close against the tapered jambs. The brow folds above walking height.
 		const closed = -Math.PI / 2 - .084;
+		const down = Math.atan2(fall + extraDrop, run);
 		ramp.rotation.x = closed + travel * (down - closed);
+		// Extend only once the hatch reaches its normal open angle. This
+		// keeps the toe over the same spot as it lowers to the bank.
+		ramp.scale.z = Math.max(1, run / (length * Math.cos(Math.max(0, ramp.rotation.x))));
 		brow.rotation.x = -Math.PI / 2 * travel;
 	};
 	setRamp(0);
