@@ -16,11 +16,11 @@ import { missionPickup } from './campaign-types';
 
 export const fieldContacts = function (state: CombatStateView) {
 	const bounds = state.mission?.map ?? ARENA;
-	return state.enemies.filter(function (enemy) { return enemy.hp > 0 && isFieldContact(enemy, bounds) && enemySpotted(state, enemy); });
+	return state.enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.batteryOffline && isFieldContact(enemy, bounds) && enemySpotted(state, enemy); });
 };
 
 export const spottedPosts = function (state: CombatStateView) {
-	return state.mission?.routePosts?.filter(function (post) { return post.hp > 0 && pointInSquadSight(state, post); }) ?? [];
+	return state.mission?.routePosts?.filter(function (post) { return post.hp > 0 && !post.scenery && pointInSquadSight(state, post); }) ?? [];
 };
 
 interface RadarScene {

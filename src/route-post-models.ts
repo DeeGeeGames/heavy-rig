@@ -91,7 +91,7 @@ const buildNest = function (parts: Parts, nest: Group) {
 	}
 };
 
-const buildTruck = function (parts: Parts, truck: Group) {
+const buildTruck = function (parts: Parts, truck: Group, role: 'patrol' | 'cargo') {
 	const { beam, box, cylinder, hull, steel, dark, recess, trim, accent, glass } = parts;
 	const tire = parts.own(new CylinderGeometry(5, 5, 5.1, 12));
 	hull(truck, 'chassis', dark, 'x', 0, [[-18.7, 6.5, 2.5, 8.8], [0, 6.3, 3.2, 9.6], [18.9, 6.9, 2.1, 8.8]]);
@@ -104,7 +104,11 @@ const buildTruck = function (parts: Parts, truck: Group) {
 	hull(truck, 'windshield', recess, 'x', 0, [[-4.9, 12.7, 2.4, 8.6], [5.4, 12.9, 2.5, 8.7], [10.5, 11.6, 1, 8.4]]);
 	hull(truck, 'roof', steel, 'x', 0, [[-5.8, 14.9, .5, 8.7], [-4.7, 15.2, .8, 9.4], [7.6, 15.1, .6, 8.8]]);
 	beam(truck, 'windscreen-bar', steel, [6, 15.3, 0], [10.7, 12.1, 0], .8, .9);
-	cylinder(truck, 'bearing', 6.2, 1.4, recess, 0, 15.7, 0);
+	if (role === 'patrol') cylinder(truck, 'bearing', 6.2, 1.4, recess, 0, 15.7, 0);
+	else {
+		box(truck, 'canvas', trim, -11.8, 17.6, 0, 13.4, 9.8, 18.8);
+		for (const x of [-16, -8]) box(truck, 'strap', dark, x, 17.8, 0, 1.5, 10.4, 19.5);
+	}
 	hull(truck, 'hood', steel, 'x', 0, [[9.1, 10.1, 2.7, 8.9], [15.3, 9.4, 2.7, 9.1], [19.1, 8.7, 2.4, 8.3]]);
 	hull(truck, 'identification-stripe', accent, 'x', 0, [[11.1, 10.2, 2.5, 9.2], [14.4, 9.9, 2.5, 9.3]]);
 	box(truck, 'grille', recess, 19, 8.9, 0, .9, 4.9, 11);
@@ -206,6 +210,44 @@ const buildFuel = function (parts: Parts, fuel: Group) {
 	}
 };
 
+const buildCrates = function (parts: Parts, crates: Group) {
+	const { box, dark, steel, trim } = parts;
+	box(crates, 'pallet', dark, 0, 2, 0, 34, 4, 26);
+	for (const [x, y] of [[-8, 9], [8, 9], [2, 19]] as const) {
+		box(crates, 'case', steel, x, y, 0, 15, 10, 23);
+		for (const z of [-7, 7]) box(crates, 'tie-down', trim, x, y, z, 16, 11, 2);
+	}
+};
+
+const buildCistern = function (parts: Parts, cistern: Group) {
+	const { box, cylinder, dark, accent, trim } = parts;
+	cylinder(cistern, 'tank', 13, 38, accent, 0, 16, 0, 'x');
+	for (const x of [-13, 13]) {
+		cylinder(cistern, 'band', 13.5, 4, trim, x, 16, 0, 'x');
+		box(cistern, 'cradle', dark, x, 3, 0, 6, 7, 26);
+	}
+	cylinder(cistern, 'cap', 5, 4, dark, 0, 29, 0);
+};
+
+const buildTower = function (parts: Parts, tower: Group) {
+	const { box, beam, dark, steel, glass } = parts;
+	for (const z of [-10, 10]) for (const x of [-10, 10]) {
+		box(tower, 'leg', dark, x, 23, z, 3, 50, 3);
+		beam(tower, 'brace', steel, [x, 5, z], [-x, 43, z], 2, 2);
+	}
+	box(tower, 'platform', dark, 0, 46, 0, 32, 5, 32);
+	box(tower, 'blind', steel, 0, 52, 0, 26, 8, 26);
+	box(tower, 'windows', glass, 0, 59, 0, 23, 6, 23);
+	box(tower, 'canopy', dark, 0, 65, 0, 33, 4, 33);
+};
+
+const buildAerial = function (parts: Parts, aerial: Group) {
+	const { box, cylinder, dark, steel, trim } = parts;
+	box(aerial, 'transceiver', dark, 0, 7, 0, 21, 14, 18);
+	cylinder(aerial, 'pole', 2, 29, trim, 0, 28, 0);
+	for (const side of [-1, 1]) box(aerial, 'panel', steel, side * 5, 33, 0, 5, 16, 9);
+};
+
 const buildWreckage = function (parts: Parts, wreck: Group) {
 	const { box, beam, cylinder, hull, steel, dark, recess, accent } = parts;
 	const scorch = cylinder(wreck, 'scorch', 19, .42, recess, 0, -.05, 0);
@@ -246,16 +288,26 @@ export const createRoutePostModels = function (posts: readonly RoutePost[]) {
 	const radio = group(template, 'signal-mast'), beacon = group(template, 'transmit-lamp');
 	const fuel = group(template, 'fuel-pallet');
 	const infantry = group(template, 'rifleman'), leg = group(template, 'boot');
+	const parked = group(template, 'cargo-truck');
+	const crates = group(template, 'supply-stack');
+	const cistern = group(template, 'diesel-bowser');
+	const tower = group(template, 'guard-tower');
+	const aerial = group(template, 'field-antenna');
 	const rubble = group(template, 'blackened-debris');
 	const kinds = new Set(posts.map(function (post) { return post.kind; }));
 	if (kinds.has('nest')) buildNest(parts, nest);
 	if (kinds.has('nest') || kinds.has('truck')) buildGun(parts, gun);
-	if (kinds.has('truck')) buildTruck(parts, truck);
+	if (kinds.has('truck')) buildTruck(parts, truck, 'patrol');
+	if (kinds.has('parked')) buildTruck(parts, parked, 'cargo');
 	if (kinds.has('radio')) buildRadio(parts, radio, beacon);
 	if (kinds.has('fuel')) buildFuel(parts, fuel);
 	if (kinds.has('infantry')) buildRifleman(parts, infantry, leg);
+	if (kinds.has('crates')) buildCrates(parts, crates);
+	if (kinds.has('cistern')) buildCistern(parts, cistern);
+	if (kinds.has('tower')) buildTower(parts, tower);
+	if (kinds.has('aerial')) buildAerial(parts, aerial);
 	if (posts.some(function (post) { return post.kind !== 'infantry'; })) buildWreckage(parts, rubble);
 	parts.batch(template);
 	finishMiniature(template, 'armor');
-	return { nest, gun, truck, radio, beacon, fuel, infantry, leg, rubble, dispose: parts.dispose };
+	return { nest, gun, truck, radio, beacon, fuel, infantry, leg, parked, crates, cistern, tower, aerial, rubble, dispose: parts.dispose };
 };

@@ -17,11 +17,18 @@ const groups: readonly (readonly RoutePostKind[])[] = [
 const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 
 interface Lane { road: readonly Point[]; from: Point; to: Point; length: number; focus?: number }
+interface Checkpoint {
+	center: Point;
+	shoulder: number;
+	heading: number;
+	approach: number;
+	point: (along: number, side?: number) => Point;
+}
 const RAID_SEARCH_RADIUS = 950;
 
 // Reserve the long roads between Raid sites before distributing extra groups.
 // Distances along a road survive the field's rotations and changing bends.
-const raidApproaches = function (roads: FieldTerrain['roads'], lanes: readonly Lane[], dispatch: readonly Lane[], count: number) {
+const raidApproaches = function (roads: FieldTerrain['roads'], lanes: readonly Lane[], dispatch: readonly Lane[], count: number, supplyLines = false) {
 	const [, haul, delivery, north, detour] = roads;
 	const along = function (road: readonly Point[] | undefined, fraction: number) {
 		const route = lanes.filter(function (lane) { return lane.road === road; });
@@ -36,7 +43,7 @@ const raidApproaches = function (roads: FieldTerrain['roads'], lanes: readonly L
 		// The radio looks over the near bank. Another group guards the depot approach.
 		along(haul, .29), along(haul, .67),
 		...(count === 5 ? [along(delivery, .48)] : [along(delivery, .31), along(delivery, .65)]),
-		dispatch, along(north, .54), ...(count === 7 ? [along(detour, .4)] : []),
+		dispatch, along(north, .54), ...(count === 7 || supplyLines ? [along(detour, .4)] : []),
 	];
 };
 
@@ -61,24 +68,66 @@ const supported = function (terrain: FieldTerrain, post: RoutePostPlacement, end
 	return true;
 };
 
+// Expand the existing camps after surveying them. A higher tier never moves
+// an earlier lookout or spends a garrison slot on an infantry team.
+const reinforceRoads = function (tier: number, checkpoints: readonly Checkpoint[], place: (post: RoutePostPlacement) => boolean) {
+	if (tier < 4 || !checkpoints.length) return;
+	for (let i = 0; i < tier - 1; i++) {
+		const camp = checkpoints[i % checkpoints.length];
+		if (!camp) continue;
+		const { point, heading, approach, shoulder } = camp;
+		// Give the lead truck a short, clear patrol on the approach. Infantry
+		// can fill the gap on a shoulder if a bend or a crest blocks the lane.
+		if (i % 2 === 0 && approach >= 250 && place({ kind: 'truck', ...point(-250), facing: heading, patrolEnd: point(-68) })) continue;
+		for (const offset of [-100, 110, -190, 200]) {
+			const side = i % 2 ? shoulder : -shoulder;
+			if (place({ kind: 'infantry', ...point(offset, side), facing: heading + Math.PI })) break;
+		}
+	}
+};
+
+const placeScenery = function (camps: readonly Checkpoint[], sites: readonly Point[], place: (post: RoutePostPlacement, yard?: boolean) => boolean) {
+	// Keep the haul lane and the 108 m weak-point apron clear. Scenery is
+	// expendable and never participates in terrain or cover generation.
+	for (const [i, { point, heading, shoulder }] of camps.entries()) {
+		for (const [kind, along] of [[i % 2 ? 'parked' : 'tower', 84], [i % 2 ? 'crates' : 'aerial', 158]] as const) {
+			for (const side of [shoulder * 2, -shoulder * 2, shoulder * 3]) {
+				if (place({ kind, ...point(along, side), facing: heading })) break;
+			}
+		}
+	}
+	const kinds = ['cistern', 'parked', 'aerial', 'crates'] as const;
+	for (const [i, site] of sites.entries()) {
+		for (const kind of [kinds[i], 'crates', 'parked'] as const) {
+			if (!kind) continue;
+			for (let j = 0; j < 24; j++) {
+				const angle = i + j * 2.4;
+				const at = { x: site.x + Math.cos(angle) * 198, y: site.y + Math.sin(angle) * 198 };
+				if (place({ ...at, kind, facing: angle + Math.PI / 2 }, true)) break;
+			}
+		}
+	}
+};
+
 // Survey the finished field so adding an encounter never shifts a road, a
 // garrison roll, an objective or the landing sites on a replayed seed.
 export const planRoutePosts = function (contract: Contract, map: MissionMap, garrison: readonly Point[]): RoutePostPlacement[] {
 	const terrain = map.terrain;
 	if (!terrain || contract.fieldLayout !== 'spread-sites' || contract.kind === 'defend' || contract.kind === 'escort'
-		|| selectedVariant(contract) || isAuthoredContract(contract) || isContainment(contract) || isLifeline(contract)) return [];
+		|| !contract.supplyLines && selectedVariant(contract) || isAuthoredContract(contract) || isContainment(contract) || isLifeline(contract)) return [];
 
 	const random = randomSource(mixSeed(contract.seed, 0x504f5354));
 	const posts: RoutePostPlacement[] = [];
+	const camps: Checkpoint[] = [];
 	const field = terrain.site ? { obstacles: [...terrain.obstacles, terrain.site] } : terrain;
 	const pickups = [map.extraction, ...terrain.elevation?.pickupSites ?? []];
-	const clear = function (post: RoutePostPlacement) {
+	const clear = function (post: RoutePostPlacement, yard = false) {
 		const end = post.patrolEnd ?? post;
 		if ([post, end].some(function (p) { return Math.min(p.x, p.y, map.width - p.x, map.height - p.y) < 100; })) return false;
 		const gap = function (point: Point) { return roadDistance(point, post, end); };
-		if (gap(map.drop) < 800 || gap(map.objective) < 650 || map.sites.some(function (site) { return gap(site) < 580; })
+		if (gap(map.drop) < 800 || !yard && gap(map.objective) < 650 || map.sites.some(function (site) { return gap(site) < (yard ? 185 : 580); })
 			|| pickups.some(function (site) { return gap(site) < 430; })
-			|| garrison.some(function (unit) { return gap(unit) < 160; })
+			|| garrison.some(function (unit) { return gap(unit) < (yard ? 90 : 160); })
 			|| map.landmarks.some(function (mark) { return gap(mark) < mark.radius + 34; })) return false;
 		// A single clearance covers the largest post and a truck's entire run.
 		return terrainPathClear(field, post, end, 34) && supported(terrain, post, end);
@@ -92,25 +141,30 @@ export const planRoutePosts = function (contract: Contract, map: MissionMap, gar
 			return start && end && (distance(start, point) < 1 || distance(end, point) < 1);
 		});
 	};
-	const lanes: Lane[] = terrain.roads.flatMap(function (road) {
+	const segments: Lane[] = terrain.roads.flatMap(function (road) {
 		return road.flatMap(function (to, i) {
 			const from = road[i - 1];
 			const length = from ? distance(from, to) : 0;
-			return from && length >= 600 ? [{ road, from, to, length }] : [];
+			return from ? [{ road, from, to, length }] : [];
 		});
 	});
+	const lanes = segments.filter(function (lane) { return lane.length >= 600; });
 	if (!lanes.length) return [];
 	const dispatch = lanes.slice(0, 1);
 	const crossings = lanes.filter(function ({ from, to }) { return junction(from) && junction(to); });
 	const raid = contract.kind === 'raid';
 	const count = (raid ? 5 : 2) + Math.floor(random() * 3);
-	const preferred = raid ? raidApproaches(terrain.roads, lanes, dispatch, count)
+	const preferred = raid ? raidApproaches(terrain.roads, lanes, dispatch, count, contract.supplyLines)
 		: random() < .84 ? [dispatch, crossings] : [crossings];
 	const radio = raid ? 0 : random() < .25 ? Math.floor(random() * count) : -1;
 	const localAttempts = raid ? 88 : 24;
 	const pool = [...groups];
-	for (let i = 0; i < count; i++) {
-		const planned = i === radio ? ['radio', 'nest'] as const : pool.splice(Math.floor(random() * pool.length), 1)[0];
+	// A station-first run takes the long detour from the drop. When the
+	// ordinary survey skips it, give that road one light infantry position.
+	const positions = raid ? preferred.length : count;
+	for (let i = 0; i < positions; i++) {
+		const planned = i >= count ? ['infantry'] as const
+			: i === radio ? ['radio', 'nest'] as const : pool.splice(Math.floor(random() * pool.length), 1)[0];
 		if (!planned) continue;
 		// Widen the Raid search along this road, then try a compact post on
 		// one shoulder. Fall back to other roads only after the local survey.
@@ -151,10 +205,30 @@ export const planRoutePosts = function (contract: Contract, map: MissionMap, gar
 				const nearSide = index === 0 || index === 1 && kinds[0] === 'fuel';
 				return { kind, ...point(0, nearSide ? shoulder : -shoulder), facing };
 			});
-			if (!group.every(clear)) continue;
+			if (!group.every(function (post) { return clear(post); })) continue;
+			if (raid) camps.push({ center, shoulder, point, heading: Math.atan2(dy, dx), approach: at });
 			posts.push(...group);
 			break;
 		}
 	}
+	if (!raid) return posts;
+	const place = function (post: RoutePostPlacement, yard = false) {
+		if (!clear(post, yard)) return false;
+		// All moving additions run parallel to their own checkpoint lane.
+		const end = post.patrolEnd ?? post;
+		if (posts.some(function (other) {
+			const to = other.patrolEnd ?? other;
+			return Math.min(roadDistance(post, other, to), roadDistance(end, other, to),
+				roadDistance(other, post, end), roadDistance(to, post, end)) < 65;
+		})) return false;
+		posts.push(post);
+		return true;
+	};
+	camps.sort(function (a, b) { return distance(a.center, map.drop) - distance(b.center, map.drop); });
+	reinforceRoads(contract.tier, camps, place);
+	placeScenery(camps, map.sites, function (post, yard) {
+		if (segments.some(function (lane) { return roadDistance(post, lane.from, lane.to) < 66; })) return false;
+		return place(post, yard);
+	});
 	return posts;
 };

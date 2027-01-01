@@ -14,6 +14,7 @@ import type { WarzoneState } from './warzone';
 import type { TimeOfDay } from './time-of-day';
 import type { RoutePost } from './route-posts';
 import type { RaidWeakPoint } from './raid';
+import type { RaidSupport } from './raid-support';
 
 export type FactionId = 'freeholds' | 'combine' | 'accord' | 'directorate' | 'exchange' | 'covenant';
 export const NON_STATE_FORCES = ['Criminal crews', 'Smugglers', 'Pirate bands', 'Rogue mercenaries', 'Insurgents', 'Covert raiders'] as const;
@@ -57,6 +58,7 @@ export interface Contract {
 	delayedTanks?: true;
 	commanderTransfer?: true;
 	reserveFlight?: true;
+	supplyLines?: true;
 	warzone?: true;
 	duel?: true;
 }
@@ -100,6 +102,7 @@ export interface MissionRuntime {
 	structure: MissionStructure | undefined;
 	raidTargets?: MissionStructure[];
 	raidWeakPoints?: RaidWeakPoint[];
+	raidSupport?: RaidSupport;
 	routePosts?: RoutePost[];
 	reserveFlight?: { status: 'standby' | 'grounded' | 'eliminated' } | { status: 'inbound'; dispatchedAt: number };
 	convoy?: ConvoyState;

@@ -362,6 +362,7 @@ const mobileSpawn = function (contract: Contract, map: MissionMap, index: number
 };
 
 const artilleryPosting = function (contract: Contract) {
+	if (contract.supplyLines && contract.tier <= 3) return 'at the transfer station';
 	if (contract.duel || isAuthoredContract(contract) || openingPatrol(contract)) return undefined;
 	switch (contract.kind) {
 		case 'demolition': return 'on the facility perimeter';
@@ -369,6 +370,9 @@ const artilleryPosting = function (contract: Contract) {
 		case 'clearance': return 'on the approaches to the occupied sites';
 		default: return undefined;
 	}
+};
+const singleFixedGun = function (contract: Contract) {
+	return contract.fieldLayout === 'spread-sites' && (contract.tier <= 2 || contract.supplyLines && contract.tier === 3);
 };
 const hasSiloPosting = function (contract: Contract) {
 	return (contract.kind === 'demolition' || contract.kind === 'raid')
@@ -390,7 +394,8 @@ export const missionArtilleryCount = function (contract: Contract, map?: Mission
 	if (meridianOperation(contract) || !artilleryPosting(contract)) return 0;
 	const roll = randomSource(mixSeed(contract.seed, 0x47554e53));
 	const minimum = 1 + Math.floor(missionTierPressure(contract));
-	const count = contract.fieldLayout === 'spread-sites' && contract.tier <= 2 ? 1 : minimum + Math.floor(roll() * (minimum + 1));
+	const count = singleFixedGun(contract)
+		? 1 : minimum + Math.floor(roll() * (minimum + 1));
 	if (!map) return count;
 	const field = deploymentMap(map);
 	return placeArtillery(contract, field, mobileSpawns(contract, field), count).length;
@@ -418,7 +423,7 @@ export const missionOpposition = function (contract: Contract, map?: MissionMap)
 	const garrison = posting ? ` ${guns} fixed artillery ${guns === 1 ? 'gun' : 'guns'} ${posting}.` : '';
 	const siloBriefing = silo ? ` A concealed silo turret ${map ? 'guards' : 'may guard'} the objective.` : '';
 	if (contract.warzone) return `${mobileHostileCount(contract) + guns} hostiles initially deployed. ${mobile}${garrison} Enemy sections continue arriving while pickup is open.`;
-	const reserve = contract.reserveFlight ? ', including two reserve helicopters' : '';
+	const reserve = contract.reserveFlight ? ', including two reserve helicopters' : contract.supplyLines ? ' initially deployed' : '';
 	return `${silo && !map ? 'Up to ' : ''}${mobileHostileCount(contract) + guns + Number(silo)} hostiles${reserve}. ${mobile}${garrison}${siloBriefing}`;
 };
 const roadsClear = function (footprint: ObstacleField, roads: readonly (readonly Point[])[]) {
@@ -488,7 +493,7 @@ const placeArtillery = function (contract: Contract, map: MissionMap, guards: re
 	if (!count) return [];
 	const random = randomSource(mixSeed(contract.seed, 0x41525459));
 	const sites = defendedSites(contract, map);
-	const first = contract.fieldLayout === 'spread-sites' && contract.kind === 'raid' && contract.tier <= 2
+	const first = contract.kind === 'raid' && singleFixedGun(contract)
 		? Math.max(0, sites.findIndex(function (site) { return separation(site, map.objective) < 1; }))
 		: Math.floor(random() * sites.length);
 	const guns: Point[] = [];
@@ -820,7 +825,12 @@ export const missionObjective = function (state: CombatStateView): string {
 		});
 		return `Escort the freight column · ${mission.progress}/${mission.required} delivered · Haulers ${hulls.join(' / ')}`;
 	}
-	if (mission.contract.kind === 'raid') return `Destroy supply sites · ${mission.progress}/${mission.required} destroyed`;
+	if (mission.contract.kind === 'raid') {
+		const report = mission.raidSupport?.response;
+		const message = report?.messages[Math.floor((state.time - report.time) / 3)];
+		if (message) return `Supply sites ${mission.progress}/${mission.required} · ${message}`;
+		return `Destroy supply sites · ${mission.progress}/${mission.required} destroyed`;
+	}
 	if (mission.contract.kind === 'recovery' || mission.contract.kind === 'acquisition') {
 		const holding = mission.captureSites?.find(function (site) { return !site.complete && site.holdTime > 0; });
 		const duration = mission.contract.kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS;

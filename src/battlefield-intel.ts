@@ -51,7 +51,7 @@ export const updateBattlefieldIntel = function (state: CombatStateView) {
 	let waypoints: SearchWaypoint[] | undefined;
 	for (const [index, waypoint] of intel.waypoints.entries()) {
 		if (!sources.some(function (body) { return range(body, waypoint.point) <= SEARCH_CONFIRM_RANGE; })) continue;
-		const remaining = state.enemies.filter(function (enemy) { return enemy.hp > 0 && waypoint.enemyIds.includes(enemy.id) && !pointInSquadSight(state, enemy); });
+		const remaining = state.enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.batteryOffline && waypoint.enemyIds.includes(enemy.id) && !pointInSquadSight(state, enemy); });
 		if (remaining.length === 0) continue;
 		// Patrols can move between sightings. Correct the coarse search area
 		// only after the squad reaches the previous one.
@@ -73,6 +73,6 @@ export const enemySpotted = pointInSquadSight;
 export const pendingSearchWaypoints = function (state: CombatStateView): SearchWaypoint[] {
 	const mission = state.mission;
 	if (mission?.stage !== 'active' || !mission.intel) return [];
-	const hidden = new Set(state.enemies.filter(function (enemy) { return enemy.hp > 0 && !enemySpotted(state, enemy); }).map(function (enemy) { return enemy.id; }));
+	const hidden = new Set(state.enemies.filter(function (enemy) { return enemy.hp > 0 && !enemy.batteryOffline && !enemySpotted(state, enemy); }).map(function (enemy) { return enemy.id; }));
 	return mission.intel.waypoints.filter(function (waypoint) { return waypoint.enemyIds.some(function (id) { return hidden.has(id); }); });
 };

@@ -80,3 +80,27 @@ test('automatic aim favors the garrison while direct fire can detonate a guarded
 	expect(mission.stage).toBe('active');
 	expect(state.kills).toBe(0);
 });
+
+test('yard equipment accepts direct fire and overrun without taking aim priority or awarding combat credit', function () {
+	const { state, mission } = approach();
+	const fuel = createRoutePost(state.nextId++, { kind: 'cistern', x: 1300, y: 1000, facing: 0 });
+	const crates = createRoutePost(state.nextId++, { kind: 'crates', x: 1300, y: 1080, facing: 0 });
+	const tower = createRoutePost(state.nextId++, { kind: 'tower', x: 1450, y: 1050, facing: 0 });
+	const truck = createRoutePost(state.nextId++, { kind: 'truck', x: 1600, y: 1020, facing: 0 });
+	mission.routePosts = [truck, fuel, crates, tower];
+	const near = function (_point: Point, range: number) { return range < 850; };
+	expect(playerCombatTargets(state).filter(function (target) { return target.kind === 'post'; }).map(function (target) { return target.id; })).toEqual([truck.id]);
+	expect(coneTarget(state, near)).toBe(truck.id);
+	const sight = mouseAim(state, { start: { x: fuel.x, y: fuel.y, elevation: 200 }, end: { x: fuel.x, y: fuel.y, elevation: 0 } }, near);
+	expect(sight.id).toBe(fuel.id);
+	for (let i = 0; i < 30 && fuel.hp > 0; i++) step(state, { ...idle, aim: sight.aim, targetId: fuel.id, fire: [true, false, false, false] }, 1 / 60);
+	expect(fuel.hp).toBe(0);
+	expect(crates.hp).toBe(0);
+	expect(tower.hp).toBe(tower.maxHp);
+	Object.assign(state.player, { x: tower.x, y: tower.y });
+	step(state, idle, 1 / 60);
+	expect(tower.hp).toBe(0);
+	expect(state.stats.damageDealt).toBe(0);
+	expect(state.stats.killScore).toBe(0);
+	expect(state.kills).toBe(0);
+});
