@@ -92,7 +92,7 @@ const maulDescriptor: AuthoredDescriptor = {
 	tubeMapping: MAUL_LOGICAL_TUBE_MAPPING, launcherExitPrefix: '',
 	locomotion: { walkStride: 0.65, walkExtension: 0.18, walkLiftScale: .8, walkHipLead: 1.9, stableKneeBend: true, run: {
 		cycleSeconds: 1.15, stanceFraction: 0.30, referenceSpeed: 112, enterSpeed: 42, exitSpeed: 34,
-		swingLift: 8, bodyLift: 5, bodyRoll: .045, bodyPitch: 0, footPitch: .1,
+		swingLift: 12, bodyLift: 5, bodyRoll: .045, bodyPitch: 0, footPitch: .1,
 		steadyPushOff: true, fullPushOffSpeed: getFrame('maul').speed * SPRINT_SPEED_MULTIPLIER,
 		landingLead: .52, toeOffPitch: .58,
 		flightStride: { rearReach: 26, rearSweep: .43, forwardReach: 16, forwardLift: 13 },
@@ -472,7 +472,7 @@ const isClassic = function (chassis: ChassisId): chassis is keyof typeof classic
 	return chassis === 'warden' || chassis === 'kestrel' || chassis === 'maul';
 };
 const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132 } as const;
-const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 5, bodyLift: 4.4, bodyPitch: .025, bodyRoll: .045 };
+const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 8, bodyLift: 4.4, bodyPitch: .025, bodyRoll: .045 };
 // Keep the longer support of the heavy reverse joints. Tune the ankle roll
 // and airborne reach to each shoe length instead of giving them Kestrel's bound.
 const heavyReverseRuns = {
@@ -481,7 +481,7 @@ const heavyReverseRuns = {
 	harrow: { ...heavyRun, steadyPushOff: true, landingLead: .16, toeOffPitch: .40,
 		flightStride: { rearReach: 4, rearSweep: .88, forwardReach: 18, forwardLift: 1.7 } },
 	blackstep: { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.06, stanceFraction: .47, referenceSpeed: 78,
-		enterSpeed: 47, exitSpeed: 39, swingLift: 5.8, bodyLift: 5.6, bodyPitch: 0, bodyRoll: .058, footPitch: .11,
+		enterSpeed: 47, exitSpeed: 39, swingLift: 9, bodyLift: 5.6, bodyPitch: 0, bodyRoll: .058, footPitch: .11,
 		steadyPushOff: true, landingLead: .135, toeOffPitch: .32,
 		// Hold the rear sweep as the lead boot plants farther ahead.
 		flightStride: { rearReach: 12, rearSweep: .93, forwardReach: 23, forwardLift: 1.2 } },
