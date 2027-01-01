@@ -23,7 +23,7 @@ type Voice = Readonly<Record<Subject, readonly [string, string]>> & {
 // Keep these motives independent of the orders and terms. The same speaker
 // may be hiring against a rival power, an occupying garrison or a pirate band.
 const voices = {
-	roe: {
+	abadi: {
 		defend: [
 			'That relay is the only warning those settlements get before a raid. I’ve got family out there, Commander.',
 			'The folks who put up that mast passed a hat to pay for it. They’ve passed it again to hire you.',
@@ -185,7 +185,7 @@ const voices = {
 		won: ['Confirmation came in from the other side first. They sound quite upset.', 'The official account will leave your name out. You’ll have my thanks in private.'],
 		lost: ['I’ll see what we can learn from the traffic afterward.', 'The other side is telling quite a story. I’d like your version.'],
 	},
-	kade: {
+	ortiz: {
 		defend: [
 			'Our people report in through that relay. I need to know what they see.',
 			'When I give an order, I expect an answer. That requires a working uplink.',
@@ -293,7 +293,7 @@ const voices = {
 		won: ['I owe you a drink. Keep the receipt.', 'I’ve had two captains ask who I hired. Told them to get in line.'],
 		lost: ['I’ll call the insurers. They know my voice by now.', 'There goes my margin. At least your crew got out.'],
 	},
-	sol: {
+	quinn: {
 		defend: [
 			'That mast carries the watch bell to the outer halls. In the quiet before a raid, a minute is a lifetime.',
 			'When the relay goes silent we seal the gates. Some of our people are still outside.',
@@ -360,7 +360,7 @@ export const missionTransmission = function (contract: Contract, story?: Authore
 			onWin: 'I took a look at that recorder. Wait till the crews hear what’s on it.',
 		};
 		case 'charter:freeholds': return {
-			contact: getContact('roe'),
+			contact: getContact('abadi'),
 			pitch: 'The recorder proves this yard belongs to the crews. Now there’s an Accord scout hunting the only people who can swear to it.',
 			onWin: 'Nell just handed the yard keys to the first shift. You should’ve heard the cheering.',
 		};
