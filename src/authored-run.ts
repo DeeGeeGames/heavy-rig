@@ -10,6 +10,8 @@ export interface AuthoredRunProfile {
 	readonly enterSpeed: number;
 	readonly exitSpeed: number;
 	readonly swingLift: number;
+	/** Share of lift held through recovery. Long reverse-jointed legs need room to extend. */
+	readonly earlyLift?: number;
 	readonly bodyLift: number;
 	readonly bodyRoll: number;
 	readonly bodyPitch: number;
@@ -24,11 +26,11 @@ export interface AuthoredRunProfile {
 export const WARDEN_RUN_PROFILE: AuthoredRunProfile = {
 	cycleSeconds: 0.94, stanceFraction: 0.32, referenceSpeed: 90,
 	enterSpeed: RUN_ENTER_SPEED, exitSpeed: RUN_EXIT_SPEED,
-	swingLift: 8, bodyLift: 4.6, bodyRoll: .05, bodyPitch: .06, footPitch: .18,
+	swingLift: 12, bodyLift: 4.6, bodyRoll: .05, bodyPitch: .06, footPitch: .18,
 };
 export const KESTREL_RUN_PROFILE: AuthoredRunProfile = {
 	cycleSeconds: 1.05, stanceFraction: 0.26, referenceSpeed: 85, enterSpeed: 40, exitSpeed: 32,
-	swingLift: 8, bodyLift: 5.2, bodyRoll: .035, bodyPitch: .052, footPitch: .22,
+	swingLift: 8, earlyLift: .15, bodyLift: 5.2, bodyRoll: .035, bodyPitch: .052, footPitch: .22,
 };
 export const runSwingRate = function (speed: number, stopping: boolean, profile: AuthoredRunProfile): number {
 	return stopping ? 1.6 : Math.max(1, speed / profile.referenceSpeed);
@@ -178,20 +180,27 @@ export const advanceAuthoredRun = function (previous: AuthoredGait, actual: Walk
 		const target = retargetLanding(swing.target, desired, stopping ? step : dt, progress);
 		const blend = smooth(progress);
 		const recoveryScale = swing.recoveryScale ?? 1;
-		const arc = Math.sin(Math.PI * progress) * smooth(Math.min(progress, 1 - progress) / .05);
-		const lift = Math.min(5, profile.swingLift) * (1 - effort) + profile.swingLift * effort;
+		// Clear the tread before sweeping back. Keep the boot up through
+		// recovery, then lower it onto the locked target with zero end velocity.
+		const clearance = smooth(progress / .145) * smooth((1 - progress) / .23);
+		const earlyLift = profile.earlyLift ?? .65;
+		const swingArc = Math.sin(Math.PI * progress) * smooth(Math.min(progress, 1 - progress) / .05);
+		const arc = earlyLift * clearance + (1 - earlyLift) * swingArc;
+		const lift = 7 + (profile.swingLift - 7) * effort;
 		// Extend the trailing leg just after release as the other reaches out.
 		// Both offsets vanish at touchdown, so the landing plan stays planted.
 		let rearStretch = 0, forwardStretch = 0;
 		if (flightStretch > 0) {
+			// Give the sole a head start before the ankle sweeps back.
+			const sweep = progress - .02 * (1 - smooth((progress - .08) / .14));
 			const push = flightStretch * launchWeight(swing.toeOff);
 			if (paired) {
 				const opposite = before.legs[index === 0 ? 1 : 0];
 				const oppositePush = flightStretch * launchWeight(opposite.swing?.toeOff ?? opposite.toeOff);
-				rearStretch = push * flightReach(progress, flightMidpoint);
+				rearStretch = push * flightReach(sweep, flightMidpoint);
 				forwardStretch = oppositePush * flightReach(1 - progress, flightMidpoint);
 			} else {
-				rearStretch = push * flightReach(progress, .22, .58);
+				rearStretch = push * flightReach(sweep, .22, .58);
 				forwardStretch = flightStretch * flightReach(1 - progress, profile.steadyPushOff ? .30 : .24, .71);
 			}
 		}
