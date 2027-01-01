@@ -7,6 +7,16 @@ import { at, donors, type PortraitRecipe } from './model';
 
 export type PortraitId = PilotId | ContactId;
 
+// Preserve the selected recruit faces while contact IDs determine faction outfits.
+const faceRegistration = function (id: PortraitId): PortraitId {
+	switch (id) {
+		case 'abadi': return 'recruit-v2:3435266214:meridian:0';
+		case 'ortiz': return 'recruit-v2:981317139:meridian:0';
+		case 'quinn': return 'recruit-v2:4118973538:meridian:3';
+		default: return id;
+	}
+};
+
 const hair = [-1, 0, 1, 2, 3, 5, 6, 7] as const;
 const facialHair = [-1, 1, 3, 6] as const;
 
@@ -14,7 +24,7 @@ const facialHair = [-1, 1, 3, 6] as const;
 // so a returning pilot keeps his face, independently of the recruitment RNG.
 export const portraitRecipe = function (id: PortraitId): PortraitRecipe {
 	let seed = 0x46414345;
-	for (const character of id) seed = mixSeed(seed, character.charCodeAt(0));
+	for (const character of faceRegistration(id)) seed = mixSeed(seed, character.charCodeAt(0));
 	const random = randomSource(seed);
 	const pick = function <T>(pool: readonly T[]): T {
 		return at(pool, Math.floor(random() * pool.length));
@@ -29,7 +39,7 @@ export const portraitRecipe = function (id: PortraitId): PortraitRecipe {
 // portraits without changing any of the existing male portrait recipes.
 export const femalePortraitRecipe = function (id: PortraitId): FemalePortraitRecipe {
 	let seed = 0x46454d31;
-	for (const character of id) seed = mixSeed(seed, character.charCodeAt(0));
+	for (const character of faceRegistration(id)) seed = mixSeed(seed, character.charCodeAt(0));
 	const random = randomSource(seed);
 	const pick = function <T>(pool: readonly T[]): T {
 		return at(pool, Math.floor(random() * pool.length));

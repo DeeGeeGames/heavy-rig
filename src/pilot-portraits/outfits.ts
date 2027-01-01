@@ -22,12 +22,12 @@ const recruitOutfit = function (id: LocalPilotId) {
 export const outfitFor = function (id: PortraitId): Outfit | undefined {
 	switch (id) {
 		case 'player': return undefined;
-		case 'roe': return 'freeholds';
+		case 'abadi': return 'freeholds';
 		case 'pike': return 'combine';
 		case 'sen': return 'accord';
-		case 'kade': return 'directorate';
+		case 'ortiz': return 'directorate';
 		case 'pell': return 'exchange';
-		case 'sol': return 'covenant';
+		case 'quinn': return 'covenant';
 		case 'voss': return 'director';
 		case 'iona': return 'radio';
 		case 'sato': return 'coveralls';
@@ -48,11 +48,9 @@ type Fit = typeof fits[number];
 export const outfitFitFor = function (id: PortraitId, gender: 'female' | 'male'): Fit {
 	if (gender === 'male') return 'male';
 	switch (id) {
-		case 'roe':
-		case 'kade':
 		case 'iona':
 		case 'glass': return 'female';
-		case 'sol':
+		case 'quinn':
 		case 'sato':
 		case 'flint':
 		case 'switch': return 'female-small';
