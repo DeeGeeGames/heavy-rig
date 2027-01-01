@@ -1,4 +1,5 @@
-import { Color, DodecahedronGeometry, InstancedMesh, MeshStandardMaterial, Object3D } from 'three';
+import { Color, Group, InstancedMesh, Mesh, Object3D } from 'three';
+import { createShipParts } from './launch-ship-parts';
 import type { FieldTerrain } from './field-terrain';
 import type { Wreck } from './simulation';
 import { groundHeight } from './terrain-elevation';
@@ -7,15 +8,23 @@ import type { VehicleDefeat, VehicleWreckPose } from './vehicle-destruction';
 import { VEHICLE_SCALE } from './vehicle-dimensions';
 
 const fragments = 13;
-const palette = ['#54494a', '#3e4348', '#6c5c50', '#343537', '#76685b'].map(function (color) { return new Color(color); });
+const palette = ['#846e60', '#596066', '#9e7756', '#5d5451', '#8c8475'].map(function (color) { return new Color(color); });
 
 export const createVehicleDebrisAssets = function () {
-	const geometry = new DodecahedronGeometry(1);
-	const surface = new MeshStandardMaterial({ roughness: .88, metalness: .25, flatShading: true });
+	// A crumpled armor panel still attached to its sheared frame. All
+	// thirteen pieces share one vertex-painted casting and one draw.
+	const parts = createShipParts('#f7f1e5', '#858f96');
+	const template = new Group();
+	parts.hull(template, 'torn-plate', parts.steel, 'x', 0, [[-.88, .25, .36, .63], [.46, .54, .31, .88], [.83, .09, .24, .54]]);
+	parts.box(template, 'sheared-frame', parts.accent, -.06, -.21, .14, 1.94, .95, 1.12).rotation.y = -.18;
+	parts.box(template, 'flange', parts.trim, -.48, .26, .02, .23, 1.1, 1.7).rotation.z = .14;
+	parts.batch(template);
+	const panel = template.children[0];
+	if (!(panel instanceof Mesh)) throw new Error('Missing wreckage casting');
 	const part = new Object3D();
 	return {
 		create: function () {
-			const root = new InstancedMesh(geometry, surface, fragments);
+			const root = new InstancedMesh(panel.geometry, parts.solid, fragments);
 			root.name = 'vehicle-wreckage-pile'; root.castShadow = true; root.receiveShadow = true;
 			let previous: { wreck: Wreck; terrain: FieldTerrain | undefined; breakup: number } | undefined;
 			return {
@@ -49,6 +58,6 @@ export const createVehicleDebrisAssets = function () {
 				dispose: function () { root.dispose(); },
 			};
 		},
-		dispose: function () { geometry.dispose(); surface.dispose(); },
+		dispose: parts.dispose,
 	};
 };
