@@ -705,6 +705,14 @@ shows a count and credit subtotal for each enemy type. Enemy sections keep
 arriving while you decide when to leave. Extract to collect the posted contract
 pay and earned bounties. Crew-only teams withdraw at quota.
 
+In **Raid · supply lines**, choose which response to prevent. Destroy the tank
+farm first to ground a reserve helicopter. The freight depot sends a patrol
+after each of the first two losses. The second needs fuel from the pump yard.
+The transfer station directs its linked guns for 16 seconds after each loss.
+Destroying it silences those guns immediately. Independent guns, shells already
+in flight and patrols already dispatched remain dangerous. The briefing and
+field markers identify each site's role before you commit to a route.
+
 Some Recovery postings have an alarmed cache. The briefing gives the flight time
 for two reserve helicopters, and the field survey marks the road outpost's
 transmitter. Destroy the transmitter before the download finishes to keep the
@@ -805,6 +813,10 @@ Elderholt timber yards. A Raid sends the squad to a tank farm and its separate
 pump yard, a freight depot and a transfer station. Shoot the red-striped
 equipment beside each installation to blow off 55% of its full integrity,
 or destroy the building directly. Five to seven groups patrol or guard the roads.
+From tier four, these groups gain extra infantry and patrol trucks with the
+same durability as their early counterparts. You can shoot or crush parked
+trucks, fuel tanks, guard towers, crates and antennas. Nearby equipment can
+also go up in a chain blast or collapse with its installation.
 Some checkpoints alert a vehicle from the next garrison. Destroy the radio
 or break its line of sight within four seconds to interrupt its call.
 All roadside fights are optional. Clearance and Acquisition extend to two more
@@ -1071,9 +1083,10 @@ fight.
 
 On procedural Demolition contracts, fixed guns guard the processing facility's
 perimeter. Raid spreads them among the supply installations. Area Clearance
-posts them on the approaches to the occupied sites. New tier-one and tier-two
-fortified postings have one fixed gun. Higher tiers roll a larger gun count.
-The briefing reports the opposition, which stays the same on replay.
+posts them on the approaches to the occupied sites. Opening patrols through
+tier three usually have no fixed guns. Supply Lines places one at the transfer
+station on those tiers. Higher tiers roll a larger gun count. The briefing
+reports the initial opposition, which stays the same on replay.
 
 Each emplacement can fire across the entire map. It tracks a rig for two
 seconds, then fires toward a random point within 240 m of that rig. An orange

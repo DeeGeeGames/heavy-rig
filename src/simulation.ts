@@ -14,6 +14,7 @@ import { SILO_HEAD_HEIGHT, siloWeaponRig } from './silo-turret-rig';
 import { planRoutePosts } from './route-post-layout';
 import { assignRaidPatrols, createRoutePost, FUEL_BLAST_RADIUS, getRoutePostProfile, operateRoutePost, routePostVolume, type RoutePost } from './route-posts';
 import { isSupplyRaid, RAID_BREACH_FRACTION, RAID_WEAK_HEIGHT, RAID_WEAK_RADIUS, raidWeakPoints, type RaidWeakPoint } from './raid';
+import { batteryReady, raidSupport, respondToRaid } from './raid-support';
 import { FIRST_RIG_TIER, FIRST_HEAVY_RIG_TIER, getContractTier, getMissionTier } from './reputation';
 import { SPRINT_HEAT_PER_SECOND } from './sprint';
 import type { AuthoredPoseContext } from './authored-pose';
@@ -96,6 +97,7 @@ interface EnemyBody extends Point, DuelPilot, CombatRig {
 	loadout?: WeaponMount[]; attackSlot?: number; squad?: EnemySquadOrder; tactics?: EnemyTactics;
 	stationary?: true; unmanned?: true; catalog?: CatalogPilot; crew?: EnemyCrew; track?: EnemyTrack | undefined;
 	formation?: number; entry?: Point; reserveFlight?: true;
+	batteryOffline?: true;
 	brood?: BroodKind; spitting?: { aim: SpatialPoint; remaining: number };
 }
 type PresetUnit = EnemyBody & { kind: PresetEnemyKind; silo?: never };
@@ -303,6 +305,7 @@ export const createMissionState = function (contract: Contract, options: Mission
 		if (posts.length) state.mission.routePosts = posts.map(function (placement) { return createRoutePost(state.nextId++, placement); });
 		if (isSupplyRaid(contract)) {
 			state.mission.raidWeakPoints = raidWeakPoints(map, garrison);
+			if (contract.supplyLines) state.mission.raidSupport = raidSupport(state.enemies);
 			assignRaidPatrols(state.mission, state.enemies);
 		}
 	}
@@ -373,8 +376,13 @@ export const combatTargets = function (state: CombatStateView): CombatTarget[] {
 	return targets;
 };
 const spottedTarget = function (state: CombatStateView, target: CombatTarget) { return pointInSquadSight(state, target.body); };
-export const playerCombatTargets = function (state: CombatStateView): CombatTarget[] {
-	return combatTargets(state).filter(function (target) { return spottedTarget(state, target); });
+// Direct aim can hit yard equipment. Leave it out of squad orders, sensors
+// and automatic target selection so a crate never competes with a combatant.
+export const playerCombatTargets = function (state: CombatStateView, includeScenery = false): CombatTarget[] {
+	return combatTargets(state).filter(function (target) {
+		if (target.kind === 'enemy' && target.body.batteryOffline) return false;
+		return (includeScenery || target.kind !== 'post' || !target.body.scenery) && spottedTarget(state, target);
+	});
 };
 export const distance = function (a: Point, b: Point) { return Math.hypot(a.x - b.x, a.y - b.y); };
 export const angleDelta = function (from: number, to: number) { return Math.atan2(Math.sin(to - from), Math.cos(to - from)); };
@@ -567,7 +575,7 @@ const projectileContacts = function (targets: readonly CombatTarget[], terrain: 
 // The same hit volumes govern mouse acquisition and impacts. Take the midpoint
 // inside the foremost volume so the sights stay on the cursor at any elevation.
 export const reticleContact = function (state: CombatStateView, ray: { start: SpatialPoint; end: SpatialPoint }) {
-	const contacts = projectileContacts(playerCombatTargets(state), state.mission?.map.terrain);
+	const contacts = projectileContacts(playerCombatTargets(state, true), state.mission?.map.terrain);
 	const hit = firstHit3D(hitSegment(ray.start, ray.end), volumeTargets(contacts), { tieTolerance: hitFractionTolerance });
 	if (!hit) return undefined;
 	const { id: target, fraction } = hit;
@@ -628,9 +636,9 @@ export const coneTarget = function (state: CombatStateView, inRange: (point: Poi
 	let best: CombatTarget | undefined;
 	let angle = Infinity;
 	let range = Infinity;
-	for (const target of playerCombatTargets(state)) {
-		// Posts follow the primary contacts. Direct cursor hits still win in mouseAim.
-		if (target.kind === 'post' && best && best.kind !== 'post') break;
+	for (const target of playerCombatTargets(state, true)) {
+		// Combatants precede posts, and scenery is surveyed last.
+		if (target.kind === 'post' && best && (best.kind !== 'post' || target.body.scenery && !best.body.scenery)) break;
 		const { body } = target;
 		if (!inFiringArc(p, p.angle, body)) continue;
 		const delta = assistAngle(p, body, conePoint(state, target), bearing);
@@ -917,14 +925,20 @@ const destroyRoutePost = function (state: CombatStateView, post: RoutePost) {
 		state.events.push('impact');
 		return;
 	}
-	burst(state, origin, post.kind === 'fuel' ? FUEL_BLAST_RADIUS : 42, '#ffab62');
+	const fuel = post.kind === 'fuel' || post.kind === 'cistern';
+	burst(state, origin, fuel ? FUEL_BLAST_RADIUS : 42, '#ffab62');
 	state.events.push('explosion');
-	if (post.kind !== 'fuel') return;
+	if (!fuel) return;
 	// A single hit on the tanks can clear the lightly built positions around them.
 	for (const nearby of state.mission?.routePosts ?? []) {
 		if (nearby.hp <= 0 || distance(post, nearby) > FUEL_BLAST_RADIUS) continue;
 		if (terrain && terrainShotFraction(terrain, origin, routePostVolume(nearby, terrain)) !== undefined) continue;
 		destroyRoutePost(state, nearby);
+	}
+};
+const wreckScenery = function (state: CombatStateView, origin: Point, radius: number) {
+	for (const post of state.mission?.routePosts ?? []) {
+		if (post.scenery && post.hp > 0 && distance(post, origin) <= radius) destroyRoutePost(state, post);
 	}
 };
 const hurtTarget = function (state: CombatStateView, target: CombatTarget, damage: number, from: Point, playerFire = true, incoming?: SpatialPoint, called?: ArmTrack) {
@@ -937,7 +951,7 @@ const hurtTarget = function (state: CombatStateView, target: CombatTarget, damag
 	}
 	const body = target.body;
 	if (body.hp <= 0) return;
-	if (playerFire) state.stats.damageDealt += Math.min(body.hp, damage);
+	if (playerFire && !(target.kind === 'post' && target.body.scenery)) state.stats.damageDealt += Math.min(body.hp, damage);
 	body.hp = Math.max(0, body.hp - damage);
 	if (body.hp > 0) return;
 	if (target.kind === 'post') { destroyRoutePost(state, target.body); return; }
@@ -947,6 +961,7 @@ const hurtTarget = function (state: CombatStateView, target: CombatTarget, damag
 		if (!site || site.hp <= 0) return;
 		structure.breachedAt = state.time;
 		burst(state, structure, 112, '#ff6336');
+		wreckScenery(state, structure, 112);
 		const loss = Math.min(site.hp, site.maxHp * RAID_BREACH_FRACTION);
 		site.hp -= loss;
 		if (playerFire) state.stats.damageDealt += loss;
@@ -962,6 +977,7 @@ const hurtTarget = function (state: CombatStateView, target: CombatTarget, damag
 		const part = state.mission.raidWeakPoints.find(function (point) { return point.siteIndex === index; });
 		if (part) part.hp = 0;
 	}
+	if (state.mission?.raidTargets) wreckScenery(state, structure, 220);
 	burst(state, structure, 180, '#ffab62'); state.events.push('explosion'); state.stats.killScore += 1000;
 };
 const plateFeedback = function (state: CombatStateView, body: Point, turret: number) {
@@ -1894,7 +1910,7 @@ const fireRigWeapons = function (state: CombatStateView, input: TriggerInput, dt
 export const weaponsStep = function (state: CombatStateView, controls: Controls, dt: number) {
 	// Movement can carry the torso past a contact between sampling and firing.
 	const { targetId, ...unguided } = controls;
-	const input: Controls = targetId !== undefined && usesCone(controls.aim) && !playerCombatTargets(state).some(function (target) {
+	const input: Controls = targetId !== undefined && usesCone(controls.aim) && !playerCombatTargets(state, true).some(function (target) {
 		return target.id === targetId && coneAligned(state, controls.aim, target);
 	}) ? unguided : controls;
 	// Keep contact inspection responsive even when the mounts are offline.
@@ -2334,7 +2350,7 @@ export const spawningStep = function (state: CombatStateView, dt: number) {
 			spawn = { ...warning, x: release.x, y: release.y };
 		}
 		const enemy = createEnemy(state, spawn, warning.rosterIndex);
-		if (mission?.warzone) enemy.engaged = true;
+		if (mission?.warzone || mission?.raidSupport) enemy.engaged = true;
 		if (entry) {
 			enemy.entry = entry.end;
 			enemy.hullAngle = enemy.angle = Math.atan2(entry.end.y - entry.start.y, entry.end.x - entry.start.x);
@@ -2851,6 +2867,7 @@ export const enemiesStep = function (state: CombatStateView, dt: number) {
 			enemy.angle = turnTorso(enemy.hullAngle, enemy.angle, enemy.angle, 0);
 		}
 		if (enemy.kind === 'artillery') {
+			if (!batteryReady(mission, enemy, state.time)) { delete enemy.artilleryAim; continue; }
 			operateEmplacement(state, enemy, closestRig(p, squadmates, enemy), mounts[0], dt, cycleDt);
 			continue;
 		}
@@ -3348,6 +3365,7 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			}
 			advanceConvoy(convoy, mission.map.convoyRoute, p, dt);
 		}
+		const previous = mission.progress;
 		if (mission.meridian?.operation === 'deed') {
 			if (mission.defenseArrivalRadius === undefined) mission.progress = Math.min(mission.required, mission.progress + dt);
 		} else if (!mission.warzone) mission.progress = mission.convoy ? mission.convoy.haulers.filter(function (hauler) { return hauler.delivered; }).length
@@ -3355,6 +3373,13 @@ export const outcomeStep = function (state: CombatStateView, dt: number) {
 			: mission.captureSites ? mission.captureSites.filter(function (site) { return site.complete; }).length
 			: mission.contract.kind === 'demolition' ? Number(mission.structure?.hp === 0)
 			: mission.contract.kind === 'assassination' ? Number(mission.targetId !== undefined && !state.enemies.some(function (enemy) { return enemy.id === mission.targetId; })) : state.kills;
+		if (mission.raidSupport && mission.stage === 'active' && previous !== mission.progress) {
+			respondToRaid(state, function (spawn) {
+				if (!queueReinforcements(state, [spawn], 5, state.time)) return false;
+				state.spawned++;
+				return true;
+			});
+		}
 		if (mission.stage === 'active' && mission.acquisitionTime !== undefined) {
 			mission.acquisitionTime = Math.max(0, mission.acquisitionTime - dt);
 			if (mission.acquisitionTime === 0) { state.outcome = 'lost'; state.events.push('defeat'); return; }

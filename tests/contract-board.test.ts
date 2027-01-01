@@ -38,7 +38,7 @@ test('stocked offers honor extreme faction pay without re-pricing their terms af
 });
 
 test.each([
-	['recovery', 'reserveFlight'], ['assassination', 'commanderTransfer'], ['clearance', 'warzone'],
+	['recovery', 'reserveFlight'], ['assassination', 'commanderTransfer'], ['clearance', 'warzone'], ['raid', 'supplyLines'],
 ] as const)('%s preserves the quoted %s terms across staging, reload and settlement', function (kind, flag) {
 	const findPosting = function (variant: boolean) {
 		for (let seed = 0; seed < 256; seed++) {

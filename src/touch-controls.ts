@@ -12,7 +12,7 @@ export const isContactVisible = function ({ x, y }: Point, width: number, height
 		&& !obstructions.some(function (rect) { return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom; });
 };
 export const visibleTouchContacts = function (state: CombatStateView, project: (point: Point, elevation: number) => Point, width: number, height: number, obstructions: readonly ScreenRect[]): TouchContact[] {
-	const contacts = playerCombatTargets(state).map(function (target): TouchContact {
+	const contacts = playerCombatTargets(state, true).map(function (target): TouchContact {
 		if (target.kind === 'post') {
 			const profile = getRoutePostProfile(target.body.kind);
 			return { id: target.id, point: target.body, screen: project(target.body, profile.height / 2), label: profile.label.toUpperCase() };
@@ -67,7 +67,7 @@ export const createTouchTargeting = function () {
 			if (id === undefined) return undefined;
 			// Several fixed steps can run after one input poll. A kill can
 			// remove a contact's entity before the next step samples aim.
-			const contact = playerCombatTargets(state).find(function (candidate) { return candidate.id === id; });
+			const contact = playerCombatTargets(state, true).find(function (candidate) { return candidate.id === id; });
 			if (!contact) { clear(); return undefined; }
 			return { id: contact.id, point: { x: contact.body.x, y: contact.body.y } };
 		},

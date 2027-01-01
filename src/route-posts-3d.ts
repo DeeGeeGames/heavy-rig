@@ -50,6 +50,40 @@ const castings = function () {
 		}
 	}
 
+	const parked = truck.clone();
+	parked.name = 'cargo-truck'; template.add(parked);
+	box(parked, 'canvas', trim, -10, 16, 0, 18, 13, 19);
+	for (const x of [-16, -5]) box(parked, 'strap', dark, x, 16, 0, 1.8, 14, 20);
+
+	const crates = group(template, 'supply-stack');
+	box(crates, 'pallet', dark, 0, 2, 0, 34, 4, 26);
+	for (const [x, y] of [[-8, 9], [8, 9], [2, 19]] as const) {
+		box(crates, 'case', steel, x, y, 0, 15, 10, 23);
+		for (const z of [-7, 7]) box(crates, 'tie-down', trim, x, y, z, 16, 11, 2);
+	}
+	const cistern = group(template, 'diesel-bowser');
+	cylinder(cistern, 'tank', 13, 38, accent, 0, 16, 0, 'x');
+	for (const x of [-13, 13]) {
+		cylinder(cistern, 'band', 13.5, 4, trim, x, 16, 0, 'x');
+		box(cistern, 'cradle', dark, x, 3, 0, 6, 7, 26);
+	}
+	cylinder(cistern, 'cap', 5, 4, dark, 0, 29, 0);
+
+	const tower = group(template, 'guard-tower');
+	for (const z of [-10, 10]) for (const x of [-10, 10]) {
+		box(tower, 'leg', dark, x, 23, z, 3, 50, 3);
+		beam(tower, 'brace', steel, [x, 5, z], [-x, 43, z], 2, 2);
+	}
+	box(tower, 'platform', dark, 0, 46, 0, 32, 5, 32);
+	box(tower, 'blind', steel, 0, 52, 0, 26, 8, 26);
+	box(tower, 'windows', glass, 0, 59, 0, 23, 6, 23);
+	box(tower, 'canopy', dark, 0, 65, 0, 33, 4, 33);
+
+	const aerial = group(template, 'field-antenna');
+	box(aerial, 'transceiver', dark, 0, 7, 0, 21, 14, 18);
+	cylinder(aerial, 'pole', 2, 29, trim, 0, 28, 0);
+	for (const side of [-1, 1]) box(aerial, 'panel', steel, side * 5, 33, 0, 5, 16, 9);
+
 	const radio = group(template, 'signal-mast');
 	box(radio, 'equipment-hut', steel, 0, 8, 0, 28, 18, 25);
 	box(radio, 'striped-roof', accent, 0, 17, 0, 30, 3, 27);
@@ -97,7 +131,7 @@ const castings = function () {
 	cylinder(rubble, 'broken-pipe', 2, 17, dark, -3, 4, -8, 'x').rotation.z += .5;
 	parts.batch(template);
 	finishMiniature(template, 'armor');
-	return { nest, gun, truck, radio, beacon, fuel, infantry, leg, rubble, dispose: parts.dispose };
+	return { nest, gun, truck, radio, beacon, fuel, infantry, leg, rubble, parked, crates, cistern, tower, aerial, dispose: parts.dispose };
 };
 
 // The three riflemen share one contact. They spread within its footprint when

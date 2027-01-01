@@ -207,6 +207,7 @@ export const createCombatRuntime = function () {
 				if (mission?.routePosts) mission.routePosts = mission.routePosts.map(function (post) { return { ...post }; });
 				if (mission?.raidTargets) mission.raidTargets = mission.raidTargets.map(function (site) { return { ...site }; });
 				if (mission?.raidWeakPoints) mission.raidWeakPoints = mission.raidWeakPoints.map(function (part) { return { ...part }; });
+				if (mission?.raidSupport) mission.raidSupport = { ...mission.raidSupport };
 				if (mission?.fog) mission.fog = { ...mission.fog, lastSeen: mission.fog.lastSeen.slice(),
 					...(mission.fog.nightLit ? { nightLit: mission.fog.nightLit.slice() } : {}) };
 				const snapshot = { ...initial, mission, player: { ...initial.player }, enemies: initial.enemies.map(function (enemy) { return { ...enemy }; }), shots: [...initial.shots], effects: [...initial.effects], warnings: initial.warnings.map(function (warning) { return { ...warning }; }), strikes: [...initial.strikes], wrecks: [...initial.wrecks] };

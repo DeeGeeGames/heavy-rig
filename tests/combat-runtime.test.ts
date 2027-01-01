@@ -653,6 +653,9 @@ test('Raid chain blasts damage only their own site, award one destruction and re
 		expect(stack.breachedAt).toBeUndefined();
 		expect(transformer.breachedAt).toBeDefined();
 		expect(mission.progress).toBe(3);
+		const yard = mission.routePosts?.filter(function (post) { return post.scenery && distance(post, farm) <= 220; });
+		expect(yard?.length).toBeGreaterThan(0);
+		expect(yard?.every(function (post) { return post.hp === 0; })).toBe(true);
 		expect(mission.stage).toBe('active');
 		expect(combatTargets(state).filter(function (t) { return t.kind === 'structure'; }).map(function (t) { return t.body; })).toEqual([pumps, junction]);
 		hit(pumps);
@@ -662,6 +665,77 @@ test('Raid chain blasts damage only their own site, award one destruction and re
 		expect(state.kills).toBe(0);
 		const replay = combat.attach(initial);
 		expect(combatTargets(replay).filter(function (t) { return t.kind === 'structure'; })).toHaveLength(8);
+	} finally { await world.dispose(); }
+});
+
+test('Supply Lines commits only surviving reserves and patrols, including simultaneous site losses and replay', async function () {
+	const initial = createSituationMission({ kind: 'raid', supplyLines: true, planetId: 'meridian', tier: 2, frame: 'kestrel', wing: [] }, 317, 'standard');
+	const { world, combat, state } = await harness(initial);
+	try {
+		const [farm, depot, station] = state.mission?.raidTargets ?? [];
+		if (!farm || !depot || !station) throw new Error('Missing Raid targets');
+		farm.hp = 0;
+		world.update(1 / 60);
+		expect(state.warnings.map(function (w) { return w.kind; })).toEqual(['helicopter']);
+		station.hp = 0;
+		world.update(1 / 60);
+		depot.hp = 0;
+		world.update(1 / 60);
+		expect(state.warnings.map(function (w) { return w.kind; })).toEqual(['helicopter', 'tank']);
+
+		const replay = combat.attach(initial);
+		const [, nextDepot, nextStation, pumps] = replay.mission?.raidTargets ?? [];
+		if (!nextDepot || !nextStation || !pumps) throw new Error('Missing replayed Raid targets');
+		pumps.hp = nextStation.hp = 0;
+		combat.setEnabled(true);
+		world.update(1 / 60);
+		// The reserve and first air patrol get through. The pumps deny the tank.
+		expect(replay.warnings.map(function (w) { return w.kind; })).toEqual(['helicopter', 'helicopter']);
+		const restart = combat.attach(initial);
+		const [lastFarm, lastDepot] = restart.mission?.raidTargets ?? [];
+		if (!lastFarm || !lastDepot) throw new Error('Missing supply installations');
+		lastFarm.hp = lastDepot.hp = 0;
+		combat.setEnabled(true);
+		world.update(1 / 60);
+		expect(restart.warnings).toHaveLength(0);
+	} finally { await world.dispose(); }
+});
+
+test('the transfer station silences only its linked guns, clears scout markers and leaves committed shells in flight', async function () {
+	const initial = createSituationMission({ kind: 'raid', supplyLines: true, planetId: 'meridian', tier: 4, frame: 'kestrel', wing: [] }, 0, 'standard');
+	const { world, state } = await harness(initial);
+	try {
+		const mission = state.mission;
+		const [farm, , station] = mission?.raidTargets ?? [];
+		const guns = state.enemies.filter(function (enemy) { return enemy.kind === 'artillery'; });
+		const linked = guns.find(function (gun) { return mission?.raidSupport?.battery.includes(gun.id); });
+		const independent = guns.find(function (gun) { return !mission?.raidSupport?.battery.includes(gun.id); });
+		if (!mission || !farm || !station || !linked || !independent) throw new Error('Missing Raid battery');
+		mission.intel = createBattlefieldIntel([linked]);
+		const advance = function (ticks: number) {
+			for (let i = 0; i < ticks; i++) world.update(1 / 60);
+		};
+		advance(360);
+		expect(linked.artilleryAim).toBeUndefined();
+		expect(pendingSearchWaypoints(state)).toHaveLength(1);
+		farm.hp = 0;
+		const firing = function () { return state.strikes.some(function (strike) { return strike.owner === linked.id; }); };
+		for (let i = 0; i < 600 && !firing(); i++) advance(1);
+		expect(firing()).toBe(true);
+		station.hp = 0;
+		advance(1);
+		expect(firing()).toBe(true);
+		expect(pendingSearchWaypoints(state)).toHaveLength(0);
+		expect(linked.hp).toBe(linked.maxHp);
+		expect(state.kills).toBe(0);
+		advance(130);
+		let independentFire = false;
+		for (let i = 0; i < 600; i++) {
+			advance(1);
+			if (state.strikes.some(function (strike) { return strike.owner === independent.id; })) independentFire = true;
+			if (firing()) throw new Error('A linked gun fired after the station fell');
+		}
+		expect(independentFire).toBe(true);
 	} finally { await world.dispose(); }
 });
 

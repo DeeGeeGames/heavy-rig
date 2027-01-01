@@ -1166,7 +1166,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			transition(navigation.resume(), function () {
 				syncScreen();
 				if (pausedTargetId === undefined || inputMode !== 'touch' || !companies.openForPlay || !campaign.deployed || training || escape) return;
-				const target = playerCombatTargets(state).find(function (contact) { return contact.id === pausedTargetId; });
+				const target = playerCombatTargets(state, true).find(function (contact) { return contact.id === pausedTargetId; });
 				if (!target) return;
 				acquiredTargetId = target.id; touchTargeting.track(target.id);
 				aimMode = 'touch'; pointer = undefined;
@@ -3038,7 +3038,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		const bayPractice = bayLesson?.practice(state, inputMode);
 		const bayHeatDrill = isBayHeatStage(bayLesson?.stage);
 		const sprinting = playing() && Boolean(p.sprinting) && !p.overheated;
-		const contact = p.targetId === undefined ? undefined : playerCombatTargets(state).find(function (target) { return target.id === p.targetId; });
+		const contact = p.targetId === undefined ? undefined : playerCombatTargets(state, true).find(function (target) { return target.id === p.targetId; });
 		const closeMissileTarget = contact !== undefined && insideMissileMinimumRange(distance(p, contact.body));
 		const armedSlots = new Set([...armedTouchTriggers].flatMap(fireGroups.members));
 		const armedMounts = fireGroups.rows.filter(function (row) { return armedSlots.has(row.slot) && usableMount(row.mount); });
@@ -3670,7 +3670,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			setHudText(touchTargetStatus, state.player.overheated ? 'WEAPONS OFFLINE'
 				: locked ? `TRACKING / ${locked.label}` : touchTracking ? 'TRACKING / OFF SCREEN'
 				: aimMode === 'touch' ? touchFacing.active() ? 'FACING LOCK / TAP BOX' : 'FORWARD / TAP TO AIM' : 'MANUAL / TAP A HOSTILE');
-			const noContacts = !contacts.length && !playerCombatTargets(state).length;
+			const noContacts = !playerCombatTargets(state).length;
 			for (const action of ['touch-nearest', 'touch-next'] as const) element(action).toggleAttribute('disabled', noContacts);
 		} else world.disableSystemGroup(presentation.rendererGroup);
 	});

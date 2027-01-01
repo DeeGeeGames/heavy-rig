@@ -15,6 +15,7 @@ import { ARENA, isEnemyMech, playerFiringSolution, artilleryAimStatus, missileTr
 import { isPriorityTarget, missionStructures, EXTRACTION_RADIUS, EXTRACTION_SECONDS, CAPTURE_RADIUS, RECOVERY_SECONDS, BEACON_SECONDS } from './missions';
 import { missionFacilityName, missionSiteName } from './mission-site-labels';
 import { RAID_WEAK_HEIGHT, RAID_WEAK_RADIUS } from './raid';
+import { raidSiteRole } from './raid-support';
 import { huntingFlint } from './meridian-field';
 import { getRoutePostProfile, isRoutePostKind, RADIO_SECONDS } from './route-posts';
 import { drawTacticalRadar, fieldContacts, spottedPosts } from './tactical-radar';
@@ -211,7 +212,9 @@ export const missionNavigations = function (state: CombatStateView, enemies = fi
 	if (mission.meridian?.operation === 'title') return [{ point: mission.map.objective, label: 'REGISTRY', color: '#ffd199' }];
 	const kind = mission.contract.kind;
 	if (mission.raidTargets) return mission.raidTargets.flatMap(function (site, index) {
-		return site.hp > 0 ? [{ point: site, label: `RAID ${index + 1}`, color: '#ffd199', showInView: !pointInSquadSight(state, site) }] : [];
+		const role = raidSiteRole(mission, index);
+		const label = role ? `#${index + 1} ${role.toUpperCase()}` : `RAID ${index + 1}`;
+		return site.hp > 0 ? [{ point: site, label, color: '#ffd199', showInView: !pointInSquadSight(state, site) }] : [];
 	});
 	if (mission.captureSites) return mission.captureSites.flatMap(function (site, index) {
 		return site.complete ? [] : [zone(site, kind === 'recovery' ? 'CACHE' : `BEACON ${index + 1}`, '#ffd199', site.holdTime, kind === 'recovery' ? RECOVERY_SECONDS : BEACON_SECONDS, CAPTURE_RADIUS)];
@@ -341,8 +344,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		ctx.restore();
 	}
 	const objectiveMarkerBounds: ScreenRect[] = [...(options.obstructions ?? [])];
-	const text = function (content: string, point: Point, elevation: number, color: string, size = 10, offsetY = 0) {
-		if (!showInfo) return;
+	const text = function (content: string, point: Point, elevation: number, color: string, size = 10, offsetY = 0, force = false) {
+		if (!showInfo && !force) return;
 		const anchor = at(point, elevation);
 		// Row spacing is screen-relative, including when a close-up fills the view.
 		const fontSize = minimumText + Math.max(0, size - 10);
@@ -436,10 +439,13 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const top = id === selectedStructure?.id && facilityReticle?.guided ? Math.max(silhouetteHeight, 45 + facilityReticle.labelOffset / scale) : silhouetteHeight;
 		const sent = mission?.reserveFlight?.status === 'inbound' || mission?.reserveFlight?.status === 'eliminated';
 		const standing = sent ? 'TRANSMITTER / SIGNAL SENT' : siteName ?? (mission?.contract.kind === 'raid' ? `RAID SITE ${index + 1}` : 'TARGET FACILITY');
-		const destroyed = siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED';
+		const response = mission?.raidSupport?.response;
+		// Keep the result visible at the wreck even when damage warnings take over the HUD.
+		const effect = response && state.time - response.time < 5 ? response.effects.get(index) : undefined;
+		const destroyed = effect?.toUpperCase() ?? (siteName ? `${siteName} / DESTROYED` : 'FACILITY DESTROYED');
 		const label = facility.hp > 0 ? `${standing} / ${Math.ceil(facility.hp / facility.maxHp * 100)}%` : destroyed;
 		const labelHeight = raidLabelHeight(facility, top, label);
-		text(label, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11);
+		text(label, facility, labelHeight, facility.hp > 0 ? '#ffd199' : '#a5b6ac', 11, 0, !!effect);
 		const bar = at(facility, labelHeight - 10);
 		fieldBar(ctx, bar, 84, facility.hp / facility.maxHp, '#e5a778', 4);
 		if (!showInfo && facility !== selectedFacility) facilityPins.set(facility, { x: bar.x, y: bar.y - 18 });
@@ -484,6 +490,8 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		return edge ? { x: edge.point.x - Math.cos(edge.angle) * 52, y: edge.point.y - Math.sin(edge.angle) * 32 } : anchor;
 	};
 	const posts = spottedPosts(state);
+	const scenery = mission?.routePosts?.find(function (post) { return post.scenery && post.id === state.player.targetId && post.hp > 0; });
+	if (scenery && pointInSquadSight(state, scenery)) posts.push(scenery);
 	const selectedPost = posts.find(function (post) { return post.id === state.player.targetId; });
 	for (const post of posts) {
 		const { height, radius, label } = getRoutePostProfile(post.kind);
@@ -536,6 +544,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		else drawCharge(state.player, 0, anchor);
 	}
 	const strikes = state.strikes.filter(function (strike) { return strike.friendly || pointInSquadSight(state, strike); });
+	if (showInfo && mission?.raidSupport) for (const gun of state.enemies) {
+		if (gun.batteryOffline && pointInSquadSight(state, gun)) text('GUN OFFLINE', gun, 100, '#a5b6ac');
+	}
 	for (const enemy of enemies) {
 		const defense = getEnemyDefense(state, enemy);
 		const vehicle = enemy.kind === 'tank' || enemy.kind === 'helicopter' || enemy.kind === 'vtol' || isFixedEmplacement(enemy.kind);
@@ -546,6 +557,9 @@ export const drawOverlay = function (ctx: CanvasRenderingContext2D, width: numbe
 		const anchor = at(enemy, labelHeight);
 		const marked = showInfo && targetMarked(state, enemy.id);
 		const jammed = showInfo && isJammed(state, enemy, true);
+		if (mission?.raidSupport?.battery.includes(enemy.id)) {
+			text('STATION LINK', enemy, labelHeight, '#ffb399', 10, -(marked || jammed ? 2 : 1) * (minimumText + 6) / scale);
+		}
 		if (enemy.windup || enemy.reactor?.overheated && isEnemyMech(enemy)) {
 			const rows = showInfo ? 2.5 + (marked || jammed ? 1 : 0) : 1;
 			const position = { x: anchor.x, y: anchor.y - rows * (minimumText + 6) };

@@ -10,7 +10,13 @@ import type { SpatialPoint } from './weapon-rig';
 export const RADIO_SECONDS = 4;
 export const FUEL_BLAST_RADIUS = 100;
 
+const fragile = { scenery: true, hp: 4, range: 0, gun: undefined } as const;
 const profiles = {
+	parked: { label: 'Cargo truck', radius: 22, height: 23, ...fragile },
+	cistern: { label: 'Fuel tank', radius: 24, height: 30, ...fragile },
+	tower: { label: 'Guard tower', radius: 20, height: 68, ...fragile },
+	crates: { label: 'Supplies', radius: 21, height: 23, ...fragile },
+	aerial: { label: 'Field antenna', radius: 16, height: 43, ...fragile },
 	nest: { label: 'MG nest', radius: 24, height: 30, hp: 32, range: 360, gun: { height: 23, reach: 22, damage: .22 } },
 	infantry: { label: 'Infantry', radius: 26, height: 16, hp: 12, range: 260, gun: { height: 10, reach: 8, damage: .12 } },
 	truck: { label: 'Patrol truck', radius: 21, height: 25, hp: 34, range: 320, gun: { height: 20, reach: 16, damage: .18 } },
@@ -27,6 +33,7 @@ export const getRoutePostProfile = function <K extends RoutePostKind>(kind: K) {
 export interface RoutePost extends Point {
 	readonly id: number;
 	readonly kind: RoutePostKind;
+	readonly scenery?: true;
 	readonly maxHp: number;
 	hp: number;
 	facing: number;
@@ -48,6 +55,7 @@ export const createRoutePost = function (id: number, placement: RoutePostPlaceme
 	const { hp } = profiles[kind];
 	return {
 		id, kind, x, y, facing, angle: facing, hp, maxHp: hp, flash: 0, cooldown: 0, round: 0, scatter: 0, alarm: 0,
+		...('scenery' in profiles[kind] ? { scenery: true } : {}),
 		...(patrolEnd ? { patrol: { start: { x, y }, end: patrolEnd } } : {}),
 	};
 };
@@ -130,6 +138,10 @@ interface Approach {
 export const operateRoutePost = function (post: RoutePost, { mission, rigs, enemies, time, dt, damageScale }: Approach): Shot | 'overrun' | undefined {
 	const { terrain, timeOfDay } = mission.map;
 	const profile = profiles[post.kind];
+	if (post.scenery) {
+		if (rigs.some(function (rig) { return separation(post, rig) < RIG_RADIUS + profile.radius * .55; })) return 'overrun';
+		return;
+	}
 	post.flash = Math.max(0, post.flash - dt);
 	post.cooldown = Math.max(0, post.cooldown - dt);
 	advancePatrol(post, dt);

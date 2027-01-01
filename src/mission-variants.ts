@@ -4,9 +4,12 @@ import { RESERVE_BRIEFING, RESERVE_TITLE } from './recovery-reserve';
 import { WARZONE_TITLE, warzoneBriefing } from './warzone';
 import { mixSeed } from './universe';
 import { duelBriefing } from './duel';
+import { supplyLinesBriefing } from './raid-support';
 
 // The board, saved agreements and Instant Action use the same variant terms.
 export const MISSION_VARIANTS = [
+	{ kind: 'raid', flag: 'supplyLines', choice: 'supply-lines', label: 'supply lines',
+		salt: 0x53555050, title: 'Cut the supply lines', briefing: supplyLinesBriefing },
 	{ kind: 'recovery', flag: 'reserveFlight', choice: 'reserve-recovery', label: 'reserve flight',
 		salt: 0x52455356, title: RESERVE_TITLE, briefing: function () { return RESERVE_BRIEFING; } },
 	{ kind: 'assassination', flag: 'commanderTransfer', choice: 'commander-transfer', label: 'commander transfer',
