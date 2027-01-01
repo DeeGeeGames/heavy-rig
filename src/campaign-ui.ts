@@ -682,5 +682,6 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 		{ id: 'factions', label: 'Standings', panes: ['factions'] },
 		{ id: 'journal', label: 'Company log', panes: ['journal'] },
 		{ id: 'record', label: 'Company record', parentTab: 'journal', panes: ['record'] },
+		{ id: 'mission-history', label: 'Mission history', parentTab: 'journal', panes: ['mission-history'] },
 	]);
 };

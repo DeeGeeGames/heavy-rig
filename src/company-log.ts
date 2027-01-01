@@ -6,9 +6,10 @@ import type { ShipScreen } from './company-ui';
 import { CARRIER_PRICE, COMMAND_LEAD_WINS, carrierName, type CarrierId } from './carriers';
 import { deploymentIssue, getOwnedMech, monthlyUpkeep, nextUpkeepDay, UPKEEP_MONTH_DAYS } from './company';
 import { leadDestination, leadInstruction, leadStep, missionLeads, trackedLead, yardCall, type MissionLead } from './mission-leads';
+import { leadProgress, missionHistory, rollText, type MissionRecord } from './mission-history';
 import { contactMessage, contactPortrait } from './mission-contact-ui';
 import { getChainStatus, storyProgress } from './contract-chains';
-import type { PlanetId } from './campaign-types';
+import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { createOrbitDisc } from './orbit-plate';
 import { ref } from 'lit-html/directives/ref.js';
 import { secondSeat } from './charter';
@@ -17,7 +18,7 @@ import { deploymentFee, deploymentSummary } from './deployment-fees';
 import { offensives } from './fronts';
 import { infestationSites, invasionBulletin } from './infestation';
 import { getContact } from './mission-contacts';
-import { getRecruitOffers } from './pilots';
+import { getPilot, getRecruitOffers } from './pilots';
 import { companyRank, reputationProgress } from './reputation';
 import { rigName, spentPoints, type RigId } from './rigs';
 import { getPlanet, tripDays } from './universe';
@@ -67,6 +68,17 @@ const operationalObjective = function (ship: Campaign, id: CarrierId, signed: Ob
 	return undefined;
 };
 
+const bestFieldLead = function (company: Campaign) {
+	let wins = 0, name = '';
+	for (const id of company.pilots) {
+		const total = company.leadWins?.[id] ?? 0;
+		if (id === 'player' || total <= wins) continue;
+		wins = total;
+		name = getPilot(id).callsign;
+	}
+	return { wins, name };
+};
+
 const automaticObjective = function (ship: Campaign, id: CarrierId): Objective {
 	const report = { screen: 'starmap', view: 'fronts', action: 'War reports' } as const;
 	const yard = !ship.active && id === 'wayfarer' && ship.mode === 'career' && ship.planetId === 'meridian';
@@ -91,8 +103,9 @@ const automaticObjective = function (ship: Campaign, id: CarrierId): Objective {
 		detail: 'Turn on Difficulty in the Starmap. Look for Eligible in a secure interior for Tier 1–2 work. Check Contracts after arrival.',
 		action: 'Find work' };
 	if (ship.pilots.length > 1 && !ship.carriers?.length) {
-		const leads = Math.max(...ship.pilots.map(function (pilot) { return ship.leadWins?.[pilot] ?? 0; }));
-		if (leads < COMMAND_LEAD_WINS) return { ...board, title: 'Train a field lead · ' + leads + '/' + COMMAND_LEAD_WINS, detail: 'Stage a job without yourself and select a field lead. Three successful commands qualify a pilot to captain a carrier.' };
+		const { name, wins } = bestFieldLead(ship);
+		if (wins < COMMAND_LEAD_WINS) return { ...board, title: 'Train a field lead · ' + wins + '/' + COMMAND_LEAD_WINS,
+			detail: (name ? 'Best lead · ' + name + '. ' : '') + 'Send a squad without yourself. The same field lead must win three missions to captain a carrier.' };
 		if (ship.credits >= CARRIER_PRICE) return { ...fleet, title: 'Commission a second ship', detail: 'Set aside a rig, pod and operating funds for the new commander. Transfer them before the ships part ways.' };
 	}
 	const next = offensives(ship)[0];
@@ -121,9 +134,36 @@ const departureAdvice = function (ship: Campaign) {
 	];
 };
 
+const missionEntry = function (mission: MissionRecord) {
+	const { day, contract, outcome, shipId, crew, squad, lead, netPay, companyReputation } = mission;
+	const command = crew ? lead ? 'Field lead · ' + getPilot(lead.pilotId).callsign : 'Crew-led · Lead unavailable'
+		: !squad ? 'Player-led' : squad.length === 1 ? 'Player solo' : 'Player with wing';
+	return html`<article class="mission-entry" data-outcome=${outcome}>
+		<div class="mission-day">Day ${day}<strong>${outcome}</strong></div>
+		<div><b>${contract.title}</b>
+			<span>${getPlanet(contract.planetId).name} · T${contract.tier} ${MISSION_NAMES[contract.kind]} · ${carrierName(shipId)}</span>
+			<span>${squad?.map(function (member) { return getPilot(member.pilotId).callsign + ' / ' + rigName(member.frameId) + ' ' + member.integrity + '%'; }).join(' · ') ?? 'Squad unavailable'}</span>
+		</div>
+		<div><b>${command}</b>
+			${lead ? html`<span class="mission-credit">${leadProgress(lead, outcome === 'won')}</span>` : crew ? nothing : html`<span>No field lead credit</span>`}
+			<span>${netPay.toLocaleString()} CR net · ${companyReputation > 0 ? '+' : ''}${companyReputation} REP</span>
+		</div>
+		${crew ? html`<div class="mission-checks"><span>Objective ${rollText(crew.objective)}</span><span>Extraction ${rollText(crew.extraction)}</span></div>` : nothing}
+	</article>`;
+};
+
+const missionHistoryPane = function (root: HTMLElement, company: Campaign): WorkspacePane {
+	const entries = missionHistory(company);
+	const total = company.completed + company.failed;
+	return { id: 'mission-history', label: 'Mission history', actions: html`
+		<button @click=${function () { selectWorkspacePane(root, 'journal'); }}>← OBJECTIVES</button>
+		${total > entries.length ? html`<span class="mission-limit">Latest ${entries.length} of ${total} missions</span>` : nothing}`,
+		items: entries.length ? entries.map(missionEntry) : textItems(total ? 'Earlier mission reports are unavailable.' : 'Completed, failed and aborted contracts will appear here.') };
+};
+
 const companyRecord = function (root: HTMLElement, company: Campaign, ship: Campaign, actions: BridgeActions): WorkspacePane {
 	const history = company.history ?? [];
-	const lead = Math.max(0, ...company.pilots.map(function (pilot) { return company.leadWins?.[pilot] ?? 0; }));
+	const lead = bestFieldLead(company);
 	const yard = company.charter === 'accord' ? 'The Accord holds the lease.' : company.charter === 'freeholds' ? 'The yard belongs to its crews.'
 		: company.charter === 'recovered' ? 'The recorder is safe. Choose a side on Drywell.' : 'Optional recovery on Drywell. Bring the Wayfarer.';
 	return { id: 'record', label: 'Company record', actions: html`<button @click=${function () { selectWorkspacePane(root, 'journal'); }}>← OBJECTIVES</button>`, items: [
@@ -141,7 +181,7 @@ const companyRecord = function (root: HTMLElement, company: Campaign, ship: Camp
 		...textItems(`${company.completed} completed · ${company.failed} lost · ${company.carriers?.length ? (company.carriers.length + 1) + ' ships' : '1 ship'}. ${reputationProgress(company)}.`),
 		...(company.mode === 'career' ? textItems('Drywell yard · ' + yard) : []),
 		...textItems(`${carrierName(actions.shipId)} upkeep · ${monthlyUpkeep(ship).toLocaleString()} CR due day ${nextUpkeepDay(ship.day)}.`),
-		...(!company.carriers?.length ? textItems(`First carrier · ${company.credits.toLocaleString()} / ${CARRIER_PRICE.toLocaleString()} CR. Best field lead · ${lead} / ${COMMAND_LEAD_WINS} wins.`) : []),
+		...(!company.carriers?.length ? textItems(`First carrier · ${company.credits.toLocaleString()} / ${CARRIER_PRICE.toLocaleString()} CR. Best field lead · ${lead.name ? lead.name + ' · ' : ''}${lead.wins} / ${COMMAND_LEAD_WINS} wins.`) : []),
 		html`<h3>Service distinctions</h3>`,
 		...Object.entries(distinctions).map(function ([kind, title]) {
 			const earned = history.find(function (entry) { return entry.kind === kind; });
@@ -252,6 +292,7 @@ export const companyLog = function (root: HTMLElement, company: Campaign, ship: 
 	};
 	const journal: WorkspacePane = { id: 'journal', label: 'Objectives', scrollable: true, items: [
 		html`<div class="log-toolbar"><h3>Objectives · ${leads.length}</h3>
+			<button @click=${function (event: Event) { inspectWorkspacePane(root, 'mission-history', event.currentTarget); }}>MISSION HISTORY →</button>
 			<button @click=${function (event: Event) { inspectWorkspacePane(root, 'record', event.currentTarget); }}>COMPANY RECORD →</button></div>
 		${guidanceAlerts(alerts, open)}
 		<div class="lead-layout">
@@ -276,5 +317,5 @@ export const companyLog = function (root: HTMLElement, company: Campaign, ship: 
 			${reading ? leadDetail(ship, reading, actions) : html`<div class="log-empty"><h3>No ongoing leads</h3><p class="workspace-copy">New transmissions will appear here.</p></div>`}
 		</div>`,
 	] };
-	return [journal, companyRecord(root, company, ship, actions)];
+	return [journal, companyRecord(root, company, ship, actions), missionHistoryPane(root, company)];
 };

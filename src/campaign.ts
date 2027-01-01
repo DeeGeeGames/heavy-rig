@@ -9,6 +9,7 @@ import { ACQUISITION_SECONDS, acquisitionSeconds, isSavedFieldLayout, newFieldLa
 import type { Contract, FactionId, MissionKind, PlanetId } from './campaign-types';
 import type { MissionTier } from './reputation';
 import { trackedLead } from './mission-leads';
+import { missionHistory, MISSION_HISTORY_LIMIT, type MissionRecord } from './mission-history';
 import { parseSignals, storyFor, storyOffers, storyUpdate, storyProgress, createMeridianProgress, createOpeningProgress, getChainStatus, isAuthoredContract, MERIDIAN_FREIGHT, parseChainProgress, type ChainProgress } from './contract-chains';
 import { parseMeridianRecord, settleMeridian, type MeridianRecord } from './meridian-company';
 export { recordMeridianEscape, resolveBlackstepSalvage } from './meridian-company';
@@ -140,6 +141,7 @@ export interface Campaign extends CompanyState {
 	infestation?: Infestation;
 	directives?: Directives;
 	history?: readonly CompanyFirst[];
+	previousMissions?: readonly MissionRecord[];
 	charter?: Charter;
 	yardDelivery?: { rig: boolean; pod: boolean };
 	pilotService?: readonly PilotService[];
@@ -1006,7 +1008,8 @@ const endDay = function (departure: Campaign, campaign: Campaign, reports?: read
 		return front ? { ...report, front } : report;
 	});
 	const updated = returned.trackedLead && !trackedLead(returned) ? { ...returned, trackedLead: undefined } : returned;
-	return { ...awardDistinctions(updated, settled), lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
+	const previousMissions = missionHistory(departure).slice(0, Math.max(0, MISSION_HISTORY_LIMIT - settled.length));
+	return { ...awardDistinctions(updated, settled), previousMissions, lastResult: settled[0], lastOperationDay: reports ? settled : undefined };
 };
 
 const finishOperations = function (campaign: Campaign, won: boolean, aborted: boolean, claim?: WarzoneClaim, b17Destroyed = false, salvagedBuild?: RigBuild): Campaign {
@@ -1189,6 +1192,50 @@ const isCrewSquad = function (squad: unknown, extracted: boolean): squad is read
 		&& (!extracted || squad.some(function (member) { return member.integrity > 0; }));
 };
 
+const isMissionRecord = function (value: unknown, campaign: Campaign): value is MissionRecord {
+	if (!object(value) || !isInteger(value['day'], 2, campaign.day) || !isCarrierId(value['shipId'])) return false;
+	const contract = value['contract'];
+	if (!object(contract) || !isPlanetId(contract['planetId']) || !isMissionKind(contract['kind']) || !isMissionTier(contract['tier'])
+		|| typeof contract['id'] !== 'string' || contract['id'].length > 100 || typeof contract['title'] !== 'string' || contract['title'].length > 100) return false;
+	const won = value['outcome'] === 'won';
+	const rep = getMissionTier(contract['tier']).reputation;
+	if (!won && value['outcome'] !== 'failed' && value['outcome'] !== 'aborted'
+		|| !isInteger(value['netPay'], 0, won ? MAX_CREDITS : 0) || !isInteger(value['companyReputation'], won ? 0 : -rep, won ? 2 * rep : 0)) return false;
+	const squad = value['squad'], crew = value['crew'], lead = value['lead'];
+	if (crew === undefined) return lead === undefined && (squad === undefined || isDeployedSquad(squad));
+	if (!isCrewChecks(crew) || !isCrewSquad(squad, crew.extraction.passed) || value['outcome'] === 'aborted'
+		|| won !== (crew.objective.passed && crew.extraction.passed)) return false;
+	return lead === undefined || object(lead) && isPilotId(lead['pilotId']) && lead['pilotId'] !== 'player'
+		&& squad.some(function (member) { return member.pilotId === lead['pilotId']; })
+		&& isInteger(lead['wins'], Number(won), campaign.leadWins?.[lead['pilotId']] ?? 0);
+};
+
+const isPreviousMissions = function (value: unknown, campaign: Campaign): value is readonly MissionRecord[] {
+	const latest = missionHistory(campaign);
+	if (!Array.isArray(value) || value.length + latest.length > MISSION_HISTORY_LIMIT) return false;
+	// Work backwards from the roster. The first retained mission can start
+	// above zero after an upgrade or when older entries roll off the log.
+	const next = new Map<PilotId, { wins: number; won: boolean }>();
+	const consistentLead = function ({ lead, outcome }: MissionRecord) {
+		if (!lead) return true;
+		const { pilotId, wins } = lead;
+		const later = next.get(pilotId);
+		next.set(pilotId, { wins, won: outcome === 'won' });
+		return later ? Math.min(MAX_PILOT_WINS, wins + Number(later.won)) === later.wins : wins === (campaign.leadWins?.[pilotId] ?? 0);
+	};
+	if (!latest.every(consistentLead)) return false;
+	const seen = new Set<string>();
+	let day = (campaign.lastResult?.day ?? 1) - 1;
+	for (const entry of value) {
+		if (!isMissionRecord(entry, campaign) || entry.day > day || !consistentLead(entry)) return false;
+		day = entry.day;
+		const key = day + '/' + entry.contract.id;
+		if (seen.has(key)) return false;
+		seen.add(key);
+	}
+	return true;
+};
+
 const isCrewSortie = function (value: unknown): value is CrewSortie {
 	if (!object(value) || value['shipId'] !== undefined && !isCarrierId(value['shipId']) || !isContract(value['contract']) || requiresCommander(value['contract']) || !isTransportSelection(value['transportIds'])) return false;
 	if (!validContractTerms(value['terms'], value['contract'])) return false;
@@ -1225,7 +1272,7 @@ const isPilotWins = function (value: unknown): value is Partial<Record<PilotId, 
 const validCompanyPilots = function (campaign: Campaign): boolean {
 	const belongs = function (id: unknown) { return isCompanyPilotId(id, campaign); };
 	const lineup = function (seats: readonly PilotAssignment[]) { return seats.every(function ({ pilotId }) { return pilotId === null || belongs(pilotId); }); };
-	const report = function (result: CampaignResult) {
+	const report = function (result: CampaignResult | MissionRecord) {
 		return (!result.shipId || result.shipId === 'wayfarer' || (campaign.carriers ?? []).some(function (ship) { return ship.id === result.shipId; }))
 			&& (result.squad?.every(function (member) { return belongs(member.pilotId); }) ?? true);
 	};
@@ -1236,7 +1283,8 @@ const validCompanyPilots = function (campaign: Campaign): boolean {
 		&& Object.keys(campaign.pilotWins ?? {}).every(belongs)
 		&& Object.entries(campaign.leadWins ?? {}).every(function ([id, wins]) { return belongs(id) && wins !== undefined && wins <= (campaign.pilotWins?.[id] ?? 0); })
 		&& lineup(campaign.preferredLineup ?? []) && (campaign.operations ?? []).every(function (op) { return lineup(op.lineup); })
-		&& (!campaign.lastResult || report(campaign.lastResult)) && (campaign.lastOperationDay ?? []).every(report);
+		&& (!campaign.lastResult || report(campaign.lastResult)) && (campaign.lastOperationDay ?? []).every(report)
+		&& (campaign.previousMissions ?? []).every(report);
 };
 
 const sameContract = function (saved: Contract, generated: Contract): boolean {
@@ -1459,6 +1507,10 @@ export const parseSavedCompany = function (value: unknown): Campaign | undefined
 		if (value['history'] !== undefined) {
 			if (!isCompanyHistory(value['history'], campaign.day)) return undefined;
 			campaign.history = value['history'];
+		}
+		if (value['previousMissions'] !== undefined) {
+			if (!isPreviousMissions(value['previousMissions'], campaign)) return undefined;
+			campaign.previousMissions = value['previousMissions'];
 		}
 		const charter = value['charter'], delivery = value['yardDelivery'];
 		if (charter !== undefined || delivery !== undefined) {

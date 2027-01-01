@@ -236,6 +236,12 @@ explicitly abort it. Interrupted sorties restart with their committed crews stil
 Crew-only days resolve immediately at commitment. The
 debrief reports every result and links damaged rigs to Engineering.
 
+**Company Log → Mission History** lists the latest 100 contracts, newest day
+first. Each report shows the squad, returning rig integrity, outcome, net pay
+before upkeep and reputation change. Crew reports include both rolls and the
+field lead’s win count at the time. Only a successful crew dispatch earns a
+lead win. Existing saves start with their last available debrief.
+
 Playable contracts, Instant Action and the Slagrun field trial open inside the
 commander’s transport on the HRV Wayfarer. The flight deck ends between the
 carrier’s twin bows. Reusable one-rig pods drop through this gap. Two-rig

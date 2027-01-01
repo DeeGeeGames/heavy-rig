@@ -72,9 +72,36 @@
 
 .workspace [data-pane='journal'] .pane-heading { display: none; }
 .workspace [data-pane='journal'] .page-item { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
-.log-toolbar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
-.workspace .log-toolbar h3 { margin: 0; font: clamp(24px, 3vw, 36px)/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--paper); }
+.log-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.workspace .log-toolbar h3 { margin: 0 auto 0 0; font: clamp(24px, 3vw, 36px)/1 var(--display); text-transform: uppercase; letter-spacing: .03em; color: var(--paper); }
 .log-toolbar button { min-height: 34px; padding: 6px 12px; color: var(--muted); font: 12px var(--mono); }
+.mission-entry {
+	display: grid; grid-template-columns: 7em minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 16px;
+	border-bottom: 1px solid var(--border); padding: 10px 0;
+	font: 13px/1.35 var(--mono); color: var(--muted); overflow-wrap: anywhere;
+}
+.mission-entry > div { display: grid; align-content: start; gap: 3px; }
+.mission-entry b { font: 20px/1.1 var(--display); color: var(--paper); }
+.mission-day { color: var(--cyan); }
+.mission-day strong { text-transform: uppercase; color: var(--amber); }
+[data-outcome=won] .mission-day strong { color: #a1ecd7; }
+[data-outcome=failed] .mission-day strong { color: #ffa596; }
+.mission-credit { color: var(--amber); }
+.mission-limit { align-self: center; color: var(--muted); font: 12px/1.25 var(--mono); }
+.mission-entry .mission-checks { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 3px 18px; }
+@media (min-width: 851px) and (min-height: 531px) {
+	.couch-ui .mission-entry { font-size: 16px; }
+	.couch-ui .mission-entry b { font-size: 23px; }
+}
+@media (max-width: 850px), (max-height: 530px) {
+	.mission-entry { font-size: 11px; gap: 5px 10px; padding: 6px 0; }
+	.mission-entry b { font-size: 17px; }
+}
+@media (max-width: 650px) {
+	.mission-entry { grid-template-columns: minmax(0, 1fr); }
+	.mission-entry .mission-day { display: flex; gap: 10px; }
+	.mission-entry .mission-checks { grid-column: 1; }
+}
 .lead-layout {
 	--lead-gap: clamp(12px, 1.6vw, 24px);
 	display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr); gap: var(--lead-gap);

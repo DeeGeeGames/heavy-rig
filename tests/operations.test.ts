@@ -10,6 +10,7 @@ import { defenseFieldsTanks } from '../src/missions';
 import { transferShipFunds } from '../src/ship-finances';
 import { isArmoredReserveRaid } from '../src/strategic-impact';
 import { getSystemIntel } from '../src/universe';
+import { missionHistory } from '../src/mission-history';
 
 const roundTrip = function (campaign: Campaign): Campaign {
 	const saved = parseSavedCompany(JSON.parse(JSON.stringify(campaign)));
@@ -194,6 +195,11 @@ test('a saved mixed day settles the same crew sortie after extraction or explici
 		expect(result.workOrders).toHaveLength(0);
 		const saved = roundTrip(result);
 		expect(saved.lastOperationDay).toEqual(result.lastOperationDay);
+		const history = missionHistory(saved);
+		expect(history).toHaveLength(2);
+		expect(history[0]).toMatchObject({ outcome: result === won ? 'won' : 'aborted', contract: { id: live.id } });
+		expect(history[0]?.lead).toBeUndefined();
+		expect(history[1]).toMatchObject({ outcome: 'won', contract: { id: crew.id }, lead: { pilotId: 'kite', wins: 1 }, crew: crewReport.crew });
 		// Three Kestrels, a Warden, two hired pilots and three pods share one bill.
 		expect(saved.credits).toBe(ready.credits - fees + (result.lastOperationDay?.reduce(function (total, report) { return total + report.payout; }, 0) ?? 0) - 4950);
 		expect(abandonContract(saved)).toBe(saved);

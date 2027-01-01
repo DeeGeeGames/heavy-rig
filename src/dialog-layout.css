@@ -238,6 +238,7 @@
 .day-report-line[data-outcome='lost'] > strong { color: var(--danger); }
 .day-report-line > small { grid-column: 1 / -1; color: var(--muted); font: 10px/1.5 var(--mono); }
 #game .dialog-body .day-report-checks { margin: 0; color: var(--muted); font: 11px/1.4 var(--mono); }
+[data-field-lead-report] strong { display: block; color: var(--amber); }
 #game.couch-ui .dialog-body p, #game.couch-ui .manual-binding > span { font-size: 17px; }
 #game.couch-ui .manual-binding b, #game.couch-ui .dialog-tabs button, #game.couch-ui .dialog-pager button { font-size: 13px; }
 #game.couch-ui .dialog-body .toggle-setting, #game.couch-ui .dialog-body .slider-setting { font-size: 13px; }

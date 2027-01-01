@@ -93,6 +93,7 @@ import { missionTransmission } from './mission-transmissions';
 import { contactMessage, contactReply } from './mission-contact-ui';
 import { getContact } from './mission-contacts';
 import { choiceWarning, commitsChoice, trackLead, yardCall } from './mission-leads';
+import { leadProgress, netPayment, reportedLead, rollText } from './mission-history';
 import { storyFor, storyOffers, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
 import { warzoneBonus, warzoneBreakdown, type WarzoneKills } from './warzone';
@@ -2473,7 +2474,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		});
 		const repair = !campaign.meridian?.scene && condition !== 'intact' && owner;
 		return html`<article class="sortie-rig" data-condition=${condition}>
-			<div><strong>${getPilot(member.pilotId).callsign}</strong><small>${rigName(member.frameId)} · ${condition === 'disabled' ? 'DISABLED / RECOVERED' : 'RETURNED'}</small>${earnedWin && member.pilotId !== 'player' ? html`<small>+1 successful sortie</small>` : ''}</div>
+			<div><strong>${getPilot(member.pilotId).callsign}</strong><small>${rigName(member.frameId)} · ${condition === 'disabled' ? 'DISABLED / RECOVERED' : 'RETURNED'}</small>${earnedWin && member.pilotId !== 'player' ? html`<small>+1 pilot win</small>` : ''}</div>
 			<output>${integrity}</output>${repair ? html`<button class="secondary" @click=${function () { shipId = repair; resetEditor(); navigateShip('engineering', 'condition', false, `[data-repair-frame="${member.frameId}"]`); }}>REPAIR →</button>` : ''}
 		</article>`;
 	};
@@ -2486,14 +2487,16 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return html`${craft.length ? html`<p class="day-report-checks" data-transport-report data-dialog-text>Insertion &amp; pickup · ${craft.map(transportName).join(' + ')}</p>` : ''}
 			${contract.id === MERIDIAN_RESCUE ? html`<p class="day-report-checks" data-dialog-text>Yard coverage · Battle damage shown below. Your rigs have been restored to their starting condition at no charge.</p>` : ''}`;
 	};
-	const fieldLeadReport = function ({ fieldLead, won }: CampaignResult) {
+	const fieldLeadReport = function (result: CampaignResult) {
+		const { fieldLead, won } = result;
 		if (!fieldLead) return '';
+		const lead = reportedLead(campaign, result);
 		const name = getPilot(fieldLead.pilotId).callsign;
 		const fee = `${fieldLead.fee.toLocaleString()} CR`;
 		const payment = !won ? 'no fee earned' : fieldLead.pilotId === 'player' ? `${fee} fee included in company pay` : `${fee} personal fee paid`;
-		return html`<p class="day-report-checks" data-field-lead-report data-dialog-text>Field lead ${name} · ${payment}</p>`;
+		const credit = lead ? leadProgress(lead, won) : fieldLead.pilotId === 'player' && campaign.pilots.length > 1 ? 'No hired pilot earned a lead win on this mission' : '';
+		return html`<p class="day-report-checks" data-field-lead-report data-dialog-text>Field lead ${name} · ${payment}${credit ? html`<strong>${credit}</strong>` : ''}</p>`;
 	};
-	const netPayment = function (result: CampaignResult) { return result.payout - (result.repairRepayment ?? 0); };
 	const loanBalanceReport = function () {
 		return campaign.repairDebt ? html`<p class="day-report-checks" data-dialog-text>Current emergency loan balance · ${campaign.repairDebt.toLocaleString()} CR. Repay early in Engineering → Upkeep &amp; log.</p>` : '';
 	};
@@ -2610,7 +2613,6 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 			const { contract, crew, squad } = mission;
 			const cost = contract.nonState ? contract.nonState + ' · no standing cost' : isContainment(contract) ? 'Civil relief' : `${getFaction(contract.opponent).shortName} standing cost at signing: ${contract.hostility}`;
 			const standing = isLocalDispatch(contract) ? 'Local dispatch · No standing cost' : `+${mission.favor} favor with ${getFaction(contract.employer).shortName} · ${cost}`;
-			const rollText = function (check: NonNullable<CampaignResult['crew']>['objective']) { return `${check.passed ? 'passed' : 'failed'} · rolled ${check.roll} / needed ${check.chance} or less`; };
 			return html`<article class="day-report-line" data-operation-result=${contract.id} data-outcome=${mission.won ? 'won' : 'lost'}>
 				<div><span class="eyebrow">${carrierName(mission.shipId ?? 'wayfarer')} · ${crew ? 'Crew only' : 'Player-led'} · ${getPlanet(contract.planetId).name}</span><h3>${contract.title}</h3></div>
 				<strong>${mission.won ? 'Complete' : mission.aborted ? 'Aborted' : 'Failed'}</strong>

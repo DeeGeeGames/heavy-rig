@@ -13,6 +13,7 @@ import { setFleetOrder } from '../src/fleet-orders';
 import { advanceFleetDays } from '../src/fleet-day';
 import { executeShipClock, reviewShipClock, shipClockOutcome } from '../src/ship-clock';
 import { resolveCrew } from '../src/crew-resolution';
+import { missionHistory } from '../src/mission-history';
 import { answerDecision, withPilots, withPods, withRigs } from './company-fixture';
 
 const reload = function (company: Campaign): Campaign {
@@ -44,6 +45,41 @@ test('Meridian recovery can be retried, grants one deployable second seat, and c
 		const returned = win(recovered, bid.id);
 		expect(returned.charter).toBe(bid.id === 'charter:accord' ? 'accord' : 'freeholds');
 		expect(charterOffers(returned, 'meridian')).toBeEmpty();
+	}
+});
+
+test('a solo patrol after two crew dispatches preserves the lead credit earned on each day across reloads', function () {
+	// The same patrol fails twice on seed 3 and succeeds twice on seed 6.
+	for (const seed of [3, 6]) {
+		const yard = win(win(career(seed), 'charter:recovery'), 'charter:freeholds');
+		const hire = getRecruitOffers(yard)[0];
+		if (!hire || hire.id === 'player') throw new Error('Missing recruit');
+		// Earlier saves only kept the final debrief. It should appear exactly once.
+		const { previousMissions, ...legacy } = hirePilot(yard, hire.id);
+		expect(previousMissions).toHaveLength(1);
+		let company = reload(legacy);
+		for (const mode of ['crew', 'crew', 'solo'] as const) {
+			company = answerDecision(company);
+			const id = 'mission:security:' + company.day;
+			const flight = commitOperations(formSquad(stageOperation(company, id), id, mode));
+			company = reload(mode === 'solo' ? settleContract(flight, true) : flight);
+		}
+		const records = missionHistory(company);
+		const won = seed === 6;
+		expect(company.leadWins?.[hire.id] ?? 0).toBe(won ? 2 : 0);
+		expect(records.map(function (entry) { return [entry.day, entry.outcome, entry.lead]; })).toEqual([
+			[6, 'won', undefined],
+			[5, won ? 'won' : 'failed', { pilotId: hire.id, wins: won ? 2 : 0 }],
+			[4, won ? 'won' : 'failed', { pilotId: hire.id, wins: won ? 1 : 0 }],
+			[3, 'won', undefined],
+		]);
+		expect(records[0]?.squad?.map(function (member) { return member.pilotId; })).toEqual(['player']);
+		expect(records[1]?.crew).toBeDefined();
+		expect(parseSavedCompany({ ...company, previousMissions: [{ ...records[1], outcome: won ? 'failed' : 'won' }] })).toBeUndefined();
+		if (won) {
+			const inflated = { ...records[2], lead: { pilotId: hire.id, wins: 2 } };
+			expect(parseSavedCompany({ ...company, previousMissions: [records[1], inflated] })).toBeUndefined();
+		}
 	}
 });
 
