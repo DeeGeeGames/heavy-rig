@@ -32,6 +32,8 @@ const housing = function (add: AddPart, accent: number) {
 			for (const bay of [-.31, -.10, .11, .32]) {
 				add('box', bay, floor, side * .454, .15, .11, .012, 0x3f5456);
 			}
+			for (const z of [-.19, .19]) add('box', side * .47, floor, z, .018, .11, .18, 0x3f5456);
+			add('box', side * .47, floor - .045, 0, .042, .04, .92, accent);
 			add('box', 0, floor - .045, side * .456, .97, .04, .065, accent);
 		}
 		add('box', -.14, .09, side * .456, .12, .15, .015, 0x4c514d);
@@ -42,6 +44,7 @@ const housing = function (add: AddPart, accent: number) {
 	add('box', .22, .905, -.09, .25, .09, .48, 0xb4a493);
 	add('box', .22, .995, -.09, .26, .005, .50, 0xe0cdad);
 	add('box', -.23, .905, .13, .21, .04, .24, 0x615d53);
+	for (const x of [-.29, -.23, -.17]) add('box', x, .94, .13, .033, .025, .21, 0xb4a493);
 };
 
 const hangar = function (add: AddPart) {
@@ -50,8 +53,10 @@ const hangar = function (add: AddPart) {
 	add('vault', 0, .64, 0, .98, .33, .97, 0x8b9995);
 	for (const rib of [-.46, -.24, 0, .24, .46]) {
 		add('vault', rib, .635, 0, .035, .365, 1, 0x586767);
+		add('box', rib, .10, 0, .033, .55, .99, 0x586767);
 	}
 	for (const end of [-1, 1]) {
+		for (const x of [-.35, -.12, .12, .35]) add('box', x, .44, end * .474, .16, .11, .023, 0x36454a);
 		add('box', end * .490, .10, 0, .010, .52, .78, 0x3b4749);
 		add('box', end * .497, .11, 0, .005, .45, .65, 0x677575);
 		add('box', end * .498, .11, 0, .004, .45, .018, 0x3e494b);
@@ -65,6 +70,11 @@ const storageTanks = function (add: AddPart, length: number, breadth: number) {
 	add('box', 0, 0, 0, 1, .18, 1, 0x575a56);
 	add('box', 0, .18, 0, .96, .37, .94, 0x71776f);
 	add('box', 0, .55, 0, .99, .065, .97, 0x3d4b4c);
+	for (const side of [-1, 1]) {
+		add('box', side * .48, .24, 0, .02, .26, .60, 0x3d4b4c);
+		for (const y of [.28, .38]) add('box', side * .49, y, 0, .02, .05, .54, 0x998777);
+		for (const x of [-.4, 0, .4]) add('box', x, .17, side * .47, .044, .39, .045, 0x4e5957);
+	}
 	const twin = length >= 1.38 * breadth;
 	const diameter = Math.min(length * (twin ? .46 : .83), breadth * .86);
 	const w = diameter / length, d = diameter / breadth;

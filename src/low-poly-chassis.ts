@@ -166,7 +166,29 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			{ x: -29, y: 63, height: 10, width: 17 }, { x: -12, y: 65, height: 14, width: 23 },
 			{ x: 15, y: 63, height: 12, width: 21 }, { x: 35, y: 59.5, height: 7, width: 14 },
 		], hullPlate);
-		housing(turret, 'canopy-brow', [{ x: -19, y: 78.3, height: 2.5, width: 16 }, { x: 7, y: 78.5, height: 3, width: 20 }, { x: 31.8, y: 72.7, height: 2, width: 16.2 }], hullTrim);
+		if (kind) {
+			// The raised crew hatch sits above the sloping brow. Leave the
+			// centreline clear for the siege frame's traversing upper gun.
+			housing(turret, 'canopy-bedding', [
+				{ x: -22, y: 76, height: 3.7, width: 16 }, { x: 4, y: 77, height: 4, width: 19 },
+				{ x: 32, y: 71.8, height: 1.5, width: 16 },
+			], dark);
+			housing(turret, 'canopy-brow', [
+				{ x: -14, y: 80, height: 2.2, width: 15 }, { x: 5, y: 79.6, height: 3.3, width: 18 },
+				{ x: 33.4, y: 72.9, height: 1.7, width: 15.7 },
+			], hullTrim);
+			housing(turret, 'hatch-seal', [
+				{ x: -15, y: 81, height: 2, width: 10 }, { x: 7, y: 82, height: 2, width: 11 },
+				{ x: 16, y: 79.3, height: 1.25, width: 8 },
+			], recess);
+			casting(turret, 'hatch', -3, 84, 0, 21, 3.8, 18, hullPlate);
+			cylinder(turret, 'hatch-hinge', 1.5, 13, dark, -13, 84, 0, 'z');
+			cylinder(turret, 'intake-louver', .55, 17.6, dark, 35.8, 58.4, 0, 'z');
+			casting(turret, 'jaw', 32.7, 54.3, 0, 8, 5, 24, hullInlay);
+			casting(turret, 'reactor-cowl', -28, 74, 0, 18, 6, 29, hullPlate);
+		} else {
+			housing(turret, 'canopy-brow', [{ x: -19, y: 78.3, height: 2.5, width: 16 }, { x: 7, y: 78.5, height: 3, width: 20 }, { x: 31.8, y: 72.7, height: 2, width: 16.2 }], hullTrim);
+		}
 		housing(turret, 'visor-socket', [{ x: 27, y: 70, height: 3.8, width: 16 }, { x: 33, y: 69.2, height: 2.7, width: 14.5 }], recess);
 		housing(turret, 'cockpit-visor', [{ x: 33.15, y: 69.8, height: 1.25, width: 12.5 }, { x: 33.7, y: 69.65, height: 1.15, width: 12.4 }], glass);
 		housing(turret, 'chin-intake', [{ x: 33.9, y: 58.4, height: 2.3, width: 9.8 }, { x: 35.6, y: 58.4, height: 2, width: 9.3 }], recess);
@@ -175,15 +197,38 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			housing(turret, 'cheek-inlay', [{ x: 8, y: 65.7, height: 1.3, width: 1 }, { x: 23, y: 63.8, height: 1.2, width: 1 }], hullInlay, side * 21);
 			vent(-37.3, 57, side * 7, 4);
 			const z = side * 34;
+			if (kind) {
+				// Tie both the gun cradle and shoulder load into the torso.
+				cylinder(turret, 'shoulder-axle', 7.1, 19, dark, -7, 65, side * 24, 'z');
+				housing(turret, 'gun-yoke', [
+					{ x: -14, y: 65, height: 7, width: 5.4 }, { x: -4, y: 63, height: 10, width: 7 },
+					{ x: 6, y: 59, height: 5, width: 5 },
+				], dark, z);
+				cylinder(turret, 'trunnion', 5.6, 4.8, hullPlate, -6, 64.5, side * 40.5, 'z');
+				cylinder(turret, 'trunnion-lock', 3.3, 1.1, trim, -6, 64.5, side * 43, 'z');
+				housing(turret, 'cheek-guard', [
+					{ x: 4, y: 70, height: 5, width: 3.3 }, { x: 19, y: 68, height: 5.7, width: 4 },
+					{ x: 29, y: 65, height: 3, width: 2.6 },
+				], hullPlate, side * 19);
+			}
 			if (kind === 'scout') {
 				casting(turret, 'sensor-shoulder', -12, 74, z, 25, 11, 16, armor(accent, 'shoulder', z));
 				cylinder(turret, 'sensor-stalk', 1, 15, dark, -16, 86, z);
-				casting(turret, 'sensor-head', -14, 94, z, 8, 3, 5, glass);
+				cylinder(turret, 'scanner-ring', 5, 3, dark, -16, 80, z);
+				casting(turret, 'scanner-hood', -14, 93, z, 13, 7, 10, hullTrim);
+				cylinder(turret, 'sensor-socket', 3.2, 3.8, recess, -8, 93, z, 'x');
+				cylinder(turret, 'sensor-lens', 2.2, .8, glass, -6.1, 93, z, 'x');
 			} else {
 				housing(turret, 'pod-support', [{ x: -23, y: 66, height: 7, width: 6 }, { x: -7, y: 71, height: 10, width: 7 }], dark, z);
 				const pod = group(turret, 'shoulder-pod');
 				housing(pod, 'missile-pod', [{ x: -29, y: 82, height: 8, width: 10 }, { x: -19, y: 83, height: 12, width: 13 }, { x: 2, y: 82.5, height: 10.5, width: 12 }], armor(accent, 'shoulder', z), z);
 				housing(pod, 'pod-cap', [{ x: -27, y: 92.3, height: 1.4, width: 8 }, { x: -16, y: 95.6, height: 1.5, width: 11 }, { x: 1, y: 93.8, height: 1.2, width: 10.5 }], armor(trim, 'shoulder', z), z);
+				if (kind) {
+					casting(pod, 'reload-door', -15, 96.4, z, 14, 3.3, 15, dark);
+					casting(pod, 'reload-panel', -15.6, 97.6, z, 11, 2.3, 11.5, hullPlate);
+					housing(pod, 'blast-plate', [{ x: -30, y: 82, height: 7, width: 9 }, { x: -28.5, y: 82, height: 8, width: 9.5 }], dark, z);
+					for (const y of [78, 82, 86]) cylinder(pod, 'shroud-slot', 1.1, 13, recess, -13, y, side * 46.5, 'x');
+				}
 				if (kind || familyAt(side < 0 ? 2 : 3) === 'launcher') {
 					for (const row of [-1, 1]) for (const column of [-1, 0, 1]) launchTube(pod, 2.05, 82.5 + row * 4.3, z + column * 7.1, 2.5, 0.75);
 					const muzzle = anchor(pod, 'weapon-muzzle', 2.8, 78.2, z);
@@ -208,6 +253,9 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			gun(0, commander ? 102 : 101, commander ? 49 : 62, commander ? 5.4 : 4.5, 3);
 			for (const side of [-1, 1]) {
 				housing(turret, 'siege-shoulder-shield', [{ x: 1, y: 60, height: 15, width: 4 }, { x: 13, y: 60, height: 22, width: 6 }, { x: 23, y: 56, height: 13, width: 4 }], armor(steel, 'shoulder', side), side * 49);
+				cylinder(turret, 'shield-bearing', 5.8, 10, dark, 10, 58, side * 43, 'z');
+				cylinder(turret, 'shield-boss', 6.8, 3.6, dark, 10, 58, side * 54, 'z');
+				cylinder(turret, 'shield-pin', 4.3, 1.6, accent, 10, 58, side * 56, 'z');
 				casting(turret, 'shield-inlay', 23.3, 58, side * 49, 1.8, 20, 6, armor(accent, 'shoulder', side));
 			}
 		}

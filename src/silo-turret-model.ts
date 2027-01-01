@@ -15,16 +15,29 @@ const buildHatch = function (parts: LowPolyParts, root: Group) {
 		{ x: 37, y: -2, height: 3, width: 46 }, { x: 46, y: -2, height: 3, width: 36 },
 	], trim);
 	housing(root, 'shaft-opening', [{ x: -34, y: 1, height: .8, width: 32 }, { x: 34, y: 1, height: .8, width: 32 }], recess);
+	// The extended lift covers the hatch centre. The end rails and keeper
+	// plates stay clear of the moving doors at either end of the shaft.
+	for (const sign of [-1, 1]) {
+		const x = 38 * sign;
+		housing(root, 'hatch-rail', [{ x: x - 3, y: 1.2, height: 1.4, width: 32 }, { x: x + 3, y: 1.2, height: 1.4, width: 32 }], dark);
+		for (const z of [-25, -17, 17, 25]) {
+			housing(root, 'rail-marking', [{ x: x - 2.5, y: 2.7, height: .65, width: 2.1 }, { x: x + 2.5, y: 2.7, height: .65, width: 2.1 }], accent, z);
+		}
+	}
 	const doors = [-1, 1].map(function (side) {
 		const outer = group(root, 'outer-hatch-leaf'), inner = group(outer, 'inner-hatch-leaf');
 		outer.position.set(0, 3, side * 31);
-		inner.position.z = -side * 15.5;
+		// Hinge at the underside so the leaves fold back-to-back.
+		inner.position.set(0, -1.4, -side * 15.5);
 		for (const leaf of [outer, inner]) {
+			const center = leaf === outer ? 0 : 1.4;
 			housing(leaf, 'steel-door', [
-				{ x: -32, y: 0, height: 1.1, width: 6.9 }, { x: -28, y: 0, height: 1.4, width: 7.4 },
-				{ x: 28, y: 0, height: 1.4, width: 7.4 }, { x: 32, y: 0, height: 1.1, width: 6.9 },
+				{ x: -32, y: center, height: 1.1, width: 6.9 }, { x: -28, y: center, height: 1.4, width: 7.4 },
+				{ x: 28, y: center, height: 1.4, width: 7.4 }, { x: 32, y: center, height: 1.1, width: 6.9 },
 			], dark, -side * 7.75);
-			housing(leaf, 'armored-panel', [{ x: -26, y: 1.1, height: .8, width: 4.5 }, { x: 26, y: 1.1, height: .8, width: 4.5 }], trim, -side * 7.75);
+			for (const x of [-19, 0, 19]) {
+				housing(leaf, 'armored-panel', [{ x: x - 8.5, y: center + 1, height: .65, width: 4.5 }, { x, y: center + 1, height: 1, width: 5.2 }, { x: x + 8.5, y: center + 1, height: .65, width: 4.5 }], trim, -side * 7.75);
+			}
 			for (const x of [-23, 23]) cylinder(leaf, 'door-hinge', 1.7, 9, steel, x, 0, 0, 'x');
 		}
 		housing(root, 'hatch-sill', [{ x: -39, y: 1, height: 2.3, width: 2.7 }, { x: 39, y: 1, height: 2.3, width: 2.7 }], dark, side * 36.5);
@@ -53,8 +66,10 @@ const buildWeapon = function (parts: LowPolyParts, slide: Group, weapon: WeaponD
 			{ x: -7, y: 0, height, width: width * .85 }, { x: 0, y: 0, height: height + 1, width: width + 1 },
 			{ x: guided ? length - 2 : length - 12, y: 0, height: height + 1, width: width + 1 },
 		], guided ? steel : dark);
+		const cover = guided ? length - 6 : length - 14;
+		housing(slide, 'cassette-band', [{ x: cover - 2.2, y: 0, height: height + 1.5, width: width + 1.4 }, { x: cover + 1.6, y: 0, height: height + 1.5, width: width + 1.4 }], accent);
 		for (const tube of rig.tubes) {
-			cylinder(slide, 'launch-tube', 3.7, 15, guided ? dark : trim, length - 8, tube.elevation, tube.y, 'x');
+			cylinder(slide, 'launch-tube', 3.7, 14.4, guided ? dark : trim, length - 8, tube.elevation, tube.y, 'x');
 			aperture(slide, 'tube-exit', length - .65, tube.elevation, tube.y, 2.7, .8);
 		}
 		return;
@@ -75,10 +90,14 @@ const buildWeapon = function (parts: LowPolyParts, slide: Group, weapon: WeaponD
 		return;
 	}
 	const cannon = weapon.kind === 'cannon';
-	cylinder(slide, 'gun-tube', cannon ? 3.8 : 2.5, length, dark, length / 2, 0, 0, 'x');
+	cylinder(slide, 'gun-tube', cannon ? 3.8 : 2.5, length - 1, dark, (length - 1) / 2, 0, 0, 'x');
 	cylinder(slide, 'barrel-jacket', cannon ? 6 : 4.5, cannon ? 18 : 24, steel, 12, 0, 0, 'x');
 	if (cannon) {
+		cylinder(slide, 'jacket-collar', 6.4, 3, trim, 20, 0, 0, 'x');
 		housing(slide, 'muzzle-brake', [{ x: length - 8, y: 0, height: 4, width: 5.5 }, { x: length - .7, y: 0, height: 4.3, width: 5.5 }], trim);
+		for (const side of [-1, 1]) {
+			housing(slide, 'brake-vent', [{ x: length - 6, y: 0, height: 2.2, width: .28 }, { x: length - 3, y: 0, height: 2.2, width: .28 }], recess, side * 5.5);
+		}
 	} else {
 		cylinder(slide, 'feed-drum', 7, 8, accent, 0, 0, 8, 'z');
 		for (const x of [8, 14, 20]) cylinder(slide, 'cooling-ring', 5.2, 2.4, dark, x, 0, 0, 'x');
@@ -95,18 +114,29 @@ export const createSiloTurret = function (weaponId: WeaponId) {
 	const lift = group(root, 'silo-lift');
 	const swivel = group(lift, 'turret-carriage');
 	cylinder(lift, 'elevator-ram', 10, 32, piston, 0, 7, 0);
+	cylinder(lift, 'lower-sleeve', 15.5, 10, dark, 0, 5, 0);
+	cylinder(lift, 'sleeve-band', 16, 3, steel, 0, 9, 0);
 	cylinder(lift, 'bearing-race', 17, 7, dark, 0, 23, 0);
+	for (const x of [-10, 10]) for (const z of [-9, 9]) {
+		cylinder(lift, 'lift-guide', 3.4, 14, trim, x, 9, z);
+		cylinder(lift, 'guide-pin', 2.2, 8, dark, x, 17, z);
+	}
 	cylinder(swivel, 'traverse-table', 18, 4, steel, 0, 27, 0);
 	for (const side of [-1, 1]) {
 		housing(swivel, 'yoke-cheek', [
 			{ x: -18, y: 33, height: 4, width: 3 }, { x: -9, y: 36, height: 8, width: 4.5 },
 			{ x: 6, y: 36, height: 8, width: 4.5 }, { x: 14, y: 33, height: 4, width: 3 },
 		], steel, side * 15.5);
-		cylinder(swivel, 'trunnion-pin', 4.5, 3, accent, 0, rig.pivot.elevation, side * 20, 'z');
+		cylinder(swivel, 'trunnion-bearing', 5.8, 4, dark, 0, rig.pivot.elevation, side * 19.5, 'z');
+		cylinder(swivel, 'trunnion-pin', 4.5, 3, accent, 0, rig.pivot.elevation, side * 21, 'z');
 	}
 	housing(swivel, 'sight-hood', [{ x: -17, y: 42, height: 3, width: 4 }, { x: -12, y: 44, height: SILO_HEAD_HEIGHT - 44, width: 4.5 }, { x: -5, y: 44, height: 3, width: 4 }], trim, -14.5);
 	cylinder(swivel, 'rangefinder', 2.4, 2, glass, -5.5, 44, -14.5, 'x');
 	const mount = group(swivel, 'weapon-cradle'); mount.position.y = rig.pivot.elevation;
+	// The weapon telescopes through this cradle as the lift clears the doors.
+	cylinder(mount, 'cross-shaft', 5, 31, dark, 0, 0, 0, 'z');
+	housing(mount, 'breech', [{ x: -14, y: 0, height: 5.6, width: 7.5 }, { x: -10, y: 0, height: 7.4, width: 9.4 }, { x: 4, y: 0, height: 6.6, width: 9 }], dark);
+	housing(mount, 'breech-cap', [{ x: -11, y: 6.6, height: 2, width: 6 }, { x: -.6, y: 6.8, height: 2, width: 6.5 }], steel);
 	const slide = group(mount, 'weapon-slide');
 	buildWeapon(parts, slide, weapon, rig);
 	const muzzle = new Object3D(); muzzle.name = 'weapon-muzzle'; muzzle.position.x = rig.muzzle.x; slide.add(muzzle);
@@ -154,6 +184,11 @@ export const createSiloWreck = function () {
 		{ x: -17, y: 11, height: 4, width: 8 }, { x: -5, y: 13, height: 8, width: 13 }, { x: 8, y: 7, height: 4, width: 6 },
 	], parts.steel);
 	casing.rotation.z = -.17;
+	const torn = parts.housing(remains, 'torn-yoke', [
+		{ x: -16, y: 8, height: 4, width: 3 }, { x: -7, y: 13, height: 7, width: 4 }, { x: 8, y: 7, height: 3, width: 3 },
+	], parts.dark, 14);
+	torn.rotation.x = .24;
+	parts.cylinder(remains, 'jammed-pin', 4.5, 6, parts.trim, -6, 9, 20, 'z');
 	const stub = parts.cylinder(remains, 'sheared-trunnion', 5.7, 18, parts.dark, 12, 8, -3, 'x'); stub.rotation.z -= .22;
 	parts.batch(root);
 	return { root, remains, dispose: parts.dispose };

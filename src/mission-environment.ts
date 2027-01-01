@@ -14,7 +14,7 @@ import { DRY_EARTH_PALETTES, hasBiomeGround } from './biome-ground';
 import { applyDrybrushedEarth } from './drybrushed-earth';
 import { createMissionGroundPaint } from './mission-ground-paint';
 import { createGullyScree, shadeGullyBanks } from './gully-art';
-import { hangarRoofGeometry } from './site-scenery';
+import { createMissionModels } from './mission-models';
 import { missionSiteName } from './mission-site-labels';
 import { groundHeight } from './terrain-elevation';
 import type { TerrainBakeSource } from './terrain-bake';
@@ -66,8 +66,6 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const geometry = function <T extends BufferGeometry>(value: T) { geometries.add(value); return value; };
 	const material = function <T extends Material>(value: T) { materials.add(value); return value; };
 	const cube = geometry(new BoxGeometry(1, 1, 1)); const rockShape = geometry(new CylinderGeometry(0.65, 1, 1, 5));
-	const steel = material(new MeshStandardMaterial({ color: '#879494', roughness: 0.85, metalness: 0.16 }));
-	const dark = material(new MeshStandardMaterial({ color: '#28383c', roughness: 0.95 }));
 	const paint = material(new MeshBasicMaterial({ color: '#b4c8ba' }));
 	const orange = material(new MeshBasicMaterial({ color: '#ffb070' }));
 	const green = material(new MeshBasicMaterial({ color: '#b9f5ca' }));
@@ -195,113 +193,40 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const objective = pad('mission-objective', map.objective, orange, 100).value;
 	const transferCrossing = map.commanderRoute && pad('transfer-crossing', map.commanderRoute.crossing, orange, 78).value;
 	const transferDeparture = map.commanderRoute && pad('transfer-departure', map.commanderRoute.departure, orange, 74).value;
-	const facility = new Group(); facility.name = initial.contract.reserveFlight ? 'recovery-transmitter' : 'mission-facility'; root.add(facility);
-	const intact = new Group(); intact.name = 'facility-intact'; facility.add(intact);
-	const rubble = new Group(); rubble.name = 'facility-rubble'; facility.add(rubble);
-	rubble.visible = false;
-	if (initial.contract.reserveFlight) {
-		// An offset equipment hut and broad microwave dish distinguish the
-		// transmitter from the cache and the surrounding outpost buildings.
-		box(intact, dark, 0, 0, 0, 98, 7, 72);
-		box(intact, steel, -22, 7, 3, 46, 27, 47);
-		box(intact, dark, -22, 34, 3, 51, 4, 52);
-		const mast = new Group(); mast.position.set(13, 7, 0); intact.add(mast);
-		for (const x of [-11, 11]) for (const z of [-11, 11]) box(mast, steel, x, 0, z, 5, 105, 5);
-		for (const y of [14, 43, 72]) {
-			for (const z of [-11, 11]) box(mast, steel, 0, y - 6, z, 4, 36, 4).rotation.z = (z < 0 ? -1 : 1) * .64;
-			box(mast, dark, 0, y + 19, 0, 27, 4, 27);
-		}
-		const dish = new Mesh(geometry(new CylinderGeometry(25, 8, 11, 16)), paint);
-		dish.position.set(13, 97, 0); dish.rotation.z = -1.02; dish.castShadow = true; mast.add(dish);
-		box(mast, steel, 0, 104, 0, 5, 20, 5); box(mast, orange, 0, 124, 0, 8, 6, 8);
-		box(rubble, dark, 0, 0, 0, 98, 7, 72);
-		box(rubble, dark, -22, 7, 3, 46, 14, 47);
-		box(rubble, steel, 16, 7, -14, 82, 8, 14).rotation.y = -.48;
-		const fallen = new Mesh(dish.geometry, steel); fallen.position.set(31, 13, 21); fallen.rotation.z = -.32; rubble.add(fallen);
-	} else {
-		box(intact, dark, 0, 0, 0, 106, 8, 100); box(intact, steel, 0, 8, 0, 88, 64, 80);
-		box(intact, dark, 0, 72, 0, 96, 7, 88); box(intact, orange, 0, 60, 0, 91, 7, 83);
-		for (const x of [-27, 27]) { box(intact, dark, x, 79, 0, 17, 18, 55); box(intact, steel, x, 97, 0, 19, 3, 57); }
-		if (map.terrain?.site?.kind === 'garrison') {
-			for (const [x, height] of [[-27, 33], [27, 23]] as const) {
-				box(intact, dark, x, 100, 0, 15, height, 18);
-				box(intact, steel, x, 100 + height, 0, 19, 4, 22);
-				box(intact, dark, x, 104 + height, 0, 13, 1, 16);
-			}
-		}
-		for (const z of [-41, 41]) for (const x of [-30, 0, 30]) box(intact, dark, x, 12, z, 7, 46, 2);
-		box(rubble, dark, 0, 0, 0, 112, 7, 104);
-		for (let i = 0; i < 9; i++) { const piece = box(rubble, i % 2 ? steel : dark, Math.cos(i * 2.4) * 38, 7, Math.sin(i * 2.4) * 35, 18 + i * 2, 7 + i % 3 * 9, 23); piece.rotation.y = i * 1.8; }
-	}
-	const raidFacilities = (initial.raidTargets ?? []).map(function (site, index) {
-		const value = facility.clone(true); value.name = `raid-site-${index + 1}`;
-		const standing = value.getObjectByName('facility-intact');
-		const debris = value.getObjectByName('facility-rubble');
-		if (standing instanceof Group && missionSiteName(map, index)) {
-			standing.clear();
-			// Visually distinct targets share the same location and combat volume.
-			box(standing, dark, 0, 0, 0, 82, 11, 65);
-			if (index === 0) {
-				const drum = geometry(new CylinderGeometry(.5, .5, 1, 16));
-				const tank = function (surface: Material, x: number, y: number, height: number, diameter: number) {
-					const mesh = new Mesh(drum, surface);
-					mesh.position.set(x, y + height / 2, 0); mesh.scale.set(diameter, height, diameter);
-					mesh.castShadow = true; mesh.receiveShadow = true; standing.add(mesh);
-				};
-				for (const [x, height] of [[-23, 64], [23, 83]] as const) {
-					tank(steel, x, 11, height, 36);
-					tank(dark, x, 24, 5, 38);
-					tank(orange, x, height, 5, 38);
-					tank(dark, x, 10 + height, 6, 16);
-				}
-				box(standing, dark, 0, 42, 0, 20, 12, 14);
-			} else if (index === 1) {
-				box(standing, steel, 0, 11, 0, 96, 49, 58);
-				const roof = new Mesh(geometry(hangarRoofGeometry()), dark);
-				roof.scale.set(98, 26, 62); roof.position.y = 72;
-				roof.castShadow = true; roof.receiveShadow = true; standing.add(roof);
-				for (const z of [-29, 29]) for (const x of [-28, 0, 28]) {
-					box(standing, dark, x, 12, z, 21, 29, 2);
-					box(standing, orange, x, 42, z, 21, 3, 2.5);
-				}
-			} else if (index === 3) {
-				// Loading manifolds and overhead headers read differently from the
-				// tank farm's storage drums, even at the tactical zoom.
-				for (const x of [-26, 0, 26]) {
-					box(standing, steel, x, 11, 0, 20, 34, 64);
-					box(standing, orange, x, 45, 0, 21, 8, 65);
-				}
-				for (const z of [-19, 19]) box(standing, dark, 0, 54, z, 80, 11, 9);
-			} else {
-				box(standing, steel, 0, 11, 0, 48, 65, 48);
-				box(standing, dark, 0, 76, 0, 51, 18, 51);
-				box(standing, orange, 0, 91, 0, 50, 4, 50);
-				box(standing, steel, 0, 95, 0, 25, 28, 25);
-				box(standing, dark, 0, 123, 0, 31, 7, 31);
-				for (const x of [-32, 32]) {
-					box(standing, dark, x, 11, 0, 19, 43, 30);
-					for (const y of [25, 34, 43]) box(standing, steel, x, y, 0, 21, 4, 32);
-				}
-			}
-		}
+	const models = createMissionModels();
+	const wrecks = breakout ? ESCAPE_WRECKS : operation === 'freight'
+		? [{ x: 2470, y: 1550, angle: .26 }, { x: 2660, y: 1800, angle: -.19 }] : [];
+	const freightHauler = initial.convoy && models.truck(false);
+	const burntHauler = wrecks.length ? models.truck(true) : undefined;
+	const captures = initial.captureSites?.length ? models.capture() : undefined;
+	const transmitter = Boolean(initial.contract.reserveFlight);
+	const sites = (initial.raidTargets ?? []).map(function (site, index) {
+		const standing = missionSiteName(map, index) ? models.building(false, false, index) : undefined;
+		return { site, standing };
+	});
+	const needsFacility = initial.structure || sites.some(function (site) { return !site.standing; });
+	const intact = needsFacility ? models.building(transmitter, map.terrain?.site?.kind === 'garrison') : new Group();
+	const rubble = initial.structure || sites.length ? models.ruins(transmitter) : new Group();
+	const fittings = (initial.raidWeakPoints ?? []).map(function (part) { return { part, ...models.fixture(part.component) }; });
+	models.finish();
+
+	const facility = new Group(); facility.name = transmitter ? 'recovery-transmitter' : 'mission-facility';
+	facility.add(intact, rubble); root.add(facility);
+	const raidFacilities = sites.map(function ({ site, standing: template }, index) {
+		const value = new Group(); value.name = `raid-site-${index + 1}`;
+		const standing = template ?? intact.clone(), debris = rubble.clone();
+		value.add(standing, debris);
 		value.position.set(site.x, groundHeight(map.terrain, site), site.y); root.add(value); return { value, standing, debris };
 	});
 	// Keep the red and white service equipment out of the static terrain bake.
 	// Local +Z follows the feed line back to the installation.
-	const weakPoints = (initial.raidWeakPoints ?? []).map(function (part) {
+	const weakPoints = fittings.map(function ({ part, base, equipment }) {
 		const site = map.sites[part.siteIndex];
-		const base = new Group(), equipment = new Group();
-		base.name = part.component;
 		base.position.set(part.x, groundHeight(map.terrain, part), part.y);
 		if (site) base.rotation.y = Math.atan2(site.x - part.x, site.y - part.y);
 		base.add(equipment); root.add(base);
 		const red = material(new MeshStandardMaterial({ color: '#ef3620', emissive: '#6c0c03', roughness: .65 }));
 		const stripe = material(new MeshBasicMaterial({ color: '#fff5df' }));
-		box(base, dark, 0, -5, 0, 42, 12, 35);
-		for (const x of [-10, 10]) {
-			box(base, dark, x, 7, 0, 11, 7, 24);
-			box(base, steel, x, 7, 40, 7, 7, 67);
-		}
 		if (part.component === 'Munition stack') {
 			for (const y of [14, 30]) {
 				box(equipment, red, 0, y, 0, 38, 15, 26);
@@ -310,10 +235,6 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 		} else if (part.component === 'Power transformer') {
 			box(equipment, red, 0, 14, 0, 36, 21, 24);
 			box(equipment, stripe, 0, 25, 0, 37, 5, 25);
-			for (const x of [-12, 0, 12]) {
-				box(equipment, dark, x, 35, 0, 6, 13, 6);
-				for (const y of [38, 44]) box(equipment, steel, x, y, 0, 10, 3, 10);
-			}
 		} else {
 			const drum = geometry(new CylinderGeometry(1, 1, 1, 12));
 			const pipe = function (surface: Material, x: number, y: number, radius: number, height: number) {
@@ -326,7 +247,6 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				const radius = junction ? 14 : 9;
 				pipe(red, x, 29, radius, 32);
 				pipe(stripe, x, 34, radius + .6, 7);
-				pipe(dark, x, 45, radius + 1, 3);
 			}
 			box(equipment, red, 0, 18, 0, 44, 10, 10);
 			box(equipment, orange, 0, 22, -12, 10, 4, 9);
@@ -360,52 +280,30 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 	const convoy = initial.convoy;
 	const dispatchPoint = map.convoyRoute?.[0];
 	const dispatchPad = dispatchPoint && pad('convoy-dispatch', dispatchPoint, green, CONVOY_RELEASE_RADIUS).value;
-	const freightHauler = function (name: string, scorched = false) {
-		const body = new Group(); body.name = name;
-		const stripe = scorched ? steel : paint;
-		box(body, dark, 0, 5, 0, 64, 7, 24);
-		const cargo = new Group(); body.add(cargo);
-		box(cargo, scorched ? dark : steel, -9, 12, 0, 40, 23, 28);
-		for (const x of [-23, -8, 5]) box(cargo, stripe, x, 12, 0, 2, 24, 29);
-		box(cargo, stripe, 22, 12, 0, 17, 19, 25);
-		box(cargo, dark, 30, 21, 0, 2, 7, 23);
-		if (!scorched) for (const z of [-9, 9]) box(cargo, green, 31, 15, z, 2, 3, 4);
-		const wheel = geometry(new CylinderGeometry(6, 6, 4, 10));
-		for (const x of [-22, -8, 19]) for (const z of [-13, 13]) {
-			const tyre = new Mesh(wheel, dark); tyre.rotation.x = Math.PI / 2; tyre.position.set(x, 6, z); body.add(tyre);
-		}
-		return { body, cargo };
-	};
-	const trucks = (convoy?.haulers ?? []).map(function (_, index) {
+	const trucks = freightHauler && convoy ? convoy.haulers.map(function (_, index) {
 		const truck = freightHauler(`freight-hauler-${index + 1}`);
 		root.add(truck.body); return truck;
-	});
-	const wrecks = breakout ? ESCAPE_WRECKS : operation === 'freight'
-		? [{ x: 2470, y: 1550, angle: .26 }, { x: 2660, y: 1800, angle: -.19 }] : [];
-	for (const [index, point] of wrecks.entries()) {
-		const { body, cargo } = freightHauler(`freight-wreck-${index + 1}`, true);
+	}) : [];
+	if (burntHauler) for (const [index, point] of wrecks.entries()) {
+		const { body, cargo } = burntHauler(`freight-wreck-${index + 1}`);
 		body.position.set(point.x, groundHeight(map.terrain, point), point.y); body.rotation.y = point.angle;
-		cargo.position.set(-3, -10, 4); cargo.rotation.set(.35, -.2, .17);
-		box(body, dark, 36, .2, -15, 18, 4, 13).rotation.y = .42;
-		box(body, steel, -38, .2, 22, 13, 2, 8).rotation.y = -.5;
+		cargo.position.set(-3, -3.5, 4); cargo.rotation.set(.27, -.2, .14);
 		staticArt.add(body);
 	}
-	const capturePads = (initial.captureSites ?? []).map(function (site, index) {
+	const capturePads = captures && initial.captureSites ? initial.captureSites.map(function (site, index) {
 		const { value, markings } = pad(`capture-site-${index + 1}`, site, orange, CAPTURE_RADIUS);
 		const filled = new Mesh(geometry(new RingGeometry(CAPTURE_RADIUS - 12, CAPTURE_RADIUS - 7, 64)), green);
 		filled.rotation.x = -Math.PI / 2; filled.position.y = .2; markings.add(filled);
-		const crate = new Group(); value.add(crate);
-		box(crate, dark, 0, 0, 0, 42, 25, 34); box(crate, paint, 0, 25, 0, 44, 4, 36);
-		const beacon = new Group(); value.add(beacon);
-		box(beacon, dark, 0, 0, 0, 28, 8, 28); box(beacon, steel, 0, 8, 0, 7, 65, 7); box(beacon, green, 0, 65, 0, 20, 9, 20);
+		const crate = captures.crate.clone(), beacon = captures.beacon.clone();
+		value.add(crate, beacon);
 		crate.visible = initial.contract.kind === 'recovery'; beacon.visible = initial.contract.kind === 'acquisition'; filled.visible = false;
 		return { value, filled, crate, beacon };
-	});
+	}) : [];
 	let disposed = false;
 	const bakeSource: TerrainBakeSource = { art: [staticArt], ground, paintGround, relief: Boolean(map.terrain?.elevation) };
 	const buildingCover: BuildingCover[] = field?.buildingCover.roots.length ? [field.buildingCover] : [];
 	if (initial.structure) buildingCover.push(standingBuildingCover(facility, intact));
-	for (const { value, standing } of raidFacilities) if (standing) buildingCover.push(standingBuildingCover(value, standing));
+	for (const { value, standing } of raidFacilities) buildingCover.push(standingBuildingCover(value, standing));
 	finishMiniature(root, 'structure');
 	return {
 		root, bakeSource, buildingCover, owner: initial,
@@ -435,7 +333,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			}
 			for (const [index, { value, standing, debris }] of raidFacilities.entries()) {
 				const target = mission.raidTargets?.[index]; value.visible = Boolean(target);
-				if (target && inSight(target)) { if (standing) standing.visible = target.hp > 0; if (debris) debris.visible = target.hp <= 0; }
+				if (target && inSight(target)) { standing.visible = target.hp > 0; debris.visible = target.hp <= 0; }
 			}
 			for (const [index, { base, equipment, blast }] of weakPoints.entries()) {
 				const part = mission.raidWeakPoints?.[index];
@@ -451,7 +349,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 				body.position.set(hauler.x, groundHeight(map.terrain, hauler), hauler.y);
 				body.rotation.y = -hauler.heading;
 				cargo.rotation.z = hauler.hp <= 0 ? .14 : 0;
-				cargo.position.y = hauler.hp <= 0 ? -9 : 0;
+				cargo.position.y = hauler.hp <= 0 ? -4 : 0;
 			}
 			for (const [index, pad] of capturePads.entries()) {
 				const site = mission.captureSites?.[index]; pad.value.visible = Boolean(site);
@@ -472,7 +370,7 @@ export const createMissionEnvironment = function (initial: MissionRuntime) {
 			if (disposed) return; disposed = true;
 			cutDetails.dispose(); perimeter.dispose(); crane?.dispose(); bayExterior?.dispose();
 			lift?.dispose(); perimeterLights?.dispose();
-			life?.dispose(); field?.dispose();
+			life?.dispose(); field?.dispose(); models.dispose();
 			for (const batch of batches) batch.dispose();
 			for (const asset of geometries) asset.dispose(); for (const asset of materials) asset.dispose(); markings?.dispose();
 			root.removeFromParent(); root.clear();

@@ -1,3 +1,4 @@
+import { createShipParts } from './launch-ship-parts';
 import { finishMiniature } from './painted-miniature';
 import { BoxGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
 import type { MissionMap, MissionRuntime } from './campaign-types';
@@ -60,13 +61,30 @@ const buildGate = function (kit: ReturnType<typeof makeBayKit>, bay: BayGate) {
 export const createEscapeBayExterior = function (bay: BayGate) {
 	const kit = makeBayKit();
 	const gate = buildGate(kit, bay);
-	const { box, dark, panel, steel } = kit;
-	// An inset dark throat and the same portal trim connect the field to the bay.
-	box(gate.root, dark, 0, 0, -48, 192, 118, 24);
-	for (const x of [-118, 118]) box(gate.root, panel, x, 0, -41, 64, 110, 108);
-	box(gate.root, steel, 0, 125, -41, 291, 14, 112);
-	box(gate.root, steel, 0, 0, 42, 183, .35, 86);
-	return { root: gate.root, dispose: kit.dispose };
+	// Keep the shutter, signal and lane independent of the rigid outer shell.
+	const shell = createShipParts('#415572', '#d49042');
+	const { box, dark, trim, steel, recess, accent } = shell;
+	dark.color.set('#202c40'); trim.color.set('#738398');
+	const walls = shell.group(gate.root, 'bay-shell');
+	box(walls, 'throat', dark, 0, 60, -48, 192, 120, 24);
+	box(walls, 'lintel', dark, 0, 120, -42, 282, 12, 107);
+	box(walls, 'roof', steel, 0, 128, -41, 291, 8, 112);
+	for (const side of [-1, 1]) {
+		const x = side * 118;
+		box(walls, 'pylon', trim, x, 58, -41, 64, 116, 108);
+		box(walls, 'shoe', steel, x, 9, -41, 68, 18, 111);
+		box(walls, 'reveal', dark, side * 125, 74, 13, 36, 60, 5);
+		for (const y of [55, 68, 81, 94]) box(walls, 'louver', steel, side * 125, y, 16, 30, 7, 5);
+		for (const z of [-83, -42, 0]) box(walls, 'rib', steel, side * 150, 66, z, 7, 98, 10);
+		box(walls, 'rail', accent, side * 150, 101, -41, 9, 6, 107);
+		box(walls, 'fan-well', recess, side * 99, 132, -43, 50, 4, 73);
+		for (const z of [-71, -57, -43, -29, -15]) box(walls, 'blade', trim, side * 99, 135, z, 45, 5, 7);
+		box(walls, 'crown', trim, side * 30, 133, -41, 57, 4, 96);
+		box(walls, 'stripe', accent, side * 30, 135, -5, 57, 2, 8);
+	}
+	shell.batch(walls);
+	kit.box(gate.root, kit.steel, 0, 0, 42, 183, .35, 86);
+	return { root: gate.root, dispose: function () { kit.dispose(); shell.dispose(); } };
 };
 
 const createPadLights = function (kit: ReturnType<typeof makeBayKit>, map: MissionMap) {
