@@ -265,6 +265,21 @@ const addShed = function (parts: BuildingPart[], shed: TerrainObstacle, biome: B
 	}
 };
 
+// Fold alternating points of the skirt inward. Neighbouring tiers are
+// rotated so the shaded creases between branches break up the outline.
+const coniferTier = function () {
+	const geometry = new CylinderGeometry(.016, .5, 1, 12);
+	const vertices = geometry.getAttribute('position');
+	for (let i = 0; i < vertices.count; i++) {
+		const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+		if (y >= 0 || Math.hypot(x, z) < .1) continue;
+		const fold = Math.cos(Math.atan2(x, z) * 6) < 0;
+		if (fold) vertices.setXYZ(i, x * .65, y + .19, z * .65);
+	}
+	geometry.computeVertexNormals();
+	return geometry;
+};
+
 export const createFieldStructures = function (terrain: FieldTerrain, seed: number, biome: Biome) {
 	const compoundBuildings = biome === 'steppe' || biome === 'crystal'
 		? new Set(terrain.compounds?.flatMap(function (compound) { return compound.buildings; })) : undefined;
@@ -308,18 +323,19 @@ export const createFieldStructures = function (terrain: FieldTerrain, seed: numb
 	const bounds = buildings.map(function (building) { return building.bounds; });
 	const buildingCover = { bounds: [...bounds, ...(surface?.buildingCover.bounds ?? [])], roots: [...buildingBatches, ...(surface?.buildingCover.roots ?? [])] };
 	const trees = surface ? [] : terrain.obstacles.filter(function (obstacle) { return obstacle.kind === 'tree'; });
-	const conifers = trees.length ? new InstancedMesh(new CylinderGeometry(.02, .5, 1, 6), new MeshStandardMaterial({ roughness: .95 }), trees.length * 4) : undefined;
+	const conifers = trees.length ? new InstancedMesh(coniferTier(), new MeshStandardMaterial({ roughness: .95, flatShading: true }), trees.length * 5) : undefined;
 	if (conifers) {
-		pose.rotation.set(0, 0, 0);
 		for (const [i, tree] of trees.entries()) {
 			const base = groundHeight(terrain, tree);
 			for (const [j, [bottom, height, scale, pigment]] of ([
-				[0, .42, .32, 0x49524c], [.17, .46, 1, 0x324b49], [.34, .44, .82, 0x4a6660], [.55, .45, .58, 0x879e95],
+				[0, .53, .25, 0x5b5347], [.15, .43, 1, 0x324b49], [.29, .43, .89, 0x3e5b56],
+				[.44, .41, .76, 0x58746c], [.60, .40, .55, 0x879e95],
 			] as const).entries()) {
+				pose.rotation.set(0, i * 2.4 + j * .47, 0);
 				pose.position.set(tree.x, base + tree.height * (bottom + height / 2), tree.y);
 				pose.scale.set(tree.width * scale, tree.height * height, tree.depth * scale);
 				pose.updateMatrix();
-				conifers.setMatrixAt(i * 4 + j, pose.matrix); conifers.setColorAt(i * 4 + j, color.setHex(pigment));
+				conifers.setMatrixAt(i * 5 + j, pose.matrix); conifers.setColorAt(i * 5 + j, color.setHex(pigment));
 			}
 		}
 		conifers.name = 'tundra-conifers'; conifers.castShadow = true; conifers.receiveShadow = true; root.add(conifers);

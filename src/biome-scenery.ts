@@ -73,6 +73,8 @@ const pumpStation = function ({ x, y: z, width: w, depth: d, height: h }: Terrai
 	draw('box', x - .18 * w, h * .79, z, w * .57, h * .05, d * .91, 0xb36146);
 	for (const side of [-1, 1]) {
 		draw('box', x - .19 * w, h * .43, z + d * .46 * side, w * .29, h * .36, 2.5, 0x404b4d);
+		for (const level of [.31, .415, .52]) draw('box', x - .19 * w, h * level, z + d * .46 * side + side * 1.5, w * .25, h * .07, 2, 0x7e8580);
+		draw('box', x - .19 * w, h * .635, z + d * .47 * side, w * .34, h * .045, d * .06, 0xe2cf9e);
 		draw('drum', x + w * .25, h * .45, z + side * d * .23, w * .38, h * .55, d * .42, 0xc37955);
 		draw('drum', x + w * .25, h * .72, z + side * d * .23, w * .40, h * .055, d * .44, 0xe0b78c);
 		draw('drum', x + w * .25, h * .49, z + side * d * .23, w * .395, h * .04, d * .43, 0x5c554d);
@@ -141,6 +143,8 @@ const sawmill = function ({ x, y: z, width: w, depth: d, height: h }: TerrainObs
 	draw('box', x - w * .14, h * .42, z, w * .65, h * .55, d * .91, 0x876841);
 	for (const side of [-1, 1]) {
 		draw('box', x - w * .14 + side * w * .17, h * .77, z, w * .365, h * .065, d * .98, side > 0 ? 0x667263 : 0x838778, 0, -.28 * side);
+		draw('box', x - w * .12, h * .65, z + d * .465 * side, w * .51, h * .07, 5, 0xc39863);
+		for (const bay of [-.33, .09]) draw('box', x + w * bay, h * .40, z + d * .46 * side, w * .04, h * .5, 5, 0x584736);
 		draw('box', x - w * .12, h * .40, z + d * .455 * side, w * .37, h * .48, 3, 0x484b3c);
 	}
 	draw('drum', x - w * .31, h * .82, z - d * .26, 7, h * .34, 7, 0x725f4e);
@@ -160,6 +164,12 @@ const windTower = function (o: TerrainObstacle, draw: Part, random: () => number
 	draw('box', x, h * .15, z, w, h * .30, d, 0x6f685a);
 	draw('box', x, h * .53, z, w * .92, h * .48, d * .92, 0xb7a785);
 	draw('box', x, h * .82, z, w * .94, h * .10, d * .94, 0x5a6562);
+	for (const side of [-1, 1]) {
+		draw('box', x, h * .51, z + d * .46 * side, w * .58, h * .30, d * .04, 0x505955);
+		for (const y of [.41, .50, .59]) draw('box', x, h * y, z + d * .48 * side, w * .51, h * .05, d * .04, 0x908470);
+		draw('box', x + w * .46 * side, h * .49, z, w * .04, h * .4, d * .46, 0x6f685a);
+		draw('box', x + w * .48 * side, h * .69, z, w * .04, h * .045, d * .52, 0xb06b4c);
+	}
 	draw('drum', x, h * .90, z, w * .77, h * .20, d * .77, 0xb7b295);
 	draw('taper', x, (h + hubHeight) / 2, z, w * .28, hubHeight - h, w * .28, 0xddd7bd);
 	draw('drum', x, h + 8, z, w * .29, 12, w * .29, 0xb06b4c);

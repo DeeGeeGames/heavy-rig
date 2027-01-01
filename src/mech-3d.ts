@@ -89,6 +89,13 @@ const makeMech = function (kind?: EnemyKind, commander = false, frame: FrameId =
 			return cross.map(function ([x, z]) { return new Vector3(section.x + x * section.depth, section.y, z * section.width); });
 		});
 		parts.mesh(assembly, 'tapered-leg-armor', parts.own(new ConvexGeometry(vertices)), blackstep && upper ? dark : armor(steel, 'leg', lateral));
+		if (kind && !upper) {
+			housing(assembly, 'outer-greave', [
+				{ x: -4, y: length * .05, height: length * .15, width: 2 },
+				{ x: 4, y: 0, height: length * .25, width: 2.7 },
+				{ x: 8, y: 0, height: length * .16, width: 2.1 },
+			], armor(accent, 'leg', lateral), 6.2 * lateral);
+		}
 		if (blackstep && !upper) housing(assembly, 'shin-cover', [
 			{ x: 5.9, y: -length * 0.17, height: length * 0.15, width: width * 0.76 },
 			{ x: 11, y: -length * 0.12, height: length * 0.11, width: width * 0.71 },
