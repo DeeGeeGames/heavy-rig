@@ -5,7 +5,7 @@ import { groundHeight } from './terrain-elevation';
 import { LAUNCH_TIMING } from './launch-timing';
 import { sceneryFlightBounds } from './scenery-flight';
 import { hasBiomeGround } from './biome-ground';
-import { DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-berths';
+import { DROPSHIP_DECK, DROPSHIP_WIDTH, POD_HULL } from './launch-berths';
 
 interface FlightClearance { arrival: number; departure: number; clearHeight: number; padContacts: number }
 export interface LandingSite {
@@ -85,12 +85,21 @@ export const landingFootprint = function (point: Point, radius: number) {
 	return { x: point.x, y: point.y, width: 2 * radius, depth: 2 * radius };
 };
 
-// The wide lift pods and the lip of the ramp must share the touchdown plane.
-export const supportRange = function (terrain: FieldTerrain | undefined, site: Pick<LandingSite, 'at'>, aft = 0) {
+// Include the outer motor housings and the entire deployed hatch.
+const podHalfWidth = Math.ceil(POD_HULL.width / 2);
+const podNose = POD_HULL.centerZ - POD_HULL.length / 2 - 3; // Include the guidance housing.
+const podRear = POD_HULL.centerZ + POD_HULL.length / 2;
+const podRampHalfWidth = 96;
+const podSupports = [podNose, 40, POD_HULL.centerZ, 160, podRear, 280, DROPSHIP_DECK.toe];
+const shipSupports = [-233, -120, 0, 110, DROPSHIP_DECK.hinge, 280, DROPSHIP_DECK.toe];
+
+// The hull and the lip of the ramp must share the touchdown plane.
+export const supportRange = function (terrain: FieldTerrain | undefined, site: Pick<LandingSite, 'at'>, aft = 0, pod = false) {
 	if (!terrain?.elevation) return { low: 0, high: 0 };
 	let low = Infinity, high = -Infinity;
-	for (const along of [-233, -120, 0, 110, DROPSHIP_DECK.hinge, 280, DROPSHIP_DECK.toe]) {
-		const half = along > DROPSHIP_DECK.hinge ? DROPSHIP_DECK.halfWidth : DROPSHIP_WIDTH / 2;
+	for (const along of pod ? podSupports : shipSupports) {
+		const half = pod ? (along > podRear ? podRampHalfWidth : podHalfWidth)
+			: (along > DROPSHIP_DECK.hinge ? DROPSHIP_DECK.halfWidth : DROPSHIP_WIDTH / 2);
 		for (const side of [-half, -half * .5, 0, half * .5, half]) {
 			const h = groundHeight(terrain, site.at(side, aft + along));
 			low = Math.min(low, h); high = Math.max(high, h);
@@ -140,19 +149,22 @@ const landingPlacement = function (origin: Point, heading: number, back: number,
 	return { heading, at, aftAt, flight: clearance(at(0, 0), heading) };
 };
 
-const touchdownObstructions = function (map: MissionMap, terrain: ObstacleField, site: LandingSite) {
-	const inField = function (p: Point) { return p.x >= 0 && p.x <= map.width && p.y >= 0 && p.y <= map.height; };
-	const fits = [-1, 1].every(function (side) {
-		return inField(site.at(side * DROPSHIP_WIDTH / 2, -233)) && inField(site.at(side * DROPSHIP_WIDTH / 2, DROPSHIP_DECK.hinge))
-			&& inField(site.at(side * 160, DROPSHIP_DECK.toe));
+const fitsField = function (map: MissionMap, site: LandingSite, nose: number, rear: number, halfWidth: number, rampHalfWidth: number, inset = 0) {
+	const inField = function (p: Point) { return p.x >= inset && p.x <= map.width - inset && p.y >= inset && p.y <= map.height - inset; };
+	return [-1, 1].every(function (side) {
+		return inField(site.at(side * halfWidth, nose)) && inField(site.at(side * halfWidth, rear))
+			&& inField(site.at(side * rampHalfWidth, DROPSHIP_DECK.toe));
 	});
+};
+const touchdownObstructions = function (map: MissionMap, terrain: ObstacleField, site: LandingSite) {
+	if (!fitsField(map, site, -233, DROPSHIP_DECK.hinge, DROPSHIP_WIDTH / 2, 160)) return Infinity;
 	// Overlapping strips cover the whole hull and its wide nacelles.
 	const occupied = [-.4, -.2, 0, .2, .4].filter(function (fraction) {
 		const side = DROPSHIP_WIDTH * fraction;
 		return !terrainPathClear(terrain, site.at(side, -190), site.at(side, DROPSHIP_DECK.hinge), DROPSHIP_WIDTH * .105);
 	}).length;
 	const ramp = terrainPathClear(terrain, site.at(0, DROPSHIP_DECK.hinge), site.at(0, DROPSHIP_DECK.toe), DROPSHIP_DECK.halfWidth);
-	return occupied + site.flight.padContacts + (fits ? 0 : 1) + (ramp ? 0 : 1);
+	return occupied + site.flight.padContacts + (ramp ? 0 : 1);
 };
 
 const pickupHeadings = Array.from({ length: 24 }, function (_, i) { return i * Math.PI / 12; })
@@ -161,6 +173,140 @@ const pickupHeadings = Array.from({ length: 24 }, function (_, i) { return i * M
 		return Math.cos(b - Math.PI / 4) - Math.cos(a - Math.PI / 4);
 	});
 const pickupBack = -120;
+
+const podPad = function (site: LandingSite) {
+	const ramp = (DROPSHIP_DECK.hinge + DROPSHIP_DECK.toe) / 2;
+	return [
+		{ ...site.at(0, POD_HULL.centerZ), radius: Math.hypot(POD_HULL.centerZ - podNose, podHalfWidth) },
+		{ ...site.at(0, ramp), radius: Math.hypot(DROPSHIP_DECK.toe - ramp, podRampHalfWidth) },
+	];
+};
+
+// A vertical pod can point its single lane straight at its own passenger.
+// Search around that rig, without reserving a horizontal flight corridor.
+const verticalFlight = function (): FlightClearance { return { arrival: 1, departure: 1, clearHeight: 0, padContacts: 0 }; };
+interface PodChoice {
+	site: LandingSite;
+	obstructions: number;
+	cost: number;
+	preferred: boolean;
+	crossesSquad: boolean;
+	pad: ReturnType<typeof podPad>;
+	toe: Point;
+	passenger: Point;
+	hull: ObstacleField;
+}
+interface PodClearance { pads: ObstacleField; paths: ObstacleField }
+const podChoices = function (map: MissionMap, field: PodClearance, passenger: Point, others: readonly Point[], extended: boolean) {
+	const overhangs = map.terrain?.obstacles.filter(function (o) { return o.kind === 'tree' || o.kind === 'turbine'; }).map(sceneryFlightBounds) ?? [];
+	const squad = { obstacles: others.map(function (p) { return landingFootprint(p, 38); }) };
+	const pads = { obstacles: [...field.pads.obstacles, ...squad.obstacles] };
+	const airspace = { obstacles: [...pads.obstacles, ...overhangs] };
+	const choices: PodChoice[] = [];
+	const survey = function (runout: number, heading: number, shift = 0) {
+		const site = landingPlacement(passenger, heading, 0, shift, runout, verticalFlight);
+		if (!fitsField(map, site, podNose, podRear, podHalfWidth, podRampHalfWidth)) return;
+		const clearHull = [-2, 0, 2].every(function (lane) {
+			const side = lane * podHalfWidth / 3;
+			return terrainPathClear(airspace, site.at(side, podNose), site.at(side, podRear), podHalfWidth / 3);
+		});
+		const ramp = [-1, 1].every(function (lane) {
+			const side = lane * podRampHalfWidth / 2;
+			return terrainPathClear(pads, site.at(side, DROPSHIP_DECK.hinge), site.at(side, DROPSHIP_DECK.toe), podRampHalfWidth / 2);
+		});
+		const toe = site.at(0, DROPSHIP_DECK.toe);
+		const clear = terrainPathClear(field.paths, toe, passenger, 32);
+		const { low, high } = supportRange(map.terrain, site, 0, true);
+		const step = high - groundHeight(map.terrain, toe);
+		// Prioritize an open hull and hatch, then a direct walk. Within each
+		// group favor a short route with the ramp lip planted on the ground.
+		const obstructions = (clearHull ? 0 : 4) + (ramp ? 0 : 2) + (clear ? 0 : 1);
+		const walk = Math.hypot(runout, shift);
+		const crossesSquad = !terrainPathClear(squad, toe, passenger, 32);
+		const cost = walk + Math.abs(shift) * .5 + (high - low) * 6 + step * 15 + (crossesSquad ? 400 : 0);
+		const preferred = high - low <= 16 && walk <= 400 && !crossesSquad
+			&& fitsField(map, site, podNose, podRear, podHalfWidth, podRampHalfWidth, 32);
+		const hull = { obstacles: [landingFootprint(site.at(0, POD_HULL.centerZ), podHalfWidth)] };
+		choices.push({ site, obstructions, cost, crossesSquad, preferred, pad: podPad(site), toe, passenger, hull });
+	};
+	for (const walk of [110, 150, 200, 250, 310, 390]) for (const heading of pickupHeadings) survey(walk, heading);
+	for (const [runout, shift] of [[110, 150], [110, 300], [240, 190], [240, 310]] as const) {
+		for (const heading of pickupHeadings) {
+			survey(runout, heading, shift);
+			survey(runout, heading, -shift);
+		}
+	}
+	for (const walk of extended ? [480, 580, 700, 850, 1050, 1300, 1550] : [480, 580]) {
+		for (const heading of pickupHeadings) {
+			survey(walk, heading);
+			survey(walk * .8, heading, walk * .6);
+			survey(walk * .8, heading, -walk * .6);
+		}
+	}
+	return choices.sort(function (a, b) { return a.obstructions - b.obstructions || a.cost - b.cost; });
+};
+
+// Fit all the pods together. In a corner the nearest open pad can be the
+// only route to a second pad, so allow earlier passengers to change lanes.
+const separatePads = function (a: PodChoice, b: PodChoice, preferred = false) {
+	if (preferred) {
+		const p = a.site.at(0, 0), q = b.site.at(0, 0);
+		if (Math.hypot(p.x - q.x, p.y - q.y) < DROPSHIP_WIDTH) return false;
+	}
+	return a.pad.every(function (p) {
+		return b.pad.every(function (q) { return Math.hypot(p.x - q.x, p.y - q.y) >= p.radius + q.radius; });
+	});
+};
+export const podLandingSites = function (map: MissionMap, passengers: readonly Point[], squad: readonly Point[], field: PodClearance) {
+	const survey = function (extended: boolean) {
+		return passengers.map(function (rider) {
+			return podChoices(map, field, rider, squad.filter(function (p) { return p !== rider; }), extended);
+		});
+	};
+	const chosen: PodChoice[] = [];
+	const rows = survey(false);
+	// Prefer graded, well spaced sites within three seconds' walking
+	// distance. Then allow slopes and finally paths past a squadmate.
+	// Cap the number of partial formations tried before the first frame.
+	const fit = function (pass: 'preferred' | 'open' | 'tight', budget: number) {
+		const options = rows.map(function (row) {
+			return row.filter(function (choice) {
+				if (choice.obstructions) return false;
+				return pass === 'preferred' ? choice.preferred : pass === 'tight' || !choice.crossesSquad;
+			});
+		});
+		if (options.some(function (row) { return !row.length; })) return false;
+		const place = function (): boolean {
+			const next = options[chosen.length];
+			if (!next) return true;
+			budget--;
+			for (const option of next) {
+				if (budget < 0) break;
+				const blocked = chosen.some(function (other) {
+					return !separatePads(option, other, pass === 'preferred')
+						|| !terrainPathClear(other.hull, option.toe, option.passenger, 32)
+						|| !terrainPathClear(option.hull, other.toe, other.passenger, 32);
+				});
+				if (blocked) continue;
+				chosen.push(option);
+				if (place()) return true;
+				chosen.pop();
+			}
+			return false;
+		};
+		return place();
+	};
+	if (!fit('preferred', 96) && !fit('open', 96) && !fit('tight', 2048)) {
+		// On obstructed fields expand the search while still enforcing map
+		// bounds and the space needed for every hull and open ramp.
+		for (const options of survey(true)) {
+			const best = options.find(function (option) { return chosen.every(function (other) { return separatePads(option, other); }); });
+			if (!best) throw new Error('Missing pod landing site');
+			chosen.push(best);
+		}
+	}
+	return chosen.map(function (choice) { return choice.site; });
+};
 
 export const findPickupLanding = function (map: MissionMap, field: ObstacleField, at: Point, clearance: ReturnType<typeof flightClearanceFor>, ground?: FieldTerrain) {
 	// Check a short approach to the rally circle using the same hull and ramp
@@ -215,6 +361,7 @@ export const landingSites = function* (map: MissionMap, terrain: ObstacleField, 
 			const site = placement(heading, shift, runout);
 			if (!clearsOtherCraft(site)) continue;
 			const merit = score(site);
+			if (!Number.isFinite(merit)) continue;
 			const cost = merit + Math.hypot(runout, shift) / 140;
 			choices.push({ site, cost });
 		}

@@ -1,8 +1,9 @@
 import { Group, IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, Object3D, type Scene } from 'three';
 import type { WeaponMount } from './arsenal';
 import { missionPickup, type MissionMap } from './campaign-types';
+import { RIG_RADIUS } from './combat-spatial';
 import { terrainPointClear, type FieldTerrain, type ObstacleField } from './field-terrain';
-import { altitude, approachDescent, approachRun, flightClearanceFor, flightPosition, landingFootprint, landingSites, supportRange, type LandingSite } from './landing-site';
+import { altitude, approachDescent, approachRun, flightClearanceFor, flightPosition, landingFootprint, landingSites, podLandingSites, supportRange, type LandingSite } from './landing-site';
 import { groundHeight } from './terrain-elevation';
 import { createDropshipShadow } from './dropship-shadow';
 import { FRAME_RIGS } from './frame-rig';
@@ -11,7 +12,7 @@ import { advanceGait, advanceGaitHeading, createGait, rampSurface, type GaitSurf
 import type { AuthoredPoseContext } from './authored-pose';
 import { getMechAssetBinding } from './mech-asset-registry';
 import { SURFACE_PALETTES } from './mission-environment';
-import { boardingLayouts, podBerthZ, type LaunchBerth } from './launch-berths';
+import { boardingLayouts, podBerthZ, TRANSPORT_HULLS, type LaunchBerth } from './launch-berths';
 import { footprintOverlap, launchFootprint, posedFootprint } from './launch-footprint';
 import { TRANSPORTS, type OwnedTransport, type TransportKind } from './transports';
 import { createCompanyTransport, DROPSHIP_DECK, DROPSHIP_WIDTH } from './launch-ships';
@@ -46,15 +47,15 @@ interface LandingRig {
 	elevation: number;
 }
 
-const deckHeight = function (aft: number) { return DROPSHIP_DECK.height * unit((DROPSHIP_DECK.toe - aft) / (DROPSHIP_DECK.toe - DROPSHIP_DECK.hinge)); };
-
 type Body = WalkerGait['body'];
 type GroundPath = (time: number) => Body;
 
 // The launch order sets an absolute time for each rig to clear the ramp. A rig
 // in a forward berth can start walking early while still following the aft row.
+const singleExit = touchdown + 3;
+const rampStart = function (clear: number, berthZ: number) { return clear - (DROPSHIP_DECK.toe - berthZ) / 150; };
 const rampTrack = function (site: LandingSite, berth: LaunchBerth, clear: number) {
-	const start = clear - (DROPSHIP_DECK.toe - berth.z) / 150;
+	const start = rampStart(clear, berth.z);
 	const toe = site.at(berth.x, DROPSHIP_DECK.toe);
 	const at = function (t: number): Body {
 		return { ...site.at(berth.x, mix(berth.z, DROPSHIP_DECK.toe, between(t, start, clear))), angle: site.heading };
@@ -62,7 +63,7 @@ const rampTrack = function (site: LandingSite, berth: LaunchBerth, clear: number
 	return { start, clear, toe, at };
 };
 
-const groundTrack = function (site: LandingSite, ramp: ReturnType<typeof rampTrack>, goal: Body, bend: number, pace: number): GroundPath {
+const groundTrack = function (map: MissionMap, site: LandingSite, ramp: ReturnType<typeof rampTrack>, goal: Body, bend: number, pace: number): GroundPath {
 	const dx = goal.x - ramp.toe.x, dy = goal.y - ramp.toe.y;
 	const span = Math.max(1, Math.hypot(dx, dy));
 	const control = { x: (ramp.toe.x + goal.x) * .5 - dy * bend / span, y: (ramp.toe.y + goal.y) * .5 + dx * bend / span };
@@ -70,7 +71,14 @@ const groundTrack = function (site: LandingSite, ramp: ReturnType<typeof rampTra
 	// send a turning rig back through the passenger behind it.
 	const forward = Math.max(0, DROPSHIP_DECK.toe + 50 - site.aftAt(control));
 	control.x += forward * Math.cos(site.heading); control.y += forward * Math.sin(site.heading);
-	const end = Math.min(handoff - 1, ramp.clear + Math.hypot(span, bend) / (134 * pace));
+	// A quadratic stays inside the triangle formed by its two endpoints
+	// and this control point, including between route clearance samples.
+	control.x = Math.max(RIG_RADIUS, Math.min(map.width - RIG_RADIUS, control.x));
+	control.y = Math.max(RIG_RADIUS, Math.min(map.height - RIG_RADIUS, control.y));
+	// A rig parked beside the lip must still have time to clear the hatch
+	// and turn back, even when its straight-line distance is nearly zero.
+	const travel = Math.max(Math.hypot(span, bend), 2 * forward);
+	const end = Math.min(handoff - 1, ramp.clear + travel / (134 * pace));
 	const finalCourse = site.heading + angleDelta(site.heading, Math.atan2(goal.y - control.y, goal.x - control.x));
 	const facing = finalCourse + angleDelta(finalCourse, goal.angle);
 	// Finish turning while there is still room between the formation slots.
@@ -95,14 +103,14 @@ interface LandingRoute {
 
 // Formation headings vary by mission. Plan the whole squad together: a path
 // that is individually clear may cross a wingmate or park in front of it.
-const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: readonly (Body & { shape: ReturnType<typeof launchFootprint> })[], berths: readonly LaunchBerth[], cache: Map<string, LandingRoute>, earlier: readonly GroundPath[]) {
+const rigPaths = function (map: MissionMap, site: LandingSite, terrain: ObstacleField, actors: readonly (Body & { shape: ReturnType<typeof launchFootprint> })[], berths: readonly LaunchBerth[], cache: Map<string, LandingRoute>, earlier: readonly GroundPath[]) {
 	const times = Array.from({ length: 42 }, function (_, i) { return touchdown + 1.75 + i / 8; });
 	// Two walkers following one another need room for a planted rear foot and
 	// the next rig's forward stride. Opposite lanes can unload more closely.
-	const otherPassengers = earlier.map(function (path) { return times.map(path); });
+	const otherPassengers = earlier.map(function (path) { return { parked: path(lastPose), steps: times.map(path) }; });
 	const byLane = new Map<number, number>();
 	const release: number[] = [];
-	const firstExit = touchdown + (actors.length === 1 ? 3 : 2.45);
+	const firstExit = actors.length === 1 ? singleExit : touchdown + 2.45;
 	let previous = firstExit - .63;
 	for (const berth of [...berths].sort(function (a, b) { return a.exitOrder - b.exitOrder; })) {
 		const last = byLane.get(berth.x) ?? -Infinity;
@@ -123,17 +131,20 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 		const id = [key, bend, pace].join(',');
 		const cached = cache.get(id);
 		if (cached) return cached;
-		const route = groundTrack(site, ramp, actor, bend, pace), points = times.map(route);
+		const route = groundTrack(map, site, ramp, actor, bend, pace), points = times.map(route);
 		const blocked = points.filter(function (p, i) { return (times[i] ?? 0) >= ramp.clear && !terrainPointClear(terrain, p, 32); }).length;
 		let angle = site.heading;
 		const footprints = points.map(function (p) {
 			angle = advanceGaitHeading(angle, p.angle, 1 / 8);
 			return posedFootprint({ ...p, angle }, actor.shape);
 		});
-		const crossing = otherPassengers.reduce(function (sum, passenger) {
-			return sum + passenger.reduce(function (cost, other, i) {
+		const crossing = otherPassengers.reduce(function (sum, { parked, steps }) {
+			// Don't force a detour to create more space than the actual
+			// formation has at the start of boarding or the end of deployment.
+			const spacing = Math.min(2 * (RIG_RADIUS + 12), Math.hypot(actor.x - parked.x, actor.y - parked.y));
+			return sum + steps.reduce(function (cost, other, i) {
 				const point = points[i];
-				return point ? cost + Math.max(0, 96 - Math.hypot(point.x - other.x, point.y - other.y)) ** 2 : cost;
+				return point ? cost + Math.max(0, spacing - Math.hypot(point.x - other.x, point.y - other.y)) ** 2 : cost;
 			}, 0);
 		}, 0);
 		const result = { route, footprints, parked: posedFootprint(actor, actor.shape), conflicts: new Map<LandingRoute, number>(),
@@ -183,7 +194,7 @@ const rigPaths = function (site: LandingSite, terrain: ObstacleField, actors: re
 	return { direct, detour };
 };
 
-const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', kind?: TransportKind, reserves: ObstacleField['obstacles'] = [], occupiedPads: readonly Point[] = [], earlier: readonly GroundPath[] = []) {
+const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, roster: readonly SurfaceActor[], mode: 'insertion' | 'pickup', kind?: TransportKind, reserves: ObstacleField['obstacles'] = [], occupiedPads: readonly Point[] = [], earlier: readonly GroundPath[] = [], podSite?: LandingSite) {
 	const terrain = landingField(map, state, reserves);
 	const pickup = mode === 'pickup';
 	const goal = function (body: Body, frame: FrameId, loadout: readonly WeaponMount[]) {
@@ -214,7 +225,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 				}, 0);
 			}, 0);
 			if (distance + waiting >= limit) return [];
-			const routes = rigPaths(site, terrain, actors, berths, cache, earlier);
+			const routes = rigPaths(map, site, terrain, actors, berths, cache, earlier);
 			return [{ berths, routes, distance: distance + waiting, cost: routes.direct.cost + distance + waiting }];
 		});
 		if (layouts.length === 0) return undefined;
@@ -238,7 +249,7 @@ const planSurfaceLanding = function (state: CombatStateView, map: MissionMap, ro
 		}, 0);
 		return { ...best, site, backtrack, score: best.cost + 2 * backtrack };
 	};
-	const sites = landingSites(map, terrain, actors, state.player.angle,
+	const sites = podSite ? [podSite].values() : landingSites(map, terrain, actors, state.player.angle,
 		flightClearanceFor(map.biome, map.terrain?.obstacles ?? []), map.terrain, pickup, occupiedPads);
 	const first = sites.next();
 	if (first.done) throw new Error('Missing landing site');
@@ -280,12 +291,14 @@ export const planLaunchLanding = function (state: CombatStateView, map: MissionM
 
 // Advance foot contacts on the same fixed clock as gameplay.
 // Each sole still takes the grade of the ramp.
-const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPath, terrain: FieldTerrain | undefined, padHeight: number, start: number = touchdown) {
+const rigTrack = function (site: LandingSite, frameId: FrameId, bodyAt: GroundPath, terrain: FieldTerrain | undefined, ship: ReturnType<typeof createSurfaceShip>, start: number = touchdown) {
 	const frame = getFrame(frameId), rig = FRAME_RIGS[frameId];
 	const advancePose = getMechAssetBinding(frameId)?.advancePose;
 	const heightAt = function (at: Point) {
 		const aft = site.aftAt(at);
-		return aft < DROPSHIP_DECK.toe ? padHeight + deckHeight(aft) : groundHeight(terrain, at);
+		if (aft >= DROPSHIP_DECK.toe) return groundHeight(terrain, at);
+		const down = between(aft, DROPSHIP_DECK.hinge, DROPSHIP_DECK.toe);
+		return ship.padHeight + mix(DROPSHIP_DECK.height, -ship.rampDrop, down);
 	};
 	const surface = rampSurface(terrain, heightAt);
 	let tick = 0;
@@ -316,7 +329,10 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 	const dustPaint = new MeshBasicMaterial({ color: SURFACE_PALETTES[map.biome].dust, transparent: true, opacity: .38, depthWrite: false });
 	const dust = new InstancedMesh(dustShape, dustPaint, 16); dust.frustumCulled = false; root.add(dust);
 	const puff = new Object3D();
-	const padHeight = supportRange(map.terrain, site).high;
+	const padHeight = supportRange(map.terrain, site, 0, vertical).high;
+	// Drop pods can touch down on an ungraded shoulder. Extend the hatch
+	// to the actual lip height and walk the same incline in both directions.
+	const rampDrop = vertical ? padHeight - groundHeight(map.terrain, site.at(0, DROPSHIP_DECK.toe)) : 0;
 	const normalClose = lift - .125;
 	const rampAt = function (shipTime: number) {
 		return ease(between(shipTime, touchdown + .125, touchdown + 1.125)) * (1 - ease(between(shipTime, normalClose, lift + .625)));
@@ -335,7 +351,7 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 		const flightGround = aft === 0 ? padHeight : Math.max(padHeight, supportRange(map.terrain, site, aft).high);
 		ship.root.position.set(travel.x, flightGround + airborne, travel.y);
 		ship.root.rotation.z = vertical ? 0 : -liftPose * Math.PI / 18;
-		ship.setRamp(rampAt(shipTime));
+		ship.setRamp(rampAt(shipTime), rampDrop);
 		ship.setThrust(.14 + .86 * Math.max(1 - ease(between(shipTime, touchdown + .25, touchdown + 1)), ease(between(shipTime, lift - .5, lift + 1))));
 		shadow.update(map.terrain, travel, airborne);
 		const wash = shipTime < touchdown + 3 ? between(shipTime, touchdown + .125, touchdown + 1.5) : between(shipTime, normalClose, handoff - 1);
@@ -352,7 +368,7 @@ const createSurfaceShip = function (scene: Scene, map: MissionMap, site: Landing
 		}
 		return { flightGround, airborne, travel, bank: ship.root.rotation.z };
 	};
-	return { update, padHeight, dispose: function () {
+	return { update, padHeight, rampDrop, dispose: function () {
 		root.removeFromParent(); ship.dispose(); dust.dispose(); dustShape.dispose(); dustPaint.dispose(); shadow.dispose(); root.clear();
 	} };
 };
@@ -363,7 +379,7 @@ export const createSurfaceLanding = function (scene: Scene, state: CombatStateVi
 	const tracks = roster.map(function ({ frame }, index) {
 		const path = paths[index];
 		if (!path) throw new Error('Missing deployment berth');
-		return rigTrack(site, frame, path, map.terrain, padHeight);
+		return rigTrack(site, frame, path, map.terrain, ship);
 	});
 	const vertical = kind === 'pod';
 	const center = site.at(0, vertical ? podBerthZ : 0), rear = site.at(0, 170);
@@ -411,7 +427,7 @@ export const PICKUP_BOARD_AT = touchdown + 1.125 - LAUNCH_TIMING.approach;
 export const PICKUP_LIFT_AT = 7.25;
 export const PICKUP_DURATION = PICKUP_LIFT_AT + handoff - lift;
 
-const createPickupCraft = function (scene: Scene, state: CombatStateView, map: MissionMap, roster: readonly { actor: SurfaceActor; index: number }[], plan: ReturnType<typeof planSurfaceLanding>, kind?: TransportKind) {
+const createPickupCraft = function (scene: Scene, state: CombatStateView, map: MissionMap, roster: readonly { actor: SurfaceActor; index: number }[], plan: ReturnType<typeof planSurfaceLanding>, boardingEnd: number, kind?: TransportKind) {
 	const { site, paths } = plan;
 	const ship = createSurfaceShip(scene, map, site, 'mission-pickup', kind);
 	const origin = site.at(0, 0), ramp = site.at(0, DROPSHIP_DECK.toe);
@@ -423,10 +439,10 @@ const createPickupCraft = function (scene: Scene, state: CombatStateView, map: M
 		if (!route) throw new Error('Missing pickup berth');
 		const path = function (time: number) {
 			const progress = between(time, PICKUP_BOARD_AT, boarded);
-			const pose = route(mix(handoff - .75, touchdown, progress));
+			const pose = route(mix(handoff - .75, boardingEnd, progress));
 			return { ...pose, angle: actor.body.angle + angleDelta(actor.body.angle, pose.angle + Math.PI) * ease(between(time, PICKUP_BOARD_AT, PICKUP_BOARD_AT + .4)) };
 		};
-		return { index, sample: rigTrack(site, actor.frame, path, map.terrain, ship.padHeight, 0) };
+		return { index, sample: rigTrack(site, actor.frame, path, map.terrain, ship, 0) };
 	});
 	const shipTimeAt = function (time: number) {
 		if (time < PICKUP_BOARD_AT) return LAUNCH_TIMING.approach + time;
@@ -493,21 +509,52 @@ const planComplement = function (state: CombatStateView, map: MissionMap, craft:
 		...state.wrecks.filter(function (wreck) { return Math.hypot(wreck.x - map.extraction.x, wreck.y - map.extraction.y) < 1450; })
 			.map(function (wreck) { return landingFootprint(wreck, wreck.rig ? 48 : 30); }),
 	] : [];
+	// The air gap around a shuttle is for other aircraft. Passengers on
+	// foot can still approach the sides of its actual hull.
+	const hulls = [...obstacles];
 	const occupiedPads: Point[] = [];
 	const earlier: GroundPath[] = [];
 	const field = mode === 'pickup' ? { ...map, drop: map.extraction } : map;
-	return embarkRoster(craft, actors.length).map(function (hull) {
+	// Reserve horizontal flight corridors before fitting vertical pods into
+	// the remaining clearings. Keep the original berths and lead craft.
+	const fleet = embarkRoster(craft, actors.length).map(function (hull, order) {
 		const roster = hull.indexes.flatMap(function (index) {
 			const actor = actors[index];
 			return actor && onBoard(index) ? [{ actor, index }] : [];
 		});
-		const passengers = roster.map(function (member) { return member.actor; });
-		const plan = planSurfaceLanding(state, field, passengers.length ? passengers : [playerActor(state)], mode, hull.kind, obstacles, occupiedPads, earlier);
-		if (roster.length) earlier.push(...plan.paths);
-		occupiedPads.push(plan.site.at(0, 0));
-		obstacles.push(landingFootprint(plan.site.at(0, 0), DROPSHIP_WIDTH * .65));
-		return { kind: hull.kind, roster, plan };
+		return { ...hull, order, roster };
 	});
+	const planHull = function ({ roster, kind, order }: (typeof fleet)[number], site?: LandingSite) {
+		const passengers = roster.map(function (member) { return member.actor; });
+		const plan = planSurfaceLanding(state, field, passengers.length ? passengers : [playerActor(state)], mode, kind, site ? hulls : obstacles, occupiedPads, earlier, site);
+		if (roster.length) earlier.push(...plan.paths);
+		const shape = TRANSPORT_HULLS[kind ?? 'dropship'];
+		hulls.push(landingFootprint(plan.site.at(0, shape.centerZ), Math.max(shape.width, shape.length) / 2));
+		if (kind !== 'pod') {
+			const center = plan.site.at(0, 0);
+			occupiedPads.push(center);
+			obstacles.push(landingFootprint(center, DROPSHIP_WIDTH * .65));
+		}
+		return { kind, roster, plan, order };
+	};
+	const flights = fleet.filter(function (p) { return p.kind !== 'pod'; }).map(function (hull) { return planHull(hull); });
+	const pods = fleet.filter(function (p) { return p.kind === 'pod'; });
+	if (!pods.length) return flights;
+	const riders = pods.map(function (p) { return p.roster[0]?.actor.body ?? state.player; });
+	// Leave the larger craft's boarding lanes open as well as its hull.
+	const lanes = earlier.flatMap(function (path) {
+		return Array.from({ length: 26 }, function (_, i) { return path(touchdown + 2 + i / 5); });
+	});
+	const squad = [...actors.map(function (actor) { return actor.body; }), ...lanes];
+	const sites = podLandingSites(field, riders, squad, {
+		pads: landingField(map, state, obstacles), paths: landingField(map, state, hulls),
+	});
+	for (const [i, pod] of pods.entries()) {
+		const site = sites[i];
+		if (!site) throw new Error('Missing pod landing site');
+		flights.push(planHull(pod, site));
+	}
+	return flights.sort(function (a, b) { return a.order - b.order; });
 };
 
 export const planInsertion = function (state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[]) {
@@ -550,6 +597,10 @@ export const createFleetLanding = function (scene: Scene, state: CombatStateView
 export const createSurfacePickup = function (scene: Scene, state: CombatStateView, map: MissionMap, craft: readonly OwnedTransport[] = []) {
 	const extraction = state.mission ? missionPickup(state.mission) : map.extraction;
 	const manifest = planComplement(state, extraction === map.extraction ? map : { ...map, extraction }, craft, 'pickup');
-	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, kind); });
+	// In an all-pod flight every rig reaches its berth at the same time.
+	// Spend the spare time walking instead of waiting inside the capsule.
+	const boardingEnd = manifest.every(function (hull) { return hull.kind === 'pod'; })
+		? rampStart(singleExit, podBerthZ) : touchdown;
+	const flights = manifest.map(function ({ kind, plan, roster }) { return createPickupCraft(scene, state, map, roster, plan, boardingEnd, kind); });
 	return combineFlights(flights, manifest.map(function ({ plan }) { return plan.site.at(0, 0); }));
 };

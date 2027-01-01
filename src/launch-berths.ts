@@ -2,9 +2,18 @@ import type { TransportKind } from './transports';
 
 export const shuttleBeamScale = .77;
 export const podBerthZ = 100;
+export const POD_HULL = { width: 311, length: 226, centerZ: podBerthZ } as const;
 export const DROPSHIP_DECK = { height: 30, hinge: 205, toe: 350, halfWidth: 155.82 } as const;
 export const oxEngineX = 209;
 export const DROPSHIP_WIDTH = 2 * (oxEngineX + 43);
+
+// Closed hull dimensions. The pod is centered on its rig berth. The ferries'
+// noses extend slightly farther from the model origin than their sealed ramps.
+export const TRANSPORT_HULLS = {
+	pod: POD_HULL,
+	shuttle: { width: DROPSHIP_WIDTH * shuttleBeamScale, length: 450, centerZ: -10 },
+	dropship: { width: DROPSHIP_WIDTH, length: 450, centerZ: -10 },
+} satisfies Record<TransportKind, { width: number; length: number; centerZ: number }>;
 
 export interface LaunchBerth {
 	readonly x: number;
