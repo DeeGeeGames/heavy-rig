@@ -188,7 +188,10 @@ export const defenseFieldsTanks = function (contract: Contract): boolean {
 const catalogFrame = function (contract: Contract, role: EnemyKind, random: () => number): FrameId | undefined {
 	if (role !== 'scout' && role !== 'striker' && role !== 'siege') return undefined;
 	const firstVariant = 4;
+	// Salvage receipts replay the weighted draw from the original contract.
+	const legacyPosting = contract.id.startsWith('mission:') && contract.rosterVersion === undefined;
 	const eligible = PLAYABLE_FRAMES.filter(function (frame) {
+		if (legacyPosting && frame.chassisId === 'sidelifter') return false;
 		return (contract.tier >= firstVariant || frame.variant === 'A') && (contract.tier >= FIRST_HEAVY_RIG_TIER || frame.mass < 95);
 	});
 	const preferred = eligible.filter(function (frame) {

@@ -4,7 +4,7 @@ import { auxiliaryHardpoints, baseMountCount, getHardpoints } from './hardpoints
 import type { WeaponFamily } from './arsenal';
 import type { LowPolyParts } from './low-poly-parts';
 import type { EnemyKind } from './simulation';
-import { auxiliaryFallbackMount, blackstepFallbackMount, fallbackIndexedExits, type SpatialPoint } from './weapon-rig';
+import { auxiliaryFallbackMount, blackstepFallbackMount, fallbackIndexedExits, sidelifterFallbackMount, type SpatialPoint } from './weapon-rig';
 
 const faceReach = { energy: 8.2, ballistic: 16.1, launcher: 15.3 };
 
@@ -380,6 +380,65 @@ export const buildLowPolyChassis = function (parts: LowPolyParts, turret: Group,
 			else if (hardpoint.family === 'launcher') compactLauncher(z, y, 10, exits);
 			else if (dorsal) gun(z, y, 54, exits ? 3.35 : 7.2, 14, exits);
 			else gun(z, y, 30, 2.7, 14);
+		}
+	} else if (chassis === 'sidelifter') {
+		housing(turret, 'tapered-hull', [
+			{ x: -25, y: 84, height: 9, width: 16 }, { x: -12, y: 85, height: 14, width: 22 },
+			{ x: 16, y: 81, height: 11, width: 18 }, { x: 34, y: 77, height: 7, width: 12 },
+		], hullPlate);
+		casting(turret, 'chin', 31, 74, 0, 12, 8, 17, hullTrim);
+		casting(turret, 'cab-base', -8, 90, 15, 41, 18, 24, hullTrim);
+		housing(turret, 'rear-cab', [
+			{ x: -30, y: 101, height: 7, width: 10 }, { x: -18, y: 102, height: 11, width: 12 },
+			{ x: 4, y: 102, height: 9, width: 11 }, { x: 13, y: 97, height: 3, width: 9 },
+		], hullTrim, 15);
+		for (const z of [9, 15, 21]) housing(turret, 'raked-windscreen', [
+			{ x: 3, y: 106, height: 4.5, width: 2.7 }, { x: 13.6, y: 101.5, height: 1.5, width: 2.7 },
+		], glass, z);
+		casting(turret, 'cab-roof', -9, 113, 15, 32, 5, 23, hullTrim);
+		casting(turret, 'rack-bracket', -8, 87, 27, 24, 10, 21, dark);
+		casting(turret, 'roof-cradle', 3, 91, -16, 45, 16, 22, hullPlate);
+		casting(turret, 'roof-rail', 10, 97, -16, 29, 8, 15, dark);
+		vent(-26, 80, -7, 3);
+		for (const slot of [0, 1, 2, 3]) {
+			const { muzzle: { x, elevation: y, y: z }, tubes } = sidelifterFallbackMount(frame, slot);
+			if (slot === 0 && !tubes.length) {
+				if (familyAt(slot) === 'energy') {
+					const cannon = energyGun(z, y, false, x - 16 - faceReach.energy);
+					for (const offset of [10, 14, 18, 22, 26]) cylinder(cannon, 'cooling-fin', 7.5, 2, dark, x - offset, y, z, 'x');
+				} else gun(z, y, 32, 3.5, x - 21.7);
+				continue;
+			}
+			const cartridge = group(turret, tubes.length ? 'missile-pack' : 'cheek-gun');
+			const muzzle = anchor(cartridge, 'weapon-muzzle', x, y, z);
+			muzzles.push(muzzle);
+			if (tubes.length) {
+				const width = Math.max(...tubes.map(function (tube) { return Math.abs(tube.y); })) + 5;
+				const height = Math.max(...tubes.map(function (tube) { return Math.abs(tube.elevation); })) + 5;
+				housing(cartridge, 'launcher-box', [
+					{ x: x - 40, y, width: width - 1, height: height - 1 },
+					{ x: x - 34, y, width, height }, { x: x - 3, y, width, height },
+				], armor(steel, 'shoulder', z), z);
+				housing(cartridge, 'launcher-collar', [
+					{ x: x - 10, y, width: width + .5, height: height + .5 },
+					{ x: x - 1, y, width, height },
+				], armor(trim, 'shoulder', z), z);
+				const shutter = group(cartridge, 'launcher-shutter');
+				casting(shutter, 'shutter-armor', x - 1.6, y + height, z, 3, 2.6, width * 1.3, dark);
+				for (const side of [-1, 1]) cylinder(shutter, 'shutter-rod', .7, 6, dark, x - 2.1, y + height - 3, z + side * width * .4);
+				shutters.push({ part: shutter, y: 0 });
+				for (const exit of tubes) {
+					launchTube(cartridge, x - .8, y + exit.elevation, z + exit.y, 2.3, .6);
+					anchor(muzzle, 'rocket-tube', 0, exit.elevation, exit.y);
+				}
+				continue;
+			}
+			casting(turret, 'cheek-socket', 33, y, z, 18, 10, 10, hullPlate);
+			casting(cartridge, 'cheek-receiver', x - 11, y, z, 13, 9, 10, hullTrim);
+			for (const up of [-1.3, 1.3]) for (const across of [-1.3, 1.3]) {
+				cylinder(cartridge, 'cheek-barrel', 1.1, 6, dark, x - 3.8, y + up, z + across, 'x');
+				aperture(cartridge, 'cheek-bore', x - .8, y + up, z + across, .75, .3);
+			}
 		}
 	} else if (chassis === 'blackstep') {
 		housing(turret, 'armored-hull', [

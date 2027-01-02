@@ -343,7 +343,7 @@ const rollPosting = function (campaign: Campaign, planetId: PlanetId, intel: Ret
 	const scores = getSystemScores(campaign, planetId);
 	const risk = quoteContractRisk(nonState ? 10 : scores[employer] - scores[opponent], base);
 	const posting: Contract = {
-		id: stockedId(campaign.seed, planetId, posted, index), seed, planetId, kind, tier, employer, opponent, fieldLayout,
+		id: stockedId(campaign.seed, planetId, posted, index), rosterVersion: 2, seed, planetId, kind, tier, employer, opponent, fieldLayout,
 		expiresDay: posted + term, postedUnder: intel.owner, standingPayPercent, requiredReputation: -59, risk,
 		...(planet.biome === 'forest' ? { forestApproach: true } : {}), ...(nonState ? { nonState } : {}),
 		title: copy.title, briefing: copy.briefing, reward: base + risk.hazardPay, favor: 8, hostility: nonState ? 0 : 6,
@@ -1103,6 +1103,7 @@ const isContract = function (value: unknown): value is Contract {
 				&& value['employer'] === value['opponent'] && value['hostility'] === 0 && value['strategy'] === undefined
 			: value['employer'] !== value['opponent'])
 		&& (value['expiresDay'] === undefined || isInteger(value['expiresDay'], 1, MAX_DAY + 30))
+		&& (value['rosterVersion'] === undefined || value['rosterVersion'] === 2 && value['id'].startsWith(stockedPrefix))
 		&& (value['postedUnder'] === undefined || isFactionId(value['postedUnder']))
 		&& (value['reconciliation'] === undefined || value['reconciliation'] === true && value['nonState'] !== undefined && value['id'].startsWith('reconcile:'))
 		&& typeof value['title'] === 'string' && value['title'].length <= 100 && typeof value['briefing'] === 'string' && value['briefing'].length <= 500
@@ -1297,7 +1298,7 @@ const sameContract = function (saved: Contract, generated: Contract): boolean {
 		&& saved.standingPayPercent === generated.standingPayPercent
 		&& saved.risk?.zone === generated.risk?.zone && saved.risk?.hazardPay === generated.risk?.hazardPay
 		&& saved.tier === generated.tier && saved.requiredReputation === generated.requiredReputation && saved.fieldLayout === generated.fieldLayout
-		&& saved.forestApproach === generated.forestApproach
+		&& saved.forestApproach === generated.forestApproach && saved.rosterVersion === generated.rosterVersion
 		&& MISSION_VARIANTS.every(function ({ flag }) { return saved[flag] === generated[flag]; })
 		&& saved.strategy?.role === generated.strategy?.role && saved.strategy?.impact === generated.strategy?.impact && saved.delayedTanks === generated.delayedTanks;
 };

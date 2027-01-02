@@ -11,7 +11,7 @@ import { createSoundtrack, loadAudio } from './soundtrack';
 // Ground Pound contains six −6 dB takes per chassis, each padded to 750 ms.
 const FOOTSTEP_BANK: Readonly<Record<ChassisId, number>> = {
 	kestrel: 0, specter: 1, rook: 2, longbow: 3, morrow: 4,
-	warden: 5, harrow: 6, bastion: 7, maul: 8, blackstep: 9,
+	warden: 5, harrow: 6, bastion: 7, maul: 8, blackstep: 9, sidelifter: 9,
 };
 
 export type AudioPhase = 'briefing' | 'launch' | 'combat' | 'result';

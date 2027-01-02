@@ -1,6 +1,6 @@
 import type { WeaponId } from './arsenal';
 
-export type ChassisId = 'warden' | 'kestrel' | 'maul' | 'longbow' | 'morrow' | 'rook' | 'bastion' | 'harrow' | 'specter' | 'blackstep';
+export type ChassisId = 'warden' | 'kestrel' | 'maul' | 'longbow' | 'morrow' | 'rook' | 'bastion' | 'harrow' | 'specter' | 'blackstep' | 'sidelifter';
 // Unsuffixed identifiers denote the A variants.
 type ReplacementId = 'rook-lancer' | 'rook-escort' | 'morrow-saturation' | 'morrow-pursuer';
 export type FrameId = ChassisId | `${ChassisId}-b` | `${ChassisId}-c` | ReplacementId;
@@ -25,6 +25,7 @@ const CHASSIS: Readonly<Record<ChassisId, ChassisDefinition>> = {
 	harrow: { chassisName: 'HARROW', price: 16400, designation: '46', role: 'Siege artillery', description: 'Stop to brace the dorsal mortar, then fire at the reticle to drop a delayed shell over cover. A flank gun covers the minimum range.', tradeoff: 'The cradle needs stationary setup and a target at least 200 m away. Moving breaks the brace.', starter: 'autocannon', color: '#cb855b', mass: 94, recommendedMass: 125, speed: 83, reverseSpeed: 40, acceleration: 1.8, turnRate: 0.41, turretRate: 0.75, cooling: 12, incomingDamage: 1.12, size: 1.06, stride: 0.89, suspension: 1.1, recoil: 1.35 },
 	specter: { chassisName: 'SPECTER', price: 11600, designation: '19', role: 'Reconnaissance', description: 'A protected survey head identifies threats and their range beyond the ordinary radar plot. A compact laser and gun cover a scouting pass.', tradeoff: 'Light armor and limited hardpoints reward distance and early contact.', starter: 'laser', color: '#8cbcad', mass: 43, recommendedMass: 60, speed: 118, reverseSpeed: 61, acceleration: 2.1, turnRate: 0.71, turretRate: 1.475, cooling: 11, incomingDamage: 1.28, size: 0.86, stride: 0.87, suspension: 0.72, recoil: 0.5 },
 	blackstep: { chassisName: 'BLACKSTEP', price: 16000, designation: '74', role: 'Heavy assault', description: 'Punch through the front rank with twin particle cannons. Keep up pressure with the roof autocannon and two cheek guns.', tradeoff: 'Heavy armor and slow traverse. Firing both particle cannons together uses most of the heat margin.', starter: 'autocannon', color: '#dcb98b', mass: 105, recommendedMass: 145, speed: 78, reverseSpeed: 36, acceleration: 2.1, turnRate: 0.4, turretRate: 0.9, cooling: 14, incomingDamage: 0.88, size: 1.14, stride: 1.05, suspension: 1.05, recoil: 1.2 },
+	sidelifter: { chassisName: 'SIDELIFTER', price: 16000, designation: '68', role: 'Heavy escort', description: 'Cover a convoy with guided six-missile salvos. Use the roof autocannon and twin cheek guns against rigs that slip inside missile range.', tradeoff: 'The heavy hull turns slowly. Keep the cab facing the approach before fast targets close in.', starter: 'autocannon', color: '#dcb98b', mass: 95, recommendedMass: 140, speed: 82, reverseSpeed: 42, acceleration: 1.9, turnRate: 0.425, turretRate: 1, cooling: 13, incomingDamage: 0.94, size: 1.14, stride: 1.05, suspension: 1.05, recoil: 1.1 },
 };
 interface VariantDefinition {
 	readonly id?: ReplacementId;
@@ -93,8 +94,13 @@ const VARIANTS: Readonly<Record<ChassisId, readonly VariantDefinition[]>> = {
 		{ letter: 'B', name: 'Salvo', price: 16800, role: 'Heavy rocket carrier', description: 'Twin six-cell rocket racks scatter explosives into a group. The roof autocannon handles single targets between salvos.', tradeoff: 'The stock rocket load exceeds the recommended tonnage. Carry fewer rounds to recover speed.' },
 		{ letter: 'C', name: 'Fireguard', price: 15800, role: 'Heavy direct fire', description: 'Back the left laser and roof cannon with three Rattlers. Twin deck pods fire paired rockets into clusters.', tradeoff: 'Seven weapons share one reactor. The stock pods carry 45 paired volleys before running dry.' },
 	],
+	sidelifter: [
+		{ letter: 'A', name: 'Escort' },
+		{ letter: 'B', name: 'Barrage', price: 17500, role: 'Heavy missile carrier', starter: 'stream-missiles-6', description: 'Lock a target and stream six guided missiles from the roof. Fire the cab-side rack into groups for a second six-round burst.', tradeoff: 'Both launchers need a lock. Inside minimum range only the two cheek guns can fire.' },
+		{ letter: 'C', name: 'Interceptor', price: 15000, role: 'Heavy direct fire', starter: 'ppc', description: 'Strike a priority target with the roof particle cannon, then lead its escorts with four unguided rockets. Twin cheek guns cover the reload.', tradeoff: 'The particle cannon and rocket rack build heat quickly. Stagger their shots to keep firing.' },
+	],
 };
-export const CHASSIS_IDS: readonly ChassisId[] = ['warden', 'kestrel', 'maul', 'longbow', 'morrow', 'rook', 'bastion', 'harrow', 'specter', 'blackstep'];
+export const CHASSIS_IDS: readonly ChassisId[] = ['warden', 'kestrel', 'maul', 'longbow', 'morrow', 'rook', 'bastion', 'harrow', 'specter', 'blackstep', 'sidelifter'];
 export const FRAMES: readonly FrameDefinition[] = CHASSIS_IDS.flatMap(function (chassisId): FrameDefinition[] {
 	const chassis = CHASSIS[chassisId];
 	return VARIANTS[chassisId].map(function (variant): FrameDefinition {

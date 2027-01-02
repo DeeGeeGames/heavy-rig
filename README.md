@@ -844,7 +844,7 @@ forfeits the mission payout, and settles the committed day.
 
 ## Frames and variants
 
-The rig roster has 30 separately fitted variants across ten chassis. The
+The rig roster has 33 separately fitted variants across eleven chassis. The
 firing range offers all of them; the Market rotates four early on and six from
 company rank 3. The starting selection draws from chassis priced up to 11,400 CR.
 At ranks 3 and 6 the base-price ceiling rises to 12,600 and 13,800 CR, and at
@@ -872,6 +872,9 @@ The tables below describe baseline loadouts and base prices.
 | Harrow | Bombard · blast mortar | Barrage · three-impact mortar | Demolisher · anti-facility mortar and a deck Buckshot |
 | Specter | Pathfinder · survey, ARC and Rattler | Disruptor · jammer and twin Rattlers | Designator · marking optics, ARC and Needle/2 |
 | Blackstep | Pile Driver · roof AC/38, twin Tempests and twin cheek Rattlers | Salvo · roof AC/38 and twin Hailstorm/6 pods | Fireguard · roof AC/38, left ARC, three Rattlers and twin Lance/2 pods |
+| Sidelifter | Escort · AC/38 and six guided cluster missiles | Barrage · six stream and six cluster missiles | Interceptor · Tempest and four cluster rockets |
+
+All three Sidelifters carry twin Rattler cheek guns. Barrage starts with 288 missiles per rack.
 
 All Harrows retain a right-hand Rattler for close defense. Their dorsal cartridges use AC/38 ammunition. Some stock packages carry reduced reserves to save weight. Stinger carries 220 guided rounds and Overwatch carries 240. Each Pursuer rack carries 296 missiles, each Fireguard deck pod carries 90 rockets and each Maul Twin Hammer cannon carries 150 rounds. These limits apply to starting loads only.
 
@@ -1374,7 +1377,7 @@ Each family shares a rigid gait and sockets for its variant weapons. Weapon and
 cooling effects follow their posed anchors. Hostile walkers and vehicles have
 their own models.
 
-`models-preview.html` shows all 30 playable models and seven hostiles with
+`models-preview.html` shows all 33 playable models and seven hostiles with
 walk, reverse, turn, independent aim, firing, playback and orbit controls.
 **Circle walk** repeats the silhouette test with two torso sweeps per lap.
 `warden-preview.html` opens the Rivet A study. The standalone equivalents
@@ -1555,7 +1558,7 @@ Run `bun run test:rigs` to build and serve a dedicated playground on port 3003,
 bound to all network interfaces. Open `http://localhost:3003/` or use the host's
 LAN address from another device. The script stays running until Ctrl+C.
 
-Choose any of the 30 playable frame variants, set leg controls and controller torso aim
+Choose any of the 33 playable frame variants, set leg controls and controller torso aim
 independently, and pick starter, fully loaded, or empty mounts. Switching a choice or pressing Reset starts a
 fresh run. Collapse the test panel for more battlefield space. Compare acceleration,
 coasting, braking, reversing, hull turning, independent aim, and firing while moving.

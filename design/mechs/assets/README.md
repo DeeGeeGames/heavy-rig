@@ -47,6 +47,16 @@ The [Blackstep packer and comparison commands](blackstep/README.md#playable-kit)
 use the same runtime cartridge format with a separate sculpted source, fitted
 exports, split feet and directly authored Split Deck upper hull. Compare both output files.
 
+## Sidelifter
+
+The [three fitted assemblies](../chassis/sidelifter/design.json) retain the rear cab, armless hull and split feet. The [packer](../../../scripts/mech-design/build-sidelifter-kit.py) keeps the Escort body and cheek guns across all fits. Barrage replaces the roof cannon with a six-cell launcher. Interceptor replaces both main weapons. Slots run from the left roof cradle to the right cab rack, then the left and right cheeks.
+
+```sh
+python3 scripts/mech-design/build-sidelifter-kit.py --out design/mechs/generated/sidelifter-kit
+cmp design/mechs/generated/sidelifter-kit/pixel.glb public/assets/mechs/sidelifter/pixel.glb
+cmp design/mechs/generated/sidelifter-kit/variants.glb public/assets/mechs/sidelifter/variants.glb
+```
+
 ## Warden, Kestrel and Maul
 
 | Playable family | A-model triangles | Selected silhouette | High-detail source |

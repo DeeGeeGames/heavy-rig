@@ -28,7 +28,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	const rig = document.createElement('select'); rig.id = 'test-rig'; rig.title = 'Rig';
 	for (const frame of PLAYABLE_FRAMES) rig.add(new Option(frame.name, frame.id));
 	const previewFrame = PLAYABLE_FRAMES.find(function (frame) { return frame.id === drill; });
-	const blackstepPreview = previewFrame?.chassisId === 'blackstep';
+	const heavyPreview = previewFrame?.chassisId === 'blackstep' || previewFrame?.chassisId === 'sidelifter';
 	if (previewFrame) rig.value = previewFrame.id;
 	if (guidedMissiles) rig.value = 'morrow';
 	const legs = document.createElement('select'); legs.id = 'test-leg-controls'; legs.title = 'Leg controls';
@@ -39,7 +39,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	equipment.add(new Option('Starter weapon', 'starter'));
 	equipment.add(new Option('All mounts loaded', 'loaded'));
 	equipment.add(new Option('Empty mounts', 'empty'));
-	if (blackstepPreview || guidedMissiles) equipment.value = 'loaded';
+	if (heavyPreview || guidedMissiles) equipment.value = 'loaded';
 	const facing = document.createElement('select'); facing.id = 'test-mouse-legs'; facing.title = 'Arcade leg facing';
 	facing.add(new Option('Adaptive walk', 'adaptive')); facing.add(new Option('Face movement', 'movement'));
 	const reset = document.createElement('button'); reset.textContent = 'RESET RUN';
@@ -110,8 +110,8 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 			state.player.y = 420;
 			state.player.angle = state.player.turret = -3 * Math.PI / 4;
 			state.enemies.push({ id: state.nextId++, x: state.player.x - 95, y: state.player.y - 95, kind: 'scout', angle: Math.PI / 4, hp: 600, maxHp: 600, cooldown: 0, heavy: false, stationary: true, loadout: [] });
-		} else if (blackstepPreview) {
-			// Start clear of the relay with the prow and both arms in view.
+		} else if (heavyPreview) {
+			// Start clear of the relay with the full hull in view.
 			state.player.y += 200;
 			state.player.angle = state.player.turret = 0;
 		}
@@ -121,7 +121,7 @@ export const mountRigTest = function (container: HTMLElement, settings: Settings
 	if (mouseCentering) {
 		facing.addEventListener('change', restart, { signal: abort.signal });
 	}
-	if (mouseCentering || blackstepPreview || guidedMissiles || params.has('dash')) {
+	if (mouseCentering || heavyPreview || guidedMissiles || params.has('dash')) {
 		panel.addEventListener('toggle', function () {
 			if (!panel.open && panel.contains(document.activeElement)) container.querySelector<HTMLCanvasElement>('#battlefield')?.focus({ preventScroll: true });
 		}, { signal: abort.signal });

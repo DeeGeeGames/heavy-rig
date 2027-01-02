@@ -39,7 +39,7 @@ export const DOCTRINES: Readonly<Record<FactionId, Doctrine>> = {
 	},
 	exchange: {
 		insignia: '◎', objective: 'trade', ambition: 2,
-		chassis: ['rook', 'morrow'], weapons: ['stream-missiles-4', 'cluster-missiles', 'machine-gun'],
+		chassis: ['rook', 'morrow', 'sidelifter'], weapons: ['stream-missiles-4', 'cluster-missiles', 'machine-gun'],
 		gear: ['radar', 'guidance'], missions: ['escort', 'recovery', 'clearance'],
 	},
 	covenant: {

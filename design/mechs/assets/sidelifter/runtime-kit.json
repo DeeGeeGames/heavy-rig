@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "chassisId": "sidelifter",
+  "source": "design/mechs/chassis/sidelifter/design.json",
+  "builder": "scripts/mech-design/build-sidelifter-kit.py",
+  "runtime": {
+    "base": {
+      "path": "public/assets/mechs/sidelifter/pixel.glb",
+      "bytes": 1620392,
+      "sha256": "e87d5831eb9760c1fe1e9f185c33600655594e61eeb21c5e36394f2327ddf322"
+    },
+    "alternateCartridges": {
+      "path": "public/assets/mechs/sidelifter/variants.glb",
+      "bytes": 501220,
+      "sha256": "f81a0ae40ec8abbe547a4335af12f4b68abd6a474b8533f238997dc2358d5ac9"
+    }
+  },
+  "slots": [
+    "left-roof",
+    "right-rack",
+    "left-cheek",
+    "right-cheek"
+  ]
+}

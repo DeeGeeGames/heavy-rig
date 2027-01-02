@@ -59,6 +59,32 @@ export const blackstepFallbackMount = function (frame: FrameId, slot: number): W
 	if (frame === 'blackstep-c') return { muzzle: { x: side < 0 ? 54.8 : 59.9, elevation: side < 0 ? 64.7 : 66.6, y: side * 40.2 }, pivot, tubes: [] };
 	return { muzzle: { x: 55.2, elevation: 63.6, y: side * 40.5 }, pivot, tubes: [] };
 };
+// Sidelifter fittings are measured in millimetres about the torso. The
+// procedural basis is +X forward, +Y right. Use the same column-major tube
+// order as the authored packs, starting on the rig's right at the bottom.
+export const sidelifterFallbackMount = function (frame: FrameId, slot: number): WeaponRig {
+	const scale = 132 / (1087 * getFrame(frame).size);
+	const point = function (left: number, up: number, forward: number): SpatialPoint {
+		return { x: forward * scale, elevation: (626 + up) * scale, y: -left * scale };
+	};
+	const grid = function (columns: readonly number[], rows: readonly number[]) {
+		return columns.flatMap(function (left) {
+			return rows.map(function (up) { return { x: 0, y: -left * scale, elevation: up * scale }; });
+		});
+	};
+	if (slot === 0) {
+		const pivot = point(151, 310, 76);
+		if (frame === 'sidelifter-b') return { pivot, muzzle: point(151, 404, 296), tubes: grid([-35, 35], [-68, 0, 68]) };
+		return { pivot, muzzle: frame === 'sidelifter-c' ? point(151, 346, 586) : point(151, 320, 409), tubes: [] };
+	}
+	if (slot === 1) {
+		const pivot = point(-375, 264, -73);
+		if (frame === 'sidelifter-c') return { pivot, muzzle: point(-353, 263, 144), tubes: grid([-33, 33], [-33, 33]) };
+		return { pivot, muzzle: point(-375, 266, 142), tubes: grid([-58, 0, 58], [-30, 30]) };
+	}
+	const left = slot === 2 ? 132 : -132;
+	return { pivot: point(left, 82, 414), muzzle: point(left, 82, 555), tubes: [] };
+};
 // Auxiliary sockets are appended after the original kit. The position on the
 // shared hull, rather than the parity of that frame's slot, determines the side.
 export const auxiliaryFallbackMount = function (chassis: ChassisId, hardpoint: Hardpoint): WeaponRig {
@@ -105,6 +131,7 @@ export const getPlayerWeaponRig = function (frame: FrameId): readonly WeaponRig[
 			}
 			case 'rook': return slot === 2 ? mount(3.3, 104, 0, compactTubes) : mount(family === 'ballistic' ? 48.2 : 47.2, 53, side * 29);
 			case 'blackstep': return blackstepFallbackMount(frame, slot);
+			case 'sidelifter': return sidelifterFallbackMount(frame, slot);
 		}
 	});
 	const result = rigs.map(function (rig) { return scaleMechRig(rig, definition.size, FRAME_RIGS[frame].torsoRise ?? 0); });

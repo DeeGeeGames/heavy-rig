@@ -15,9 +15,9 @@ const accept = function (campaign: Campaign): Campaign {
 	return acceptContract(campaign, contract.id);
 };
 
-test('all ten playable chassis each offer three distinct variants with legal starter equipment', function () {
-	expect(PLAYABLE_FRAMES).toHaveLength(30);
-	expect(new Set(PLAYABLE_FRAMES.map(function (frame) { return frame.id; })).size).toBe(30);
+test('all eleven playable chassis each offer three distinct variants with legal starter equipment', function () {
+	expect(PLAYABLE_FRAMES).toHaveLength(33);
+	expect(new Set(PLAYABLE_FRAMES.map(function (frame) { return frame.id; })).size).toBe(33);
 	for (const chassisId of CHASSIS_IDS) {
 		const variants = PLAYABLE_FRAMES.filter(function (frame) { return frame.chassisId === chassisId; });
 		expect(variants.map(function (frame) { return frame.variant; })).toEqual(['A', 'B', 'C']);

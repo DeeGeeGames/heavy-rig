@@ -1941,14 +1941,17 @@ const rigWeaponRange = function (frame: FrameId, mounts: readonly WeaponMount[])
 		return !usableMount(mount) ? 0 : mortarProfile(frame, mount.slot ?? index) ? HARROW_MAX_RANGE : getWeapon(mount.weapon).range;
 	}));
 };
-// The Pursuer can cover a withdrawal with its chin gun. Keep seeking
+// These carriers can cover a withdrawal with their backup guns. Seek
 // missile range until both racks are dry or disabled.
+const missileCarrier = function (frame: FrameId) {
+	return frame === 'morrow-pursuer' || frame === 'sidelifter-b';
+};
 const prefersMissileRange = function (frame: FrameId, mounts: readonly WeaponMount[]) {
 	let guided = false;
 	for (const mount of mounts) {
 		if (!usableMount(mount)) continue;
 		if (getWeapon(mount.weapon).kind === 'missile') guided = true;
-		else if (frame !== 'morrow-pursuer') return false;
+		else if (!missileCarrier(frame)) return false;
 	}
 	return guided;
 };
@@ -1970,8 +1973,8 @@ const squadmateTarget = function (state: CombatStateView, mate: Squadmate, targe
 	});
 	nearby.sort(function (a, b) { return priority(a) - priority(b) || distance(mate, a.body) - distance(mate, b.body) || a.id - b.id; });
 	const terrain = state.mission?.map.terrain;
-	if (keepRange && mate.frameId === 'morrow-pursuer') {
-		// Keep a clear missile shot ahead of chin-only opportunities. A shared
+	if (keepRange && missileCarrier(mate.frameId)) {
+		// Keep a clear missile shot ahead of gun-only opportunities. A shared
 		// target still takes priority whenever any fitted weapon can reach it.
 		const racks = mate.loadout.filter(function (mount) { return getWeapon(mount.weapon).kind === 'missile'; });
 		const primary = nearby.find(function (target) {
@@ -2141,9 +2144,9 @@ export const squadmatesStep = function (state: CombatStateView, dt: number) {
 		const target = ordered ? (squadmateShotClear(mate, mate, ordered, targets, terrain) ? ordered : undefined) : squadmateTarget(state, mate, targets, range, keepRange);
 		let destination = ordered ? (target ? mate : squadmateAttackDestination(state, mate, ordered, targets, range)) : squadmateDestination(state, active, mate, index);
 		if (ordered || !order && state.mission?.stage !== 'extract' && !state.mission?.captureSites && mate.fireDiscipline !== 'hold') {
-			if (keepRange && target && mate.frameId === 'morrow-pursuer' && insideMissileMinimumRange(distance(mate, target.body))) {
+			if (keepRange && target && missileCarrier(mate.frameId) && insideMissileMinimumRange(distance(mate, target.body))) {
 				destination = squadmateAttackDestination(state, mate, target, targets, range);
-			} else if (keepRange && target && mate.frameId === 'morrow-pursuer' && insideMissileMinimumRange(distance(destination, target.body))) {
+			} else if (keepRange && target && missileCarrier(mate.frameId) && insideMissileMinimumRange(distance(destination, target.body))) {
 				destination = mate;
 			} else if (keepRange && !ordered) {
 				// When the commander closes inside the seeker floor, keep a useful

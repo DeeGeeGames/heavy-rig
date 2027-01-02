@@ -206,7 +206,7 @@ const prepareAuthored = function (descriptor: AuthoredDescriptor, asset: Pick<GL
 		return { muzzle: named(probe.scene, spec.muzzle).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso), tubes: launcherExits(spec).map(function (name) { return named(probe.scene, name).getWorldPosition(new Vector3()).applyMatrix4(inverseTorso); }) };
 	});
 	const nativeBasis = new Matrix4().compose(new Vector3(-origin.z * scale, -sourceBounds.min.y * scale, origin.x * scale), new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2), new Vector3(scale, scale, scale));
-	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul' || descriptor.chassis === 'blackstep';
+	const keepTorsoLevel = descriptor.chassis === 'warden' || descriptor.chassis === 'maul' || descriptor.chassis === 'blackstep' || descriptor.chassis === 'sidelifter';
 	const sampler = prepareAuthoredTorsoSampler(named(asset.scene, 'rig_torso'), motions, nativeBasis, { keepTorsoLevel, height, fixedHips: descriptor.locomotion?.sagittalKnee === true });
 	// The pixel Kestrel's reshaped shoes need a slightly shorter stance to clear
 	// the ground together for a full bound at light-load speed.
@@ -471,7 +471,7 @@ const classicDescriptors = { warden: wardenDescriptor, kestrel: kestrelDescripto
 const isClassic = function (chassis: ChassisId): chassis is keyof typeof classicDescriptors {
 	return chassis === 'warden' || chassis === 'kestrel' || chassis === 'maul';
 };
-const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132 } as const;
+const kitHeights = { rook: 113, longbow: 145, morrow: 94, bastion: 113, harrow: 107, specter: 87, blackstep: 132, sidelifter: 132 } as const;
 const heavyRun: AuthoredRunProfile = { ...WARDEN_RUN_PROFILE, cycleSeconds: 1.01, stanceFraction: .48, swingLift: 8, bodyLift: 4.4, bodyPitch: .025, bodyRoll: .045 };
 // Keep the longer support of the heavy reverse joints. Tune the ankle roll
 // and airborne reach to each shoe length instead of giving them Kestrel's bound.
@@ -488,7 +488,7 @@ const heavyReverseRuns = {
 } satisfies Record<'morrow' | 'harrow' | 'blackstep', AuthoredRunProfile>;
 
 const kitDescriptor = function (chassis: keyof typeof kitHeights, weapons: readonly CartridgeSocket[]): AuthoredDescriptor {
-	if (chassis === 'blackstep') return { chassis, weapons, height: kitHeights[chassis], locomotion: {
+	if (chassis === 'blackstep' || chassis === 'sidelifter') return { chassis, weapons, height: kitHeights[chassis], locomotion: {
 		walkStride: .48, walkExtension: .15, stableKneeBend: true, walkHipLead: .7,
 		run: heavyReverseRuns.blackstep,
 	} };
