@@ -8,7 +8,7 @@ import { contours } from 'd3-contour';
 import { focusMenuControl, menuControls } from './menu-focus';
 import { chartMarkerScale, chartPanLimit, chartPoint, chartZoomLimit, placeChartReticle } from './chart-reticle';
 import { boardAvailability, type Campaign } from './campaign';
-import { carrierCompany, carrierName, type CarrierId } from './carriers';
+import { carrierCompany, carrierIds, carrierName, type CarrierId } from './carriers';
 import type { PlanetId } from './campaign-types';
 import { offensives, type Offensive } from './fronts';
 import { infestationSites } from './infestation';
@@ -22,6 +22,36 @@ const chartPlanet = function (id: PlanetId) {
 	return { ...world, ...chartPoint(world.x, world.y) };
 };
 const chartPlanets = PLANETS.map(function ({ id }) { return chartPlanet(id); });
+
+const carrierIcon = svg`<svg class="carrier-icon" viewBox="-22 -12 46 24" fill="currentColor" stroke="#101825" stroke-linejoin="round">
+	<path stroke-width="2" d="M-20 -10H-10L-7 -7H-3V-10H15L22 -7V-2H-3V2H22V7L15 10H-3V7H-7L-10 10H-20Z"/>
+	<path fill="#101825" stroke="none" d="M-15 -6h4v12h-4zM-8 -3h3v6h-3zM2 -7h11v2H2zM2 5h11v2H2zM-3 -2h23v4H-3z"/>
+	<path d="M0 0h18" stroke="currentColor" stroke-dasharray="3 2"/>
+</svg>`;
+
+const chartFleet = function (campaign: Campaign, selected: CarrierId, showFleet: boolean) {
+	const orbit = new Map<PlanetId, string[]>();
+	// Draw the selected route and hull last when carriers share a course.
+	const ids = showFleet ? [...carrierIds(campaign).filter(function (id) { return id !== selected; }), selected] : [selected];
+	const flights = ids.flatMap(function (id) {
+		const ship = carrierCompany(campaign, id);
+		if (!ship) return [];
+		const { planetId, transit } = ship;
+		const name = carrierName(id);
+		if (!transit) {
+			orbit.set(planetId, [...(orbit.get(planetId) ?? []), name]);
+			return [];
+		}
+		const from = chartPlanet(planetId), to = chartPlanet(transit.destination);
+		const duration = tripDays(planetId, transit.destination);
+		const progress = (duration - transit.remainingDays) / duration;
+		const dx = to.x - from.x, dy = to.y - from.y;
+		const x = from.x + dx * progress, y = from.y + dy * progress;
+		const heading = Math.atan2(dy * HEIGHT, dx * WIDTH);
+		return [{ id, name, from, to, x, y, heading, days: transit.remainingDays }];
+	});
+	return { orbit, flights };
+};
 
 const samplePoint = function (index: number) {
 	return { x: (index % COLUMNS + .5) / COLUMNS * 100, y: (Math.floor(index / COLUMNS) + .5) / ROWS * 100 };
@@ -165,12 +195,12 @@ interface ChartPointer { x: number; y: number; startX: number; startY: number }
 interface ChartView {
 	zoom: number; x: number; y: number; pointers: Map<number, ChartPointer>; suppressClick: boolean;
 	reticle?: { x: number; y: number }; target?: HTMLButtonElement; restoreReticle?: boolean;
-	seed?: number; difficulty: boolean; military: boolean; legend: boolean;
+	seed?: number; fleet: boolean; difficulty: boolean; military: boolean; legend: boolean;
 }
 const views = new WeakMap<HTMLElement, ChartView>();
 const viewFor = function (root: HTMLElement) {
 	const existing = views.get(root); if (existing) return existing;
-	const view: ChartView = { zoom: 1, x: 0, y: 0, pointers: new Map(), suppressClick: false, difficulty: false, military: false, legend: false };
+	const view: ChartView = { zoom: 1, x: 0, y: 0, pointers: new Map(), suppressClick: false, fleet: true, difficulty: false, military: false, legend: false };
 	views.set(root, view);
 	return view;
 };
@@ -350,21 +380,22 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 	const view = viewFor(root);
 	if (view.seed !== campaign.seed) {
 		view.seed = campaign.seed;
-		view.difficulty = false; view.military = false; view.legend = false;
+		view.fleet = true; view.difficulty = false; view.military = false; view.legend = false;
 	}
 	const { systems, labels, borders } = chartSurvey(campaign);
 	const orders = view.military ? offensives(campaign) : [];
 	const access = view.difficulty ? boardAccess(campaign, shipId) : undefined;
 	const sites = infestationSites(campaign);
-	const shipName = carrierName(shipId);
+	const { orbit, flights } = chartFleet(campaign, shipId, view.fleet);
 	const { planetId, transit } = carrierCompany(campaign, shipId) ?? campaign;
 	const current = chartPlanet(planetId);
 	const course = chartPlanet(transit?.destination ?? destination);
 	const lead = trackedLead(campaign);
 	const target = lead && leadDestination(lead);
-	const captions = [current, course, ...storyPlanets.map(chartPlanet), ...(target ? [chartPlanet(target)] : [])];
+	const captions = [current, course, ...Array.from(orbit.keys(), chartPlanet), ...storyPlanets.map(chartPlanet), ...(target ? [chartPlanet(target)] : [])];
 	const names = labels.map(function ({ faction, candidates }) {
 		const anchor = candidates.find(function ({ x, y, point }) {
+			if (flights.some(function (ship) { return Math.abs(x - ship.x) < 14 && Math.abs(y - ship.y) < 9; })) return false;
 			return !captions.some(function (port) {
 				const captionY = port.y + (port.y > 90 ? -5 : 5);
 				const nearFlag = port.id === target && Math.abs(y - (port.y - 4)) < 5;
@@ -373,12 +404,8 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 		});
 		return anchor ? html`<span class="territory-name" style="left:${anchor.x}%;top:${anchor.y}%;color:${faction.color}">${faction.insignia} ${faction.shortName}</span>` : nothing;
 	});
-	const duration = tripDays(current.id, course.id);
-	const elapsed = transit ? duration - transit.remainingDays : 0;
-	const progress = duration ? elapsed / duration : 0;
-	const dx = course.x - current.x, dy = course.y - current.y;
-	const shipX = current.x + dx * progress, shipY = current.y + dy * progress;
-	const toggle = function (layer: 'military' | 'difficulty' | 'legend') {
+	const elapsed = transit ? tripDays(current.id, course.id) - transit.remainingDays : 0;
+	const toggle = function (layer: 'fleet' | 'military' | 'difficulty' | 'legend') {
 		view[layer] = !view[layer];
 		redraw();
 	};
@@ -434,6 +461,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 			<div class="chart-tools" data-menu-row>
 				<button data-chart-layer="difficulty" aria-pressed=${view.difficulty} @click=${function () { toggle('difficulty'); }}>Difficulty</button>
 				<button data-chart-layer="military" aria-pressed=${view.military} @click=${function () { toggle('military'); }}>Military intel</button>
+				${campaign.carriers?.length ? html`<button data-chart-layer="fleet" aria-pressed=${view.fleet} @click=${function () { toggle('fleet'); }}>Fleet</button>` : nothing}
 				<button data-chart-fit @click=${fit}>Fit map</button>
 				<button data-chart-key aria-pressed=${view.legend} @click=${function () { toggle('legend'); }}>Key</button>
 			</div>
@@ -505,11 +533,21 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					<g class="territory-regions"></g>
 					${guard([], function () { return stars; })}
 					${orders.map(function (order) { return assaultPath(order, orders); })}
-					<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${course.x * 10},${course.y * 6.6}"/>
-					${transit ? svg`<path class="traveled-course" d="M${current.x * 10},${current.y * 6.6} L${shipX * 10},${shipY * 6.6}"/>` : ''}
+					${flights.map(function ({ id, from, to, x, y }) {
+						return svg`<g class=${id === shipId ? 'active-flight' : 'fleet-flight'}>
+							<path class="plotted-course" d="M${from.x * 10},${from.y * 6.6} L${to.x * 10},${to.y * 6.6}"/>
+							<path class="traveled-course" d="M${from.x * 10},${from.y * 6.6} L${x * 10},${y * 6.6}"/>
+						</g>`;
+					})}
+					${transit ? nothing : svg`<path class="plotted-course" d="M${current.x * 10},${current.y * 6.6} L${course.x * 10},${course.y * 6.6}"/>`}
 				</svg>
 				${names}
-				${transit ? html`<span class="transit-carrier" style="left:${shipX}%;top:${shipY}%;--heading:${Math.atan2(dy * HEIGHT, dx * WIDTH)}rad"><i></i><b>${shipName}</b></span>` : ''}
+				${flights.map(function ({ id, name, x, y, heading, days }, index) {
+					const row = flights.slice(0, index).filter(function (other) { return other.x === x && other.y === y; }).length;
+					return html`<span class="transit-carrier" ?data-selected=${id === shipId} ?data-west=${x < 10} ?data-east=${x > 90} ?data-north=${y < 10}
+						style="left:${x}%;top:${y}%;--heading:${heading}rad;--row:${row}">
+						${carrierIcon}<b>${name} · ${days}d</b></span>`;
+				})}
 				${systems.map(function ({ world, intel }) {
 					const faction = mapFaction(intel.owner);
 					const story = storyPlanets.includes(world.id);
@@ -517,14 +555,15 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 					const supplies = orders.filter(function (order) { return order.source === world.id; });
 					const site = sites.find(function (entry) { return entry.planetId === world.id; });
 					const docked = !transit && world.id === current.id;
-					const routeNote = docked ? shipName : transit && world.id === current.id ? `Departed day ${campaign.day - elapsed}`
+					const ships = orbit.get(world.id);
+					const routeNote = transit && world.id === current.id ? `Departed day ${campaign.day - elapsed}`
 						: transit && world.id === transit.destination ? `ETA day ${campaign.day + transit.remainingDays}` : '';
 					const tracked = lead && target === world.id;
-					const label = tracked || story || routeNote || world.id === destination;
+					const label = tracked || story || ships || routeNote || world.id === destination;
 					const jobs = access?.get(world.id);
 					const resistance = view.military && intel.resistance ? mapFaction(intel.resistance) : undefined;
 					const title = [
-						world.name, faction.shortName, `${intel.danger} ${intel.intensity}/100`,
+						world.name, ships?.join(', '), faction.shortName, `${intel.danger} ${intel.intensity}/100`,
 						jobs && `New work forecast T${tierBand(intel)} · ${jobs.label}`,
 						view.military && `Pressure ${intel.trend}`, resistance && `${resistance.shortName} resistance`,
 						...attacks.map(function (order) { return `${mapFaction(order.attacker).shortName} from ${getPlanet(order.source).name} · Day ${order.deadline}`; }),
@@ -532,7 +571,7 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 						tracked && 'Tracked · ' + leadStep(lead), story && 'Campaign signal', site && `Infestation ${site.strength}/3`,
 					].filter(Boolean).join(' · ');
 					const heat = intel.intensity >= 85 ? 'major' : intel.intensity >= 70 ? 'high' : intel.intensity >= 50 ? 'moderate' : intel.conflict ? 'low' : 'quiet';
-					return html`<button class="system-marker ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}"
+					return html`<button class="system-marker ${ships ? 'fleet-orbit' : ''} ${docked ? 'current-system' : ''} ${story ? 'story-system' : ''}"
 						style="left:${world.x}%;top:${world.y}%;--system-color:${faction.color}"
 						data-system=${world.id} ?data-tracked=${tracked} data-heat=${heat} data-eligibility=${jobs?.status ?? nothing}
 						?data-offensive=${attacks.length > 0} ?data-supply-base=${supplies.length > 0}
@@ -542,10 +581,12 @@ export const renderTerritoryMap = function (root: HTMLElement, campaign: Campaig
 						${site ? infestationSymbol(site.strength) : nothing}
 						${tracked ? html`<b class="map-flag">${trackingFlag}</b>` : nothing}
 						<i></i>
+						${ships ? carrierIcon : nothing}
 						${jobs ? html`<b class="tier-band">${tierBand(intel)}</b>` : nothing}
 						${view.military && intel.trend !== 'stable' ? html`<b class="front-trend" data-trend=${intel.trend}>${intel.trend === 'rising' ? '↑' : '↓'}</b>` : nothing}
 						${resistance ? html`<b class="resistance-cell" style="color:${resistance.color}">${resistance.insignia}</b>` : nothing}
 						<span class=${label ? '' : 'minor-system-name'}>${world.name}
+							${ships?.map(function (name) { return html`<small class="orbit-label">${name} · Orbit</small>`; })}
 							${routeNote ? html`<small>${routeNote}</small>` : nothing}
 							${story ? html`<small class="signal-label">◆ SIGNAL</small>` : nothing}
 							${attacks.map(function (order) { return html`<small class="assault-label">${mapFaction(order.attacker).shortName} · DAY ${order.deadline}</small>`; })}
