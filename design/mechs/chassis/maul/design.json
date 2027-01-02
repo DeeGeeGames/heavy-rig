@@ -82,7 +82,7 @@
     "image": "design/mechs/chassis/maul/concept/four-mount-baseline/breacher.png",
     "imageSha256": "40fd841fe852a2fab44dd6a17f583f3fab182dd0a1d8c5b39f0d10f7d72328e0",
     "proposedMounts": "design/mechs/chassis/maul/concept/four-mount-baseline/proposal.json",
-    "scope": "The approved four-mount concepts establish the original body, leg rig and four weapon sockets used by the current playable Maul family.",
+    "scope": "These concepts established the four weapon positions. The active game derivative records the later body, stance, gauntlet and foot revisions.",
     "variants": [
       {
         "variantId": "maul-b",

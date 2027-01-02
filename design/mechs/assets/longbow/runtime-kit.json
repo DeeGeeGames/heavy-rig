@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "status": "owner-approved-for-play",
+  "chassisId": "longbow",
+  "approval": {
+    "date": "2027-01-01",
+    "scope": "Playable Longbow A, B and C with a swept radiator and braced main gun. The exposed barrel is 25% shorter than the first in-game redesign, measuring 420 mm on A and C and 268.5 mm on B.",
+    "decision": "The owner accepted this design in the in-game review and authorized delivery with the other three families."
+  },
+  "builder": "scripts/mech-design/build-roster-kits.py",
+  "recipes": [
+    {
+      "path": "scripts/mech-design/pixel_mechs/longbow.py",
+      "sha256": "e015e4d91c351a408f4f93a60a943075f760ae8a363b21c0362b681f0a8f0f31"
+    }
+  ],
+  "runtime": {
+    "base": {
+      "path": "public/assets/mechs/longbow/pixel.glb",
+      "bytes": 257576,
+      "sha256": "0e5960936bc41e27037161f013ff2cab2a9e5c4ee314b8128eacf77af2b3e5ed"
+    },
+    "alternateCartridges": {
+      "path": "public/assets/mechs/longbow/variants.glb",
+      "bytes": 81492,
+      "sha256": "fb7dc831af714aac3c64215c13478055052bc1b9fafdb98b2c6150d8071c23d0"
+    }
+  },
+  "previousSelection": "design/mechs/chassis/longbow/assembled-turnaround/selection.json",
+  "assembly": "A and C use the particle cannon. B uses the ballistic rifle. B and C add a compact right weapon and brace."
+}

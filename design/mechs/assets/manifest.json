@@ -5,7 +5,7 @@
     "status": "owner-approved-for-play",
     "date": "2026-11-23",
     "decision": "This is good. Proceed with these changes to all the models and apply them all the way through everywhere, including the game.",
-    "scope": "The selected Warden, Kestrel and Maul bodies and fitted A, B and C weapons across the playable lineup.",
+    "scope": "The decision and comparison cover the November 2026 lineup. The bundle list tracks current playable assets, including the later Maul revision recorded in its pixel manifest.",
     "bundles": [
       {
         "variants": [
@@ -32,10 +32,11 @@
           "maul-b",
           "maul-c"
         ],
-        "baseSha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5",
+        "baseSha256": "c5c7d0d9d0f6ba541b411064dc2235d4c88e0a63cfd6f6348563833738bab426",
         "path": "public/assets/mechs/maul/variants.glb",
-        "sha256": "7c8cf2e1baf32a17ba2ff22bc81465b4a890e1f6919b94b80824fc3c55699721",
-        "review": "design/mechs/assets/maul/pixel/manifest.json"
+        "sha256": "3c291a21cf038a6cd982421fe84d791f367932c7b95233f2459da597ee7f83d0",
+        "review": "design/mechs/assets/maul/pixel/manifest.json",
+        "approvalDate": "2027-01-01"
       }
     ],
     "comparison": "design/mechs/assets/playable-variants.png"
@@ -967,13 +968,13 @@
     },
     {
       "path": "design/mechs/assets/maul/pixel/manifest.json",
-      "bytes": 2683,
-      "sha256": "c7ee3a1fceaff35840bc5cefdf8a14efd91008842d4335a7c9967a12b9522f08"
+      "bytes": 3611,
+      "sha256": "133b62de3793a0cb607f9a66ef185e623200af98bd73b926fd778e4d55315f24"
     },
     {
       "path": "design/mechs/assets/maul/pixel/maul.glb",
-      "bytes": 359712,
-      "sha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5"
+      "bytes": 419444,
+      "sha256": "c5c7d0d9d0f6ba541b411064dc2235d4c88e0a63cfd6f6348563833738bab426"
     },
     {
       "path": "design/mechs/assets/warden/pixel/comparison.png",
@@ -1002,8 +1003,8 @@
     },
     {
       "path": "public/assets/mechs/maul/pixel.glb",
-      "bytes": 359712,
-      "sha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5"
+      "bytes": 419444,
+      "sha256": "c5c7d0d9d0f6ba541b411064dc2235d4c88e0a63cfd6f6348563833738bab426"
     },
     {
       "path": "public/assets/mechs/warden/pixel.glb",
@@ -1022,8 +1023,8 @@
     },
     {
       "path": "public/assets/mechs/maul/variants.glb",
-      "bytes": 88648,
-      "sha256": "7c8cf2e1baf32a17ba2ff22bc81465b4a890e1f6919b94b80824fc3c55699721"
+      "bytes": 96988,
+      "sha256": "3c291a21cf038a6cd982421fe84d791f367932c7b95233f2459da597ee7f83d0"
     },
     {
       "path": "public/assets/mechs/warden/variants.glb",
@@ -1162,8 +1163,8 @@
     },
     {
       "path": "design/mechs/chassis/bastion/design.json",
-      "bytes": 3987,
-      "sha256": "6624f6d3daec9f6d0b1f789e04cc583b32f0160e9725d9d7f03934807d6911a4"
+      "bytes": 3989,
+      "sha256": "5b48db1ff6bf7d4c4800a44809f4fc30ae8fddba50bf59cf45b95f48538ad603"
     },
     {
       "path": "design/mechs/chassis/bastion/practice-scale.png",
@@ -1657,8 +1658,8 @@
     },
     {
       "path": "design/mechs/chassis/longbow/design.json",
-      "bytes": 3778,
-      "sha256": "c067fff50e7ccc4c7b652fd0031c031b7653948f52edca3fcb8f89d7cf2e5ec3"
+      "bytes": 3852,
+      "sha256": "55ca4cf97dc13233bab7fd4afd56486af0c9a54d293720c467a0f2e0a4325d0a"
     },
     {
       "path": "design/mechs/chassis/maul/assembled-turnaround/a/back.png",
@@ -1727,8 +1728,8 @@
     },
     {
       "path": "design/mechs/chassis/maul/design.json",
-      "bytes": 5971,
-      "sha256": "469c512eb460b28adef4bbae63f5c59f56411dfffa72d7b6c1d333844a3f7885"
+      "bytes": 5977,
+      "sha256": "367ab4a3cb9b389fbf5295dfaf5a027416c73e0fd89deefbdac98d6891a2763c"
     },
     {
       "path": "design/mechs/chassis/morrow/assembled-turnaround/a/back.png",
@@ -2262,13 +2263,13 @@
     },
     {
       "path": "public/assets/mechs/bastion/pixel.glb",
-      "bytes": 206724,
-      "sha256": "060bb822f32b37d65c6309524c9a2815dbc9d2a6e09ba138bf5e1818cb56590f"
+      "bytes": 271952,
+      "sha256": "19193162304d056d6cf5f1349e137b3d830d4471a7021ef8604c31c6612d7036"
     },
     {
       "path": "public/assets/mechs/bastion/variants.glb",
-      "bytes": 62528,
-      "sha256": "6ba94e68ec4761c174c657c89162afc94c66856e8578c6e6060b7a7ca7997fc8"
+      "bytes": 61048,
+      "sha256": "75f545fd5658d9795750d1043e98634395276c17cddf9432516fdc009634a4b0"
     },
     {
       "path": "public/assets/mechs/harrow/pixel.glb",
@@ -2282,13 +2283,13 @@
     },
     {
       "path": "public/assets/mechs/longbow/pixel.glb",
-      "bytes": 333196,
-      "sha256": "03a567dc0a63ca43542dce436fa08426fb79649a0254eeffe11ecd94beafedb8"
+      "bytes": 257576,
+      "sha256": "0e5960936bc41e27037161f013ff2cab2a9e5c4ee314b8128eacf77af2b3e5ed"
     },
     {
       "path": "public/assets/mechs/longbow/variants.glb",
-      "bytes": 57820,
-      "sha256": "fec40143fff8897f88440f9f6db18c24fabeb24e3eff6fed7516630c3c77bcd3"
+      "bytes": 81492,
+      "sha256": "fb7dc831af714aac3c64215c13478055052bc1b9fafdb98b2c6150d8071c23d0"
     },
     {
       "path": "public/assets/mechs/morrow/pixel.glb",
@@ -2322,8 +2323,8 @@
     },
     {
       "path": "design/mechs/assets/blackstep/README.md",
-      "bytes": 3686,
-      "sha256": "2f2834f964b8ffa5cc576fa1dc08667d680019f580b4889caafe7adaadf91a21"
+      "bytes": 3989,
+      "sha256": "a983a7d128816661246c91707a77e1ef506a80bae79bba014098080860bbc2a6"
     },
     {
       "path": "design/mechs/assets/blackstep/articulation/approval.json",
@@ -2392,8 +2393,8 @@
     },
     {
       "path": "design/mechs/assets/blackstep/runtime-kit.json",
-      "bytes": 2494,
-      "sha256": "e96806e1556c1a682173a8da892451c54ede91ef38b1f103f082a94488dcd7eb"
+      "bytes": 3074,
+      "sha256": "e48efb39eace35b400c974f8c66aef07677a8f154b07bee698f6ec92cfa2ab5e"
     },
     {
       "path": "design/mechs/assets/blackstep/runtime-receiver/recipe.json",
@@ -2492,13 +2493,23 @@
     },
     {
       "path": "public/assets/mechs/blackstep/pixel.glb",
-      "bytes": 1855632,
-      "sha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f"
+      "bytes": 1714692,
+      "sha256": "d8146931e60419647fa44acd67c5af8bef4eed0e8f01f9e6da5d61a30f6c54a8"
     },
     {
       "path": "public/assets/mechs/blackstep/variants.glb",
       "bytes": 379108,
-      "sha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
+      "sha256": "04c0d102fe5477e59d0d74179be543fe072e6df10ca1e2f007dc755d52057715"
+    },
+    {
+      "path": "design/mechs/assets/bastion/runtime-kit.json",
+      "bytes": 1493,
+      "sha256": "9027a33f41c839d203f282d1e70bde2da95beb3ee1620488c799374e0ba69bb9"
+    },
+    {
+      "path": "design/mechs/assets/longbow/runtime-kit.json",
+      "bytes": 1311,
+      "sha256": "5d86eed243b0a9df4e4f988d0de68151b8120ad13a4f4abfe6aff5e6dfab6663"
     }
   ]
 }

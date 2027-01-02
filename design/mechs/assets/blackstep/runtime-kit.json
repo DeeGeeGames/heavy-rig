@@ -25,26 +25,26 @@
   "runtime": {
     "base": {
       "path": "public/assets/mechs/blackstep/pixel.glb",
-      "bytes": 1855632,
-      "sha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f"
+      "bytes": 1714692,
+      "sha256": "d8146931e60419647fa44acd67c5af8bef4eed0e8f01f9e6da5d61a30f6c54a8"
     },
     "alternateCartridges": {
       "path": "public/assets/mechs/blackstep/variants.glb",
       "bytes": 379108,
-      "sha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
+      "sha256": "04c0d102fe5477e59d0d74179be543fe072e6df10ca1e2f007dc755d52057715"
     }
   },
   "variants": {
     "blackstep": {
-      "triangles": 55056,
+      "triangles": 48998,
       "materialSections": 16
     },
     "blackstep-b": {
-      "triangles": 55008,
+      "triangles": 48950,
       "materialSections": 14
     },
     "blackstep-c": {
-      "triangles": 53724,
+      "triangles": 47666,
       "materialSections": 15
     }
   },
@@ -56,8 +56,13 @@
     },
     "recipe": "design/mechs/assets/blackstep/runtime-receiver/recipe.json"
   },
-  "fieldPaint": "Olive uses the existing moss ramp. Sand and the approved fitted source swatches are unchanged.",
+  "fieldPaint": "Olive retains the moss ramp. The split pads use the sand paint zone with a fixed metal axle and orange hub.",
   "approval": {
+    "date": "2027-01-01",
+    "ownerStatement": "That looks better. Let's go ahead and push a PR through",
+    "scope": "Playable Blackstep A, B and C with split feet on the original in-game body and arms. Only the two foot meshes change. The alternate cartridge bundle references the revised base."
+  },
+  "previousApproval": {
     "quote": "Approved.",
     "recordedAt": "2026-12-05T01:37:15+00:00",
     "scope": "The playable Blackstep A, B and C preview with the final olive-and-sand finish, forearm relief and step-driven upper-body bob.",
@@ -65,6 +70,9 @@
       "route": "/index.html?rig-test=blackstep",
       "htmlSha256": "4446c3e3e8aa155f61bff6cd89a8383bbcb38778cb2d4434f4ecb30e1aaa7b00",
       "scriptSha256": "b8c07e15c4521b166ac0fd9aa8451036783762ee0768101dfc6de9df9ba1d2f4"
-    }
-  }
+    },
+    "baseSha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f",
+    "bundleSha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
+  },
+  "footBuilder": "scripts/mech-design/build-blackstep-feet.py"
 }

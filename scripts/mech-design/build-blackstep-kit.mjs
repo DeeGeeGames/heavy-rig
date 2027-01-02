@@ -1,10 +1,12 @@
 /**
- * Pack the three approved Blackstep fitted exports for the rigid cartridge loader.
+ * Pack the fitted Blackstep exports with split feet for the rigid cartridge loader.
+ * Requires Python 3 for the shared plate geometry tools.
  *
  * bun scripts/mech-design/build-blackstep-kit.mjs --out design/mechs/generated/blackstep-kit
  * Use --input-directory to read the same approved files from a different location.
  */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { dirname, resolve, relative, isAbsolute } from 'node:path';
@@ -135,7 +137,7 @@ const protection = function (name, p) {
 	if (name.includes('_mount_roof') && p.z > .395) return true;
 	if (name.endsWith('_torso') && Math.abs(p.y - .735) < .0025 && Math.hypot(p.x, p.z + .094) < .282) return true;
 	if (name.endsWith('_clearance_waist') && Math.abs(p.y - .735) < .0025) return true;
-	return p.y <= .0015 && name.includes('_foot');
+	return false;
 };
 
 const budget = function (name, part) {
@@ -215,6 +217,20 @@ const simplify = function (fit, name, atPoint, sourceName = name, protectionOrig
 		parts.push(part);
 	}
 	return parts;
+};
+
+const splitFeet = function (fit) {
+	const script = resolve(root, 'scripts/mech-design/build-blackstep-feet.py');
+	const feet = JSON.parse(execFileSync('python3', [script], { encoding: 'utf8' }));
+	return new Map(['rig_leg_left_foot', 'rig_leg_right_foot'].map(owner => {
+		// The source is in ankle heights. Fit it to the original pivot and floor.
+		const height = new Vector3().setFromMatrixPosition(fit.world(fit.nodes.get(owner))).y;
+		const parts = feet[owner].map(part => ({
+			...part, position: part.position.map(value => value * height),
+			sourceCount: part.index.length / 3, sourceLocks: 0, error: 0, emissive: false,
+		}));
+		return [owner, parts];
+	}));
 };
 
 class Container {
@@ -409,6 +425,7 @@ const main = async function () {
 	for (const i of a.document.scenes[a.document.scene].nodes) attachGroups(i, null);
 	const checks = {};
 	const shared = [];
+	const feet = splitFeet(a);
 	for (const [name, i] of a.nodes) {
 		if (a.document.nodes[i].mesh === undefined) continue;
 		const owner = a.document.nodes[a.parents.get(i)].name;
@@ -418,8 +435,9 @@ const main = async function () {
 		const outName = receiver ? 'connection_'+owner+'_receiver' : 'plate_'+name;
 		const rest = nativeOrigin.setFromMatrixPosition(a.world(a.nodes.get(owner)));
 		// The closed inboard pockets clear the high hips during planted gait.
-		// Substitute only these mount-local meshes, not pivots or cartridges.
-		const parts = receiver ? simplify(clearance, outName, new Vector3(), name, rest) : simplify(a, name, rest);
+		const parts = feet.get(owner) ?? (receiver
+			? simplify(clearance, outName, new Vector3(), name, rest)
+			: simplify(a, name, rest));
 		shared.push({ owner, name, outName, parts });
 		checks[outName] = stats(parts);
 	}
