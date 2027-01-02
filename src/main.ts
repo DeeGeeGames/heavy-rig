@@ -84,7 +84,7 @@ import { charterReport, isCharter, secondSeat } from './charter';
 import { receiptText, setContractTerms } from './contract-terms';
 import { frontNews } from './front-intel';
 import { pilotServiceReport } from './pilot-service';
-import { replacementBriefing, renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
+import { selectBriefingTab, replacementBriefing, renderBridge, renderStarmap, type BridgeActions, type BriefingOrigin, type ShipView } from './campaign-ui';
 import { mountCommandDeck } from './command-deck-ui';
 import { MISSION_NAMES, type PlanetId } from './campaign-types';
 import { getSystemIntel, tripDays } from './universe';
@@ -1859,7 +1859,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				refreshCampaign();
 				const bridge = element('bridge');
 				inspectWorkspacePane(bridge, 'briefing', opener);
-				bridge.querySelector('[data-pane="briefing"] .paged-content')?.scrollTo(0, 0);
+				selectBriefingTab(bridge, 'Assignment');
 			},
 			plotStoryCourse,
 			financeTravel: function (planet) {

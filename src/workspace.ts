@@ -183,7 +183,8 @@ export const inspectWorkspacePane = function (root: HTMLElement, id: string, ope
 	const pane = root.querySelector<HTMLElement>(`.workspace-pane[data-pane="${id}"]:not([hidden])`);
 	if (!pane) return;
 	if (opener instanceof HTMLElement && root.contains(opener)) state.detail = { view, pane, opener };
-	const target = pane.querySelector<HTMLElement>('.pane-actions .primary:not(:disabled)')
+	const target = pane.querySelector<HTMLElement>('[data-briefing-tab]')
+		?? pane.querySelector<HTMLElement>('.pane-actions .primary:not(:disabled)')
 		?? pane.querySelector<HTMLElement>('.pane-actions button:not(:disabled)')
 		?? pane.querySelector<HTMLElement>('.page-controls button:not(:disabled)')
 		?? pane.querySelector<HTMLElement>('.paged-content');
@@ -242,6 +243,19 @@ const centerInViewport = function (item: HTMLElement, viewport: Element) {
 export const moveWorkspaceFocus = function (root: HTMLElement, direction: MenuDirection) {
 	const items = workspaceControls(root);
 	const focused = document.activeElement;
+	// The briefing scrolls independently of its action bar. Keep the route
+	// between them stable even when a long panel scrolls its controls offscreen.
+	if (focused instanceof HTMLElement && focused.closest('[data-pane="briefing"]') && (direction === 'up' || direction === 'down')) {
+		const controls = items.filter(function (item) { return item.closest('[data-briefing-panel]'); });
+		const selected = items.find(function (item) { return item.matches('[data-briefing-tab][aria-pressed=true]'); });
+		const firstAction = items.find(function (item) { return item.closest('.pane-actions'); });
+		const index = controls.indexOf(focused);
+		let next: HTMLElement | undefined;
+		if (direction === 'down' && (focused.hasAttribute('data-briefing-tab') || index >= 0)) next = controls[index + 1] ?? firstAction;
+		if (direction === 'up' && focused.closest('.pane-actions')) next = controls.at(-1) ?? selected;
+		if (direction === 'up' && index >= 0) next = controls[index - 1] ?? selected;
+		if (next) { focusMenuControl(next); return; }
+	}
 	// The only enabled page button may be at the far end of the row.
 	// Don't skip it for a distant tab above the pane.
 	const actions = focused?.closest('.pane-actions');
