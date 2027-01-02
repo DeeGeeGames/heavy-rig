@@ -116,6 +116,37 @@
 	text-transform: uppercase;
 }
 .command-station-orders { position: absolute; top: -8px; right: -4px; padding: 2px 4px; background: var(--cyan); color: #102023; font: 10px/1 var(--mono); }
+.command-station-tag[data-objective] { border-color: var(--amber); }
+.command-station-tag[data-objective]::before, .deck-priority::before {
+	content: "";
+	flex: none;
+	width: 1em;
+	aspect-ratio: 1;
+	rotate: 45deg;
+	background: var(--amber);
+	border: 2px solid var(--amber);
+	box-shadow: inset 0 0 0 .2em #19252c, 0 0 .65em #ffad3c66;
+}
+.command-station-tag[data-objective]::before {
+	position: absolute;
+	font-size: clamp(10px, 1.6cqw, 22px);
+	left: 50%;
+	translate: -50%;
+	bottom: calc(100% + .7em);
+	pointer-events: none;
+}
+#game:has(#confirm[hidden]) [data-introduce-objective] .command-station-tag[data-objective]::before {
+	animation: objective-pulse 1.4s ease-in-out 2;
+}
+#game:has(#confirm[hidden]) [data-introduce-objective] .deck-priority {
+	animation: objective-highlight 2s ease-out;
+}
+@keyframes objective-pulse {
+	50% { scale: 1.3; box-shadow: inset 0 0 0 .2em #19252c, 0 0 0 .25em #ffae3440, 0 0 1em #ffb445; }
+}
+@keyframes objective-highlight {
+	from { box-shadow: inset 0 0 32px #fda52d55; }
+}
 .command-station:hover .command-station-tag { background: #243c44; border-color: var(--cyan); }
 :is(.command-station:focus, [data-jump-deck] .command-station[data-menu-initial]) .command-station-tag { z-index: 2; color: var(--hangar-ui-ink); background: var(--amber); border-color: #ffe0a0; box-shadow: inset 0 0 0 1px #ca8d39, 2px 2px #181107; }
 :is(.command-station:focus, [data-jump-deck] .command-station[data-menu-initial]) .command-station-tag small { color: #54340f; border-color: #93632e; }
@@ -135,7 +166,7 @@
 @media (max-width: 570px) {
 	.command-deck-header { flex-wrap: wrap; gap: 6px; }
 	.command-deck-identity { flex: 1 1 100%; }
-	.command-deck-status { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto auto; }
+	.command-deck-status { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) auto auto auto; }
 	.command-deck-status > div:first-child { border-inline-start: 0; padding-inline-start: 0; }
 	.command-deck-status > div:first-child dd { white-space: normal; overflow-wrap: anywhere; }
 	#game.has-mobile-fullscreen #command-deck .command-deck-status { margin-inline-end: 0; }
