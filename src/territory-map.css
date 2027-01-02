@@ -43,9 +43,22 @@
 .offensive-vector line { opacity: .5; stroke-width: 1.7; vector-effect: non-scaling-stroke; }
 .plotted-course { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 5; opacity: .8; }
 .traveled-course { stroke: var(--cyan); stroke-width: 2; }
-.transit-carrier { position: absolute; transform: scale(var(--marker-scale)); z-index: 2; color: var(--cyan); pointer-events: none; }
-.transit-carrier i { position: absolute; width: 14px; height: 10px; background: currentColor; transform: translate(-50%, -50%) rotate(var(--heading)); clip-path: polygon(100% 50%, 0 0, 22% 50%, 0 100%); }
-.transit-carrier b { position: absolute; bottom: 8px; left: 0; transform: translateX(-50%); padding: 2px 4px; background: #152227; border-bottom: 1px solid currentColor; font: bold 8px/1.1 var(--mono); white-space: nowrap; }
+.fleet-flight path { stroke: #e2e7ff; stroke-width: 1.5; }
+.carrier-icon { width: 36px; height: 19px; pointer-events: none; }
+.transit-carrier { position: absolute; transform: scale(var(--marker-scale)); z-index: 2; color: #e2e7ff; pointer-events: none; }
+.transit-carrier[data-selected] { color: var(--cyan); }
+.transit-carrier .carrier-icon { position: absolute; transform: translate(-50%, -50%) rotate(var(--heading)); }
+.transit-carrier b { position: absolute; bottom: calc(19px + var(--row) * 17px); left: 0; transform: translateX(-50%); padding: 2px 4px; background: #152227; border-bottom: 1px solid currentColor; font: bold 10px/1.1 var(--mono); white-space: nowrap; }
+.transit-carrier[data-north] b { top: calc(19px + var(--row) * 17px); bottom: auto; }
+.transit-carrier[data-west] b { transform: none; }
+.transit-carrier[data-east] b { transform: translateX(-100%); }
+.workspace .system-marker.fleet-orbit { z-index: 1; --ship-color: var(--amber); box-shadow: inset 0 0 0 2px var(--amber); }
+.system-marker.fleet-orbit.current-system { --ship-color: var(--cyan); }
+.fleet-orbit .carrier-icon { left: 17px; top: 4px; transform: rotate(-90deg); color: var(--ship-color); }
+.fleet-orbit[data-east] .carrier-icon { left: -25px; }
+.system-marker.fleet-orbit:not([data-south])>span { top: 34px; }
+.system-marker.fleet-orbit[data-south]>span { bottom: 34px; }
+.system-marker .orbit-label { color: var(--ship-color); background: #152227; padding: 2px 4px; }
 .territory-name { position: absolute; transform: translate(-50%, -50%) scale(var(--marker-scale)); pointer-events: none; text-transform: uppercase; text-align: center; font: 19px/1 var(--display); letter-spacing: 2px; opacity: .8; white-space: nowrap; text-shadow: 0 2px 5px #071117; }
 .workspace .system-marker {
 	position: absolute; transform: translate(-50%, -50%) scale(var(--marker-scale)); width: 28px; height: 28px;
@@ -90,7 +103,6 @@
 .system-marker .signal-label, .workspace .system-transmission { color: var(--cyan); }
 .workspace .system-transmission { font: 11px/1.4 var(--mono); letter-spacing: .5px; }
 .workspace .system-marker[aria-pressed='true'] { outline: 1px solid var(--amber); outline-offset: 1px; background: #f3b35b22; z-index: 2; }
-.workspace .system-marker.current-system { box-shadow: inset 0 0 0 2px var(--amber); }
 .workspace .system-marker:is(:focus, :hover), .territory-viewport:focus .system-marker[data-reticle-target] { z-index: 3; outline: 2px solid var(--paper); outline-offset: 2px; background: #141b25; box-shadow: none; }
 .chart-legend, .chart-powers, .chart-keys, .chart-legend span { display: flex; flex-wrap: wrap; align-items: center; }
 .chart-legend { flex: none; gap: 5px 22px; justify-content: center; padding: 8px 10px; font: 11px/1.2 var(--mono); color: var(--muted); }
