@@ -122,13 +122,13 @@ export const createAssistCone = function () {
 
 	return {
 		mesh,
-		update: function (state: CombatStateView, direction: number | undefined) {
-			mesh.visible = false;
-			if (direction === undefined) return;
+		update: function (state: CombatStateView, visible: boolean) {
+			mesh.visible = visible;
+			if (!visible) return;
 			const { player, mission } = state;
 			const terrain = mission?.map.terrain;
-			mesh.visible = true;
-			const heading = direction;
+			// The cursor leads the turn. Show where the guns can converge now.
+			const heading = player.turret;
 			const range = coneRange(state);
 			if (range !== previousRange) {
 				previousRange = range;

@@ -597,7 +597,7 @@ export const createPresentation = function (canvas: HTMLCanvasElement) {
 					...(pickupElapsed === undefined ? {} : { pickupElapsed }),
 				}, allyShadows, sceneryTime);
 				firingArc.update(state, Boolean(player) && state.player.hp > 0 && !attract && !hangar && !landing);
-				assistCone.update(state, firingArc.mesh.visible && !offline ? coneBearing(state.player, aim) : undefined);
+				assistCone.update(state, firingArc.mesh.visible && !offline && coneBearing(state.player, aim) !== undefined);
 				driveVectors.update(state, showIndicatorInfo && Boolean(player) && state.player.hp > 0 && !attract && !hangar && launchTime === undefined && !pickup);
 				barrel.visible = !offline && state.player.hp > 0 && !attract && !landing;
 				reticle.visible = barrel.visible && !('elevation' in aim);
