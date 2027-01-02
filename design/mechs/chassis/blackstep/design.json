@@ -91,5 +91,7 @@
       "approval": "Approved exact A/B/C fitted art and olive-and-sand finish for preparing and verifying a playable preview. Runtime performance, production motion and game balance are not accepted yet."
     }
   ],
-  "activeGameDerivative": "design/mechs/assets/blackstep/runtime-kit.json"
+  "activeGameDerivative": "design/mechs/assets/blackstep/runtime-kit.json",
+  "activeGameRevision": "Split Deck",
+  "sourceScope": "The earlier concepts, turnarounds and fitted variants below document the source family. Use activeGameDerivative for the approved playable hull, weapons and build recipe."
 }

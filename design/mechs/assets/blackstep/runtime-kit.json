@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "status": "owner-approved-for-play",
   "chassisId": "blackstep",
-  "scope": "Shared body and fitted variants approved in the production preview.",
+  "scope": "Split Deck A, B and C with retained articulated legs and split feet.",
   "sourceApproval": "design/mechs/assets/blackstep/fitted/approval.json",
   "inputs": {
     "A": {
@@ -22,45 +22,41 @@
     }
   },
   "builder": "scripts/mech-design/build-blackstep-kit.mjs",
-  "runtime": {
-    "base": {
-      "path": "public/assets/mechs/blackstep/pixel.glb",
-      "bytes": 1714692,
-      "sha256": "d8146931e60419647fa44acd67c5af8bef4eed0e8f01f9e6da5d61a30f6c54a8"
-    },
-    "alternateCartridges": {
-      "path": "public/assets/mechs/blackstep/variants.glb",
-      "bytes": 379108,
-      "sha256": "04c0d102fe5477e59d0d74179be543fe072e6df10ca1e2f007dc755d52057715"
-    }
-  },
   "variants": {
     "blackstep": {
-      "triangles": 48998,
-      "materialSections": 16
+      "triangles": 32932,
+      "materialSections": 16,
+      "baseSockets": [
+        "autocannon",
+        "ppc",
+        "ppc"
+      ]
     },
     "blackstep-b": {
-      "triangles": 48950,
-      "materialSections": 14
+      "triangles": 34804,
+      "materialSections": 14,
+      "baseSockets": [
+        "autocannon",
+        "cluster-rockets-6",
+        "cluster-rockets-6"
+      ]
     },
     "blackstep-c": {
-      "triangles": 47666,
-      "materialSections": 15
+      "triangles": 33212,
+      "materialSections": 15,
+      "baseSockets": [
+        "autocannon",
+        "laser",
+        "machine-gun"
+      ]
     }
-  },
-  "localReceiverRelief": {
-    "asset": {
-      "path": "design/mechs/assets/blackstep/runtime-receiver/relief.glb",
-      "bytes": 331484,
-      "sha256": "02822773285b9e10e0cfe5a2295a042800ccb01624bf042291b045ab63d4a9ea"
-    },
-    "recipe": "design/mechs/assets/blackstep/runtime-receiver/recipe.json"
   },
   "fieldPaint": "Olive retains the moss ramp. The split pads use the sand paint zone with a fixed metal axle and orange hub.",
   "approval": {
-    "date": "2027-01-01",
-    "ownerStatement": "That looks better. Let's go ahead and push a PR through",
-    "scope": "Playable Blackstep A, B and C with split feet on the original in-game body and arms. Only the two foot meshes change. The alternate cartridge bundle references the revised base."
+    "date": "2027-01-02",
+    "ownerStatement": "Go ahead and lock these in and push them.",
+    "scope": "Split Deck A, B and C with retained articulated legs and split feet.",
+    "previewSha256": "4f0fd0425b6c48c51af89a746c9135e0733904602d4b1dd19f89b9a6626509f3"
   },
   "previousApproval": {
     "quote": "Approved.",
@@ -74,5 +70,58 @@
     "baseSha256": "a1159d2c486936b4a17538976f92948ea900aeed75c6e324d24e48435f453b2f",
     "bundleSha256": "04eda73d3f0445917fb75101f5bfc48ee2fc27603b4cf255419d16c58f7597ec"
   },
-  "footBuilder": "scripts/mech-design/build-blackstep-feet.py"
+  "footBuilder": "scripts/mech-design/build-blackstep-feet.py",
+  "previousSplitFootKit": {
+    "runtime": {
+      "base": {
+        "path": "public/assets/mechs/blackstep/pixel.glb",
+        "bytes": 1714692,
+        "sha256": "d8146931e60419647fa44acd67c5af8bef4eed0e8f01f9e6da5d61a30f6c54a8"
+      },
+      "alternateCartridges": {
+        "path": "public/assets/mechs/blackstep/variants.glb",
+        "bytes": 379108,
+        "sha256": "04c0d102fe5477e59d0d74179be543fe072e6df10ca1e2f007dc755d52057715"
+      }
+    },
+    "approval": {
+      "date": "2027-01-01",
+      "ownerStatement": "That looks better. Let's go ahead and push a PR through",
+      "scope": "Playable Blackstep A, B and C with split feet on the original in-game body and arms. Only the two foot meshes change. The alternate cartridge bundle references the revised base."
+    },
+    "localReceiverRelief": {
+      "asset": {
+        "path": "design/mechs/assets/blackstep/runtime-receiver/relief.glb",
+        "bytes": 331484,
+        "sha256": "02822773285b9e10e0cfe5a2295a042800ccb01624bf042291b045ab63d4a9ea"
+      },
+      "recipe": "design/mechs/assets/blackstep/runtime-receiver/recipe.json"
+    }
+  },
+  "runtime": {
+    "base": {
+      "path": "public/assets/mechs/blackstep/pixel.glb",
+      "bytes": 1913836,
+      "sha256": "967723a2856bbaf48c052774fc1d1c7449c3da52c2bc6bd53f16b352d5dc067a"
+    },
+    "alternateCartridges": {
+      "path": "public/assets/mechs/blackstep/variants.glb",
+      "bytes": 357748,
+      "sha256": "5061afdc624f5bd6ae18b581cf4ef08b7ccb6262ef7250e934e5310bb1fcf6ee"
+    }
+  },
+  "upperBodyBuilder": "scripts/mech-design/blackstep-split-deck.mjs",
+  "auxiliaries": {
+    "blackstep": [
+      "machine-gun",
+      "machine-gun"
+    ],
+    "blackstep-b": [],
+    "blackstep-c": [
+      "machine-gun",
+      "machine-gun",
+      "stream-rockets",
+      "stream-rockets"
+    ]
+  }
 }

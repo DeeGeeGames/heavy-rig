@@ -2323,8 +2323,8 @@
     },
     {
       "path": "design/mechs/assets/blackstep/README.md",
-      "bytes": 3989,
-      "sha256": "a983a7d128816661246c91707a77e1ef506a80bae79bba014098080860bbc2a6"
+      "bytes": 3775,
+      "sha256": "499bf78bb5174e3361fd05cfed4bffd30dc0075cbb788b1d2e301c68d75543d9"
     },
     {
       "path": "design/mechs/assets/blackstep/articulation/approval.json",
@@ -2393,8 +2393,8 @@
     },
     {
       "path": "design/mechs/assets/blackstep/runtime-kit.json",
-      "bytes": 3074,
-      "sha256": "e48efb39eace35b400c974f8c66aef07677a8f154b07bee698f6ec92cfa2ab5e"
+      "bytes": 4437,
+      "sha256": "84ddede8c33755d3fc658026267e7ade54e41a0954b2f56e92b4d8bb7dca57c1"
     },
     {
       "path": "design/mechs/assets/blackstep/runtime-receiver/recipe.json",
@@ -2438,8 +2438,8 @@
     },
     {
       "path": "design/mechs/chassis/blackstep/design.json",
-      "bytes": 4821,
-      "sha256": "dfc46287e4cc48c5c409fb93df8415e38e581f81a85b7b0f2e007c3c37cb0f92"
+      "bytes": 5050,
+      "sha256": "7dfc7c43637611e106852bc706c785f1e373e975b3cb664b2d2f2be77e12118e"
     },
     {
       "path": "design/mechs/chassis/blackstep/turnaround/a/back-prompt.txt",
@@ -2493,13 +2493,13 @@
     },
     {
       "path": "public/assets/mechs/blackstep/pixel.glb",
-      "bytes": 1714692,
-      "sha256": "d8146931e60419647fa44acd67c5af8bef4eed0e8f01f9e6da5d61a30f6c54a8"
+      "bytes": 1913836,
+      "sha256": "967723a2856bbaf48c052774fc1d1c7449c3da52c2bc6bd53f16b352d5dc067a"
     },
     {
       "path": "public/assets/mechs/blackstep/variants.glb",
-      "bytes": 379108,
-      "sha256": "04c0d102fe5477e59d0d74179be543fe072e6df10ca1e2f007dc755d52057715"
+      "bytes": 357748,
+      "sha256": "5061afdc624f5bd6ae18b581cf4ef08b7ccb6262ef7250e934e5310bb1fcf6ee"
     },
     {
       "path": "design/mechs/assets/bastion/runtime-kit.json",

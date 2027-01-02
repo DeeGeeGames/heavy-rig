@@ -11,7 +11,7 @@ type Location = readonly [lateral: number, height: number, forward: number, scal
 const fittings: Partial<Record<ChassisId, { finish: Palette; locations: Record<string, Location> }>> = {
 	blackstep: {
 		finish: { steel: '#7f8056', accent: '#dcb98b', trim: '#56514b', glass: '#ffbc42' },
-		locations: { cheek: [.132, .708, .32, .01], deck: [.245, .942, -.058, .01] },
+		locations: { cheek: [.132, .708, .32, .01], deck: [.195, .92, -.133, .0095] },
 	},
 	bastion: {
 		finish: { steel: '#66958b', accent: '#ddd4b7', trim: '#495560', glass: '#63baff' },

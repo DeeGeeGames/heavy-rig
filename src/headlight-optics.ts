@@ -19,7 +19,7 @@ const mounts: Readonly<Record<ChassisId, { flood: Mount; search: Mount }>> = {
 	bastion:   { flood: [14, .25], search: [11, .62] },
 	harrow:    { flood: [12, .45], search: [-19, .42] },
 	specter:   { flood: [0, .92],  search: [4, .40] },
-	blackstep: { flood: [16, .45], search: [11, .52] },
+	blackstep: { flood: [16, .45], search: [4, .20] },
 };
 
 export const headlightMounts = function (frame: FrameId) { return mounts[getFrame(frame).chassisId]; };
