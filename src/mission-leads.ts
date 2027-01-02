@@ -1,6 +1,6 @@
 import type { Campaign } from './campaign';
 import type { Contract } from './campaign-types';
-import { charterOffers } from './charter';
+import { charterOffers, isCharter } from './charter';
 import { getChainStatus, storyFor, storyProgress } from './contract-chains';
 import type { MissionContact } from './mission-contacts';
 import { missionTransmission } from './mission-transmissions';
@@ -68,9 +68,15 @@ export const leadStep = function (lead: MissionLead) {
 
 export const choiceWarning = 'Launching either job closes the other offer.';
 
-export const commitsChoice = function (company: Campaign, contract: Contract) {
-	const offers = getChainStatus(storyFor(company, contract)?.progress)?.offers;
-	return Boolean(offers && offers.length > 1 && offers.some(function (offer) { return offer.contract.id === contract.id; }));
+export const offerWarning = function (company: Campaign, contract: Contract) {
+	const yard = isCharter(contract);
+	const offers = yard ? charterOffers(company, contract.planetId)
+		: getChainStatus(storyFor(company, contract)?.progress)?.offers.map(function (step) { return step.contract; });
+	if (!offers?.some(function (offer) { return offer.id === contract.id; })) return '';
+	const rivals = offers.filter(function (offer) { return offer.id !== contract.id; });
+	if (!rivals.length) return '';
+	const titles = rivals.map(function (offer) { return `“${offer.title}”`; }).join(', ');
+	return yard ? `Drywell Yard · Completing this mission closes ${titles}.` : `Launching this mission closes ${titles}.`;
 };
 
 export const leadInstruction = function (lead: MissionLead) {
