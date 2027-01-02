@@ -14,7 +14,7 @@ import { contractPayment, sponsoredLaunch } from './sponsorship';
 import { companyRank, reputationChange, reputationProgress } from './reputation';
 import { infestationIntel, infestationSites, invasionBulletin, isContainment } from './infestation';
 import { isCivilRelief, isLifeline, isLocalDispatch, isMeridianPatrol } from './lifeline';
-import { choiceWarning, commitsChoice, leadDestination, leadStep, trackedLead } from './mission-leads';
+import { choiceWarning, leadDestination, leadStep, offerWarning, trackedLead } from './mission-leads';
 import { companyLog, trackingFlag } from './company-log';
 import { isCharter } from './charter';
 import { contractOutlook, frontIntel, frontPane } from './front-intel';
@@ -553,6 +553,8 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 	};
 	const storyOffer = local && actions.shipId === 'wayfarer' ? storyOffers(company).find(function ({ contract }) { return contract.id === selection && contract.planetId === destination; }) : undefined;
 	const selected = active ?? storyOffer?.contract ?? contracts.find(function (contract) { return contract.id === selection; }) ?? contracts[0];
+	const warning = selected?.id === 'charter:recovery' ? 'Drywell Yard · Optional recovery. The yard holds this job for you.'
+		: selected && (storyOffer || isCharter(selected)) ? offerWarning(company, selected) : '';
 	const relief = selected && isLifeline(selected);
 	let inspected = selected;
 	const previewPosting = function (contract: Contract) {
@@ -628,8 +630,7 @@ export const renderBridge = function (root: HTMLElement, company: Campaign, dest
 				</div>
 				<div class="orders-pay">${payment.net.toLocaleString()} CR<small>${payment.live ? 'Commander-led' : 'Crew'} estimate<br>Extraction · before costs</small></div>
 			</div>
-			${storyOffer && commitsChoice(company, selected) ? html`<div class="orders-warning">${choiceWarning}</div>` : nothing}
-			${isCharter(selected) ? html`<div class="orders-warning">Drywell Yard · ${selected.id === 'charter:recovery' ? 'Optional recovery. The yard holds this job for you.' : 'The first successful bid closes the other offer.'}</div>` : nothing}
+			${warning ? html`<div class="orders-warning">${warning}</div>` : nothing}
 			${keyed(selected.id, html`<div class="orders-radio">
 				<button aria-expanded="false" @click=${function (event: Event) {
 					const button = event.currentTarget;

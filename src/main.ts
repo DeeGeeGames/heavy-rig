@@ -92,7 +92,7 @@ import { deploymentSummary, financeLaunch, financeTravel, launchLoanQuote, loanS
 import { missionTransmission } from './mission-transmissions';
 import { contactMessage, contactReply } from './mission-contact-ui';
 import { getContact } from './mission-contacts';
-import { choiceWarning, commitsChoice, trackLead, yardCall } from './mission-leads';
+import { offerWarning, trackLead, yardCall } from './mission-leads';
 import { leadProgress, netPayment, reportedLead, rollText } from './mission-history';
 import { storyFor, storyOffers, MERIDIAN_RESCUE } from './contract-chains';
 import { combatTask, compactWeaponName, duelCue } from './combat-task';
@@ -1920,10 +1920,10 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 				const before = campaign;
 				const quote = sponsoredLaunch(before, contract, kind);
 				if (!quote) return;
-				const warning = commitsChoice(before, contract) ? choiceWarning + ' ' : '';
+				const warning = offerWarning(before, contract);
 				confirm(function () {
 					if (before === campaign) launchLive(quote.launched);
-				}, 'ACCEPT & LAUNCH', `${warning}Solo Jackleg with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
+				}, 'ACCEPT & LAUNCH', `${warning ? warning + ' ' : ''}Solo Jackleg with boost · ${quote.fee} CR launch. Success pays ${quote.gross} CR − ${quote.share} CR sponsorship − ${quote.withheld} CR debt = ${quote.net} CR. Loaner returns after extraction, loss or withdrawal. Regular standing and reputation effects apply.`, 'SPONSORED SORTIE?');
 			},
 			stage: function (contract, confirmEmpty) {
 				if (navigation.screen !== 'bridge' || navigation.auxiliary || destination !== aboard().planetId || !canAcceptContract(campaign, contract, shipId)) return;
