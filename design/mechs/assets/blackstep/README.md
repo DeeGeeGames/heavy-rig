@@ -1,6 +1,6 @@
 # Blackstep
 
-This page describes the approved source, three base sockets and packed files.
+The [Split Deck kit](#playable-kit) is the current in-game family. The original fitted exports below supply its lower body and attachment points.
 The [current loader](../../asset-production.md#package-for-the-current-loader)
 also articulates the forefeet and fits extra weapons by variant. A adds two
 cheek guns. C adds the cheeks and two deck pods. B retains the three base
@@ -14,14 +14,19 @@ All three [approved fitted models](fitted/approval.json) share one olive-and-san
 
 ## Playable kit
 
-[Runtime kit](runtime-kit.json) identifies the approved base and cartridge bundle. The packing tool reads the three exact fitted GLBs, reduces the surfaces without moving pivots and muzzles, and writes one base asset and one bundle of alternate arm cartridges. A [local graphite relief](runtime-receiver/recipe.json) notches the inner rear of each shared forearm receiver for hip clearance while the rig moves and aims across its body. It is visible from the rear and below. The fitted art remains unchanged. The approved playable build adds a step-driven rise at the waist across all three fits, using the same pose for planted-foot solving, the visible torso and firing origins.
+[Runtime kit](runtime-kit.json) records the approved Split Deck hashes and loadouts.
+The [plate builder](../../../../scripts/mech-design/blackstep-split-deck.mjs)
+constructs the tapered hull, swept radiator towers, shared receivers, roof gun
+and arm cartridges in socket space. The packer retains the original articulation,
+timing clips and split feet. Fireguard's two rocket pods use the inboard rails
+in [authored auxiliaries](../../../../src/authored-auxiliaries.ts). The towers
+are fixed armor on all three variants.
 
 The packer balances the olive swatch's red and green channels so the battlefield shader assigns it to the moss ramp. The sand panels keep their original swatch.
 
 The packer calls the [split foot builder](../../../../scripts/mech-design/build-blackstep-feet.py)
 with Python 3. It fits two forward pads and a rear spur to each original ankle.
-The original body, arms, joint positions, timing clips and weapon geometry
-are shared with the previous playable revision.
+
 
 ```sh
 git lfs pull

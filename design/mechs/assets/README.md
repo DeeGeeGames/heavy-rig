@@ -45,7 +45,7 @@ python3 scripts/mech-design/build-roster-kits.py --family rook --out design/mech
 
 The [Blackstep packer and comparison commands](blackstep/README.md#playable-kit)
 use the same runtime cartridge format with a separate sculpted source, fitted
-exports, receiver relief and split feet. Compare both output files.
+exports, split feet and directly authored Split Deck upper hull. Compare both output files.
 
 ## Warden, Kestrel and Maul
 

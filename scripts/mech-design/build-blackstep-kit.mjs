@@ -1,10 +1,11 @@
 /**
- * Pack the fitted Blackstep exports with split feet for the rigid cartridge loader.
+ * Combine the fitted lower assembly and split feet with the Split Deck hull and cartridges.
  * Requires Python 3 for the shared plate geometry tools.
  *
  * bun scripts/mech-design/build-blackstep-kit.mjs --out design/mechs/generated/blackstep-kit
  * Use --input-directory to read the same approved files from a different location.
  */
+import { splitDeck } from './blackstep-split-deck.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,10 +20,6 @@ const inputHashes = {
 	a: '6aca25884d4350cc432e01158bc7b4977d17f569b98c02bf8e1506f5a7a57de4',
 	b: 'c66b61a0bf1908cc415b3fee2422d4cf997ffb5f0b4e93adb38051ab009f151f',
 	c: 'c983b32e2a6dc540d0081cd6a1edf7fb78bb8797e48e8496798154213977db50',
-};
-const receiverRelief = {
-	path: 'design/mechs/assets/blackstep/runtime-receiver/relief.glb',
-	sha256: '02822773285b9e10e0cfe5a2295a042800ccb01624bf042291b045ab63d4a9ea',
 };
 const mounts = ['roof', 'left-arm', 'right-arm'];
 const layout = {
@@ -120,38 +117,22 @@ const relatedPrimitives = function (fit, name) {
 	return fit.document.meshes[match.mesh].primitives;
 };
 
-const vectorBetween = function (fit, start, parent) {
-	return new Vector3().setFromMatrixPosition(fit.world(fit.nodes.get(start))).applyMatrix4(fit.world(fit.nodes.get(parent)).invert());
-};
-
 const nativeOrigin = new Vector3();
 const v = new Vector3();
 const protection = function (name, p) {
-	// Keep fitted seams and bore rims as original triangles through the final
-	// receiving surfaces. A bolt-on nose does not share the leg budget.
-	if (name.includes('_receiver_') && p.z >= .307) return true;
-	// Preserve the visible elbow caps and the concentric outboard hip drums.
-	if (name.includes('_receiver_') && Math.abs(p.x) > .403 && p.z < .16) return true;
+	// Preserve hip drums and the waist bearing on the retained lower assembly.
 	if (name.endsWith('_thigh') && Math.abs(p.x) > .225 && Math.hypot(p.y - .625, p.z + .109) < .098) return true;
-	if (name.includes('_insert_ppc_') && p.z >= .337) return true;
-	if (name.includes('_mount_roof') && p.z > .395) return true;
-	if (name.endsWith('_torso') && Math.abs(p.y - .735) < .0025 && Math.hypot(p.x, p.z + .094) < .282) return true;
 	if (name.endsWith('_clearance_waist') && Math.abs(p.y - .735) < .0025) return true;
 	return false;
 };
 
 const budget = function (name, part) {
-	if (/hailstorm.*_\d$/.test(name) || name.includes('arc_bezel') || name.includes('arc_optic') || name.includes('rattler_barrel')
-		|| name.includes('_trim_') || name.endsWith('_waist_bearing') || part.emissive) return { ratio: 1, limit: 0 };
-	if (name.includes('_insert_') && !name.includes('_ppc_')) return { ratio: .21, limit: .0014 };
-	if (name.endsWith('_torso')) return { ratio: .075, limit: .0027 };
+	if (name.includes('_trim_') || name.endsWith('_waist_bearing') || part.emissive) return { ratio: 1, limit: 0 };
 	if (name.endsWith('_clearance_waist')) return { ratio: .105, limit: .00195 };
-	if (name.includes('_receiver_') || name.includes('_insert_ppc_')) return { ratio: .17, limit: .0016 };
-	if (name.endsWith('_mount_roof')) return { ratio: .19, limit: .0016 };
 	return { ratio: .11, limit: .00215 };
 };
 
-const simplify = function (fit, name, atPoint, sourceName = name, protectionOrigin) {
+const simplify = function (fit, name, atPoint) {
 	const from = fit.world(fit.nodes.get(name));
 	const translation = from.clone().premultiply(new Matrix4().makeTranslation(-atPoint.x, -atPoint.y, -atPoint.z));
 	const rotation = new Quaternion().setFromRotationMatrix(from);
@@ -177,11 +158,10 @@ const simplify = function (fit, name, atPoint, sourceName = name, protectionOrig
 			const world = v.fromArray(p, k).applyMatrix4(from);
 			if (world.y < lo) { lo = world.y; minIndex = k / 3; }
 			if (world.y > hi) { hi = world.y; maxIndex = k / 3; }
-			if (protectionOrigin) world.add(protectionOrigin);
-			locks[k / 3] = Number(protection(sourceName, world));
+			locks[k / 3] = Number(protection(name, world));
 		}
 		locks[minIndex] = 1; locks[maxIndex] = 1;
-		const { ratio, limit } = budget(sourceName, part);
+		const { ratio, limit } = budget(name, part);
 		const target = Math.round(indices.length / 3 * ratio) * 3;
 		// Treat normal changes across armor ridges as meaningful error.
 		const [out, error] = target >= indices.length || target < 24 ? [indices, 0] : MeshoptSimplifier.simplifyWithAttributes(
@@ -361,10 +341,6 @@ const stats = function (parts) {
 	};
 };
 
-const socketMembership = function (name, owner) {
-	return owner === 'rig_mount_roof' || (sockets.includes(owner) && !name.includes('_receiver_'));
-};
-
 const maintainNeutral = function (reference, fit, name, i) {
 	const baseline = reference.document.nodes[reference.nodes.get(name)];
 	const actual = fit.document.nodes[i];
@@ -405,12 +381,6 @@ const main = async function () {
 	}
 	await MeshoptSimplifier.ready;
 	assert(MeshoptSimplifier.supported);
-	const clearance = await openFit(resolve(root, receiverRelief.path), receiverRelief.sha256);
-	const receivers = sockets.slice(1).map(owner => 'connection_'+owner+'_receiver');
-	assert.deepEqual([...clearance.nodes.keys()].sort(), [...receivers].sort());
-	for (const receiver of receivers) {
-		assert.deepEqual(clearance.world(clearance.nodes.get(receiver)).elements, new Matrix4().elements);
-	}
 	await createOutputDirectory(output);
 	const base = new Container(), variants = new Container();
 	base.document.scenes[0].extras.fit_a = layout.a;
@@ -429,23 +399,24 @@ const main = async function () {
 	for (const [name, i] of a.nodes) {
 		if (a.document.nodes[i].mesh === undefined) continue;
 		const owner = a.document.nodes[a.parents.get(i)].name;
-		if (socketMembership(name, owner)) continue;
+		if (sockets.includes(owner) || owner === 'rig_torso') continue;
 		for (const fit of Object.values(examples)) maintainNeutral(a, fit, name, fit.nodes.get(name));
-		const receiver = name.includes('_receiver_');
-		const outName = receiver ? 'connection_'+owner+'_receiver' : 'plate_'+name;
 		const rest = nativeOrigin.setFromMatrixPosition(a.world(a.nodes.get(owner)));
-		// The closed inboard pockets clear the high hips during planted gait.
-		const parts = feet.get(owner) ?? (receiver
-			? simplify(clearance, outName, new Vector3(), name, rest)
-			: simplify(a, name, rest));
-		shared.push({ owner, name, outName, parts });
-		checks[outName] = stats(parts);
+		const parts = feet.get(owner) ?? simplify(a, name, rest);
+		shared.push({ owner, parts });
+		checks[name] = stats(parts);
+	}
+	const deck = splitDeck(a.document.materials);
+	for (const owner of ['rig_torso', ...sockets.slice(1)]) {
+		const parts = deck.parts.get(owner);
+		shared.push({ owner, parts });
+		checks[owner] = stats(parts);
 	}
 	// Consolidate co-rigid surfaces. Body groups and fixed socket receivers remain
 	// distinct from removable parts and no variant owns a second hull.
 	for (const owner of [...base.names.keys()]) {
 		const rows = shared.filter(p => p.owner === owner);
-		if (rows.length) base.geometry(sockets.includes(owner) ? rows[0].outName : 'plates_'+owner, owner,
+		if (rows.length) base.geometry(sockets.includes(owner) ? 'connection_'+owner+'_receiver' : 'plates_'+owner, owner,
 			rows.flatMap(p => p.parts), sockets.includes(owner) ? { aimWithCartridge: true } : undefined);
 	}
 	const fits = {};
@@ -460,32 +431,44 @@ const main = async function () {
 				fits[variant].push(fits.a[0]);
 				continue;
 			}
-			const parent = fit.document.nodes[fit.nodes.get(owner)];
-			const chosen = [];
-			const origin = nativeOrigin.setFromMatrixPosition(fit.world(fit.nodes.get(owner)));
-			for (const child of parent.children) {
-				const n = fit.document.nodes[child];
-				if (n.mesh === undefined || !socketMembership(n.name, owner)) continue;
-				chosen.push(...simplify(fit, n.name, origin));
-			}
-			assert(chosen.length > 0, 'Missing source weapon module '+kit);
+			const chosen = deck.parts.get(kit);
+			const muzzle = deck.muzzles.get(kit);
+			const exits = deck.tubes.get(kit) ?? [];
 			const tubeCount = variant === 'b' && slot > 0 ? 6 : 0;
+			assert(chosen?.length, 'Missing cartridge geometry for '+kit);
+			assert.equal(exits.length, tubeCount, 'Wrong exit count for '+kit);
+			for (const point of [muzzle, ...exits]) {
+				assert(point?.length === 3 && point.every(Number.isFinite) && point[2] > 0, 'Invalid firing origin for '+kit);
+			}
 			container.node(kit, variant === 'a' ? owner : null, [0, 0, 0], { socket: owner, tubeCount });
 			container.geometry(kit+'_plates', kit, chosen);
-			const muzzle = vectorBetween(fit, 'muzzle_'+mounts[slot], owner).toArray();
-			assert(muzzle[2] > 0 && muzzle.every(Number.isFinite));
 			container.node(kit+'_muzzle', kit, muzzle);
-			const exits = [];
-			for (let i = 0; i < tubeCount; i++) {
-				const exit = vectorBetween(fit, 'physical_exit_'+mounts[slot]+'_'+i, owner).toArray();
-				assert(exit[2] > 0 && exit.every(Number.isFinite));
-				container.node(kit+'_tube_'+i, kit, exit);
-				exits.push(exit);
-			}
+			exits.forEach((exit, i) => container.node(kit+'_tube_'+i, kit, exit));
 			fits[variant].push({ kit, muzzle, exits, ...stats(chosen) });
 		}
 	}
 	base.motion();
+	// Preserve the approved binary layout: lower body, motion, then plates in authoring order.
+	const doc = base.document;
+	const order = [...deck.parts.keys()].filter(key => !key.startsWith('kit_b') && !key.startsWith('kit_c'));
+	const plates = order.flatMap(function (key) {
+		const name = key === 'rig_torso' ? 'plates_rig_torso' : key.startsWith('kit_') ? key+'_plates' : 'connection_'+key+'_receiver';
+		const mesh = doc.meshes[doc.nodes[base.names.get(name)].mesh];
+		return mesh.primitives.flatMap(p => [...Object.values(p.attributes), p.indices]);
+	});
+	const existing = Buffer.concat(base.pieces);
+	const views = doc.bufferViews;
+	doc.bufferViews = [];
+	base.pieces = [];
+	base.length = 0;
+	for (const i of [...doc.accessors.keys()].filter(i => !plates.includes(i)).concat(plates)) {
+		const acc = doc.accessors[i], view = views[acc.bufferView];
+		acc.bufferView = doc.bufferViews.length;
+		doc.bufferViews.push({ ...view, byteOffset: base.length });
+		const pad = (-view.byteLength) & 3;
+		base.pieces.push(existing.subarray(view.byteOffset, view.byteOffset + view.byteLength), Buffer.alloc(pad));
+		base.length += view.byteLength + pad;
+	}
 	const primary = await base.save(resolve(output, 'pixel.glb'));
 	variants.document.scenes[0].extras.baseSha256 = primary.sha256;
 	const secondary = await variants.save(resolve(output, 'variants.glb'));
@@ -494,7 +477,7 @@ const main = async function () {
 		k, { triangles: sharedTriangles + fit.reduce((a, row) => a + row.triangles, 0), modules: fit },
 	]));
 	await writeFile(resolve(output, 'build.json'), JSON.stringify({
-		inputHashes, receiverRelief, base: primary, variants: secondary, body: { triangles: sharedTriangles, sections: checks },
+		inputHashes, base: primary, variants: secondary, body: { triangles: sharedTriangles, sections: checks },
 		reports, scope: 'Neutral geometry and portable timing clips. Live gait and firing tests are separate.',
 	}, null, 2)+'\n', { flag: 'wx' });
 	console.log(JSON.stringify({ base: primary, variants: secondary, equippedTriangles: Object.fromEntries(Object.entries(reports).map(([k, v]) => [k, v.triangles])) }, null, 2));
