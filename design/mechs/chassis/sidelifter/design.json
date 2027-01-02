@@ -1,0 +1,55 @@
+{
+  "chassisId": "sidelifter",
+  "approval": {
+    "date": "2027-01-02",
+    "scope": "Owner requested game integration of all three fitted Sidelifter models as a separate family. Preserve the existing Blackstep. Gameplay tuning and hardware acceptance remain separate."
+  },
+  "variants": [
+    {
+      "variantId": "sidelifter",
+      "name": "Escort",
+      "asset": {
+        "path": "design/mechs/assets/sidelifter/Sidelifter-A.glb",
+        "bytes": 1618936,
+        "sha256": "f37a8056c3ae2d610d6edc2ff4c10d3b65029fd873cf4f578a611594492609c9"
+      },
+      "loadout": [
+        "autocannon",
+        "cluster-missiles-6",
+        "machine-gun",
+        "machine-gun"
+      ]
+    },
+    {
+      "variantId": "sidelifter-b",
+      "name": "Barrage",
+      "asset": {
+        "path": "design/mechs/assets/sidelifter/Sidelifter-B.glb",
+        "bytes": 1843740,
+        "sha256": "9f526782d739c21cd427d022da2a52427ca8fc0b8b7aa538ade9c88d105976e7"
+      },
+      "loadout": [
+        "stream-missiles-6",
+        "cluster-missiles-6",
+        "machine-gun",
+        "machine-gun"
+      ]
+    },
+    {
+      "variantId": "sidelifter-c",
+      "name": "Interceptor",
+      "asset": {
+        "path": "design/mechs/assets/sidelifter/Sidelifter-C.glb",
+        "bytes": 1506312,
+        "sha256": "01146189e8a7f7d2897dcafbccfcbf30874052782bb40e5bef26e05acabeb492"
+      },
+      "loadout": [
+        "ppc",
+        "cluster-rockets-4",
+        "machine-gun",
+        "machine-gun"
+      ]
+    }
+  ],
+  "activeGameDerivative": "design/mechs/assets/sidelifter/runtime-kit.json"
+}

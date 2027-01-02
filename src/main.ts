@@ -186,9 +186,9 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 	const trialParams = new URLSearchParams(demo ? '' : location.search);
 	const rigTestActive = !demo && rigTestEnabled;
 	const rigTrialFrame = trialParams.get('rig-test');
-	// Show the approved base paint in the Blackstep handling preview without
+	// Show the base paint in the heavy rig handling previews without
 	// changing the company or the player's saved livery.
-	if (rigTrialFrame === 'blackstep' || rigTrialFrame === 'blackstep-b' || rigTrialFrame === 'blackstep-c') profile.settings.mechSkin = 'original';
+	if (isFrameId(rigTrialFrame) && ['blackstep', 'sidelifter'].includes(getFrame(rigTrialFrame).chassisId)) profile.settings.mechSkin = 'original';
 	const defensePacing = !rigTestActive && trialParams.has('defense-pacing');
 	let trialSeed = rigTestActive ? undefined : defensePacing ? DEFENSE_TRIAL_SEED : fieldTrialSeed(trialParams.get('field-trial'));
 	const reserveTrialSeed = !rigTestActive && trialSeed === undefined ? fieldTrialSeed(trialParams.get('reserve-flight')) : undefined;

@@ -454,7 +454,7 @@ test('Maul plants its long treads across both the foot and the crest of a bank',
 	} finally { model.dispose(); factory.dispose(); }
 });
 
-test.each(['morrow', 'harrow', 'blackstep'] as const)('%s variants run off the planted toe, with a rear sweep and forward recovery', async function (chassis) {
+test.each(['morrow', 'harrow', 'blackstep', 'sidelifter'] as const)('%s variants run off the planted toe, with a rear sweep and forward recovery', async function (chassis) {
 	const load = loadLocalMechs();
 	const factories = await loadPlayableMechFamily(chassis, playableMechUrl(chassis)).finally(function () { load.mockRestore(); });
 	try {

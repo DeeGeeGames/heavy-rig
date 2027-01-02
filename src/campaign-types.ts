@@ -51,6 +51,8 @@ export interface Contract {
 	hostility: number;
 	tier: MissionTier;
 	requiredReputation: number;
+	/** Unversioned board postings replay the pre-Sidelifter opposition and salvage. */
+	rosterVersion?: 2;
 	fieldLayout?: 'extended-defense' | 'staged-defense' | 'spread-sites';
 	forestApproach?: true;
 	strategy?: StrategicTerms;

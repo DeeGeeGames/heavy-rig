@@ -235,6 +235,7 @@ test('an ordered missile rig moves around a blocking contact to acquire its desi
 for (const kit of [
 	{ frameId: 'morrow', loadout: ['cluster-missiles', 'cluster-missiles'], reserves: [12, 12] },
 	{ frameId: 'morrow-pursuer', loadout: ['stream-missiles', 'stream-missiles', 'machine-gun'], reserves: [12, 12, 240] },
+	{ frameId: 'sidelifter-b', loadout: ['stream-missiles-6', 'cluster-missiles-6', 'machine-gun', 'machine-gun'], reserves: [12, 12, 240, 240] },
 ] as const) test(`a ${kit.frameId} wingmate holding position prioritizes a distant missile shot over a too-close contact`, function () {
 	const map = { ...generateMissionMap(contract), terrain: { obstacles: [], roads: [] } };
 	const state = createMissionState(contract, { map, squadmates: [

@@ -15,6 +15,9 @@ const indexedExitCounts: Partial<Record<FrameId, readonly number[]>> = {
 	'morrow-pursuer': [2, 2, 0],
 	'blackstep-b': [0, 6, 6],
 	'blackstep-c': [0, 0, 0, 0, 0, 2, 2],
+	sidelifter: [0, 6, 0, 0],
+	'sidelifter-b': [6, 6, 0, 0],
+	'sidelifter-c': [0, 4, 0, 0],
 };
 
 for (const frame of FRAMES) test(`${frame.name} preserves physical slot identity through aiming, recoil, and disposal`, function () {

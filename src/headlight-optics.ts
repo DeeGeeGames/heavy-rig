@@ -20,6 +20,7 @@ const mounts: Readonly<Record<ChassisId, { flood: Mount; search: Mount }>> = {
 	harrow:    { flood: [12, .45], search: [-19, .42] },
 	specter:   { flood: [0, .92],  search: [4, .40] },
 	blackstep: { flood: [16, .45], search: [4, .20] },
+	sidelifter: { flood: [16, .45], search: [0, .16] },
 };
 
 export const headlightMounts = function (frame: FrameId) { return mounts[getFrame(frame).chassisId]; };

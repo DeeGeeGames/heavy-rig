@@ -40,6 +40,12 @@ const BLACKSTEP_ROOF = fixedHardpoint('roof', 'Roof autocannon', 'autocannon');
 const blackstepHardpoints = function (left: WeaponModelId, right: WeaponModelId): readonly Hardpoint[] {
 	return [BLACKSTEP_ROOF, fixedHardpoint('left-arm', 'Left forearm', left), fixedHardpoint('right-arm', 'Right forearm', right)];
 };
+const sidelifterHardpoints = function (roof: WeaponModelId, rack: WeaponModelId): readonly Hardpoint[] {
+	return [
+		fixedHardpoint('left-roof', 'Left roof mount', roof), fixedHardpoint('right-rack', 'Right cab rack', rack),
+		fixedHardpoint('left-cheek', 'Left cheek gun', 'machine-gun'), fixedHardpoint('right-cheek', 'Right cheek gun', 'machine-gun'),
+	];
+};
 const BASE_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
 	warden: LINE_HARDPOINTS,
 	'warden-b': [gun('left'), gun('right'), energy('left', 'shoulder bank'), energy('right', 'shoulder bank')],
@@ -75,6 +81,9 @@ const BASE_HARDPOINTS: Readonly<Record<FrameId, readonly Hardpoint[]>> = {
 	blackstep: blackstepHardpoints('ppc', 'ppc'),
 	'blackstep-b': blackstepHardpoints('cluster-rockets-6', 'cluster-rockets-6'),
 	'blackstep-c': blackstepHardpoints('laser', 'machine-gun'),
+	sidelifter: sidelifterHardpoints('autocannon', 'cluster-missiles-6'),
+	'sidelifter-b': sidelifterHardpoints('stream-missiles-6', 'cluster-missiles-6'),
+	'sidelifter-c': sidelifterHardpoints('ppc', 'cluster-rockets-4'),
 };
 const SCOUT_HARDPOINTS: readonly Hardpoint[] = [gun('left', 'small'), gun('right', 'small')];
 const SIEGE_HARDPOINTS: readonly Hardpoint[] = [...LINE_HARDPOINTS, fixedHardpoint('dorsal-artillery', 'Dorsal artillery', 'autocannon')];
@@ -183,6 +192,9 @@ const BASE_LOADOUTS: Readonly<Record<FrameId, readonly WeaponModelId[]>> = {
 	blackstep: ['autocannon', 'ppc', 'ppc'],
 	'blackstep-b': ['autocannon', 'cluster-rockets-6', 'cluster-rockets-6'],
 	'blackstep-c': ['autocannon', 'laser', 'machine-gun'],
+	sidelifter: ['autocannon', 'cluster-missiles-6', 'machine-gun', 'machine-gun'],
+	'sidelifter-b': ['stream-missiles-6', 'cluster-missiles-6', 'machine-gun', 'machine-gun'],
+	'sidelifter-c': ['ppc', 'cluster-rockets-4', 'machine-gun', 'machine-gun'],
 };
 export const createStarterLoadout = function (frame: FrameId): WeaponId[] {
 	return [...BASE_LOADOUTS[frame], ...auxiliaryHardpoints(frame).map(function (mount) { return mount.model; })];
@@ -194,6 +206,7 @@ export const stockReserve = function (frame: FrameId, slot: number, id: WeaponId
 	if (frame === 'maul-b' && weapon.modelId === 'autocannon') return 150;
 	if (frame === 'blackstep-c' && weapon.modelId === 'stream-rockets') return 90;
 	if (frame === 'morrow-pursuer' && weapon.modelId === 'stream-missiles') return 296;
+	if (frame === 'sidelifter-b' && weapon.kind === 'missile') return 288;
 	if (slot === 1 && weapon.kind === 'missile') {
 		if (frame === 'kestrel-c') return 220;
 		if (frame === 'longbow-c') return 240;

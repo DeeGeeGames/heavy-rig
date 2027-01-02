@@ -6,7 +6,7 @@ import { named } from './mech-cartridges';
 // the break just beyond the instep, across all claws of a split toe.
 const ballStation = {
 	warden: .091, kestrel: .09, maul: .145, longbow: .07, morrow: .052,
-	rook: .07, bastion: .116, harrow: .083, specter: .037, blackstep: .11,
+	rook: .07, bastion: .116, harrow: .083, specter: .037, blackstep: .11, sidelifter: .11,
 } satisfies Record<ChassisId, number>;
 
 // Some shoes have one continuous tread from heel to toe. Cut the crossing

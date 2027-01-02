@@ -106,8 +106,16 @@ test('concurrent terms separate crew salvage and ship income from the commanderâ
 	expect(crewOnly.credits).toBe(stationed.credits);
 });
 
-test('Fireguard settlement includes the actual auxiliary batteries in the salvage pool', function () {
-	const start = ensureContractBoard({ ...createCampaign(41, 'career'), planetId: 'system-69', companyReputation: 10_000 }, 'system-69');
+test('a pre-Sidelifter Fireguard posting still settles and reloads with its original auxiliary battery salvage', function () {
+	const current = ensureContractBoard({ ...createCampaign(41, 'career'), planetId: 'system-69', companyReputation: 10_000 }, 'system-69');
+	const start = reload({ ...current, contractBoards: current.contractBoards.map(function (board) {
+		return { ...board, slots: board.slots.map(function (slot) {
+			if (!('id' in slot)) return slot;
+			const legacy = { ...slot };
+			delete legacy.rosterVersion;
+			return legacy;
+		}) };
+	}) });
 	const posting = getContracts(start).find(function (job) { return job.kind === 'clearance' && job.tier === 7; });
 	if (!posting) throw new Error('Missing Fireguard posting');
 	const staged = setContractTerms(stageOperation(start, posting.id), posting.id, 'salvage');

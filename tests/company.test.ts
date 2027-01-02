@@ -644,7 +644,7 @@ test('newly granted rigs carry equipment at company tier and account for each fi
 });
 
 test('a chassis purchase refuses the complete package atomically when a duplicate stock weapon would overflow', function () {
-	const posting = { ...createCampaign(25), companyReputation: 10_000, credits: 80_000 };
+	const posting = { ...createCampaign(24), companyReputation: 10_000, credits: 80_000 };
 	const packageLoadout = getFrameOffer(posting, 'maul-b').loadout;
 	expect(new Set(packageLoadout).size).toBeLessThan(packageLoadout.length);
 	const inventory = { ...posting.inventory };

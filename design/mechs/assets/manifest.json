@@ -65,6 +65,11 @@
     "chassis": "design/mechs/chassis/blackstep/design.json",
     "package": "design/mechs/assets/blackstep/runtime-kit.json"
   },
+  "sidelifter": {
+    "status": "owner-approved-for-play",
+    "chassis": "design/mechs/chassis/sidelifter/design.json",
+    "package": "design/mechs/assets/sidelifter/runtime-kit.json"
+  },
   "files": [
     {
       "path": "design/mechs/assets/kestrel/articulation-base/approval.json",
@@ -2510,6 +2515,41 @@
       "path": "design/mechs/assets/longbow/runtime-kit.json",
       "bytes": 1311,
       "sha256": "5d86eed243b0a9df4e4f988d0de68151b8120ad13a4f4abfe6aff5e6dfab6663"
+    },
+    {
+      "path": "design/mechs/chassis/sidelifter/design.json",
+      "bytes": 1577,
+      "sha256": "73cb1ad9d19f166578ada14cf6d3334c8746fdc4572828c433c98a5855330a1d"
+    },
+    {
+      "path": "design/mechs/assets/sidelifter/runtime-kit.json",
+      "bytes": 670,
+      "sha256": "b3c390095008c57bb30b13b042337790be07ad0f87688db29e60d431a1997efa"
+    },
+    {
+      "path": "design/mechs/assets/sidelifter/Sidelifter-A.glb",
+      "bytes": 1618936,
+      "sha256": "f37a8056c3ae2d610d6edc2ff4c10d3b65029fd873cf4f578a611594492609c9"
+    },
+    {
+      "path": "design/mechs/assets/sidelifter/Sidelifter-B.glb",
+      "bytes": 1843740,
+      "sha256": "9f526782d739c21cd427d022da2a52427ca8fc0b8b7aa538ade9c88d105976e7"
+    },
+    {
+      "path": "design/mechs/assets/sidelifter/Sidelifter-C.glb",
+      "bytes": 1506312,
+      "sha256": "01146189e8a7f7d2897dcafbccfcbf30874052782bb40e5bef26e05acabeb492"
+    },
+    {
+      "path": "public/assets/mechs/sidelifter/pixel.glb",
+      "bytes": 1620392,
+      "sha256": "e87d5831eb9760c1fe1e9f185c33600655594e61eeb21c5e36394f2327ddf322"
+    },
+    {
+      "path": "public/assets/mechs/sidelifter/variants.glb",
+      "bytes": 501220,
+      "sha256": "f81a0ae40ec8abbe547a4335af12f4b68abd6a474b8533f238997dc2358d5ac9"
     }
   ]
 }
