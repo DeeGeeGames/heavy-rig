@@ -1,6 +1,6 @@
 /* The hangar floor and survey table share a sightline across ship departments. */
 #mechbay.workspace.has-hangar > .workspace-body,
-#bridge.workspace.paired-workspace:is([data-view='board'], [data-view='briefing']) > .workspace-body {
+#bridge.workspace.paired-workspace[data-view='board'] > .workspace-body {
 	grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr);
 	column-gap: clamp(12px, 2.3vw, 38px);
 }
@@ -107,8 +107,8 @@ canvas[data-hangar-state='rendered'] ~ .hangar-turn-hint { display: inline-flex;
 	.mount-offer-action { min-height: 35px; }
 }
 
-#bridge.workspace.paired-workspace:is([data-view='board'], [data-view='briefing']) > .workspace-body { grid-template-rows: minmax(0, 1fr); }
-#bridge :is([data-pane='board'], [data-pane='briefing']) { grid-area: 1 / 1; }
+#bridge.workspace.paired-workspace[data-view='board'] > .workspace-body { grid-template-rows: minmax(0, 1fr); }
+#bridge [data-pane='board'] { grid-area: 1 / 1; }
 #bridge [data-pane='survey'] { grid-area: 1 / 2; padding: 0; }
 #bridge [data-pane='survey'] > .pane-heading { display: none; }
 #bridge [data-pane='survey'] > .paged-content { overflow: clip; }
@@ -181,9 +181,9 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#mechbay .workspace-pane { grid-area: 4 / 1; }
 	#mechbay .hangar-specs { display: none; }
 	#mechbay[data-view='livery'] .hangar-model { grid-row: 2 / 4; }
-	#bridge.workspace.paired-workspace:is([data-view='board'], [data-view='briefing']) > .workspace-body { grid-template-columns: 1fr; grid-template-rows: minmax(105px, 32%) minmax(0, 1fr); gap: 7px; }
+	#bridge.workspace.paired-workspace[data-view='board'] > .workspace-body { grid-template-columns: 1fr; grid-template-rows: minmax(105px, 32%) minmax(0, 1fr); gap: 7px; }
 	#bridge [data-pane='survey'] { grid-area: 1 / 1; }
-	#bridge.paired-workspace :is([data-pane='board'], [data-pane='briefing']) { grid-area: 2 / 1; }
+	#bridge.paired-workspace [data-pane='board'] { grid-area: 2 / 1; }
 	.survey-scene header { inset: 8px auto auto 9px; }
 	.survey-scene header strong { font-size: 31px; }
 	.survey-scale { padding: 3px 8px; }
@@ -227,7 +227,7 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#mechbay .hangar-service .hull-integrity-heading > strong { font-size: 17px; }
 	#mechbay .hull-repair { font-size: 12px; padding: 3px 5px; }
 	#mechbay .hull-repair small { margin: 1px 0 0; }
-	#bridge.workspace.paired-workspace:is([data-view='board'], [data-view='briefing']) > .workspace-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr); }
+	#bridge.workspace.paired-workspace[data-view='board'] > .workspace-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr); }
 	#bridge .survey-scene header { inset: 5px auto auto 7px; }
 	#bridge .survey-scene header span { font-size: 8px; }
 	#bridge .survey-scene header strong { font-size: 25px; }
@@ -262,7 +262,6 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 }
 
 @media (max-width: 400px) and (max-height: 700px) and (orientation: portrait) {
-	#bridge.workspace.paired-workspace[data-view='briefing'] > .workspace-body { grid-template-rows: minmax(62px, 25%) minmax(0,1fr); gap: 4px; }
 	#bridge[data-view='briefing'] [data-pane='briefing'] > .pane-heading { display: none; }
 	#bridge[data-view='briefing'] .survey-scene header { inset: 3px auto auto 7px; padding: 0; }
 	#bridge[data-view='briefing'] .survey-scene header span { display: none; }
@@ -313,10 +312,41 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 	#mechbay .company-mount .hardpoint-location, #mechbay .company-mount em { font-size: 8px; line-height: 1.1; }
 }
 
-/* Keep the survey alongside the orders. Size the dossier by its available column. */
-@media (min-width: 960px) {
-	#bridge.workspace.paired-workspace[data-view='briefing'] > .workspace-body { grid-template-columns: minmax(0, 1.28fr) minmax(0, .72fr); }
+#bridge[data-view='briefing'] .workspace-body { width: min(100%, 1120px); margin-inline: auto; }
+.briefing-tabs {
+	display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+	position: sticky; top: 0; z-index: 1; background: var(--hangar-ui-floor); padding-block: 7px;
 }
+.workspace .briefing-tabs button {
+	font: clamp(16px, 2.5cqi, 21px)/1.1 var(--display); color: var(--muted);
+	background: var(--panel); padding: 9px 2px; border: 0; border-bottom: 3px solid transparent;
+}
+.workspace .briefing-tabs button[aria-pressed=true] { color: var(--amber); border-bottom-color: currentColor; background: #303b45; }
+.workspace .briefing-tabs button:focus { outline: 2px solid var(--paper); outline-offset: -2px; }
+[data-pane="briefing"]:has([data-briefing-panel] :focus) .briefing-tabs { position: static; }
+.briefing-stakes { margin-top: 8px; }
+@media (max-height: 820px) {
+	.orders-radio .contact-message { padding-block: 6px; }
+	.orders-radio .contact-message .pilot-portrait { width: 44px; height: 52px; }
+	.briefing-tabs { padding-block: 4px; }
+	.orders-header { padding-block: 8px; }
+}
+@media (max-height: 480px) {
+	.workspace .briefing-tabs button { padding-block: 5px; font-size: 16px; }
+	.orders-grid > div { padding: 6px 9px; }
+	.orders-grid { font-size: 13px; }
+	.orders-grid h4 { margin-top: 4px; }
+}
+.briefing-stakes p { margin-top: 7px; }
+#bridge [data-briefing-panel]:not([hidden]) { display: grid; gap: 7px; }
+#bridge [data-briefing-panel] mission-survey { height: clamp(240px, 43vh, 480px); }
+@container (min-width: 700px) {
+	[data-briefing-panel="Field survey"] { grid-template-columns: 1fr 1.15fr; align-content: start; }
+}
+@container (max-width: 699px) {
+	#bridge [data-briefing-panel] mission-survey { order: 1; }
+}
+.orders-grid > :only-child { grid-column: 1 / -1; }
 #bridge [data-pane='briefing'] > .pane-heading { display: none; }
 #bridge [data-pane='briefing'] .paged-content { container-type: inline-size; padding-right: 4px; }
 .orders-header {
@@ -328,7 +358,7 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .orders-header strong, .orders-pay small, .orders-grid h4, .contact-message small {
 	display: block; font: bold 11px/1.35 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--cyan);
 }
-.orders-header strong, .orders-grid li strong, .orders-grid .orders-risk { color: var(--amber); }
+.orders-header strong, .orders-grid li strong { color: var(--amber); }
 .orders-pay { text-align: right; background: #091620e6; padding: 6px 10px; border-right: 3px solid var(--cyan); font: 26px/1.1 var(--display); white-space: nowrap; }
 .orders-pay small { font-size: 10px; white-space: normal; }
 .orders-grid { display: grid; grid-template-columns: 1.1fr 1fr; font: 15px/1.36 Arial, sans-serif; background: var(--panel); }
@@ -339,7 +369,6 @@ mission-survey { display: flex; flex-direction: column; min-height: 0; }
 .orders-grid ol { margin: 0; padding-left: 31px; list-style: decimal-leading-zero; }
 .orders-grid li { padding: 4px 0 4px 3px; }
 .orders-grid li::marker { color: var(--cyan); font: bold 13px var(--mono); }
-.orders-grid .briefing-factions { grid-template-columns: 1fr; }
 .orders-warning { background: #302921; color: var(--amber); padding: 9px 14px; font: bold 13px/1.35 var(--mono); }
 .orders-radio { background: repeating-linear-gradient(0deg,#0b1621 0 2px,#0d1a25 2px 4px); border-block: 1px solid var(--border); }
 .orders-radio button { display: none; }
