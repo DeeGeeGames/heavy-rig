@@ -1,6 +1,7 @@
 import { html, render } from 'lit-html';
 import type { ShipView } from './campaign-ui';
 import type { PlanetId } from './campaign-types';
+import { secondSeat } from './charter';
 import { companyGuidance, guidanceAlerts, trackingFlag, serviceYear, type Objective } from './company-log';
 import type { BridgeJumpFrame } from './bridge-jump';
 import { drawBridgeTouchCue, hasBridgeStationCue, mountBridgeStationCues } from './bridge-station-cues';
@@ -86,9 +87,13 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 		void fade.finished.then(finish, finish);
 	};
 	return {
+		introduceObjective: function () {
+			root.setAttribute('data-introduce-objective', '');
+		},
 		show: function (ship: Campaign, shipId: CarrierId, focus: ShipDepartment, actions: BridgeActions) {
-			if (root.hidden) { cues?.clear(); discardDeparture(); }
+			if (root.hidden) { root.removeAttribute('data-introduce-objective'); cues?.clear(); discardDeparture(); }
 			const { goal, tracked, alerts } = companyGuidance(ship, shipId);
+			const firstRigReward = goal.contractId === secondSeat.id && ship.fleet.length === 1;
 			const open = function (item: Objective) {
 				if (item.planet) actions.locate(item.planet);
 				else if (item.contractId) actions.reviewContract(item.contractId);
@@ -103,6 +108,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 					</div>
 					<dl class="command-deck-status">
 						<div><dt>${ship.transit ? 'In transit' : 'In orbit'}</dt><dd>${location}</dd></div>
+						<div><dt>Year</dt><dd>${serviceYear(ship.day)}</dd></div>
 						<div class="command-deck-day"><dt>Day</dt><dd>${ship.day}</dd></div>
 						<div><dt>${shipId === 'wayfarer' ? 'Company funds' : 'Ship funds'}</dt><dd>${ship.credits.toLocaleString()} <small>CR</small></dd></div>
 					</dl>
@@ -133,7 +139,7 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 										if (event.detail > 0 && (pointer ? pointer === 'touch' : root.parentElement?.dataset['input'] === 'touch')) touchDeparture(station.id, ship.day);
 										actions.department(station.id);
 									}}>
-									<span class="command-station-tag">
+									<span class="command-station-tag" ?data-objective=${station.id === goal.screen}>
 										<small aria-hidden="true">${station.index}</small><span class="command-station-wordmark" aria-hidden="true">${station.label}</span>
 										${orders ? html`<b class="command-station-orders" aria-label=${`${orders} active work orders`}>${orders}</b>` : ''}
 									</span>
@@ -143,13 +149,12 @@ export const mountCommandDeck = function (root: HTMLElement, signal: AbortSignal
 					</div>
 				</div>
 				<footer class="deck-priority">
+					<div class="deck-objective">
+						<small>Current objective${tracked ? html` · ${trackingFlag} ${tracked.title}` : ''}</small>
+						<strong>${firstRigReward ? secondSeat.title : goal.title}</strong>
+						<span>${firstRigReward ? 'Recover the flight recorder to earn a second rig and a drop pod.' : goal.detail}</span>
+					</div>
 					<button class="deck-log" @click=${function () { actions.department('bridge', 'journal'); }}>COMPANY LOG</button>
-					<span class="deck-year">YR ${serviceYear(ship.day)}</span>
-					${ship.mode === 'career' || tracked ? html`<div class="deck-objective" ?data-tracked=${Boolean(tracked)}>
-						<small>${tracked ? html`${trackingFlag} Tracking · ${tracked.title}` : 'Company objective'}</small>
-						<strong>${goal.title}</strong>
-						<span>${goal.detail}</span>
-					</div>` : html`<b>${goal.title}</b>`}
 					<button class="deck-next" @click=${function () { open(goal); }}>${goal.action.toUpperCase()} →</button>
 				</footer>
 			`, root);

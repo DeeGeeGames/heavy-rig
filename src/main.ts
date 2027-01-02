@@ -2160,6 +2160,7 @@ const shutdown = await mountGame('game', async function (container, onCleanup) {
 		return `The ${steamSaves ? 'Steam' : 'local'} ${mode} save is incompatible or unreadable. ${other} and settings will be kept.${steamSaves ? ' Steam Cloud can sync this replacement to other devices.' : ''}`;
 	};
 	const hailDrywellYard = function () {
+		commandDeck.introduceObjective();
 		const { contact } = missionTransmission(secondSeat);
 		confirm(function () { reviewContract(secondSeat.id); }, 'REVIEW CONTRACT →', html`
 			${contactMessage(contact, yardCall)}
