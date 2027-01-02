@@ -52,7 +52,7 @@
       "method": "Stock cartridge assembly rendered from the shared A body. The composed prompt records the variant brief."
     }
   ],
-  "activeGameDerivative": "design/mechs/chassis/bastion/assembly.json",
+  "activeGameDerivative": "design/mechs/assets/bastion/runtime-kit.json",
   "turnarounds": [
     {
       "id": "bastion-fitted-turnaround",

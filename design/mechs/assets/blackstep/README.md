@@ -18,6 +18,11 @@ All three [approved fitted models](fitted/approval.json) share one olive-and-san
 
 The packer balances the olive swatch's red and green channels so the battlefield shader assigns it to the moss ramp. The sand panels keep their original swatch.
 
+The packer calls the [split foot builder](../../../../scripts/mech-design/build-blackstep-feet.py)
+with Python 3. It fits two forward pads and a rear spur to each original ankle.
+The original body, arms, joint positions, timing clips and weapon geometry
+are shared with the previous playable revision.
+
 ```sh
 git lfs pull
 bun install --frozen-lockfile

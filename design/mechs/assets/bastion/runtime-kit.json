@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "status": "owner-approved-for-play",
+  "chassisId": "bastion",
+  "approval": {
+    "date": "2027-01-01",
+    "scope": "Playable Bastion A, B and C with a slimmer upper hull, recessed batteries and a scaled version of Maul’s foot. Each foot has one continuous steel toe plate and a separate heel.",
+    "decision": "The owner accepted this design in the in-game review and authorized delivery with the other three families."
+  },
+  "builder": "scripts/mech-design/build-roster-kits.py",
+  "recipes": [
+    {
+      "path": "scripts/mech-design/pixel_mechs/bastion.py",
+      "sha256": "147b890148c6e4cb29150569af19e18b1f0f88ff7e7c23ef510a1f8dda11eaf1"
+    },
+    {
+      "path": "scripts/mech-design/pixel_mechs/strike_foot.py",
+      "sha256": "9767e9ccd06c03d5e435e89483d39758aa19b569d60cbf05e0d211066e549a46"
+    }
+  ],
+  "runtime": {
+    "base": {
+      "path": "public/assets/mechs/bastion/pixel.glb",
+      "bytes": 271952,
+      "sha256": "19193162304d056d6cf5f1349e137b3d830d4471a7021ef8604c31c6612d7036"
+    },
+    "alternateCartridges": {
+      "path": "public/assets/mechs/bastion/variants.glb",
+      "bytes": 61048,
+      "sha256": "75f545fd5658d9795750d1043e98634395276c17cddf9432516fdc009634a4b0"
+    }
+  },
+  "previousSelection": "design/mechs/chassis/bastion/assembly.json",
+  "assembly": "Each foot uses the Maul geometry at 80% scale and a 116 mm forefoot hinge. The two inboard weapons fit at runtime in the smaller ports flanking the cockpit."
+}

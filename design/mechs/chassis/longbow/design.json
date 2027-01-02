@@ -59,5 +59,6 @@
       "contractSignature": "7b68c40684b9dffd1ee3fea1c818b9cb7ac2e11a6a9cb5219a53a8220a4c3463"
     }
   ],
-  "assembledTurnaround": "design/mechs/chassis/longbow/assembled-turnaround/selection.json"
+  "assembledTurnaround": "design/mechs/chassis/longbow/assembled-turnaround/selection.json",
+  "activeGameDerivative": "design/mechs/assets/longbow/runtime-kit.json"
 }

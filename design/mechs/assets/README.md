@@ -3,7 +3,7 @@
 For a new design, start with the [design guide](../README.md) and
 [production methods](../asset-production.md). For an existing family, check
 `chassis/<id>/design.json` in the parent directory. Follow `activeGameDerivative`
-or, for Rook, Longbow and Morrow, `assembledTurnaround`. The [manifest](manifest.json)
+or, for Rook and Morrow, `assembledTurnaround`. The [manifest](manifest.json)
 pins checkpoint paths, sizes and SHA-256 hashes. The normal game loads
 `public/assets/mechs/<id>/pixel.glb` and `variants.glb`.
 
@@ -32,6 +32,9 @@ python3 scripts/mech-design/verify-assets.py
 Each [plate recipe](../../../scripts/mech-design/pixel_mechs/) defines the outline,
 paint mask, joints, receivers and cartridges. Use `--check` to compare all six
 families byte for byte, or `--family` and `--out` for a local inspection build.
+The [Longbow](longbow/runtime-kit.json) and [Bastion](bastion/runtime-kit.json)
+records identify the current playable versions. Their original turnarounds
+document the earlier geometry.
 
 ```sh
 python3 scripts/mech-design/build-roster-kits.py --check
@@ -42,7 +45,7 @@ python3 scripts/mech-design/build-roster-kits.py --family rook --out design/mech
 
 The [Blackstep packer and comparison commands](blackstep/README.md#playable-kit)
 use the same runtime cartridge format with a separate sculpted source, fitted
-exports and receiver relief. Compare both output files.
+exports, receiver relief and split feet. Compare both output files.
 
 ## Warden, Kestrel and Maul
 
@@ -50,9 +53,9 @@ exports and receiver relief. Compare both output files.
 | --- | ---: | --- | --- |
 | [Warden](warden/pixel/manifest.json) | 4,542 | Low wedge, extended nose and tapered gun arms | [39,748 triangles](warden/game-ready/README.md) |
 | [Kestrel](kestrel/pixel/manifest.json) | 3,183 | Lean cockpit and forearm housings above reverse-jointed legs | [42,796 triangles](kestrel/game-ready/README.md) |
-| [Maul](maul/pixel/manifest.json) | 4,854 | Upright four-mount body with short Ironclad forearms | [50,718 triangles](maul/game-ready/README.md) |
+| [Maul](maul/pixel/manifest.json) | 5,936 | Swept shoulder guards, hydraulic gauntlets and braced feet | [50,718 triangles](maul/game-ready/README.md) |
 
-Warden B and C change the shoulder weapons. Kestrel B and C replace the right gun with a laser or a two-exit launcher. Maul's [four-mount design](maul/pixel/four-mount-review.json) adds two inboard positions to the original two-arm source. The playable gauntlets retain 25% of the original Ironclad barrel projection beyond the elbow armor. Maul B also equips two outer shoulder guns at runtime.
+Warden B and C change the shoulder weapons. Kestrel B and C replace the right gun with a laser or a two-exit launcher. Maul keeps the two inboard positions from its [four-mount design](maul/pixel/four-mount-review.json). Maul B also equips two outer shoulder guns at runtime. Maul and Bastion share a [foot recipe](../../../scripts/mech-design/pixel_mechs/strike_foot.py) with a separate heel and one continuous steel toe plate.
 
 To reproduce the game models from the retained high-detail inputs, run both builders from the repository root. Use fresh output directories. Each builder verifies the resulting SHA-256 hashes against the current selection. The variant tests exercise the shared rig, cartridge sockets and alignment of rendered exits with simulation firing origins.
 

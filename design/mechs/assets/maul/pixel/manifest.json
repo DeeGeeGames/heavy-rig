@@ -4,19 +4,18 @@
   "chassis": "maul",
   "variant": "maul-a",
   "approval": {
-    "date": "2026-11-23",
-    "ownerStatement": "This is good. Proceed with these changes to all the models and apply them all the way through everywhere, including the game.",
-    "scope": "Original four-mount body, legs and inboard weapons with Ironclad forearms. Each outer weapon retains 25% of its original Ironclad barrel projection measured forward from the elbow armor seam.",
-    "appliesToAssetSha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5",
-    "bundleSha256": "7c8cf2e1baf32a17ba2ff22bc81465b4a890e1f6919b94b80824fc3c55699721",
-    "comparison": "design/mechs/assets/playable-variants.png"
+    "date": "2027-01-01",
+    "scope": "Playable Maul A, B and C with a broader stance, swept shoulder guards, hydraulic gauntlets and a continuous steel plate across each toe.",
+    "appliesToAssetSha256": "c5c7d0d9d0f6ba541b411064dc2235d4c88e0a63cfd6f6348563833738bab426",
+    "bundleSha256": "3c291a21cf038a6cd982421fe84d791f367932c7b95233f2459da597ee7f83d0",
+    "decision": "The owner accepted this design in the in-game review and authorized delivery with the other three families."
   },
   "asset": {
     "path": "public/assets/mechs/maul/pixel.glb",
     "retainedPath": "design/mechs/assets/maul/pixel/maul.glb",
-    "sha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5",
-    "bytes": 359712,
-    "triangles": 4854,
+    "sha256": "c5c7d0d9d0f6ba541b411064dc2235d4c88e0a63cfd6f6348563833738bab426",
+    "bytes": 419444,
+    "triangles": 5936,
     "meshSections": 13,
     "materials": 2,
     "textureImages": 0,
@@ -29,7 +28,7 @@
       "backward"
     ]
   },
-  "equipment": "Two forearm HAILSTORM/4 launcher pods with sixteen physical openings each and six gameplay tubes, plus two compact RATTLER guns in recessed inboard torso pockets. Shared solid boot feet replace the separated toes.",
+  "equipment": "A carries two HAILSTORM/4 pods with sixteen openings and six indexed exits each, plus two recessed RATTLER guns. B and C exchange the gauntlet and inboard fittings. B also carries two shoulder guns.",
   "source": {
     "path": "public/assets/mechs/maul/game-ready.glb",
     "sha256": "79809952e7c1e86c05b813722986abdaf6a4a104ff8ce5ed7a72cd410ce653d1",
@@ -38,15 +37,38 @@
   "reproduction": "scripts/mech-design/build-pixel-mechs.py",
   "rework": {
     "concept": "design/mechs/chassis/maul/concept/four-mount-baseline/approval.json",
-    "scope": "The four-mount concept and original body, rig, inboard sockets and feet carry forward from the previous export. The current forearm selection is recorded in approval.",
-    "sourceRigPolicy": "Existing source rig and animation indices retained; two torso-owned inboard sockets appended without modifying high-detail source.",
-    "verification": "design/mechs/assets/maul/pixel/four-mount-review.json"
+    "scope": "The playable model retains the four base slots, joint hierarchy and clip indices. The plate recipe adjusts the leg and gauntlet pivots, inboard sockets and exits without changing the high-detail source.",
+    "recipes": [
+      {
+        "path": "scripts/mech-design/pixel_mechs/maul.py",
+        "sha256": "18a79cf002d54bdf73e1914cd4855d25efc9501fdc26240f208b3c6128ba1cfa"
+      },
+      {
+        "path": "scripts/mech-design/pixel_mechs/maul_forearm.py",
+        "sha256": "c578b2440419a5c45f0129c5efb833661d6ca595fba9985b4d574bce53650606"
+      },
+      {
+        "path": "scripts/mech-design/pixel_mechs/strike_foot.py",
+        "sha256": "9767e9ccd06c03d5e435e89483d39758aa19b569d60cbf05e0d211066e549a46"
+      }
+    ],
+    "previousVerification": "design/mechs/assets/maul/pixel/four-mount-review.json"
   },
-  "previousApproval": {
-    "date": "2026-11-22",
-    "scope": "Historical approval of the previous two-mount SNES-style Maul A; the linked comparison depicts that previous export.",
-    "comparison": "design/mechs/assets/maul/pixel/comparison.png",
-    "appliesToAssetSha256": "d7e51638dcfef1916fedb562642459cce02974dfd2caf364ca1b16f6ceff765f"
-  },
-  "moduleReproduction": "scripts/mech-design/build-pixel-variants.py"
+  "moduleReproduction": "scripts/mech-design/build-pixel-variants.py",
+  "previousApprovals": [
+    {
+      "date": "2026-11-22",
+      "scope": "Historical approval of the previous two-mount SNES-style Maul A; the linked comparison depicts that previous export.",
+      "comparison": "design/mechs/assets/maul/pixel/comparison.png",
+      "appliesToAssetSha256": "d7e51638dcfef1916fedb562642459cce02974dfd2caf364ca1b16f6ceff765f"
+    },
+    {
+      "date": "2026-11-23",
+      "ownerStatement": "This is good. Proceed with these changes to all the models and apply them all the way through everywhere, including the game.",
+      "scope": "Original four-mount body, legs and inboard weapons with Ironclad forearms. Each outer weapon retains 25% of its original Ironclad barrel projection measured forward from the elbow armor seam.",
+      "appliesToAssetSha256": "096689db04899d107f504b0f8aaeef1f1c6d68a9103559edfdec2fc2aaa2e6a5",
+      "bundleSha256": "7c8cf2e1baf32a17ba2ff22bc81465b4a890e1f6919b94b80824fc3c55699721",
+      "comparison": "design/mechs/assets/playable-variants.png"
+    }
+  ]
 }

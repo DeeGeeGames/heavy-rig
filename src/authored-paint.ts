@@ -35,12 +35,9 @@ const fixedArmor = {
 		if (abs(position.x) > .169) return position.x < 0. ? rightArm : leftArm;
 	`,
 	maul: `
-		// The breastplate ends at 156.5 mm. The pauldrons and their inner lugs
-		// start beyond 163.5 mm, above the arm braces except for the lowest lip.
-		if (abs(position.x) > .160) {
-			if (position.y > .183 || abs(position.y - .155) < .0002) return position.x < 0. ? rightShoulder : leftShoulder;
-			return position.x < 0. ? rightArm : leftArm;
-		}
+		// The folded chest ends at 154 mm. Only the swept guards carry
+		// paint beyond it on the torso. Gauntlets use their own sockets.
+		if (abs(position.x) > .160) return position.x < 0. ? rightShoulder : leftShoulder;
 	`,
 };
 
@@ -68,7 +65,7 @@ export const applySolidPlatePaint = function (material: MeshStandardMaterial, me
 		} else if (emptyShoulders) {
 			uniforms['emptyShoulders'] = { value: emptyShoulders };
 			fixedZones += '\nuniform vec2 emptyShoulders;';
-		} else {
+		} else if (fixed === 'kestrel') {
 			uniforms['leftArm'] = pigment('arm', 'left');
 			uniforms['rightArm'] = pigment('arm', 'right');
 			fixedZones += '\nuniform vec3 leftArm, rightArm;';

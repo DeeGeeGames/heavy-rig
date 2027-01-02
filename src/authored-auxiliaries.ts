@@ -15,7 +15,7 @@ const fittings: Partial<Record<ChassisId, { finish: Palette; locations: Record<s
 	},
 	bastion: {
 		finish: { steel: '#66958b', accent: '#ddd4b7', trim: '#495560', glass: '#63baff' },
-		locations: { inboard: [.135, .672, .171, .0075] },
+		locations: { inboard: [.101, .66, .084, .01] },
 	},
 	harrow: {
 		finish: { steel: '#d4a258', accent: '#ddd0aa', trim: '#51606a', glass: '#45b3ad' },
@@ -44,6 +44,22 @@ const batchCartridge = function (parts: LowPolyParts, cartridge: Group) {
 		}
 		mesh.geometry.setAttribute('_mech_paint', mask);
 	}
+};
+
+// A single Rattler cartridge in the new recessed ports. The four bores
+// share one firing origin on the front plane of the cluster.
+const recessedGun = function (parts: LowPolyParts, group: Group) {
+	parts.housing(group, 'receiver', [
+		{ x: -4, y: 0, height: 3.7, width: 3.1 },
+		{ x: 7, y: 0, height: 3.7, width: 3.1 },
+		{ x: 9, y: 0, height: 2.9, width: 2.8 },
+	], parts.trim);
+	parts.cylinder(group, 'collar', 2.8, 1.4, parts.dark, 9.5, 0, 0, 'x');
+	for (const y of [-1.15, 1.15]) for (const z of [-1.15, 1.15]) {
+		parts.cylinder(group, 'barrel', 1.06, 4, parts.trim, 12, y, z, 'x');
+		parts.aperture(group, 'bore', 13.9, y, z, .72, .34);
+	}
+	return 14.55;
 };
 
 const gun = function (parts: LowPolyParts, group: Group, model: WeaponModelId) {
@@ -118,7 +134,9 @@ export const createAuxiliaryKit = function (chassis: ChassisId, base: Group) {
 		if (existing) return existing;
 		const parts = createLowPolyParts(palette);
 		const group = new Group(); group.name = model;
-		const layout = model === 'stream-rockets' ? pod(parts, group) : { reach: gun(parts, group, model), tubes: [] };
+		const recessed = model === 'machine-gun' && chassis === 'bastion';
+		const layout = model === 'stream-rockets' ? pod(parts, group)
+			: { reach: recessed ? recessedGun(parts, group) : gun(parts, group, model), tubes: [] };
 		batchCartridge(parts, group);
 		const template = { group, ...layout, dispose: parts.dispose };
 		templates.set(model, template);
